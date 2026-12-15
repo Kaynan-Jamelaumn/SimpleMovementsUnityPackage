@@ -148,6 +148,12 @@ public class AlchemyKnowledge : MonoBehaviour
     /// </summary>
     public static bool FollowsServer => GameNet.NetAuthority.IsNetworked && !GameNet.NetAuthority.IsServer;
 
+    /// <summary>
+    /// This character's journal is NOT kept in a file here: a client follows the server, and with a character database (<see cref="GameNet.PersistenceHooks.ServerManaged"/>) it is the "knowledge" section of the character's
+    /// record (one source of truth: a file keyed by the character's name would be a second one, and a new character of that name would pick up the old file).
+    /// </summary>
+    private static bool NoDiskFile => FollowsServer || GameNet.PersistenceHooks.KnowledgeInRecord;
+
     /// <summary>A network client: the journal as the server has it.</summary>
     public void ReceiveFromServer(string json)
     {
@@ -160,7 +166,7 @@ public class AlchemyKnowledge : MonoBehaviour
 
     private void Update()
     {
-        if (!dirty || !saveToDisk || FollowsServer)
+        if (!dirty || !saveToDisk || NoDiskFile)
             return;
         saveTimer += Time.unscaledDeltaTime;
         if (saveTimer >= 3f)
@@ -202,7 +208,7 @@ public class AlchemyKnowledge : MonoBehaviour
     {
         dirty = false;
         saveTimer = 0f;
-        if (data == null || !saveToDisk || FollowsServer)
+        if (data == null || !saveToDisk || NoDiskFile)
             return;
         try
         {
@@ -219,7 +225,7 @@ public class AlchemyKnowledge : MonoBehaviour
     private void Load()
     {
         data = new AlchemyJournalData();
-        if (!saveToDisk || FollowsServer)
+        if (!saveToDisk || NoDiskFile)
             return;
         try
         {

@@ -381,6 +381,10 @@ public sealed class CraftRequestGuard
             }
             case CraftRequestKind.JointWork:
                 return JointWork(ref r, now, out reason);
+            case CraftRequestKind.FixToGear:
+                return GearWork(ref r, now, out reason);
+            case CraftRequestKind.Cook:
+                return KitchenWork(ref r, now, out reason);
             case CraftRequestKind.Scrape:
             case CraftRequestKind.Stake:
             case CraftRequestKind.Slick:
@@ -1008,6 +1012,123 @@ public sealed class CraftRequestGuard
         {
             r.a = (float)CraftMath.Clamp01(r.a);
             r.b = (float)Math.Min(CraftMath.Clamp01(r.b), 1 - 4 * Floor); // never pushed more evenly than these hands
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Fixing a jewel onto gear (<see cref="CraftGearWork"/>): a blow on a rivet is a hammer's blow like any other (one at a
+    /// time, no harder than the time since the last one and the arm allow); flux and the torch are one at a time like a
+    /// soldered joint's heats, flux never laid more evenly than these hands lay it; laying the two on the bench, finishing and
+    /// stopping are one thing at a time.
+    /// </summary>
+    private bool GearWork(ref CraftRequest r, double now, out string reason)
+    {
+        reason = "";
+        if (r.i0 < 0 || r.i0 > 255 || !Enum.IsDefined(typeof(CraftGearWork), (byte)r.i0))
+        {
+            reason = Garbled;
+            return false;
+        }
+        r.count = 1;
+        switch ((CraftGearWork)r.i0)
+        {
+            case CraftGearWork.Strike:
+            {
+                if (!blows.TakeWhole(1, now))
+                {
+                    reason = "Too fast: the hammer has not come up yet.";
+                    return false;
+                }
+                double since = now - lastStrike + Jitter;
+                lastStrike = now;
+                double most = 4 * MaxForce(since) * ArmLeft; // a hammer's force × 4
+                double force = CraftMath.Clamp(r.a, 0, most);
+                if (AddsTremble)
+                    force = CraftMath.Clamp(force * (1 + (CraftMath.Noise(Hands.seed, Hands.count, 13) * 2 - 1) * Hands.Unsteadiness * 0.6), 0, most);
+                r.a = (float)force;
+                r.i1 = Math.Max(0, Math.Min(CraftGearFixWork.Rivets - 1, r.i1));
+                Hands.Move(force / 4);
+                return true;
+            }
+            case CraftGearWork.Flux:
+                if (!beats.TakeWhole(1, now))
+                {
+                    reason = "Too fast: one stroke of the flux brush at a time.";
+                    return false;
+                }
+                r.a = (float)Math.Min(CraftMath.Clamp01(r.a), 1 - 3 * Floor); // never laid more evenly than these hands
+                return true;
+            case CraftGearWork.Heat:
+                if (!beats.TakeWhole(1, now))
+                {
+                    reason = "Too fast: let the joint cool first.";
+                    return false;
+                }
+                r.a = (float)CraftMath.Clamp(r.a, 0, 1.6); // the peak heat, as a share of the solder's flow
+                return true;
+            default:
+                if (!routines.TakeWhole(1, now))
+                {
+                    reason = "One thing at a time.";
+                    return false;
+                }
+                r.i1 = Math.Max(0, Math.Min(7, r.i1));
+                r.i2 = r.i2 == (int)CraftGearMethod.Solder ? (int)CraftGearMethod.Solder : (int)CraftGearMethod.Rivet;
+                return true;
+        }
+    }
+
+    /// <summary>
+    /// The kitchen (<see cref="CraftCookStep"/>): a hand at the hearth or the bench does one thing at a time - a flip, a press, a
+    /// log on the fire, a stir no faster than a hand moves (the beats); setting a vessel on, serving, starting or stopping a batch
+    /// one at a time (the routines). Every number is clamped to what the step can mean: copies 1-20, a piece's index (or the whole
+    /// pot, for seasoning and tasting), the cut, the vessel's height, litres a pot holds, grams of a seasoning (millilitres of milk),
+    /// minutes in the cold box, a grinder's speed, salt up to 5 %, strokes, pressure, a link's size.
+    /// </summary>
+    private bool KitchenWork(ref CraftRequest r, double now, out string reason)
+    {
+        reason = "";
+        if (r.i0 < 0 || r.i0 > 255 || !Enum.IsDefined(typeof(CraftCookStep), (byte)r.i0))
+        {
+            reason = Garbled;
+            return false;
+        }
+        var step = (CraftCookStep)r.i0;
+        bool routine = step == CraftCookStep.Begin || step == CraftCookStep.ServePiece || step == CraftCookStep.ServePot || step == CraftCookStep.ServeFat
+                       || step == CraftCookStep.Cancel || step == CraftCookStep.BenchBegin || step == CraftCookStep.BenchFinish || step == CraftCookStep.BenchCancel;
+        if (routine ? !routines.TakeWhole(1, now) : !beats.TakeWhole(1, now))
+        {
+            reason = routine ? "One thing at a time." : "Too fast: one thing at a time with your hands.";
+            return false;
+        }
+        r.count = Math.Max(1, Math.Min(20, r.count));
+        switch (step)
+        {
+            case CraftCookStep.Begin: r.i1 = Math.Max(0, Math.Min(2, r.i1)); break;
+            case CraftCookStep.Place: r.i1 = Math.Max(0, Math.Min((int)CraftCut.Beaten, r.i1)); break;
+            case CraftCookStep.Hang: r.a = (float)CraftMath.Clamp(r.a, CraftHearthWork.LowestHang, CraftHearthWork.HighestHang); break;
+            case CraftCookStep.Water: r.a = (float)CraftMath.Clamp(r.a, 0, CraftHearthWork.PotLitres); break;
+            case CraftCookStep.Flip: case CraftCookStep.Rest: case CraftCookStep.Poke: case CraftCookStep.CutOpen: case CraftCookStep.ServePiece:
+                r.i1 = Math.Max(0, Math.Min(CraftHearthWork.MostPieces - 1, r.i1));
+                break;
+            case CraftCookStep.BenchAdd:
+                if (r.i1 != CraftKitchenSteps.CasingPart) r.i1 = Math.Max(0, Math.Min((int)CraftSausagePart.Grain, r.i1));
+                break;
+            case CraftCookStep.Chill: r.a = (float)CraftMath.Clamp(r.a, 1, 60); break;
+            case CraftCookStep.Grind: r.i1 = r.i1 == (int)CraftGrindPlate.Fine ? 1 : 0; r.a = (float)CraftMath.Clamp01(r.a); break;
+            case CraftCookStep.Salt: r.a = (float)CraftMath.Clamp(r.a, 0, 5); break;
+            case CraftCookStep.Mix: r.i1 = Math.Max(1, Math.Min(60, r.i1)); break;
+            case CraftCookStep.Stuff: r.a = (float)CraftMath.Clamp01(r.a); break;
+            case CraftCookStep.Link: r.a = (float)CraftMath.Clamp(r.a, CraftSausageWork.MinLink, CraftSausageWork.MaxLink); break;
+            case CraftCookStep.Season:
+                r.i1 = Math.Max(CraftKitchenSteps.WholePot, Math.Min(CraftHearthWork.MostPieces - 1, r.i1));
+                r.a = float.IsNaN(r.a) || float.IsInfinity(r.a) ? 0.05f
+                    : (float)CraftMath.Clamp(r.a, 0.05, Math.Max(CraftHearthWork.MostSeasoning, CraftHearthWork.MostPour));
+                break;
+            case CraftCookStep.Taste: case CraftCookStep.SeasonToTaste:
+                r.i1 = Math.Max(CraftKitchenSteps.WholePot, Math.Min(CraftHearthWork.MostPieces - 1, r.i1));
+                break;
         }
         return true;
     }

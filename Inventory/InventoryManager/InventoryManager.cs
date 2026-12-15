@@ -392,6 +392,13 @@ public partial class InventoryManager : MonoBehaviour, IPointerDownHandler, IPoi
     private static readonly List<InventoryManager> instances = new List<InventoryManager>();
 
     /// <summary>
+    /// Every inventory that exists (the players' wherever the rules run: all of them on a server, this machine's own offline). For
+    /// rules that act on what every player holds over time (spoiling). Read-only; do not keep it across frames while inventories
+    /// come and go.
+    /// </summary>
+    public static IReadOnlyList<InventoryManager> All => instances;
+
+    /// <summary>
     /// Is the inventory (or a storage) of the player owning <paramref name="anyOnPlayer"/> open? Gameplay inputs that share
     /// keys with the inventory (abilities, for example R also rotating grid items) check this.
     /// </summary>
@@ -1394,6 +1401,12 @@ public partial class InventoryManager : MonoBehaviour, IPointerDownHandler, IPoi
         }
         var slot = FindSlotUnderPointer(eventData);
         InventoryItem stack = slot != null && slot.heldItem != null ? slot.heldItem.GetComponent<InventoryItem>() : null;
+        // A bag, pouch or quiver opens its window.
+        if (stack != null && stack.itemScriptableObject is ContainerSO && OpenContainer(stack))
+        {
+            HideItemInfo();
+            return;
+        }
         if (rightClickSplits && splitPopup != null && stack != null && stack.stackCurrent > 1)
         {
             HideItemInfo();
@@ -1424,6 +1437,14 @@ public partial class InventoryManager : MonoBehaviour, IPointerDownHandler, IPoi
         if (dragHandler == null || !dragHandler.IsDragging && dragHandler.DraggedObject == null) return;
         if (eventData != null && eventData.button != PointerEventData.InputButton.Left)
             return; // the right button rotates a dragged grid item; only the left button drops
+        // Dropped on a bag (in a slot, or its open window): packed into it.
+        if (TryDropIntoContainer(eventData))
+        {
+            dragHandler.CleanupDragging();
+            EndGridDrag();
+            NotifyInventoryChanged();
+            return;
+        }
         // Dropped on the grid (even between cells): the grid decides.
         if (gridActive && dragHandler.DraggedObject != null && gridView != null && gridView.CellAtScreen(eventData.position, out int gx, out int gy))
         {
@@ -2447,7 +2468,10 @@ public partial class InventoryManager : MonoBehaviour, IPointerDownHandler, IPoi
             ActivateGrid();
         }
 
-        // Put the items back.
+        // Put the items back. An item that finds no room may have to be dropped, and a drop of a character kept in the database commits its record: that must not happen while other items still sit in the holder
+        // (the commit would store an incomplete inventory), so such items wait until every other one is placed.
+        repacking = true;
+        deferredRehome.Clear();
         foreach (InventoryItem it in items)
         {
             it.gameObject.SetActive(true);
@@ -2472,6 +2496,11 @@ public partial class InventoryManager : MonoBehaviour, IPointerDownHandler, IPoi
             if (!placed)
                 RehomeItem(it);
         }
+        repacking = false;
+        foreach (InventoryItem it in deferredRehome)
+            if (it != null)
+                RehomeItem(it);
+        deferredRehome.Clear();
         Destroy(holder.gameObject);
         Debug.Log($"[Inventory] Switched to {(toGrid ? $"the grid ({gridSettings.columns}×{gridSettings.rows})" : "slots")}.", this);
         RefreshHand(true);
@@ -2483,36 +2512,71 @@ public partial class InventoryManager : MonoBehaviour, IPointerDownHandler, IPoi
     /// An item that lost its place (a re-pack, a conflict): free grid space, else a free slot of the bag, else a free
     /// hotbar slot, else dropped next to the player (logged) - never lost or duplicated.
     /// </summary>
-    private void RehomeItem(InventoryItem it)
+    private bool repacking;
+    private readonly List<InventoryItem> deferredRehome = new List<InventoryItem>();
+
+    private void RehomeItem(InventoryItem it) => RehomeItem(it, false);
+
+    /// <summary>True when the item found a home, was dropped, or was destroyed; false when it is still waiting (a character kept in the database that is not settled yet).</summary>
+    private bool RehomeItem(InventoryItem it, bool retrying)
     {
         if (it == null)
-            return;
+            return true;
         if (gridActive && grid != null && grid.FindSpace(it.itemScriptableObject, out InventorySlot anchor, out bool rot) && grid.TryGetCell(anchor, out int x, out int y)
             && grid.PlaceAt(it, x, y, rot))
-            return;
+            return true;
         if (!gridActive && slotManager?.InventorySlots != null)
             foreach (GameObject go in slotManager.InventorySlots)
                 if (go != null && go.TryGetComponent(out InventorySlot s) && s.heldItem == null)
                 {
                     s.SetHeldItem(it.gameObject);
-                    return;
+                    return true;
                 }
         if (HotbarSlots != null)
             foreach (GameObject go in HotbarSlots)
                 if (go != null && go.TryGetComponent(out InventorySlot hs) && hs.heldItem == null)
                 {
                     hs.SetHeldItem(it.gameObject);
-                    return;
+                    return true;
                 }
         if (!IsAuthoritative)
         {
             // A client's copy never drops anything: the item is only shown, and the server's snapshot puts it right.
             Destroy(it.gameObject);
-            return;
+            return true;
+        }
+        if (repacking && GameNet.ValueMoves.Active)
+        {
+            deferredRehome.Add(it); // dropped (and committed) after the re-pack, when the inventory is whole again
+            return false;
         }
         if (it.itemScriptableObject != null && it.itemScriptableObject.Prefab != null && player != null)
         {
             Vector3 at = player.transform.position + player.transform.forward * 1.2f + Vector3.up * 0.5f;
+            // A character kept in the database: the item reaches the ground only after the commit that removed it from the record is acknowledged (see GroundDropBatch).
+            GroundDropBatch batch = GroundDropBatch.Begin(player, "rehome:" + it.GetInstanceID(), false, out string refusal);
+            if (refusal != null)
+            {
+                // not now (the character is still loading, or saving): the item waits out of sight and is dropped as soon as that is allowed - never left hidden for good (a hidden item is missing from the next save)
+                if (!retrying)
+                {
+                    Debug.LogWarning($"[Inventory] No room for {it.itemScriptableObject.Name} ×{it.stackCurrent} and it cannot be dropped now ({refusal}): it waits and is dropped as soon as that is allowed.", this);
+                    it.transform.SetParent(transform, false); // out of the re-pack holder, which is destroyed
+                    it.gameObject.SetActive(false);
+                    StartCoroutine(RehomeWhenAllowed(it));
+                }
+                return false;
+            }
+            if (batch != null)
+            {
+                if (batch.Add(it, null, at))
+                {
+                    batch.Commit(); // (the item object is destroyed by Add)
+                    ShowMessage($"No room: {it.itemScriptableObject.Name} was dropped.");
+                    return true;
+                }
+                batch.Commit();
+            }
             ItemHandler.SpawnWorldItem(it.itemScriptableObject, it.stackCurrent, it.DurabilityList, at, player);
             InventoryUtils.UpdatePlayerWeight(player, -it.itemScriptableObject.Weight * it.stackCurrent);
             Debug.LogWarning($"[Inventory] No room for {it.itemScriptableObject.Name} ×{it.stackCurrent}: dropped next to the player.", this);
@@ -2522,9 +2586,28 @@ public partial class InventoryManager : MonoBehaviour, IPointerDownHandler, IPoi
         {
             Debug.LogError($"[Inventory] No room for {(it.itemScriptableObject != null ? it.itemScriptableObject.Name : "an item")} and it cannot be dropped (no prefab): it was kept in a hidden holder.", this);
             it.gameObject.SetActive(false);
-            return;
+            return true;
         }
         Destroy(it.gameObject);
+        return true;
+    }
+
+    /// <summary>Tries again every half second (up to two minutes) to give a waiting item a home or drop it.</summary>
+    private System.Collections.IEnumerator RehomeWhenAllowed(InventoryItem it)
+    {
+        for (int attempt = 0; attempt < 240 && it != null; attempt++)
+        {
+            yield return new WaitForSeconds(0.5f);
+            if (it == null)
+                yield break;
+            it.gameObject.SetActive(true);
+            if (RehomeItem(it, true))
+                yield break;
+            if (it != null)
+                it.gameObject.SetActive(false);
+        }
+        if (it != null)
+            Debug.LogError($"[Inventory] {(it.itemScriptableObject != null ? it.itemScriptableObject.Name : "An item")} ×{(it != null ? it.stackCurrent : 0)} could not be given a home or dropped within two minutes and stays hidden: it is missing from the character's next save. Compensate the player.", this);
     }
 
     /// <summary>Items that ended up overlapping in the grid (placed by older code into covered cells) are moved to free space.</summary>

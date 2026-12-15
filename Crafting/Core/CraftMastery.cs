@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>A craft a player gets better at by practising it. Serialized as numbers: add at the END.</summary>
-public enum CraftDiscipline { Smithing, Leatherwork, Woodwork, Tailoring, Jewellery, Alchemy }
+public enum CraftDiscipline { Smithing, Leatherwork, Woodwork, Tailoring, Jewellery, Alchemy, Cookery }
 
 /// <summary>How far a player has come in a craft (<see cref="CraftMastery.RankOf"/>).</summary>
 public enum CraftRank { Novice, Apprentice, Journeyman, Expert, Master }
@@ -88,9 +88,9 @@ public class CraftMasterySettings
 public static class CraftMastery
 {
     public static readonly CraftDiscipline[] All =
-        { CraftDiscipline.Smithing, CraftDiscipline.Leatherwork, CraftDiscipline.Woodwork, CraftDiscipline.Tailoring, CraftDiscipline.Jewellery, CraftDiscipline.Alchemy };
-    private static readonly string[] Names = { "Smithing", "Leatherwork", "Woodwork", "Tailoring", "Jewellery", "Alchemy" };
-    private static readonly string[] Crafters = { "smith", "leatherworker", "woodworker", "tailor", "jeweller", "alchemist" };
+        { CraftDiscipline.Smithing, CraftDiscipline.Leatherwork, CraftDiscipline.Woodwork, CraftDiscipline.Tailoring, CraftDiscipline.Jewellery, CraftDiscipline.Alchemy, CraftDiscipline.Cookery };
+    private static readonly string[] Names = { "Smithing", "Leatherwork", "Woodwork", "Tailoring", "Jewellery", "Alchemy", "Cookery" };
+    private static readonly string[] Crafters = { "smith", "leatherworker", "woodworker", "tailor", "jeweller", "alchemist", "cook" };
     private static readonly string[] Ranks = { "Novice", "Apprentice", "Journeyman", "Expert", "Master" };
     private static readonly CraftMasterySettings Defaults = new CraftMasterySettings();
 
@@ -337,6 +337,15 @@ public static class CraftMastery
             case CraftDiscipline.Jewellery:
                 lines.Add($"{FacetHits(99, m, s)} facets of a tier cut by hand, the rest following the same setting");
                 break;
+            case CraftDiscipline.Cookery:
+                lines.Add(m >= 0.6 ? "Pressing a piece tells you every step of doneness" : m >= 0.25 ? "Pressing a piece tells you rare, medium and well done apart"
+                    : "Pressing a piece tells you only soft, springy or firm");
+                lines.Add(m >= CraftSenses.Expert ? "A taste tells you how much salt it wants, to the gram; you can salt it to taste in one go"
+                    : m >= CraftSenses.Practised ? "A taste tells you what it wants" : "A taste tells you only the worst of it");
+                lines.Add(m >= CraftSenses.Expert ? "Eyes, ears and nose read the hearth closely: the pan's heat by its sizzle, a pot about to catch, fat about to smoke"
+                    : m >= CraftSenses.Practised ? "You read the sizzle, the steam and the smell, and know when to skim" : "You notice what is plain: a boil, smoke, a burnt smell");
+                lines.Add($"A seasoning measured by hand is within {Math.Round(35 * Math.Pow(1 - CraftMath.Clamp01(m), 1.5))}% of what you meant");
+                break;
             case CraftDiscipline.Alchemy:
                 if (RankOf(m, s) >= CraftRank.Journeyman) lines.Add("You can tell what a brew you have made before is becoming");
                 if (RankOf(m, s) >= CraftRank.Expert) lines.Add("... and roughly how good it will be");
@@ -347,6 +356,23 @@ public static class CraftMastery
             if (RoutineDiscipline(r) == d && CanRoutine(r, m, s)) routines.Add(RoutineName(r));
         if (routines.Count > 0) lines.Add("By routine: " + string.Join(", ", routines));
         return lines;
+    }
+
+    /// <summary>
+    /// The kitchen (<see cref="CraftCookStep"/>): a dish served or a batch of sausages made teaches; feeding the fire, flipping,
+    /// pressing and looking teach nothing on their own (the dish they lead to does).
+    /// </summary>
+    private static double CookExperience(CraftCookStep step)
+    {
+        switch (step)
+        {
+            case CraftCookStep.ServePiece: return 0.08;
+            case CraftCookStep.ServePot: return 0.15;
+            case CraftCookStep.ServeFat: return 0.04;
+            case CraftCookStep.BenchFinish: return 0.15;
+            case CraftCookStep.Grind: case CraftCookStep.Mix: case CraftCookStep.Stuff: case CraftCookStep.Link: return 0.01;
+            default: return 0;
+        }
     }
 
     // ------------------------------------------------------------------ doing more with each action
@@ -511,8 +537,10 @@ public static class CraftMastery
             case CraftRequestKind.TestGem: case CraftRequestKind.IdentifyGem: case CraftRequestKind.EvaluateGem: case CraftRequestKind.OrientGem:
             case CraftRequestKind.CleaveGem: case CraftRequestKind.SawGem: case CraftRequestKind.FacetGem: case CraftRequestKind.PolishGem:
             case CraftRequestKind.FormShank: case CraftRequestKind.SeatSetting: case CraftRequestKind.FinishJewel: case CraftRequestKind.CleanGem:
-            case CraftRequestKind.GrindGem:
+            case CraftRequestKind.GrindGem: case CraftRequestKind.FixToGear:
                 return CraftDiscipline.Jewellery;
+            case CraftRequestKind.Cook:
+                return CraftDiscipline.Cookery;
             case CraftRequestKind.Routine:
                 return RoutineDiscipline((CraftRoutine)r.i0);
             case CraftRequestKind.MeasureFit:
@@ -539,6 +567,14 @@ public static class CraftMastery
     {
         if (r.kind == CraftRequestKind.JointWork && r.flag)
             return 0.02; // the needle's pull that pierces and draws: a punch's work and a stitch's in one
+        if (r.kind == CraftRequestKind.FixToGear)
+        {
+            // a blow, a stroke of flux, the torch: as a joint's work; a jewel fixed: as a seat cut; laying out or stopping: nothing
+            var step = (CraftGearWork)r.i0;
+            return step == CraftGearWork.Strike || step == CraftGearWork.Flux || step == CraftGearWork.Heat ? 0.01 : step == CraftGearWork.Done ? 0.12 : 0;
+        }
+        if (r.kind == CraftRequestKind.Cook)
+            return CookExperience((CraftCookStep)r.i0);
         switch (r.kind)
         {
             case CraftRequestKind.TestGem: case CraftRequestKind.EvaluateGem: case CraftRequestKind.OrientGem:
@@ -582,6 +618,8 @@ public static class CraftMastery
     /// </summary>
     public static CraftDiscipline OfInsight(string id)
     {
+        if (CraftCookbook.IsLesson(id))
+            return CraftDiscipline.Cookery;
         switch (id)
         {
             case "case_hardened": case "rot": case "alum": case "shrink": case "stiff_leather": case "blotch":

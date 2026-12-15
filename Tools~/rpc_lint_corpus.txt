@@ -1,0 +1,252 @@
+### guarded handler with a defined RpcId passes | expect=0
+class A {
+    static readonly RpcId MoveRpc = NetRpcGuard.Define("inventory.move", burst: 8, perSecond: 4);
+    [ServerRpc(RequireOwnership = false)]
+    private void ServerMove(int slot, NetworkConnection conn = null)
+    {
+        if (!NetRpcGuard.Enter(conn, MoveRpc)) return;
+        DoIt(slot);
+    }
+}
+### the owner overload and leading comments pass | expect=0
+class A {
+    static readonly RpcId AimRpc = NetRpcGuard.Define("weapon.aim");
+    [ServerRpc]
+    void ServerAim(Vector3 d)
+    {
+        // the guard comes first
+        /* really */
+        if (!NetRpcGuard.Enter(this, null, AimRpc)) return;
+    }
+}
+### an unguarded handler is flagged with its line | expect=1 | contains=JsonUtility
+class A {
+    [ServerRpc(RequireOwnership = false)]
+    private void ServerTrade(string json, NetworkConnection conn = null)
+    {
+        var offer = JsonUtility.FromJson<Offer>(json);
+    }
+}
+### the guard must be the first statement | expect=1
+class A {
+    static readonly RpcId R = NetRpcGuard.Define("x");
+    [ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        int x = Parse();
+        if (!NetRpcGuard.Enter(conn, R)) return;
+    }
+}
+### an exemption above the attribute is honoured | expect=0
+class A {
+    // rpc-guard-ok: a read-only ping with no work behind it
+    [ServerRpc]
+    void ServerPing() { }
+}
+### an exemption inside the body is not | expect=1
+class A {
+    [ServerRpc]
+    void ServerPing() { /* rpc-guard-ok */ }
+}
+### mentions in comments and strings are ignored | expect=0
+class A {
+    /// <summary>every [ServerRpc] must start with the guard, [Replicate] too, RegisterBroadcast</summary>
+    // [ServerRpc] example
+    string s = "[ServerRpc] handler";
+    string t = @"[ServerRpc] void X() { }  [Replicate]";
+    char c = '"';
+    void Other() { }
+}
+### several handlers are each checked | expect=2
+class A {
+    static readonly RpcId R1 = NetRpcGuard.Define("a");
+    static readonly RpcId R3 = NetRpcGuard.Define("c");
+    [ServerRpc] void One(NetworkConnection conn = null) { if (!NetRpcGuard.Enter(conn, R1)) return; }
+    [ServerRpc] void Two(NetworkConnection conn = null) { Work(); }
+    [ServerRpc(RequireOwnership = false)] void Three(NetworkConnection conn = null) { if (!NetRpcGuard.Enter(conn, R3)) return; }
+    [ServerRpc] void Four(NetworkConnection conn = null) { return; }
+}
+### a declaration without a body is reported | expect=1 | contains=without a method body
+interface I {
+    [ServerRpc] void Nothing();
+}
+### a namespace-qualified attribute is still a handler | expect=1
+class A {
+    [FishNet.Object.ServerRpc(RequireOwnership = false)]
+    void ServerX(NetworkConnection conn = null)
+    {
+        Work();
+    }
+}
+### a combined attribute list is still a handler | expect=1
+class A {
+    [UnityEngine.Scripting.Preserve, ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        Work();
+    }
+}
+### the long attribute name is still a handler | expect=1
+class A {
+    [ServerRpcAttribute]
+    void ServerX(NetworkConnection conn = null)
+    {
+        Work();
+    }
+}
+### a longer name that merely starts with ServerRpc is not | expect=0
+class A {
+    [ServerRpcHelperMarker]
+    void NotAnRpc() { Work(); }
+}
+### a char literal holding a quote does not hide the next handler | expect=1
+class A {
+    char quote = '"';
+    [ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        Work();
+    }
+}
+### a gate that does not return is no gate | expect=1 | contains=goes on
+class A {
+    static readonly RpcId R = NetRpcGuard.Define("x");
+    [ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        if (!NetRpcGuard.Enter(conn, R)) { Log("refused"); }
+        Work();
+    }
+}
+### a gate whose block returns is fine | expect=0
+class A {
+    static readonly RpcId R = NetRpcGuard.Define("x");
+    [ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        if (!NetRpcGuard.Enter(conn, R)) { Log("refused"); return; }
+        Work();
+    }
+}
+### a gate mixed into a larger condition is no gate | expect=1 | contains=whole condition
+class A {
+    static readonly RpcId R = NetRpcGuard.Define("x");
+    [ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        if (!NetRpcGuard.Enter(conn, R) && IsBusy) return;
+        Work();
+    }
+}
+### an RpcId that nothing defines is refused | expect=1 | contains=RpcId that is defined
+class A {
+    [ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        if (!NetRpcGuard.Enter(conn, Whatever)) return;
+        Work();
+    }
+}
+### a definition in a comment does not count | expect=1 | contains=RpcId that is defined
+class A {
+    // static readonly RpcId R = NetRpcGuard.Define("x");
+    [ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        if (!NetRpcGuard.Enter(conn, R)) return;
+        Work();
+    }
+}
+### a choice between two defined RpcIds is fine | expect=0
+class A {
+    static readonly RpcId StartRpc = NetRpcGuard.Define("a.start");
+    static readonly RpcId StopRpc = NetRpcGuard.Define("a.stop");
+    [ServerRpc(RequireOwnership = false)]
+    void ServerTend(bool tending, NetworkConnection conn = null)
+    {
+        if (!NetRpcGuard.Enter(conn, tending ? StartRpc : StopRpc)) return;
+        Work();
+    }
+}
+### a payload size expression is fine | expect=0
+class A {
+    static readonly RpcId SecureRpc = NetRpcGuard.Define("login.secure", maxPayloadBytes: 9000);
+    [ServerRpc(RequireOwnership = false)]
+    void ServerSecure(byte[] frame, NetworkConnection conn = null)
+    {
+        if (!NetRpcGuard.Enter(conn, SecureRpc, frame != null ? frame.Length : 0)) return;
+        Work();
+    }
+}
+### an open handler that identifies the caller by this is refused | expect=1 | contains=RequireOwnership
+class A {
+    static readonly RpcId R = NetRpcGuard.Define("x");
+    [ServerRpc(RequireOwnership = false)]
+    void ServerX()
+    {
+        if (!NetRpcGuard.Enter(this, null, R)) return;
+        Work();
+    }
+}
+### an open handler with no connection parameter is refused | expect=1 | contains=RequireOwnership
+class A {
+    static readonly RpcId R = NetRpcGuard.Define("x");
+    [ServerRpc(RequireOwnership = false)]
+    void ServerX(int slot)
+    {
+        if (!NetRpcGuard.Enter(conn, R)) return;
+        Work();
+    }
+}
+### a prediction input without a decision is flagged | expect=1 | contains=Replicate
+class A {
+    [Replicate]
+    private void PerformReplicate(MoveData md, ReplicateState state = ReplicateState.Invalid) { Simulate(md); }
+}
+### a prediction input that says what bounds it passes | expect=0
+class A {
+    // rpc-guard-ok: Fish-Net's per-object replicate queue bounds it; the owner only; the input is sanitised
+    [Replicate]
+    private void PerformReplicate(MoveData md, ReplicateState state = ReplicateState.Invalid) { Simulate(md); }
+}
+### a broadcast handler without a decision is flagged | expect=1 | contains=RegisterBroadcast
+class A {
+    void Start() { InstanceFinder.ServerManager.RegisterBroadcast<Hello>(OnHello); }
+}
+### a broadcast handler that says what bounds it passes | expect=0
+class A {
+    void Start()
+    {
+        // rpc-guard-ok: gated by hand in OnHello
+        InstanceFinder.ServerManager.RegisterBroadcast<Hello>(OnHello);
+    }
+}
+### the gate text in a string is no gate | expect=1
+class A {
+    static readonly RpcId R = NetRpcGuard.Define("x");
+    [ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        string note = "if (!NetRpcGuard.Enter(conn, R)) return;";
+        Work();
+    }
+}
+### a verbatim string with quotes does not swallow the handler | expect=1
+class A {
+    string s = @"say ""[ServerRpc]"" loudly";
+    [ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        Work();
+    }
+}
+### an interpolated expression and a lambda before the gate are not the gate | expect=1
+class A {
+    static readonly RpcId R = NetRpcGuard.Define("x");
+    [ServerRpc]
+    void ServerX(NetworkConnection conn = null)
+    {
+        System.Action a = () => { };
+        if (!NetRpcGuard.Enter(conn, R)) return;
+    }
+}

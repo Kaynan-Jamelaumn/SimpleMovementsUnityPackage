@@ -39,6 +39,8 @@ namespace GameNet
         public const int MaxTradeQuantity = 9999;
         /// <summary>Longest text sent to a client (greetings, messages).</summary>
         public const int MaxTextLength = 300;
+        /// <summary>What one shop line takes on the wire at the most (four numbers, two flags and an item id of at most 64 characters) and what a stock update takes besides its lines: the output budget is charged by this.</summary>
+        private const int StockSlotBytes = 96, StockBaseBytes = 64;
 
         [Tooltip("The player's PlayerInteractor (finds doors, chests, NPCs and merchants and uses them with the Interact key). " +
                  "Filled automatically from this player; when the player has none, one is added when the game starts. " +
@@ -55,11 +57,20 @@ namespace GameNet
         private static int started;
         private static readonly HashSet<Component> warnedUnreplicated = new HashSet<Component>(ReferenceComparer<Component>.Instance);
 
+        // The guard's numbers for the player's own interaction calls (owner-only: the caller is the owner of this object). Every one of them is driven by a hand: the interact key or a click is ONE call
+        // (PlayerInteractor.cs:765-779 and 814 - mashed by hand a few a second), a hold costs a start and a stop (PlayerInteractor.cs:772, 790, 797), NPC menus are clicks. These keep the sustained rates the old
+        // per-object limiters had (8, 10, 10 and 8 a second, which were chosen above what a hand does) and widen the bursts to about two seconds of honest traffic, since Fish-Net delivers calls that queued during
+        // a hitch together. The old limiters (float game time, one shared bucket for pick/finished/close) are gone: the guard's buckets are per call, on a monotonic clock, and kick a client that keeps flooding.
+        private static readonly RpcId InteractRpc = NetRpcGuard.Define("interact.use", burst: 10, perSecond: 8, maxPayloadBytes: InteractTargets.MaxPathLength);
+        private static readonly RpcId HoldRpc = NetRpcGuard.Define("interact.hold", burst: 12, perSecond: 10, maxPayloadBytes: InteractTargets.MaxPathLength);
+        private static readonly RpcId NpcPickRpc = NetRpcGuard.Define("npc.pick", burst: 12, perSecond: 10, maxPayloadBytes: InteractTargets.MaxPathLength);
+        private static readonly RpcId NpcFinishedRpc = NetRpcGuard.Define("npc.finished", burst: 8, perSecond: 5, maxPayloadBytes: InteractTargets.MaxPathLength);
+        private static readonly RpcId NpcCloseRpc = NetRpcGuard.Define("npc.close", burst: 8, perSecond: 5, maxPayloadBytes: InteractTargets.MaxPathLength);
+        // A purchase or a sale is a click in the shop window, ONE at a time: the window waits for the answer before it takes the next (MerchantWindow.cs:404, 432, 447) - a few a second at the very most. The path of
+        // the shop's NPC and the item's id are the only variable parts.
+        private static readonly RpcId MerchantRpc = NetRpcGuard.Define("merchant.trade", burst: 10, perSecond: 8, maxPayloadBytes: InteractTargets.MaxPathLength + InventoryNetRules.MaxItemIdLength);
+
         // Server
-        private WeaponNetMath.RateLimiter interactLimiter = new WeaponNetMath.RateLimiter(8f, 5f);
-        private WeaponNetMath.RateLimiter holdLimiter = new WeaponNetMath.RateLimiter(10f, 6f);
-        private WeaponNetMath.RateLimiter npcLimiter = new WeaponNetMath.RateLimiter(10f, 6f);
-        private WeaponNetMath.RateLimiter tradeLimiter = new WeaponNetMath.RateLimiter(8f, 5f);
         private Component holdAnchor;
         private float holdStartedAt;
         private Component deferredAnchor;
@@ -68,7 +79,7 @@ namespace GameNet
         private MerchantInventory watchedStock;
         private NPCInteractionSession watchedSession;
         private bool stockDirty;
-        private float nextStockSend;
+        private double nextStockSend;
         private readonly List<MerchantSlotState> stockBuffer = new List<MerchantSlotState>();
 
         // Owner client
@@ -340,7 +351,9 @@ namespace GameNet
         [ServerRpc]
         private void ServerInteract(InteractTargetRef target)
         {
-            if (!interactLimiter.TryTake(Time.unscaledTime) || interactor == null || !IsAlive)
+            if (!NetRpcGuard.Enter(this, null, InteractRpc, PathBytes(target)))
+                return;
+            if (interactor == null || !IsAlive)
                 return;
             Component anchor = ResolveUsable(target);
             IInteractable t = interactor.TargetFor(anchor);
@@ -370,7 +383,7 @@ namespace GameNet
         [ServerRpc]
         private void ServerHold(InteractTargetRef target, bool holding)
         {
-            if (!holdLimiter.TryTake(Time.unscaledTime))
+            if (!NetRpcGuard.Enter(this, null, HoldRpc, PathBytes(target)))
                 return;
             Component anchor = ResolveUsable(target);
             if (!holding)
@@ -385,6 +398,9 @@ namespace GameNet
             holdStartedAt = Time.time;
             deferredAnchor = null;
         }
+
+        /// <summary>The size of the one variable part of a target (its path), as the guard measures a payload.</summary>
+        private static int PathBytes(in InteractTargetRef target) => target.path != null ? target.path.Length : 0;
 
         /// <summary>The target on this server, when it exists, is in the player's scene and is not the player itself.</summary>
         private Component ResolveUsable(in InteractTargetRef target)
@@ -429,7 +445,7 @@ namespace GameNet
             {
                 if (watchedSession == null || !watchedSession.IsOpen || watchedMerchant == null || !ReferenceEquals(watchedSession.ActiveBehaviour, watchedMerchant))
                     StopWatching();
-                else if (stockDirty && Time.unscaledTime >= nextStockSend)
+                else if (stockDirty && Time.unscaledTimeAsDouble >= nextStockSend)
                     SendStock();
             }
         }
@@ -479,6 +495,8 @@ namespace GameNet
         [ServerRpc]
         private void ServerNpcPick(InteractTargetRef npcRef, int behaviourIndex)
         {
+            if (!NetRpcGuard.Enter(this, null, NpcPickRpc, PathBytes(npcRef)))
+                return;
             if (!ServerSession(npcRef, out NPC npc, out NPCInteractionSession session))
                 return;
             NPCBehaviour b = npc.BehaviourAt(behaviourIndex);
@@ -489,6 +507,8 @@ namespace GameNet
         [ServerRpc]
         private void ServerNpcFinished(InteractTargetRef npcRef, int behaviourIndex)
         {
+            if (!NetRpcGuard.Enter(this, null, NpcFinishedRpc, PathBytes(npcRef)))
+                return;
             if (!ServerSession(npcRef, out NPC npc, out NPCInteractionSession session))
                 return;
             NPCBehaviour b = npc.BehaviourAt(behaviourIndex);
@@ -499,7 +519,7 @@ namespace GameNet
         [ServerRpc]
         private void ServerNpcClose(InteractTargetRef npcRef)
         {
-            if (!npcLimiter.TryTake(Time.unscaledTime))
+            if (!NetRpcGuard.Enter(this, null, NpcCloseRpc, PathBytes(npcRef)))
                 return;
             NPC npc = ResolveNpc(npcRef, PlayerScene);
             NPCInteractionSession session = npc != null ? npc.SessionFor(PlayerObject) : null;
@@ -514,9 +534,6 @@ namespace GameNet
         private bool ServerSession(in InteractTargetRef npcRef, out NPC npc, out NPCInteractionSession session)
         {
             session = null;
-            npc = null;
-            if (!npcLimiter.TryTake(Time.unscaledTime))
-                return false;
             npc = ResolveNpc(npcRef, PlayerScene);
             if (npc == null)
                 return false;
@@ -570,10 +587,17 @@ namespace GameNet
         private void SendStock(InteractTargetRef npcRef)
         {
             stockDirty = false;
-            nextStockSend = Time.unscaledTime + stockSendInterval;
+            nextStockSend = Time.unscaledTimeAsDouble + stockSendInterval;
             if (!OwnerReachable || watchedMerchant == null)
                 return;
             watchedMerchant.CaptureStock(stockBuffer, PlayerObject);
+            // The stock goes to every player who has the shop open each time anybody buys (a hostile client buys as fast as the guard lets it): over this connection's output budget the update is held back -
+            // the stock stays dirty and goes at the next interval, never queued.
+            if (!NetPayloadBudget.TrySpend(Owner, StockBaseBytes + stockBuffer.Count * StockSlotBytes))
+            {
+                stockDirty = true;
+                return;
+            }
             TargetMerchantStock(Owner, npcRef, watchedMerchant.Npc.BehaviourIndex(watchedMerchant), stockBuffer, watchedMerchant.SecondsUntilRestock);
         }
 
@@ -581,6 +605,8 @@ namespace GameNet
         [ServerRpc]
         private void ServerMerchantTrade(MerchantTradeRequest request)
         {
+            if (!NetRpcGuard.Enter(this, null, MerchantRpc, PathBytes(request.npc) + (request.itemId != null ? request.itemId.Length : 0)))
+                return;
             MerchantTransactionResult result;
             try { result = ServerTrade(request); }
             catch (Exception e)
@@ -594,12 +620,13 @@ namespace GameNet
 
         private MerchantTransactionResult ServerTrade(in MerchantTradeRequest m)
         {
-            if (!tradeLimiter.TryTake(Time.unscaledTime))
-                return Refuse(MerchantTransactionStatus.InvalidRequest, "Slow down.");
             if (!IsAlive)
                 return Refuse(MerchantTransactionStatus.InvalidRequest, "You cannot trade now.");
             if (m.quantity <= 0 || m.quantity > MaxTradeQuantity || m.expectedTotal < 0)
                 return Refuse(MerchantTransactionStatus.InvalidRequest, "Invalid quantity.");
+            // An item id is at most this long: nothing longer is looked up (or handed to the item resolvers) at all.
+            if (m.itemId != null && m.itemId.Length > InventoryNetRules.MaxItemIdLength)
+                return Refuse(MerchantTransactionStatus.InvalidRequest, "Unknown item.");
             NPC npc = ResolveNpc(m.npc, PlayerScene);
             Merchant merchant = npc != null ? npc.BehaviourAt(m.behaviour) as Merchant : null;
             NPCInteractionSession session = npc != null ? npc.SessionFor(PlayerObject) : null;

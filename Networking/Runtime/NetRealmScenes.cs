@@ -151,6 +151,29 @@ namespace GameNet
         {
             if (!asServer || conn == null || !conn.IsActive)
                 return;
+            // With accounts the City is NOT loaded for a stranger: it is loaded when the connection has logged in and chosen a character (EnterCity). An unauthenticated
+            // connection must cost a socket and nothing else: no scene, no replication, nothing to look at.
+            if (PersistenceHooks.ServerManaged)
+                return;
+            LoadCityFor(conn);
+        }
+
+        /// <summary>Loads the City for a connection (server side). With accounts the login relay calls this when a character was chosen; without accounts it happens when the client joined.</summary>
+        public void EnterCity(NetworkConnection conn)
+        {
+            if (conn == null || !conn.IsActive || scenes == null || IsInCity(conn))
+                return;
+            LoadCityFor(conn);
+        }
+
+        /// <summary>The connection already has the City loaded (server side).</summary>
+        public bool IsInCity(NetworkConnection conn)
+        {
+            return conn != null && CityScene.IsValid() && conn.Scenes.Contains(CityScene);
+        }
+
+        private void LoadCityFor(NetworkConnection conn)
+        {
             string city = CityName;
             var sld = new SceneLoadData(CityScene.IsValid() ? new SceneLookupData(CityScene) : new SceneLookupData(city)) { ReplaceScenes = ReplaceOption.None };
             sld.Options.AutomaticallyUnload = false;

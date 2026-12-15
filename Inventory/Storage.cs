@@ -30,11 +30,46 @@ public class Storage : MonoBehaviour
     /// <summary>Raised where the rules run when a user closed a storage (its contents are back in <see cref="items"/>).</summary>
     public static event System.Action<Storage> AnyReleased;
 
+    /// <summary>
+    /// Server, persistence on (EFFECT AFTER ACK for chests, see ChestFence): a window of a storage was OPENED by an inventory (its contents are what it held when it was opened). Housing uses it to remember the
+    /// chest's opened image and the inventory as it was.
+    /// </summary>
+    public static System.Action<Storage, InventoryManager> WindowOpened;
+
+    /// <summary>
+    /// Server, persistence on: a window was closed (its slots are written back into <see cref="items"/>); asked BEFORE <see cref="AnyReleased"/>. The arguments are the storage, the inventory that used it and the
+    /// action that completes the release. True = the gate took over: the release is DEFERRED and the gate calls the action itself (after the character's commit is acknowledged, or when the move is undone).
+    /// False = release now, as always. Null = always release now (persistence off).
+    /// </summary>
+    public static System.Func<Storage, InventoryManager, System.Action, bool> CloseGate;
+
+    /// <summary>The window was closed but the chest's contents wait for the character's commit: nobody can open the chest meanwhile.</summary>
+    public bool Settling { get; set; }
+
+    private static readonly List<Storage> all = new List<Storage>();
+
+    /// <summary>
+    /// Every storage that exists in a loaded scene and is switched on. For rules that act on what chests hold as time passes
+    /// (food spoiling in a chest, a salting barrel). Read-only; do not keep it across frames while storages come and go.
+    /// </summary>
+    public static IReadOnlyList<Storage> All => all;
+
+    private void OnEnable()
+    {
+        if (!all.Contains(this))
+            all.Add(this);
+    }
+
+    private void OnDisable() => all.Remove(this);
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
         AccessCheck = null;
         AnyReleased = null;
+        WindowOpened = null;
+        CloseGate = null;
+        all.Clear();
     }
 
     /// <summary>The access hook's refusal for <paramref name="inventory"/>, or null.</summary>
@@ -91,6 +126,8 @@ public class Storage : MonoBehaviour
     /// <summary>Is the storage open in another inventory than <paramref name="inventory"/>?</summary>
     public bool IsUsedByOther(InventoryManager inventory)
     {
+        if (Settling)
+            return true; // its last window was closed, the deposits wait for the character's commit
         if (User == null)
             return false;
         if (User == inventory)
@@ -104,14 +141,60 @@ public class Storage : MonoBehaviour
     }
 
     /// <summary>The storage is opened by <paramref name="inventory"/>.</summary>
-    public void Claim(InventoryManager inventory) => User = inventory;
+    public void Claim(InventoryManager inventory)
+    {
+        User = inventory;
+        System.Action<Storage, InventoryManager> opened = WindowOpened;
+        if (opened != null)
+        {
+            try { opened(this, inventory); }
+            catch (System.Exception e) { Debug.LogException(e, this); }
+        }
+    }
 
     /// <summary><paramref name="inventory"/> closed the storage.</summary>
     public void Release(InventoryManager inventory)
     {
         if (User != inventory)
             return;
+        System.Func<Storage, InventoryManager, System.Action, bool> gate = CloseGate;
+        if (gate != null)
+        {
+            bool deferred;
+            try { deferred = gate(this, inventory, () => Finish(inventory)); }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e, this);
+                deferred = false;
+            }
+            if (deferred)
+                return;
+        }
+        Finish(inventory);
+    }
+
+    private void Finish(InventoryManager inventory)
+    {
+        if (User != inventory)
+            return;
+        Settling = false;
         User = null;
         AnyReleased?.Invoke(this);
+    }
+
+    /// <summary>A copy of a list of stored stacks (what a chest held at some moment).</summary>
+    public static List<StorageItem> Copy(List<StorageItem> items)
+    {
+        var copy = new List<StorageItem>(items != null ? items.Count : 0);
+        if (items == null)
+            return copy;
+        foreach (StorageItem it in items)
+            copy.Add(it == null ? new StorageItem(0, null) : new StorageItem(it.currentStack, it.itemScriptableObject)
+            {
+                durabilities = it.durabilities != null ? new List<int>(it.durabilities) : new List<int>(),
+                durability = it.durability,
+                loadedRounds = it.loadedRounds,
+            });
+        return copy;
     }
 }

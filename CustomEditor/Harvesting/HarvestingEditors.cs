@@ -202,6 +202,35 @@ public static class HarvestingEditorTools
         return added;
     }
 
+    /// <summary>
+    /// How many of the built-in treatments (salted, smoked, dried...) the database's Treatments list lacks. They apply all the same
+    /// (the built-in one is used for an id the list does not have); listing them is what lets a designer tune them.
+    /// </summary>
+    public static int MissingTreatments(HarvestDatabase db)
+    {
+        List<HarvestTreatment> have = db != null ? db.Settings.treatments : null;
+        int missing = 0;
+        foreach (HarvestTreatment d in HarvestPreservation.Defaults())
+            if (have == null || !have.Exists(t => t != null && string.Equals(t.id, d.id, StringComparison.OrdinalIgnoreCase)))
+                missing++;
+        return missing;
+    }
+
+    /// <summary>Copies the built-in treatments the database's list lacks into it, so they can be tuned. Undoable. Returns how many.</summary>
+    public static int AddMissingTreatments(HarvestDatabase db)
+    {
+        if (db == null)
+            return 0;
+        Undo.RecordObject(db, "Add Built-in Treatments");
+        int added = db.Settings.AddMissingTreatments();
+        if (added > 0)
+        {
+            db.MarkChanged();
+            EditorUtility.SetDirty(db);
+        }
+        return added;
+    }
+
     // ------------------------------------------------------------------ mobs
     /// <summary>
     /// Makes a mob harvestable: a Harvestable Creature next to its status controller (its anatomy found from the mob, or
@@ -1016,6 +1045,10 @@ public class HarvestDatabaseEditor : Editor
         if (HarvestingEditorTools.MissingCraftHides().Count > 0 &&
             GUILayout.Button(new GUIContent("Add Harvested Hides to the Crafting Database", "The hides the creatures give that the project's Crafting Database lacks.")))
             HarvestingEditorTools.AddMissingCraftHides();
+        if (HarvestingEditorTools.MissingTreatments(db) > 0 &&
+            GUILayout.Button(new GUIContent("Add Built-in Treatments", "Copies the built-in ways of keeping food (salted, smoked, dried, pickled, cooked, embalmed) into this database's " +
+                                            "Treatments list so you can tune them. They work without it.")))
+            HarvestingEditorTools.AddMissingTreatments(db);
         EditorGUILayout.Space(4);
         EditorGUI.BeginChangeCheck();
         DrawDefaultInspector();

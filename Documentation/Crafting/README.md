@@ -34,11 +34,15 @@ The built-in content: 16 elements (iron, carbon, copper, tin, zinc, lead, silver
 orichalcum), 67 alloy effects, 35 material classes decided by composition, 14 ores, 4 fuels, 5 quenchants, 7 vat agents,
 16 hides and cloths (9 hides, 7 cloths), 11 woods, 52 supplies (fluxes, a cupel, threads and yarns, paddings, oils, a
 wax, dyes, clay, varnishes, polishing compounds, solders, scouring agents, fibres), 16 abrasives, 15 stock moulds (and
-one in the shape of each of the designs' 65 castable metal parts), 31 patterns, 16 gems, 6 cuts and 91 designs: 29
+one in the shape of each of the designs' 65 castable metal parts), 31 patterns, 16 gems, 6 cuts and 93 designs: 29
 weapons (daggers, swords, axes, maces and hammers, spears and polearms, thrown weapons, bows, a staff, a club, a
 cestus), 5 tools (pickaxe, hatchet, sickle, scythe, felling axe), 43 pieces of armour and clothing (plate, leather,
-padded, cloth), 4 shields and 10 pieces of jewellery (rings, a pendant, a necklace, an amulet, a circlet, a bracelet, a
-brooch, a charm).
+padded, cloth), 4 shields and 12 pieces of jewellery (rings, a pendant, a necklace, an amulet, a circlet, a bracelet, a
+brooch, a charm, and two mounts made to be fixed onto gear: a gem collet and a claw mount). Jewels are fixed onto weapons
+and armour at the jeweller's bench, riveted or soldered by hand ([09](09-Setting-Jewels-on-Gear.md)). A **kitchen** cooks what
+the hunt and the farm bring home - meat, fat, organs, blood, bones, produce, grain, eggs and milk - by hand over a wood fire,
+seasoned and tasted as it cooks, and makes sausages at a butcher's bench, with the heat worked out as it really goes through
+the food; every dish is a course with effects for whoever eats it and goes into the cook's cookbook ([10](10-Kitchen.md)).
 
 | Chapter | What it covers |
 |---|---|
@@ -50,6 +54,8 @@ brooch, a charm).
 | [06 — Scripting and Extending](06-Scripting-and-Extending.md) | `CraftWorkshop`, `CraftStation` requests and their answers, the guard, the guide, the items, events, the hand-skill models, practice, the 3D work places, saving, the networking parts, the conventions of a new work area |
 | [07 — Editor Tools and Testing](07-Editor-Tools-and-Testing.md) | Menus, inspectors, validating a database, the Edit Mode tests |
 | [08 — Multiplayer](08-Multiplayer.md) | Server-authoritative stations, clients following the server's workshop, the bounds on requests, crafted items seen by everyone (in hand, worn, dropped, traded) |
+| [09 — Setting Jewels on Gear](09-Setting-Jewels-on-Gear.md) | Fixing a jewel onto a weapon or a piece of armour at the jeweller's bench: rivets and solder by hand, what it does to leather, wood and the stone, the set gear item (its id, its effects, its name and worth), saving and the network, the limits |
+| [10 — The Kitchen](10-Kitchen.md) | Cooking harvested meat, fat, organs, blood and bones, farm produce, eggs and milk by hand over a wood fire (a pan, a grill, a pot), the heat as it really goes through the food, germs and trichinae, seasoning and tasting, what the cook notices, fresh cheese, dishes named by what the heat did and how they taste, courses and what a meal does, the cookbook with its feats and lessons, sausages at the butcher's bench, dishes as items, saving and the network, the tuning values |
 
 ```mermaid
 flowchart LR

@@ -2,6 +2,7 @@
 using System.Collections;
 using FishNet.Managing;
 using FishNet.Transporting;
+using GameNet.Security;
 using HubWorld;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -33,7 +34,7 @@ namespace GameNet
         [Tooltip("Port of the server.")]
         public ushort defaultPort = NetLaunchOptions.DefaultPort;
 
-        [Tooltip("Most players a server accepts.")]
+        [Tooltip("Most players IN THE WORLD at once. The network library is told to accept a few more connections than this (players who are still logging in): see ConnectionGuardOptions.TransportClientLimit.")]
         [Min(1)] public int maxPlayers = 16;
 
         [Tooltip("Show the start menu when the command line does not choose a mode.")]
@@ -59,6 +60,12 @@ namespace GameNet
 
         /// <summary>The options this process was started with.</summary>
         public NetLaunchOptions Options { get; private set; }
+
+        /// <summary>The address this process connects to as a client (what a first-use server key is remembered under when no key is pinned).</summary>
+        public string ServerAddress => address ?? "";
+
+        /// <summary>The port of the last launch (0 before any).</summary>
+        public int ServerPort => launchedPort;
 
         private NetworkManager manager;
         private bool menuOpen;
@@ -92,6 +99,7 @@ namespace GameNet
             nameText = !string.IsNullOrEmpty(Options.playerName) ? Options.playerName : "Player" + Random.Range(100, 1000);
             if (Options.maxPlayers != 16)
                 maxPlayers = Options.maxPlayers;
+            PersistenceHooks.InWorldCap = () => maxPlayers; // (the guard's pre-authentication ceiling is sized from it)
             if (Options.shardSeed.HasValue)
                 NetShardSeed.Value = Options.shardSeed.Value;
         }
@@ -144,7 +152,9 @@ namespace GameNet
         {
             if (started)
                 return;
-            bool needsCharacter = characterScreens && mode != NetMode.Server && !Application.isBatchMode && !NetAuthority.IsServerBuild;
+            // With accounts (a Persistence Settings asset) the server keeps the characters: they are chosen after logging in, not here.
+            bool serverKeepsCharacters = mode != NetMode.Offline && PersistenceService.IsConfiguredForThisProcess;
+            bool needsCharacter = characterScreens && mode != NetMode.Server && !Application.isBatchMode && !NetAuthority.IsServerBuild && !serverKeepsCharacters;
             if (!needsCharacter || CharacterSession.Current != null)
             {
                 Launch(mode);
@@ -291,9 +301,15 @@ namespace GameNet
             if (transport != null)
             {
                 transport.SetPort(port);
-                transport.SetMaximumClients(maxPlayers);
+                // The library's limit is TWICE what the guard intends to hold (players + the pre-authentication pool, ConnectionGuardOptions.TransportClientLimit): the library must never refuse a newcomer before the guard saw it,
+                // or a few addresses that log in and idle would fill its room and lock every real player out. The guard enforces its own total (MaxTotalConnections, set in PersistenceService) and evicts the oldest idle
+                // character-list connection for a newcomer; a character enters the world only below maxPlayers (NetLogin).
+                transport.SetMaximumClients(ConnectionGuardOptions.TransportClientLimit(maxPlayers));
                 transport.SetClientAddress(mode == NetMode.Client ? address : NetLaunchOptions.DefaultAddress);
             }
+            // The biggest message the server accepts from a client: a call's argument is decoded by the network library before any call limit looks at it (Security Settings > Max Client Message).
+            if (mode == NetMode.Server || mode == NetMode.Host)
+                NetTransportLimits.Apply(manager, SecuritySettings.Active.maxClientMessageKiB * 1024L);
 
             switch (mode)
             {
@@ -375,7 +391,7 @@ namespace GameNet
             }
             else if (args.ConnectionState == LocalConnectionState.Stopped && !manager.ServerManager.Started)
             {
-                status = wasConnected ? "Disconnected from the server."
+                status = wasConnected ? DisconnectedText()
                     : launchedMode == NetMode.Host ? $"Could not start the host on port {launchedPort} (is another game window using it?)."
                     : $"Could not connect to {address}:{launchedPort}.";
                 Debug.Log("[Net] " + status);
@@ -384,6 +400,13 @@ namespace GameNet
                 if (started)
                     StartCoroutine(ReturnToMenu());
             }
+        }
+
+        /// <summary>"Disconnected from the server.", or what the server said when it disconnected this client on purpose (a kick by an operator).</summary>
+        private static string DisconnectedText()
+        {
+            string notice = NetLogin.TakeServerNotice();
+            return string.IsNullOrEmpty(notice) ? "Disconnected from the server." : "Disconnected from the server: " + notice;
         }
 
         private void OnGUI()

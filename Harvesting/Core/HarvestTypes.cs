@@ -126,6 +126,8 @@ public enum HarvestMaterialKind
     Chitin,
     Essence,
     Other,
+    /// <summary>Blood drawn off into vials while the body is still warm: a base for alchemy, a delicacy for a cook. Added after the rest: serialized as numbers.</summary>
+    Blood,
 }
 
 /// <summary>

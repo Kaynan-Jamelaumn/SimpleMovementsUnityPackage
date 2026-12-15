@@ -10,12 +10,30 @@ public interface IHarvestedItem
     string MaterialId { get; }
 }
 
+/// <summary>A harvested item that may be a piece kept with a treatment (salted, smoked, dried, pickled, cooked, embalmed).</summary>
+public interface IHarvestedTreatment
+{
+    /// <summary>The treatment's id in the Harvest Settings ("salted"); empty for a fresh piece.</summary>
+    string TreatmentId { get; }
+}
+
 /// <summary>
-/// What every harvested item shares: the value each copy keeps (<see cref="HarvestItemCode"/>: its quality and marks),
-/// its tooltip lines, its price by quality and what it gives an alchemy vessel.
+/// What every harvested item shares: the value each copy keeps (<see cref="HarvestItemCode"/>: its quality, marks and
+/// freshness), its tooltip lines, its price by quality and what it gives an alchemy vessel.
 /// </summary>
 public static class HarvestedItemInfo
 {
+    /// <summary>The name of a piece of <paramref name="m"/> kept with <paramref name="t"/> ("Salted haunch"); the material's name for none.</summary>
+    public static string TreatedName(HarvestMaterial m, HarvestTreatment t) =>
+        t == null || string.IsNullOrWhiteSpace(t.displayName) ? m.Name : $"{t.displayName.Trim()} {m.Name.ToLowerInvariant()}";
+
+    /// <summary>The description of a piece: the material's (or where it comes from), and for a kept piece what the treatment did.</summary>
+    public static string TreatedDescription(HarvestAnatomyData a, HarvestMaterial m, HarvestTreatment t)
+    {
+        string text = string.IsNullOrWhiteSpace(m.description) ? $"From {(a != null ? HarvestText.Capital(a.Name.ToLowerInvariant()) : "a creature")}." : m.description;
+        return t != null && !string.IsNullOrWhiteSpace(t.description) ? text + " " + t.description.Trim() : text;
+    }
+
     /// <summary>
     /// The value of a copy of <paramref name="instance"/> (0 = none kept): <paramref name="fromTop"/> 0 is the copy used,
     /// sold or shown next (the last of its values), 1 the one after it.
@@ -62,7 +80,17 @@ public static class HarvestedItemInfo
             return;
         lines.Add($"{HarvestText.KindName(m.kind)} · from {(a != null ? HarvestText.Capital(a.Name.ToLowerInvariant()) : "a creature")}");
         if (m.spoilMinutes > 0f)
-            lines.Add($"<color=#9aa0a6>Perishable: on the carcass it starts to turn after about {HarvestText.Minutes(m.spoilMinutes * 0.55)} at 20 °C.</color>");
+        {
+            HarvestSettings st = HarvestDatabase.Instance.Settings;
+            HarvestTreatment kept = item is IHarvestedTreatment tr && !string.IsNullOrEmpty(tr.TreatmentId) ? st.Treatment(tr.TreatmentId) : null;
+            if (kept != null)
+                lines.Add($"<color=#9aa0a6>{kept.displayName}: it keeps about {kept.shelfLife:0.#} times as long.</color>");
+            if (st.spoilInInventory)
+                lines.Add($"<color=#9aa0a6>Perishable: it starts to turn after about {HarvestText.Minutes(HarvestFreshness.LifeMinutes(st, m, kept) * (1.0 - st.spoilingBelow))} " +
+                          $"in a bag at 20 °C{(kept == null ? " (less in the heat, more in the cold); salt, smoke or dry it to keep it" : "")}.</color>");
+            else
+                lines.Add($"<color=#9aa0a6>Perishable: on the carcass it starts to turn after about {HarvestText.Minutes(m.spoilMinutes * (1.0 - st.spoilingBelow))} at 20 °C.</color>");
+        }
         lines.Add($"<color=#{RarityColour(m.Rarity)}>{m.Rarity}</color>");
         // What it is good for, as far as this machine's player knows.
         HarvestSkillData d = HarvestKnowledge.Local != null ? HarvestKnowledge.Local.Data : null;
@@ -104,12 +132,33 @@ public static class HarvestedItemInfo
         string story = HarvestMarksInfo.Story(marks);
         if (story.Length > 0)
             lines.Add($"<color=#c9b38a>{story}.</color>");
+        if (HarvestItemCode.TryDecodeAged(code, out _, out _, out int level))
+            lines.Add(FreshnessLine(instance.itemScriptableObject, level));
         List<int> codes = instance.DurabilityList;
         if (instance.stackCurrent > 1 && codes != null && codes.Count > 1)
         {
             lines.Add($"<color=#9aa0a6>This stack: {HarvestItemCode.Summary(codes)}</color>");
-            lines.Add("<color=#9aa0a6>Pieces of a stack keep their own quality: the next one is shown.</color>");
+            string keeping = HarvestItemCode.FreshnessSummary(codes);
+            if (keeping.Length > 0 && codes.Exists(HarvestItemCode.IsAged))
+                lines.Add($"<color=#9aa0a6>It keeps: {keeping}</color>");
+            lines.Add("<color=#9aa0a6>Pieces of a stack keep their own quality and freshness: the next one is shown.</color>");
         }
+    }
+
+    /// <summary>How fresh a piece of freshness <paramref name="level"/> (0-60) is, and when it starts to turn (at 20 °C: warmer is faster, a cold place slower).</summary>
+    public static string FreshnessLine(ItemSO item, int level)
+    {
+        HarvestFreshnessRules rules = HarvestItemCode.Rules;
+        double f = level / (double)HarvestItemCode.Steps;
+        if (rules.IsSpoiled(f))
+            return "<color=#f0a090>Spoiled: it has rotted.</color>";
+        string percent = $"{f * 100:0}%";
+        if (f < rules.spoilingBelow)
+            return $"<color=#e0b060>Freshness {percent}: starting to turn.</color>";
+        double left = HarvestFreshness.MinutesUntilTurning(level, HarvestAging.LifeMinutes(item));
+        return double.IsInfinity(left)
+            ? $"<color=#9aa0a6>Freshness {percent}.</color>"
+            : $"<color=#9aa0a6>Freshness {percent}: starts to turn in about {HarvestText.Minutes(left)} at 20 °C.</color>";
     }
 
     /// <summary>What a piece of <paramref name="m"/> gives an alchemy vessel (null when it gives nothing).</summary>

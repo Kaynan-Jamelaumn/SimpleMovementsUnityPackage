@@ -236,6 +236,9 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         modes.Add(new CraftTailorMode());
         modes.Add(new CraftLapidaryMode());
         modes.Add(new CraftJewellerMode());
+        modes.Add(new CraftGearSettingMode());
+        modes.Add(new CraftKitchenMode());
+        modes.Add(new CraftSausageMode());
         modes.Add(new CraftAssemblyMode());
         foreach (CraftMode m in modes) m.Attach(this);
         tabSignature = null;

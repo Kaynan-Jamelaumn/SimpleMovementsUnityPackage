@@ -33,7 +33,8 @@ public static class StarterItemLibrary
                 "Creates about 125 weapons with full movesets (hit volumes, chains, charged attacks, slams, effects), 60 armour sets " +
                 "(19 standard, 15 built from bracers, rings, cloaks, belts..., 22 with 2 to 9 pieces and bonuses at any count: full set only, " +
                 "one bonus at 2, 3 or 4, a bonus per piece, up to 5 steps), 144 armour pieces outside any set (some with powers, some with abilities on their key: Acid Blood Burst, Heist, Twin Gates...), " +
-                "about 50 shields and accessories, about 45 potions, foods and drinks, 17 kinds of ammo " +
+                "about 50 shields and accessories, about 45 potions, foods and drinks, 17 kinds of ammo, " +
+                "5 bags (a belt pouch, a herb pouch, a quiver, a backpack, a sack) " +
                 "and the medical items in Resources/SimpleMovements/Items/.../Starter.\n\nItems that already exist are kept as they are.",
                 "Generate", "Cancel"))
             return;
@@ -44,7 +45,7 @@ public static class StarterItemLibrary
     }
 
     /// <summary>Creates every missing item of the library. Returns what was done.</summary>
-    public static Report Generate(bool weapons = true, bool armor = true, bool consumables = true)
+    public static Report Generate(bool weapons = true, bool armor = true, bool consumables = true, bool containers = true)
     {
         var r = new Report();
         if (weapons) Weapons(r);
@@ -54,6 +55,7 @@ public static class StarterItemLibrary
             Accessories(r);
         }
         if (consumables) Consumables(r);
+        if (containers) Containers(r);
         AssetDatabase.SaveAssets();
         InjuryEditorTools.RegisterInItemDatabase(r.items);
         if (consumables && InjurySettings.IsEnabled)
@@ -1532,6 +1534,61 @@ public static class StarterItemLibrary
         new AmmoSpec { name = "Silver Bullets", description = "Blessed silver, for the undead.", type = "Bullet", damage = 1.1f, stack = 30, weight = 0.03f, price = 5f, element = ElementType.Holy },
         new AmmoSpec { name = "River Pebbles", description = "Smooth sling stones.", type = "Stone", damage = 0.9f, stack = 40, weight = 0.08f, price = 0f, form = DamageForm.Blunt },
     };
+
+    // ================================================================== bags and containers
+    private struct Bag
+    {
+        public string name, description;
+        public int slots, maxItems, largestW, largestH;
+        public ContainerKinds holds;
+        public bool takesContainers;
+        public ContainerWear worn;
+        public float weight, price;
+    }
+
+    // Starting values for play, to tune: how many stacks a bag holds and what it weighs are the game's choice, not measurements.
+    // The one real figure is the quiver's 24: English archers were issued arrows by the sheaf, and a sheaf was 24 arrows.
+    private static Bag[] BagList() => new[]
+    {
+        new Bag { name = "Belt Pouch", description = "A small leather pouch worn on the belt, for coins, herbs and odds and ends.", slots = 4, largestW = 1, largestH = 1,
+                  holds = ContainerKinds.Everything, takesContainers = false, worn = ContainerWear.Carried, weight = 0.2f, price = 4f },
+        new Bag { name = "Herb Pouch", description = "A linen pouch for gathered herbs, roots, cuts and small flasks.", slots = 6, largestW = 1, largestH = 1,
+                  holds = ContainerKinds.Food | ContainerKinds.Materials | ContainerKinds.Potions, takesContainers = false, worn = ContainerWear.Carried, weight = 0.15f, price = 5f },
+        new Bag { name = "Quiver", description = "A leather quiver worn on the back. It takes a sheaf: 24 arrows or bolts.", slots = 2, maxItems = 24, largestW = 1, largestH = 3,
+                  holds = ContainerKinds.Ammunition, takesContainers = false, worn = ContainerWear.Back, weight = 0.6f, price = 10f },
+        new Bag { name = "Backpack", description = "A canvas pack on two straps. Pouches go in it too.", slots = 12, largestW = 2, largestH = 3,
+                  holds = ContainerKinds.Everything, takesContainers = true, worn = ContainerWear.Back, weight = 1.2f, price = 25f },
+        new Bag { name = "Sack", description = "A rough hemp sack for produce, meat and anything else that is not fragile.", slots = 8, largestW = 2, largestH = 2,
+                  holds = ContainerKinds.Everything, takesContainers = false, worn = ContainerWear.Carried, weight = 0.4f, price = 2f },
+    };
+
+    private static void Containers(Report r)
+    {
+        string folder = SMAssetsEditor.Folder($"{SMAssets.Containers}/{Sub}");
+        foreach (Bag b in BagList())
+        {
+            string path = $"{folder}/{SMAssetsEditor.CleanFileName(b.name)}.asset";
+            if (Exists<ContainerSO>(path, r))
+                continue;
+            var item = ScriptableObject.CreateInstance<ContainerSO>();
+            AssetDatabase.CreateAsset(item, path);
+            var so = new SerializedObject(item);
+            so.FindProperty("name").stringValue = b.name;
+            so.FindProperty("description").stringValue = b.description;
+            so.FindProperty("itemType").enumValueIndex = (int)ItemType.Container;
+            so.FindProperty("stackMax").intValue = 1;
+            so.FindProperty("weight").floatValue = b.weight;
+            so.FindProperty("price").floatValue = b.price;
+            so.FindProperty("slots").intValue = b.slots;
+            so.FindProperty("maxItems").intValue = b.maxItems;
+            so.FindProperty("largestItem").vector2IntValue = new Vector2Int(b.largestW, b.largestH);
+            so.FindProperty("holds").intValue = (int)b.holds;
+            so.FindProperty("takesContainers").boolValue = b.takesContainers;
+            so.FindProperty("worn").enumValueIndex = (int)b.worn;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            Made(item, r, $"Container: {b.name}");
+        }
+    }
 
     // ================================================================== helpers
     private static bool Exists<T>(string path, Report r) where T : UnityEngine.Object

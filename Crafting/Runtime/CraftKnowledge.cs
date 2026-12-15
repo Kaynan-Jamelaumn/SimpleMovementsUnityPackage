@@ -140,6 +140,27 @@ public class CraftKnowledge : MonoBehaviour
         MarkDirty();
     }
 
+    /// <summary>
+    /// A dish served at the hearth (<see cref="CraftKitchenServe"/>): filed in the cookbook (a new dish, the best one yet, feats done),
+    /// the lessons its mistakes teach learnt as insights, and practised - a dish is finished work in cookery (<see cref="CraftCookbook.Record"/>).
+    /// Fat poured off teaches only its lesson (it is no dish).
+    /// </summary>
+    public void Cooked(CraftDishServing served)
+    {
+        if (served?.dish == null)
+            return;
+        CraftMasterySettings ms = MasterySettings ?? new CraftMasterySettings();
+        CraftCookRecord record = CraftCookbook.Record(Data.kitchen ??= new CraftCookbookData(), served, DateTime.UtcNow.Ticks, ms.perItem, ms.repeatsHalve, ms.perInsight);
+        foreach (string line in record.lines)
+            Report(line);
+        if (served.review != null)
+            foreach (string lesson in served.review.lessons)
+                Report(CraftJournal.Learn(Data, lesson, ms, CraftDiscipline.Cookery));
+        if (record.experience > 0)
+            Practised(CraftDiscipline.Cookery, record.experience, false, served.dish.form != CraftDishForm.RenderedFat, ms);
+        MarkDirty();
+    }
+
     private void Report(string learnt, bool changed = false)
     {
         if (string.IsNullOrEmpty(learnt))
@@ -189,6 +210,12 @@ public class CraftKnowledge : MonoBehaviour
     /// </summary>
     public static bool FollowsServer => GameNet.NetAuthority.IsNetworked && !GameNet.NetAuthority.IsServer;
 
+    /// <summary>
+    /// This character's journal is NOT kept in a file here: a client follows the server, and with a character database (<see cref="GameNet.PersistenceHooks.ServerManaged"/>) it is the "knowledge" section of the character's
+    /// record (one source of truth: a file keyed by the character's name would be a second one, and a new character of that name would pick up the old file).
+    /// </summary>
+    private static bool NoDiskFile => FollowsServer || GameNet.PersistenceHooks.KnowledgeInRecord;
+
     /// <summary>A network client: the journal as the server has it.</summary>
     public void ReceiveFromServer(string json)
     {
@@ -201,7 +228,7 @@ public class CraftKnowledge : MonoBehaviour
 
     private void Update()
     {
-        if (!dirty || !saveToDisk || FollowsServer)
+        if (!dirty || !saveToDisk || NoDiskFile)
             return;
         saveTimer += Time.unscaledDeltaTime;
         if (saveTimer >= 3f)
@@ -242,7 +269,7 @@ public class CraftKnowledge : MonoBehaviour
     {
         dirty = false;
         saveTimer = 0f;
-        if (data == null || !saveToDisk || FollowsServer)
+        if (data == null || !saveToDisk || NoDiskFile)
             return;
         try
         {
@@ -259,7 +286,7 @@ public class CraftKnowledge : MonoBehaviour
     private void Load()
     {
         data = new CraftJournalData();
-        if (!saveToDisk || FollowsServer)
+        if (!saveToDisk || NoDiskFile)
             return;
         try
         {

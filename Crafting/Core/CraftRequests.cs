@@ -43,6 +43,23 @@ public enum CraftRequestKind : byte
     RipCut,
     /// <summary>Tries a finished item carried in the bag (<c>itemId</c>: its runtime id) at the bench: what it is shows, on the item and in the journal.</summary>
     InspectItem,
+    /// <summary>
+    /// Fixes a jewel from the bag onto a piece of gear from the bag (the jeweller's bench): <c>i0</c> = the step
+    /// (<see cref="CraftGearWork"/>) - laying them on the bench (<c>itemId</c> the gear, <c>id</c> the jewel, <c>i1</c> the place,
+    /// <c>i2</c> the method), a blow on rivet <c>i1</c> (<c>a</c> = 4 × the hammer's charge), flux (<c>a</c> covered), the torch
+    /// (<c>a</c> = the heat), done, or stop.
+    /// </summary>
+    FixToGear,
+    /// <summary>
+    /// The kitchen (a station that is a kitchen): <c>i0</c> = the step (<see cref="CraftCookStep"/>) - at the hearth: a vessel on the
+    /// fire (<c>i1</c>), food from the bag on it (<c>itemId</c>, <c>count</c> copies, <c>i1</c> the cut), wood on the fire
+    /// (<c>id</c> the fuel), the vessel's height (<c>a</c> metres), a piece (<c>i1</c>) flipped, rested, pressed or cut open, the
+    /// lid (<c>flag</c>), water (<c>a</c> litres), a stir, a drop of water, and serving; at the butcher's bench: food laid out
+    /// (<c>itemId</c>, <c>count</c>, <c>i1</c> its part), the cold box (<c>a</c> minutes), the grinder (<c>i1</c> the plate,
+    /// <c>a</c> the speed), salt (<c>a</c> per cent), kneading (<c>i1</c> strokes), stuffing (<c>a</c> pressure), links (<c>a</c>
+    /// kg), done, or stop.
+    /// </summary>
+    Cook,
 }
 
 /// <summary>

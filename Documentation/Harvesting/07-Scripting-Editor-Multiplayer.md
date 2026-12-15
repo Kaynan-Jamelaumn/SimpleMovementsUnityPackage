@@ -118,9 +118,15 @@ HarvestOutcome outcome = HarvestResolver.Resolve(bear, rules, carcass, result, m
 
 * `HarvestItems.ItemFor(anatomy, material)` — the item of a material: the database's bound asset, else the item made at
   runtime with the id `harvest:<creature>/<material>` (every machine makes the same item from the same id; saves, the
-  network and the Item Database resolve it). `HarvestItems.Codes(item, count, quality, marks)` — the per-copy values.
+  network and the Item Database resolve it). A piece kept with a treatment has the id `harvest:<creature>/<material>~<treatment>`
+  (`HarvestItems.Treated(item, "salted")`). `HarvestItems.Codes(item, count, quality, marks)` — the per-copy values; with a
+  trailing `freshness` argument a piece that spoils gets an aged value that goes on spoiling in the inventory.
 * `HarvestedItemInfo.QualityOf(stack)`, `HarvestItemCode.TryDecode(code, out quality, out marks)` — the quality and
-  marks of the next copy of a stack.
+  marks of the next copy of a stack (freshness already taken into the quality); `HarvestItemCode.TryDecodeAged`,
+  `FreshnessOf`, `LevelOf` — a piece's freshness.
+* **Spoilage and preservation**: `HarvestAging`, `HarvestFreshness`, `HarvestPreservation`, `HarvestFreshnessService`
+  (`Advance(minutes)` for time skips), `PreservingStorage` (`Configure`, `Process`), `IItemTimeAging` — see
+  [08 — Spoilage and Preservation](08-Spoilage-and-Preservation.md#scripting).
 * `HarvestKnowledge.For(player)` — a player's skills (`Data`, `Gain`, `Export`/`Import`, the `Learnt` event).
 * `HarvestToolkit.For(player)` — the tools a player has right now; `HarvestToolkit.Wear(player, toolId)`.
 
@@ -132,12 +138,13 @@ HarvestOutcome outcome = HarvestResolver.Resolve(bear, rules, carcass, result, m
 | **Body parts** | `BodyPartController` locates hits (now also along long bodies: a part's *Length Range*); harvestable mobs without body parts get a profile made from their anatomy (`HarvestBodyParts`). |
 | **Mob death** | `MobStatusController` asks `IDeathRemovalHandler`s before removing a body: the creature keeps it. |
 | **Loot** | The Item Drop Manager skips its Mob tables for an `IMobLootProvider` that replaces them. |
-| **Inventory** | Pieces go in with one value per copy (`InventoryManager.AddItem(item, count, codes)`); what does not fit is dropped with its values. |
+| **Inventory** | Pieces go in with one value per copy (`InventoryManager.AddItem(item, count, codes)`); what does not fit is dropped with its values. Each copy's value carries its quality, marks **and freshness**, so pieces go on spoiling in the bag, in chests and on the ground (`HarvestFreshnessService`), and a chest can keep them (`PreservingStorage`) — [08](08-Spoilage-and-Preservation.md). |
+| **Persistence** | A character's harvested stacks keep their values across saves; one coming back after time away is caught up by `IItemTimeAging.AgeAway`, from the time its Location section was saved (`CharacterSections.RestoreInventory`, `PlayerPersistence`). Carcasses are still not saved. |
 | **Merchants** | Harvested items are `IItemInstanceValue`s: merchants pay for each copy by its quality (`MerchantPricing`). |
 | **Crafting** | A hide with a *Craft Hide* becomes a raw hide piece of the crafting system (`HarvestHides`), every cell as it came off — holes, burns, tears, nicks, flesh left on, rot — ready for the fleshing beam. |
 | **Alchemy** | Materials with alchemy releases are `IAlchemyIngredient`s: organs, glands and fat go into vessels and give their substances. |
-| **Food** | Edible materials are consumables (`HarvestedFoodSO`): one copy per bite, sating by quality; spoiled or poisoned ones hardly. |
-| **Weather** | The carcass spoils at the Weather System's temperature where it lies. |
+| **Food** | Edible materials are consumables (`HarvestedFoodSO`): one copy per bite, sating by quality; spoiled or poisoned ones hardly, and they make whoever eats them sick. A kept piece is its own item that sates by its treatment's *Food* (embalmed pieces sate nothing). |
+| **Weather** | The carcass spoils at the Weather System's temperature where it lies; so do the pieces in the bag, in a chest and on the ground, each at its own position. |
 | **Animal Husbandry** | Farm animals are butchered here: their carcasses are laid out from code (`LayOut`) with how they were raised (`rearing`) and how they died (`cause`), and only their owner may work them (`AccessCheck`). The six farm anatomies are built in. |
 | **Experience** | A share of the harvesting experience goes to the character's `ExperienceManager`. |
 | **Interaction** | The carcass is an `IInteractable` (verb *Harvest*); the window is an `IExclusivePanel` of the inventory. |
@@ -156,12 +163,16 @@ HarvestOutcome outcome = HarvestResolver.Resolve(bear, rules, carcass, result, m
 | **Create Items** | An item asset (with its icon) for every material of every creature, bound in the database; older generated models without a pickup collider are repaired. |
 | **Validate Harvest Database** | Logs every problem: each creature, the item bindings, the hides the tannery lacks, the substances alchemy does not know. |
 | **Add Harvested Hides to the Crafting Database** | Adds the built-in hides the creatures give that the project's Crafting Database lacks. |
+| **Create Preserving Storage ▸ …** | A salting barrel, smokehouse, drying rack, brine crock, cooking pot, embalming vat, cold cellar or freezer at the Scene view's pivot: a chest (a `Storage` with the preset's slots) with a Preserving Storage already set up and a placeholder model to replace. Undoable. |
+| **Make Selected Chest Preserving** | Adds a Preserving Storage (a salting barrel's set-up) to the chests in the selected scene objects or prefab assets, and says what it did. |
 | **Help** | Opens this documentation. |
 
-Inspectors: the **Harvest Database** (summary, problems, buttons for the assets above), a **Creature Anatomy** (*Start
+Inspectors: the **Harvest Database** (summary, problems, buttons for the assets above, and *Add Built-in Treatments* when
+the Treatments list lacks the built-in six), a **Creature Anatomy** (*Start
 From*, a drawing of the body by tissue, its weak points and materials, its problems), a **Harvestable Creature** (a
 creature popup, its problems — none for a body laid out from code, `IHarvestLaidOutBody` — the network hint, and in Play
-mode its live state with *Open Carcass Window* and *Kill*).
+mode its live state with *Open Carcass Window* and *Kill*), a **Preserving Storage** (what it does under the project's
+settings, warnings for an unknown treatment, a chest with no slots or *Spoil In Inventory* off, and an *Apply Preset* menu).
 The **Project Validator** checks the database and offers to add missing hides to the Crafting Database; *Make Selected
 Prefab Networked ▸ Mob* adds a NetCarcass to harvestable mobs, and the network prefab check reports one that has none.
 
@@ -210,6 +221,11 @@ sequenceDiagram
   owner key never leaves the server), so its prompt may still show.
 * **A body laid out from code** (`LayOut`, a farm animal's carcass) carries its anatomy only in its condition: clients
   find the anatomy there by its id, so every machine needs the same Harvest Database creatures.
+* **Blood** is a harvest like any other: the server plans it (the cut across the throat, one stage per vial), holds the result
+  to the plan and gives the vials; *bled* is kept with the carcass, like *gutted*.
+* **Spoiling and treating pieces are server-side** (`HarvestFreshnessService` runs where the rules run; a Preserving Storage
+  works only there). **No new network messages (RPCs) were added**: the per-copy values already replicate with the inventory,
+  and an owner sees a piece turn through the inventory's slow refresh. See [08 — Multiplayer](08-Spoilage-and-Preservation.md#multiplayer).
 
 ## Tests
 
@@ -221,12 +237,17 @@ sequenceDiagram
 | `HarvestingMinigameTests` | Every built-in material can be planned, inside the work surface, the same way every time; skill and tools widen the margins; no blade, no cut; plans follow the chosen pieces; hidden finds are not drawn; each game played by scripted hands (careful hands do clean work; careless ones tear, spill, snap, splinter and crack); the server's check of a result; careful play is never taken for rushing. |
 | `HarvestingNetworkTests` | The carcass reaches clients whole and keeps in step; the server's plan reaches the client and holds what it plays; both sides plan the same; results, reports and skills survive JSON. |
 | `HarvestingRuntimeTests` | Every material is an item made from its id; pieces keep their quality and marks; skinned hides become tannery hides of the right size; body parts come from the anatomy and lead back to it; materials feed substances alchemy knows; each tool preset does best what it is made for. |
+| `HarvestingFreshnessTests` | *(plain C#: also run outside Unity)* A piece's value with its freshness (round trips, the largest value fits an int, plain values unchanged, time marks follow from the level); what freshness does to quality and marks; shelf life = Spoil Minutes × scale × treatment; temperature (twice as fast in the warm, stopped in the frost); time away by the share and the cap; how a stack ages (the levels lost follow the time passed, many short passes cost as much as one long one, identical pieces age together, a spoiled piece stays at the bottom, quality and marks untouched); the built-in treatments, what each works on and only on pieces that can be saved, treating keeps freshness and costs quality, kept pieces spoil in proportion slower; item ids with a treatment; a station's work (about a batch each run, the same whatever the length of the passes, no time saved up, no more than one run caught up, zero minutes treats everything). |
+| `HarvestingPartsTests` | *(plain C#: also run outside Unity)* Blood vials follow the body's mass; every built-in blood is drawn into vials before it clots and is not in the cavity; drawing most of it bleeds the carcass and its meat keeps longer, bled and gutted slow it together and a soiled body hastens it; the bleed plan (cut the throat, then fill each vial by hand; the first vial opens the throat for the rest; across the neck or the blood's region); bigger bodies give more cuts; the tenderloin and suet need the body open; the trimmings wait for the main cuts; the Achilles tendon and neck ligament; marrow by sawing the long bones; blood can be dried, cooked or embalmed, not salted, smoked or pickled. |
+| `HarvestingAgingRuntimeTests` | *(Unity side; **not yet run in Unity**)* Only what spoils is aged and a kept piece keeps longer; a kept piece is its own item made from its id, priced and weighed by its treatment; pieces from a carcass start with its freshness; aging a stack changes its pieces and gives the missing ones a value; a character back from time away is caught up by the settings' share; a salting barrel keeps a whole stack where it lies, a batch of two moves two pieces to a free slot, pieces too far gone stay, a chest with no room keeps nothing it would have to move, other items and other treatments are left alone; every preset keeps something or slows spoiling; creating a preset makes a chest that keeps, and making a chest preserving is idempotent. |
 | `HarvestRearingTests` | How an animal was raised scales the quality of every piece (a body that names no rearing, or an older save's 0, is judged as before; never below ×0.3); the farm anatomies validate with no errors or warnings, name no mob types, have pelts the size of their tannery hides and plan every material; a farm animal's remains show in its carcass (lean, tainted, a soiled gut) and a neglected cow's tannery hide is worse than a well-raised one's; the carcass lies outside the fence away from the feeder and the trough; only its owner may work it; the hours it lay dead spoil it. |
 
 ## Known limitations
 
-* Harvested pieces keep the freshness they had when taken (*spoiling*, *spoiled*): they do not keep spoiling in the
-  inventory.
+* Harvested pieces **go on spoiling in the inventory** (bag, chests, ground) unless kept — and what that does not cover
+  (a chest keeps only while closed and needs a free slot, there is no "salt this stack" action in the bag, chests and ground
+  items are not caught up for server downtime, a piece's temperature is the outdoor weather at its position, nothing has been run in Unity yet)
+  is listed in [08 — Known limitations](08-Spoilage-and-Preservation.md#known-limitations).
 * Like brewed potions, a stack's per-copy values do not survive a merchant's resale: copies bought back from a merchant
   carry no value and count as unknown quality (60%, *Good*). A player-to-player trade keeps them.
 * The practice carcass's body and the generated icons are placeholders built from primitives: give creatures your own

@@ -24,9 +24,19 @@ namespace GameNet
         private InventorySnapshot lastSnapshot;
         private bool clientDefinitionsHooked;
 
+        /// <summary>
+        /// The owner asks for the definition of every runtime item it meets and does not know (Ask, below), each id at most once every <see cref="DefinitionRetry"/> seconds: a first login with a bag of crafted items asks
+        /// for all of them in one go (a bag lists up to <see cref="InventoryNetRules.MaxSlotsPerArea"/> slots, a few dozen are plausible, so 96 at once), and from then on only for an item it has not seen (a few an hour of
+        /// play, a handful when it walks into a crowd of players wielding forged weapons). Eight a second sustained is far above that; what does not fit is simply asked again five seconds later, and a run of such drops
+        /// is a weak strike (0.1). The payload is one item id.
+        /// </summary>
+        private static readonly RpcId DefinitionRpc = NetRpcGuard.Define("inventory.definition", burst: 96, perSecond: 8, strikeOnDeny: 0.1, maxPayloadBytes: InventoryNetRules.MaxItemIdLength);
+
+        /// <summary>Runtime item ids one owner can be remembered to have been sent (to push them again when they change): bounded, so asking for many ids cannot grow the set without limit.</summary>
+        private const int MaxDefinedForOwner = 4096;
+
         // Server
         private readonly HashSet<string> definedForOwner = new HashSet<string>(StringComparer.Ordinal);
-        private WeaponNetMath.RateLimiter definitionLimiter = new WeaponNetMath.RateLimiter(40f, 80f);
         private int definitionTransfer;
         private bool serverDefinitionsHooked;
 
@@ -119,7 +129,9 @@ namespace GameNet
         [ServerRpc]
         private void CmdItemDefinition(string id)
         {
-            if (string.IsNullOrEmpty(id) || id.Length > InventoryNetRules.MaxItemIdLength || !definitionLimiter.TryTake(Time.unscaledTime))
+            if (!NetRpcGuard.Enter(this, null, DefinitionRpc, id != null ? id.Length : 0))
+                return;
+            if (string.IsNullOrEmpty(id) || id.Length > InventoryNetRules.MaxItemIdLength)
                 return;
             SendDefinition(id);
         }
@@ -132,8 +144,13 @@ namespace GameNet
             string definition = ItemDatabase.ExportRuntime(id);
             if (string.IsNullOrEmpty(definition))
                 return; // unknown here, or every machine makes it itself
-            definedForOwner.Add(id);
-            List<byte[]> parts = NetPayload.Split(NetPayload.Pack(definition));
+            byte[] packed = NetPayload.Pack(definition);
+            // Over the connection's output budget the definition is not sent (nothing is queued): the client asks again after DefinitionRetry seconds, and a change is pushed again when the item changes.
+            if (!NetPayloadBudget.TrySpend(owner, packed.Length))
+                return;
+            if (definedForOwner.Count < MaxDefinedForOwner || definedForOwner.Contains(id))
+                definedForOwner.Add(id);
+            List<byte[]> parts = NetPayload.Split(packed);
             int transfer = ++definitionTransfer;
             for (int i = 0; i < parts.Count; i++)
                 TargetItemDefinition(owner, id, transfer, (short)i, (short)parts.Count, parts[i]);
@@ -153,7 +170,8 @@ namespace GameNet
                 return;
             if (!definitionParts.Add(transfer, index, count, part, out byte[] whole))
                 return;
-            if (NetPayload.TryUnpack(whole, out string definition) && ItemDatabase.ImportRuntime(id, definition) == null)
+            // an item waiting for what it is made of (set gear before its crafted gear arrived) is made as soon as that comes
+            if (NetPayload.TryUnpack(whole, out string definition) && ItemDatabase.ImportRuntime(id, definition) == null && !ItemDatabase.WaitingForParts(id))
                 Debug.LogWarning($"[Inventory] The server's definition of '{id}' could not be used by this build.", this);
         }
     }

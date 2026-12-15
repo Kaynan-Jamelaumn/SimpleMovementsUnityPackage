@@ -834,6 +834,10 @@ public class SoilField : MonoBehaviour, IInteractable
         if (Mirror) result = FarmResult.Fail("This field follows the server.");
         else if (player == null) result = FarmResult.Fail("Nobody to do it.");
         else if ((denied = Denied(player, request.kind)) != null) result = FarmResult.Fail(denied);
+        // With a character database the soil (its own file, written on the world's cadence) and the character record cannot be put in order yet: a harvest or a sowing could be doubled or lost by a crash between the two
+        // writes, so the work that moves items is refused for characters of the database unless the operator accepted that (Persistence Settings > Allow Unordered Flows). Looking at the soil stays possible.
+        else if (request.kind != FarmActionKind.Inspect && request.kind != FarmActionKind.Measure && request.kind != FarmActionKind.Label
+                 && (denied = GameNet.PersistenceHooks.UnorderedFlow(player)) != null) result = FarmResult.Fail(denied);
         // The spot is checked before anything is loaded: a request from afar never wakes a sleeping garden.
         else if ((Local(player.transform.position) - request.spot).magnitude > Settings.workRange + 0.75f) result = FarmResult.Fail("That is out of reach.");
         else if (unreadable) result = FarmResult.Fail(UnreadableText);

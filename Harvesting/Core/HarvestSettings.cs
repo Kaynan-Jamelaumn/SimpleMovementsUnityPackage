@@ -129,10 +129,31 @@ public class HarvestSettings
     public float freezingPoint = 0f;
     [Tooltip("A gutted carcass's meat and hide spoil this much slower (× the speed).")]
     [Range(0.1f, 1f)] public float guttedSpoilFactor = 0.6f;
+    [Tooltip("A bled carcass's meat and hide spoil this much slower (× the speed): the blood is drawn off into vials soon after death.")]
+    [Range(0.3f, 1f)] public float bledSpoilFactor = 0.85f;
     [Tooltip("A ruptured gut in the body makes the meat spoil this much faster.")]
     [Min(1f)] public float soiledSpoilFactor = 1.5f;
     [Tooltip("Freshness below which a piece is 'starting to turn'.")]
     [Range(0f, 1f)] public float spoilingBelow = 0.45f;
+
+    [Header("Spoiling in the inventory")]
+    [Tooltip("Harvested pieces that spoil keep spoiling in the bag, in chests and on the ground, unless they are kept (a treatment, a cold " +
+             "or preserving container). Off: they only spoil on the carcass, as before.")]
+    public bool spoilInInventory = true;
+    [Tooltip("A piece's shelf life in the inventory is its material's Spoil Minutes × this (the carcass's own clock is unchanged). 1 = the " +
+             "carcass's clock; more lets a hunter carry the catch home. A tuning default, not a measurement: set what your game needs.")]
+    [Min(0.1f)] public float inventoryShelfLifeScale = 3f;
+    [Tooltip("Seconds between the passes that age pieces in bags, chests and on the ground (where the rules run). Shorter is smoother, " +
+             "longer is cheaper; the result is the same.")]
+    [Range(5f, 600f)] public float agingPassSeconds = 30f;
+    [Tooltip("The share of the time a character is away (logged out) that counts as spoiling time for what it carries. 0 = nothing " +
+             "spoils while it is away; 1 = real time.")]
+    [Range(0f, 1f)] public float offlineSpoilShare = 0.5f;
+    [Tooltip("Most hours of being away that count (a character back after a month does not find everything rotten twice over). 0 = none.")]
+    [Min(0f)] public float offlineSpoilMaxHours = 72f;
+    [Tooltip("The ways of keeping pieces from spoiling (salted, smoked, dried...). Empty = the built-in ones. A kept piece is a separate " +
+             "item that spoils this many times slower (its Shelf Life) and is worth, weighs and feeds differently.")]
+    public List<HarvestTreatment> treatments = new List<HarvestTreatment>();
 
     [Header("Quality and yield")]
     [Tooltip("How much freshness counts: quality × (1 - this + this × freshness).")]
@@ -219,6 +240,23 @@ public class HarvestSettings
     /// <summary>Experience from level <paramref name="level"/> to the next.</summary>
     public float XpToNext(int level) => xpFirstLevel * (float)Math.Pow(xpGrowth, Math.Max(0, level));
 
+    /// <summary>The treatment with this id (the list's, else the built-in one), or null.</summary>
+    public HarvestTreatment Treatment(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            return null;
+        string key = id.Trim();
+        if (treatments != null)
+            foreach (HarvestTreatment t in treatments)
+                if (t != null && string.Equals(t.id, key, StringComparison.OrdinalIgnoreCase))
+                    return t;
+        return HarvestPreservation.Builtin(key);
+    }
+
+    /// <summary>What freshness does to a piece's quality and marks, from these settings.</summary>
+    public HarvestFreshnessRules FreshnessRules() =>
+        new HarvestFreshnessRules { weight = freshnessWeight, spoilingBelow = spoilingBelow, spoiledAtOrBelow = HarvestFreshnessRules.Default.spoiledAtOrBelow };
+
     // ------------------------------------------------------------------ defaults
     /// <summary>The built-in rules.</summary>
     public static HarvestSettings Defaults()
@@ -226,7 +264,18 @@ public class HarvestSettings
         var s = new HarvestSettings();
         s.forms = DefaultForms();
         s.elements = DefaultElements();
+        s.treatments = HarvestPreservation.Defaults();
         return s;
+    }
+
+    /// <summary>Adds the built-in treatments this one is missing (after an upgrade). Returns how many.</summary>
+    public int AddMissingTreatments()
+    {
+        int n = 0;
+        treatments ??= new List<HarvestTreatment>();
+        foreach (HarvestTreatment d in HarvestPreservation.Defaults())
+            if (!treatments.Exists(t => t != null && string.Equals(t.id, d.id, StringComparison.OrdinalIgnoreCase))) { treatments.Add(d); n++; }
+        return n;
     }
 
     /// <summary>Adds the built-in form and element responses this one is missing (after an upgrade). Returns how many.</summary>

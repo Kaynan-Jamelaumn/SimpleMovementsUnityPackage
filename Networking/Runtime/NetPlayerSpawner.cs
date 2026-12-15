@@ -25,10 +25,17 @@ namespace GameNet
         /// <summary>A player was spawned for a client (server side).</summary>
         public event Action<NetworkConnection, NetworkObject> PlayerSpawned;
 
+        /// <summary>
+        /// Set by the persistence layer (<see cref="NetLogin"/>): may this connection have its player now - has it logged in and chosen a
+        /// character? Null = always (no accounts). While the server keeps accounts and nothing answers, nobody is spawned.
+        /// </summary>
+        public Func<NetworkConnection, bool> SpawnGate;
+
         private NetworkManager manager;
         private NetRealmScenes realmScenes;
         private int spawnIndex;
         private readonly HashSet<int> spawning = new HashSet<int>();
+        private readonly HashSet<int> waitingForGate = new HashSet<int>();
 
         private void Awake()
         {
@@ -57,7 +64,24 @@ namespace GameNet
         private void OnClientLeft(NetworkConnection conn)
         {
             if (conn != null)
+            {
                 spawning.Remove(conn.ClientId);
+                waitingForGate.Remove(conn.ClientId);
+            }
+        }
+
+        /// <summary>
+        /// The persistence layer says the connection may have its player now (it chose a character): spawned at once if the client is
+        /// already in the City, else as soon as it gets there.
+        /// </summary>
+        public void SpawnNowIfWaiting(NetworkConnection conn)
+        {
+            if (conn == null)
+                return;
+            // either it was waiting at the gate, or it is already in the City from an earlier character (it left the world to the list and came back)
+            bool waited = waitingForGate.Remove(conn.ClientId);
+            if (waited || (realmScenes != null && realmScenes.IsInCity(conn)))
+                OnClientEnteredCity(conn);
         }
 
         private void OnClientEnteredCity(NetworkConnection conn)
@@ -66,6 +90,13 @@ namespace GameNet
                 return;
             if (NetObjects.PlayerOf(conn) != null || spawning.Contains(conn.ClientId))
                 return; // already has a player (it came back to the city)
+            // With accounts a player exists only for a character the server has loaded for this connection.
+            if (PersistenceHooks.ServerManaged && (SpawnGate == null || !SpawnGate(conn)))
+            {
+                waitingForGate.Add(conn.ClientId);
+                return;
+            }
+            waitingForGate.Remove(conn.ClientId);
             if (playerPrefab == null)
             {
                 Debug.LogError("[Net] Net Player Spawner has no player prefab.", this);

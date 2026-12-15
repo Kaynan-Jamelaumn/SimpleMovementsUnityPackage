@@ -49,18 +49,45 @@ public static class HarvestItems
 
     public static string IdOf(string anatomy, string material) => IdPrefix + anatomy + "/" + material;
 
-    /// <summary>The item of a runtime id ("harvest:bear/claws"), or null when the database has no such material.</summary>
+    /// <summary>
+    /// The id of a piece kept with a treatment ("harvest:deer/haunch~salted"): its own item, so kept and fresh pieces never share a
+    /// stack. The plain id for no treatment.
+    /// </summary>
+    public static string IdOf(string anatomy, string material, string treatment) =>
+        HarvestPreservation.TreatedId(IdOf(anatomy, material), treatment);
+
+    /// <summary>
+    /// The item of a runtime id ("harvest:bear/claws", "harvest:deer/haunch~salted"), or null when the database has no such
+    /// material (or no such treatment, or the treatment does not work on it).
+    /// </summary>
     public static ItemSO Resolve(string id)
     {
         if (!IsHarvestId(id))
             return null;
-        string rest = id.Substring(IdPrefix.Length);
+        string rest = HarvestPreservation.SplitTreatment(id.Substring(IdPrefix.Length), out string treatmentId);
         int slash = rest.IndexOf('/');
         if (slash <= 0)
             return null;
         HarvestAnatomyData a = HarvestDatabase.Instance.Anatomy(rest.Substring(0, slash));
         HarvestMaterial m = a?.Material(rest.Substring(slash + 1));
-        return m != null ? Made(a, m) : null;
+        if (m == null)
+            return null;
+        if (treatmentId.Length == 0)
+            return Made(a, m, null);
+        HarvestTreatment t = HarvestDatabase.Instance.Settings.Treatment(treatmentId);
+        return t != null && m.spoilMinutes > 0f && t.Applies(m.kind) ? Made(a, m, t) : null;
+    }
+
+    /// <summary>
+    /// The piece <paramref name="fresh"/> becomes when kept with the treatment <paramref name="treatmentId"/>: the same material,
+    /// as its own item. Null when <paramref name="fresh"/> is not a harvested piece, does not spoil, or the treatment does not
+    /// work on it.
+    /// </summary>
+    public static ItemSO Treated(ItemSO fresh, string treatmentId)
+    {
+        if (!(fresh is IHarvestedItem h) || string.IsNullOrEmpty(treatmentId))
+            return null;
+        return Resolve(IdOf(h.AnatomyId, h.MaterialId, treatmentId));
     }
 
     /// <summary>
@@ -72,32 +99,50 @@ public static class HarvestItems
         if (a == null || m == null)
             return null;
         ItemSO bound = HarvestDatabase.Instance.BoundItem(a.id, m.id);
-        return bound != null ? bound : Made(a, m);
+        return bound != null ? bound : Made(a, m, null);
     }
 
-    private static ItemSO Made(HarvestAnatomyData a, HarvestMaterial m)
+    private static ItemSO Made(HarvestAnatomyData a, HarvestMaterial m, HarvestTreatment t)
     {
-        string id = IdOf(a.id, m.id);
+        string id = IdOf(a.id, m.id, t != null ? t.id : null);
         if (made.TryGetValue(id, out ItemSO cached) && cached != null)
             return cached;
+        // A kept piece looks like the fresh one (its asset's icon and model when the material has one), named and priced by its treatment.
+        Sprite icon;
+        GameObject template;
+        if (t == null)
+        {
+            icon = HarvestArt.Icon(a, m);
+            template = HarvestArt.Template(a, m);
+        }
+        else
+        {
+            ItemSO fresh = ItemFor(a, m);
+            icon = fresh != null && fresh.Icon != null ? fresh.Icon : HarvestArt.Icon(a, m);
+            template = fresh != null && fresh.Prefab != null ? fresh.Prefab : HarvestArt.Template(a, m);
+        }
         ItemSO item;
-        if (m.IsFood)
+        // A treatment that leaves nothing to eat (embalming) makes a material, not food.
+        if (m.IsFood && (t == null || t.food > 0f))
         {
             var food = ScriptableObject.CreateInstance<HarvestedFoodSO>();
-            food.Setup(a, m, HarvestArt.Icon(a, m), HarvestArt.Template(a, m), id);
+            food.Setup(a, m, icon, template, id, t);
             item = food;
         }
         else
         {
             var mat = ScriptableObject.CreateInstance<HarvestedMaterialSO>();
-            mat.Setup(a, m, HarvestArt.Icon(a, m), HarvestArt.Template(a, m), id);
+            mat.Setup(a, m, icon, template, id, t);
             item = mat;
         }
         item.hideFlags = HideFlags.DontSave;
-        ((UnityEngine.Object)item).name = $"{a.id}_{m.id}";
+        ((UnityEngine.Object)item).name = t == null ? $"{a.id}_{m.id}" : $"{a.id}_{m.id}~{t.id}";
         made[id] = item;
         return item;
     }
+
+    /// <summary>The id of the treatment a harvested item was kept with ("salted"), or an empty string for a fresh piece.</summary>
+    public static string TreatmentOf(ItemSO item) => item is IHarvestedTreatment t ? t.TreatmentId ?? "" : "";
 
     /// <summary>Does <paramref name="item"/> keep a value per copy (its quality and marks)?</summary>
     public static bool KeepsQuality(ItemSO item) => item is IHarvestedItem;
@@ -108,6 +153,23 @@ public static class HarvestItems
         if (!KeepsQuality(item) || count <= 0)
             return null;
         int code = HarvestItemCode.Encode(quality, marks);
+        var list = new List<int>(count);
+        for (int i = 0; i < count; i++) list.Add(code);
+        return list;
+    }
+
+    /// <summary>
+    /// The values of <paramref name="count"/> copies of a piece taken from a carcass whose material was <paramref name="freshness"/>
+    /// fresh. A piece that spoils gets an aged value (it goes on spoiling in the bag, a chest or on the ground, and a reader sees the
+    /// quality it was harvested with); one that does not, or any piece when the settings keep spoiling to the carcass, a plain one.
+    /// </summary>
+    public static List<int> Codes(ItemSO item, int count, double quality, HarvestMarks marks, double freshness)
+    {
+        if (!KeepsQuality(item) || count <= 0)
+            return null;
+        if (!HarvestAging.Spoils(item))
+            return Codes(item, count, quality, marks);
+        int code = HarvestFreshness.CodeForHarvested(quality, marks, freshness);
         var list = new List<int>(count);
         for (int i = 0; i < count; i++) list.Add(code);
         return list;

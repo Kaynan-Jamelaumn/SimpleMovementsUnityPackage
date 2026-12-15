@@ -397,16 +397,28 @@ public partial class InventoryManager
         for (int k = 0; k < eq.Count; k++)
         {
             InventoryItem it = ItemIn(eq[k]);
-            ids[k] = it != null && it.itemScriptableObject != null ? ItemDatabase.Id(it.itemScriptableObject) ?? "" : "";
+            ids[k] = OutwardId(it);
         }
         InventoryItem held = SelectedHotbarItem;
         return new InventoryAppearance
         {
-            mainHand = held != null && held.itemScriptableObject != null ? ItemDatabase.Id(held.itemScriptableObject) ?? "" : "",
+            mainHand = OutwardId(held),
             mainHandSlot = (byte)Mathf.Clamp(hotbar.Selected, 0, 255),
             equipment = ids,
             drawn = visuals != null && visuals.IsDrawn,
         };
+    }
+
+    /// <summary>
+    /// The id others see of a worn or held item: a packed bag shows as the empty bag (its own id is the hash of what it holds, and
+    /// with it anyone could ask the server what is inside).
+    /// </summary>
+    private static string OutwardId(InventoryItem it)
+    {
+        if (it == null || it.itemScriptableObject == null)
+            return "";
+        ItemSO shown = it.itemScriptableObject is ContainerSO bag ? bag.EmptyItem : it.itemScriptableObject;
+        return ItemDatabase.Id(shown) ?? "";
     }
 
     private void CollectStacks(List<InventoryStackData> into, List<InventoryItem> items, bool appearanceOnly, int storageSlots)
@@ -828,12 +840,48 @@ public partial class InventoryManager
                 return true;
             case InventoryRequestKind.Resync:
                 return true;
+            case InventoryRequestKind.PutInContainer:
+                return ApplyPutRequest(request, out reason);
+            case InventoryRequestKind.TakeFromContainer:
+                return ApplyTakeRequest(request, out reason);
             default:
                 return false; // world requests are resolved by the network layer
         }
     }
 
+    /// <summary>
+    /// A move or a drop the server applies for a client. With a character in the database a drop to the world is undone to a picture of the inventory taken BEFORE the drag begins (the drag empties the slot, so a picture taken
+    /// later would not hold the dragged stack), and no exception may leave the request with the item detached from every slot (it would be missing from the next capture: lost for good): the drag is cancelled, which puts
+    /// the item back where it was.
+    /// </summary>
     private bool ApplyMoveRequest(in InventoryRequest r)
+    {
+        ValueMoves.Picture picture = r.flag && !r.toGrid && r.quickIndex < 0 && PlayerObject != null ? ValueMoves.TakePicture(PlayerObject) : null;
+        try
+        {
+            return ApplyMoveRequestCore(r);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e, this);
+            try
+            {
+                CancelDrag();
+                EndGridDrag();
+            }
+            catch (Exception inner)
+            {
+                Debug.LogException(inner, this);
+            }
+            return false;
+        }
+        finally
+        {
+            picture?.Dispose();
+        }
+    }
+
+    private bool ApplyMoveRequestCore(in InventoryRequest r)
     {
         InventorySlot from = SlotAt(r.from);
         InventoryItem item = ItemIn(from);

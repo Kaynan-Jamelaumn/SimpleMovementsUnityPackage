@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    sm-hub: the hub program (Stage 2 preview). Unity never sees this folder (its name ends in '~').
+    Build it OUTSIDE the repository so that no bin/ or obj/ folder appears in it:
+
+        dotnet build Tools~/Hub/Hub.csproj -c Release -o /some/folder/sm-hub-out -p:BaseIntermediateOutputPath=/some/folder/sm-hub-obj/ -p:MSBuildProjectExtensionsPath=/some/folder/sm-hub-obj/
+
+    It compiles the pure core folders of the package (the same source Unity compiles, as netstandard 2.1 code) plus this folder's Src. SM_CLUSTER is defined: the cluster code is gated by it.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>sm-hub</AssemblyName>
+    <RootNamespace>GameNet.Hub.App</RootNamespace>
+    <DefineConstants>$(DefineConstants);SM_CLUSTER</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Src/**/*.cs" />
+    <Compile Include="../../Networking/Core/Diagnostics/**/*.cs" />
+    <Compile Include="../../Networking/Core/Security/**/*.cs" />
+    <Compile Include="../../Networking/Core/Accounts/**/*.cs" />
+    <Compile Include="../../Networking/Core/Persistence/Data/**/*.cs" />
+    <Compile Include="../../Networking/Core/Telemetry/**/*.cs" />
+    <Compile Include="../../Networking/Core/AntiCheat/**/*.cs" />
+    <Compile Include="../../Networking/Core/Cluster/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the database drivers are found by name at run time (the package itself compiles without any driver) -->
+    <PackageReference Include="Npgsql" Version="8.0.5" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
+  </ItemGroup>
+
+</Project>

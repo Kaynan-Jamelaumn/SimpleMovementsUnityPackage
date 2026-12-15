@@ -56,7 +56,7 @@ Organs*), with its weak points ringed, lists the weak points and the materials b
 | Field | Meaning |
 |---|---|
 | **Id**, **Display Name**, **Description** | `pelt`, `backstrap`, `heart`, `claws`… |
-| **Kind** | Hide, Feathers, Scales, Meat, Fat, Tendon, Bone, Organ, Gland, Claw, Tooth, Horn, Chitin, Essence, Other: the item it becomes, how damage reaches it, its icon. |
+| **Kind** | Hide, Feathers, Scales, Meat, Fat, Tendon, Bone, Organ, Gland, Claw, Tooth, Horn, Chitin, Essence, Other, Blood: the item it becomes, how damage reaches it, its icon, and which treatments can keep it ([08](08-Spoilage-and-Preservation.md#keeping-pieces-the-treatments)). **Blood** is drawn into vials at the throat, not lifted out of the cavity ([03](03-The-Work.md#blood-and-the-bled-carcass)): give it the *Organs* method, a *Container* (`Empty vial`) and a *Take Within* of a few minutes; drawing most of it makes the carcass bled. |
 | **Method** | Skinning, Butchering, Tendons, Bones, Organs, Trophies: the work (see [03](03-The-Work.md#the-work-of-each-kind-of-material)), the tools and the skill. |
 | **Shape** | How it is drawn and worked (`heart, liver, gall, gland, longbone, skull, ribs, spine, claw, fang, horn, antler, tusk, beak, scale, plate, tendon, sinew, cut, fat, feathers`…). Horns, antlers, tusks, beaks and paws are sawn off; claws, teeth and scales are pried loose. |
 | **Sources** | The regions it comes from: for a countable material, how many pieces each holds (5 claws per forepaw); for a bulk one, each region's share. |
@@ -83,12 +83,13 @@ a.regions = QuadrupedRegions();            // head, neck, shoulder, back, ribs, 
 a.Region("head").bonusDefense = 3f;        // a thick skull
 a.materials.Add(Material("pelt", "Bear pelt", HarvestMaterialKind.Hide, HarvestMethod.Skinning).From("back")
     .Yield(1f, 1f, "pelt").Hard(0.55f).Spoils(120f).Worth(45f, 9f, 16f, 2).Tannery("bear"));
-QuadrupedMeat(a, "Bear", 30f, 2.2f);       // haunch, backstrap, shoulder, ribs, neck meat, shanks
+QuadrupedMeat(a, "Bear", 30f, 2.2f);       // haunch, backstrap, tenderloin, shoulder, ribs, brisket, neck meat, shanks, cheeks, tail, trimmings
 a.materials.Add(Material("fat", "Bear fat", HarvestMaterialKind.Fat, HarvestMethod.Butchering, "fat")
     .From("belly", 1, 1f).From("back", 1, 0.5f).Yield(3f, 5f, "slab").Needs(HarvestMethods.Hide).Spoils(80f).Alchemy("oil", 3f, 0.6f));
-QuadrupedTendons(a, "Bear", 5f);           // leg sinew ×4, back sinew
-QuadrupedBones(a, "Bear", 4f);             // skull, femurs, humeri, rib bones, vertebrae, pelvis
-Organs(a, "Bear", 2f, gallValue: 40f);     // heart, lungs, liver, kidneys, gall bladder (prized), stomach, intestines
+QuadrupedTendons(a, "Bear", 5f);           // leg sinew ×4, back sinew, Achilles tendon ×2, neck ligament
+QuadrupedBones(a, "Bear", 4f);             // skull, femurs, humeri, rib bones, vertebrae, pelvis, marrow
+Organs(a, "Bear", 2f, gallValue: 40f);     // heart, lungs, liver, kidneys, gall bladder (prized), stomach, intestines, and
+                                           // the rest: spleen, bladder, brain, eyes, tongue, sweetbread, blood (by mass), suet, adrenals
 Claws(a, "claws", "Bear claw", 5, 5, 5f, 0.5f);
 a.materials.Add(Material("fangs", "Bear fang", HarvestMaterialKind.Tooth, HarvestMethod.Trophies, "fang").From("head", 4).Count());
 a.materials.Add(Material("bezoar", "Bezoar stone", HarvestMaterialKind.Other, HarvestMethod.Organs, "gland").From("belly").Count()
@@ -100,10 +101,14 @@ a.materials.Add(Material("bezoar", "Bezoar stone", HarvestMaterialKind.Other, Ha
   Paws, face and tail are hard to skin. The pelt is 12 × 16 cells, the size of the crafting system's bear hide.
 * **The pelt** (from the whole back of the hide) is the prize: difficult (0.55), it keeps two hours at 20 °C, worth 45 —
   and becomes a *bear hide* for the tannery, holes and all.
-* **Under the hide**: six cuts of meat, fat, two kinds of sinew and six kinds of bone all wait for the hide.
+* **Under the hide**: eleven cuts of meat (the tenderloin and the suet lie inside, so they need the body open as well;
+  the trimmings wait for the main cuts), fat, four kinds of sinew, six kinds of bone and their marrow all wait for the hide.
 * **In the cavity**: seven organs, behind the ribs (heart, lungs) and in the belly (liver, gall bladder, kidneys, stomach,
-  guts). The gall bladder is fragile and prized (40); torn, it soils the liver beside it. The stomach and guts soil the
+  guts), and the minor parts: spleen, bladder, brain, eyes, tongue, sweetbread, suet and the hidden adrenal glands.
+  The gall bladder is fragile and prized (40); torn, it soils the liver beside it. The stomach and guts soil the
   cavity when torn; taking them out guts the carcass.
+* **Blood**: five vials for a bear (by its 250 kg), drawn at the throat within ten minutes of death; draw half or more
+  and the carcass is bled.
 * **Trophies**: five claws on each forepaw and hindpaw, four fangs.
 * **A rare find**: one bear in eight carries a bezoar (Anatomy 15 to notice it), worth 60, an antitoxin for alchemists.
 
@@ -176,7 +181,8 @@ built-in rules and creatures are used.
 | **Creatures** | *Anatomies* (Creature Anatomy assets), *Include Built In* (the built-in creatures, the farm animals included, for the ids no asset gives). |
 | **Items** | *Items*: an item asset given for a material (by creature and material id) instead of the item made at runtime (*Harvesting ▸ Create Items* fills it). *Tools*: the harvesting tool assets (*Create Tools*). |
 | **Combat damage** | *Severity Per Health* (2.5), *Critical Multiplier* (1.25), *Area Meat Multiplier* (1.6), *Area Spread* (0.4), *Periodic Scale* (0.5), *Count Overkill*, *Max Severity* (2), *Max Wounds* (32), and the *Forms* and *Elements* tables (what each does to each tissue, how it marks the hide, what marks it leaves). |
-| **Carcass and spoiling** | *Carcass Minutes* (30), *Keep After Work Minutes* (5), *Remove When Empty*, *Default Temperature* (18 °C), *Doubling Degrees* (10), *Freezing Point* (0 °C), *Gutted Spoil Factor* (0.6), *Soiled Spoil Factor* (1.5), *Spoiling Below* (0.45). |
+| **Carcass and spoiling** | *Carcass Minutes* (30), *Keep After Work Minutes* (5), *Remove When Empty*, *Default Temperature* (18 °C), *Doubling Degrees* (10), *Freezing Point* (0 °C), *Gutted Spoil Factor* (0.6), *Bled Spoil Factor* (0.85), *Soiled Spoil Factor* (1.5), *Spoiling Below* (0.45). |
+| **Spoiling in the inventory** | *Spoil In Inventory* (on), *Inventory Shelf Life Scale* (3), *Aging Pass Seconds* (30), *Offline Spoil Share* (0.5), *Offline Spoil Max Hours* (72), and the *Treatments* (salted, smoked, dried, pickled, cooked, embalmed: what each works on, *Shelf Life*, *Quality*, *Value*, *Food*, *Weight*, *Min Freshness*, *Process Minutes*). See [08](08-Spoilage-and-Preservation.md#settings). |
 | **Quality and yield** | *Freshness Weight* (0.75), *Tool Weight* (0.12), *Skill Quality Bonus* (0.06), *Butchering Yield Bonus* (0.25), *Skill Yield Bonus* (0.1), *Wrong Tool Below* (0.3), *Discard Below* (0.02), *Destroyed Below* (0.08). |
 | **Skills** | *Max Level* (50), *Xp First Level* (20), *Xp Growth* (1.08), *Anatomy Share* (0.3), *Failure Share* (0.35), *Character Xp Share* (0.25), *Harvests To Know Species* (6). |
 | **Minigames** | *Forgiveness* (× every margin), *Work Speed*, *Tremble*, *Skill Margin* (how much wider the margins are at the top of a skill). |

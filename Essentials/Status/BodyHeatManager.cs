@@ -365,7 +365,7 @@ public class BodyHeatManager : StatusManager
 
     // Effect methods
     public void AddBodyHeatEffect(string effectName, float heatAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(BodyHeatEffectRoutines, effectName, heatAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyBodyHeatEffectRoutine);
+        => AddEffect(BodyHeatEffectRoutines, effectName, heatAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyBodyHeatEffectRoutine, nameof(ApplyBodyHeatEffectRoutine));
 
     public void RemoveBodyHeatEffect(string effectName = null, Coroutine effectRoutine = null)
         => RemoveEffect(BodyHeatEffectRoutines, effectName, effectRoutine);

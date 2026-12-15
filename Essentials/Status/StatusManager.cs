@@ -320,7 +320,24 @@ public abstract class StatusManager : MonoBehaviour
     // stopped early is reverted exactly. Before, a replaced effect never ran its end and left its change forever.
     private readonly Dictionary<CoroutineInfo, Action> effectReverts = new Dictionary<CoroutineInfo, Action>();
     private Action pendingEffectRevert;
+    // Every list a timed effect was started into (CollectRunningEffects reads them for the character's save).
+    private readonly List<List<CoroutineInfo>> effectLists = new List<List<CoroutineInfo>>();
 
+    /// <summary>Adds the timed effects running on this manager to <paramref name="into"/> (the character's save keeps them: the "effects" section).</summary>
+    public void CollectRunningEffects(List<CoroutineInfo> into)
+    {
+        if (into == null)
+            return;
+        foreach (List<CoroutineInfo> list in effectLists)
+            foreach (CoroutineInfo e in list)
+                if (e != null && e.coroutine != null)
+                    into.Add(e);
+    }
+
+    /// <summary>
+    /// Starts a timed effect. <paramref name="routineName"/> is the routine's own name (<c>nameof(ApplyHpRegenEffectRoutine)</c>): an effect started with it is kept by the character's save and
+    /// started again at the next login (<c>StatusEffectSaves</c>); without it the effect is not saved.
+    /// </summary>
     protected void AddEffect(
         List<CoroutineInfo> effectList,
         string effectName,
@@ -329,7 +346,8 @@ public abstract class StatusManager : MonoBehaviour
         float tickInterval,
         bool isProcedural = false,
         bool isStackable = false,
-        Func<string, float, float, float, bool, bool, IEnumerator> effectRoutineFunc = null
+        Func<string, float, float, float, bool, bool, IEnumerator> effectRoutineFunc = null,
+        string routineName = null
     )
     {
         // Timed effects of a networked copy run on the server only; their result arrives through replication.
@@ -357,9 +375,19 @@ public abstract class StatusManager : MonoBehaviour
         var info = new CoroutineInfo
         {
             effectName = effectName,
-            isBuff = amount > 0
+            isBuff = amount > 0,
+            routine = routineName ?? "",
+            amount = amount,
+            duration = duration,
+            tickInterval = tickInterval,
+            isProcedural = isProcedural,
+            isStackable = isStackable,
+            isModifier = revert != null,
+            startTime = Time.time,
         };
         effectList.Add(info);
+        if (!effectLists.Contains(effectList))
+            effectLists.Add(effectList);
         if (revert != null)
             effectReverts[info] = revert;
         info.coroutine = StartCoroutine(Tracked(effectList, info, routine));

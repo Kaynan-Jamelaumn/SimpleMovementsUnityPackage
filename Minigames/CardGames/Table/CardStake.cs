@@ -104,6 +104,10 @@ public class CardStake
     /// <summary>Takes the stake from <paramref name="player"/> (held by the table). False = nothing was taken.</summary>
     public bool Take(CombatEntity player)
     {
+        // A stake is value that leaves the character's record: with a character database it may not leave while the character is unsettled (a trade or a sale whose answer is missing, a chest window open), or an
+        // undo of that move later could not be exact. Nothing was taken: the table tells the player they cannot pay now.
+        if ((kind == CardStakeKind.Currency || kind == CardStakeKind.Items) && GameNet.PersistenceHooks.CheckValueMove(player) != null)
+            return false;
         switch (kind)
         {
             case CardStakeKind.Currency:

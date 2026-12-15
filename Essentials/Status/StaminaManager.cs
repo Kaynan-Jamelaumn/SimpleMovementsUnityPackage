@@ -125,13 +125,13 @@ public class StaminaManager : StatusManager
 
 
     public void AddStaminaEffect(string effectName, float staminaAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(StaminaEffectRoutines, effectName, staminaAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyStaminaEffectRoutine);
+        => AddEffect(StaminaEffectRoutines, effectName, staminaAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyStaminaEffectRoutine, nameof(ApplyStaminaEffectRoutine));
     public void AddStaminaHealFactorEffect(string effectName, float staminaHealFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(StaminaEffectRoutines, effectName, staminaHealFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyStaminaHealFactorEffectRoutine);
+        => AddEffect(StaminaEffectRoutines, effectName, staminaHealFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyStaminaHealFactorEffectRoutine, nameof(ApplyStaminaHealFactorEffectRoutine));
     public void AddStaminaDamageFactorEffect(string effectName, float staminaDamageFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(StaminaEffectRoutines, effectName, staminaDamageFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyStaminaDamageFactorEffectRoutine);
+        => AddEffect(StaminaEffectRoutines, effectName, staminaDamageFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyStaminaDamageFactorEffectRoutine, nameof(ApplyStaminaDamageFactorEffectRoutine));
     public void AddStaminaRegenEffect(string effectName, float staminaRegenAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(StaminaEffectRoutines, effectName, staminaRegenAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyStaminaRegenEffectRoutine);
+        => AddEffect(StaminaEffectRoutines, effectName, staminaRegenAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyStaminaRegenEffectRoutine, nameof(ApplyStaminaRegenEffectRoutine));
     public void RemoveStaminaEffect(string effectName = null, Coroutine effectRoutine = null)
     {
         RemoveEffect(StaminaEffectRoutines, effectName, effectRoutine);

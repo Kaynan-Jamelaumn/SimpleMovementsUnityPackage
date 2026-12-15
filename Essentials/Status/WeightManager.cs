@@ -61,7 +61,7 @@ public class WeightManager : StatusManager
 
     public void AddWeightEffect(string effectName, float weightAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
     {
-        AddEffect(WeightIncreaseEffectRoutines, effectName, weightAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyWeightIncreaseEffectRoutine);
+        AddEffect(WeightIncreaseEffectRoutines, effectName, weightAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyWeightIncreaseEffectRoutine, nameof(ApplyWeightIncreaseEffectRoutine));
     }
 
     /// <summary>Carried weight may exceed the max (overloaded), so a replicated value is only kept above 0.</summary>
@@ -82,24 +82,15 @@ public class WeightManager : StatusManager
         return baseSpeed * Mathf.Exp(speedFactor * weightPercentage);
     }
 
+    /// <summary>
+    /// Raises the most the character can carry by <paramref name="weightIncreaseAmount"/> for a while (all at once, or tick by tick) and gives exactly that back when the effect ends, is replaced
+    /// or is stopped. Before, the all-at-once form SET the maximum to the amount instead of raising it (the tick-by-tick form raised it), and an effect that was replaced or stopped early never gave
+    /// its change back; with the timed effects now kept across a relog, the change has to be undoable like every other timed modifier.
+    /// </summary>
     public IEnumerator ApplyWeightIncreaseEffectRoutine(string effectName, float weightIncreaseAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-    {
-        float increment = isProcedural ? weightIncreaseAmount / (timeBuffEffect / tickCooldown) : weightIncreaseAmount;
-        float originalMaxWeight = maxValue;
-
-        return ApplyEffectRoutine(effectName, weightIncreaseAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable,
-            perTick => {
-                maxValue += perTick;
-                UpdateWeightBar();
-            },
-            total => {
-                maxValue = total;
-                UpdateWeightBar();
-            },
-            _ => {
-                maxValue = originalMaxWeight;
-                UpdateWeightBar();
-            }
-        );
-    }
+        => ModifierEffect(effectName, weightIncreaseAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, v =>
+        {
+            maxValue += v;
+            UpdateWeightBar();
+        });
 }

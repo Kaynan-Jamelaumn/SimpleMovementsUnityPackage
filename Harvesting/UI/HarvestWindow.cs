@@ -694,6 +694,7 @@ public class HarvestWindow : MonoBehaviour, IExclusivePanel
             rate < 0.75 ? $"<color=#8fd68f>spoiling slowly (×{rate:0.0})</color>" : "spoiling";
         parts.Add($"{k.temperature:0} °C, {spoil}");
         if (k.gutted) parts.Add("gutted");
+        if (k.bled) parts.Add("bled");
         double left = creature.MinutesLeft;
         if (creature.IsPractice)
             parts.Add("<color=#8ccfff>a practice body</color>");

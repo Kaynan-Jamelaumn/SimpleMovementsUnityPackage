@@ -63,6 +63,8 @@ public class HarvestCarcass
     public bool hideOff;
     public bool cavityOpen;
     public bool gutted;
+    /// <summary>Bled out: at least half of the blood that could be drawn off has been (its meat keeps a little longer).</summary>
+    public bool bled;
     public List<HarvestTaken> taken = new List<HarvestTaken>();
     public List<HarvestLock> locks = new List<HarvestLock>();
     public int tasks;
@@ -158,11 +160,15 @@ public class HarvestCarcass
         age += seconds;
         double minutes = seconds / 60.0 * SpoilRate(s, ambient);
         clock += minutes;
-        meatClock += minutes * (gutted ? s.guttedSpoilFactor : 1f) * (Soiled ? s.soiledSpoilFactor : 1f);
+        meatClock += minutes * MeatSpoilFactor(s);
         // Locks lapse.
         for (int i = locks.Count - 1; i >= 0; i--)
             if (locks[i].until <= age) locks.RemoveAt(i);
     }
+
+    /// <summary>How fast the meat, fat and hide spoil against the plain rate: gutting and bleeding slow it, a torn gut hastens it.</summary>
+    public float MeatSpoilFactor(HarvestSettings s) =>
+        (gutted ? s.guttedSpoilFactor : 1f) * (bled ? s.bledSpoilFactor : 1f) * (Soiled ? s.soiledSpoilFactor : 1f);
 
     /// <summary>Is the body soiled by a torn gut (it spoils faster)?</summary>
     public bool Soiled
@@ -192,7 +198,7 @@ public class HarvestCarcass
     {
         if (m == null || m.spoilMinutes <= 0f)
             return double.PositiveInfinity;
-        double rate = SpoilRate(s, temperature) * (UsesMeatClock(m) ? (gutted ? s.guttedSpoilFactor : 1f) * (Soiled ? s.soiledSpoilFactor : 1f) : 1f);
+        double rate = SpoilRate(s, temperature) * (UsesMeatClock(m) ? MeatSpoilFactor(s) : 1f);
         double left = (Freshness(m) - s.spoilingBelow) * m.spoilMinutes;
         if (left <= 0)
             return 0;
@@ -236,6 +242,34 @@ public class HarvestCarcass
         foreach (HarvestUnit u in condition.units)
             if (u.material == material && !u.taken && u.integrity >= s.destroyedBelow) n++;
         return n;
+    }
+
+    /// <summary>
+    /// Has the carcass been bled? True once at least half of the blood that could be drawn off (the pieces of the Blood
+    /// materials that the fight left whole, and those already taken) is in vials. Sets <see cref="bled"/>; false when
+    /// there was nothing to draw or it was already so (the caller says "it is bled" once).
+    /// </summary>
+    public bool CheckBled(HarvestAnatomyData a, HarvestSettings s)
+    {
+        if (bled || a?.materials == null)
+            return false;
+        int taken = 0, left = 0;
+        for (int i = 0; i < a.materials.Count; i++)
+        {
+            HarvestMaterial m = a.materials[i];
+            if (m == null || m.kind != HarvestMaterialKind.Blood || !m.countable)
+                continue;
+            foreach (HarvestUnit u in condition.units)
+            {
+                if (u.material != i) continue;
+                if (u.taken) taken++;
+                else if (u.integrity >= s.destroyedBelow) left++;
+            }
+        }
+        if (taken == 0 || taken * 2 < taken + left)
+            return false;
+        bled = true;
+        return true;
     }
 
     /// <summary>
@@ -363,6 +397,7 @@ public class HarvestCarcass
             case HarvestMaterialKind.Organ:
             case HarvestMaterialKind.Gland:
             case HarvestMaterialKind.Essence:
+            case HarvestMaterialKind.Blood:
                 return HarvestMarks.Pierced | HarvestMarks.Cut | HarvestMarks.Crushed | HarvestMarks.Burned | HarvestMarks.Poisoned | HarvestMarks.Tainted |
                        HarvestMarks.GutShot | HarvestMarks.Blasted | HarvestMarks.Bruised | HarvestMarks.Torn | HarvestMarks.Contaminated;
             default:

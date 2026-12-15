@@ -1,7 +1,9 @@
 #if FISHNET
+using System;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
+using GameNet.Security;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -26,6 +28,9 @@ namespace GameNet
     /// </list>
     /// Put it on the player prefab root next to the NetworkObject (the inventory UI must be part of the player prefab).
     /// Offline it does nothing and the inventory works exactly as before.
+    /// <para>What the owner's requests cost the server is bounded three ways: <see cref="NetRpcGuard"/> (what a connection may SEND, before anything is looked at), a few finer buckets per player (below), and what the
+    /// server sends BACK - the snapshot every request makes due - is limited per connection, not per request: a bucket of snapshots a second per player and the connection's output budget (<see cref="NetPayloadBudget"/>).
+    /// "Send the whole inventory again" is not free: it has a bucket of its own and is dropped before it is acknowledged.</para>
     /// </summary>
     [DisallowMultipleComponent]
     public partial class NetInventory : NetworkBehaviour, IInventoryNetBridge
@@ -46,6 +51,29 @@ namespace GameNet
         [Tooltip("Furthest a storage may be from the player to be opened; further away an open storage closes.")]
         [SerializeField, Range(1f, 20f)] private float maxStorageDistance = 6f;
 
+        /// <summary>
+        /// The owner's inventory actions: drag and drop, split, turn, hotbar selection, use, quickslots, armor commands, drawn or sheathed. They are button presses and drags; the busiest honest source is the mouse wheel
+        /// choosing a hotbar slot (every tick that changes the slot is a request), and the finer bucket below (30 a second, 20 at once) has always been what the server lets one player do - nothing an unmodified client does
+        /// goes past it. The guard sits a half above it (45 a second) and holds two seconds of the busiest honest play (60) for requests that queued behind a lag spike. The payload is one item id (<see cref="InventoryNetRules.MaxItemIdLength"/>).
+        /// </summary>
+        private static readonly RpcId RequestRpc = NetRpcGuard.Define("inventory.request", burst: 60, perSecond: 45, maxPayloadBytes: InventoryNetRules.MaxItemIdLength);
+
+        /// <summary>
+        /// Picking up an item, starting to hold the key on one, opening a storage: a press of the interact key each (InventoryManager.cs:1792, 2110), a few a second at the very most. The finer bucket below lets 10 a
+        /// second through (6 at once), the guard 15 (12 at once). The payload is an item id and, for an object without a network identity, its scene path (<see cref="InventoryNetRules.MaxPathLength"/>).
+        /// </summary>
+        private static readonly RpcId WorldRpc = NetRpcGuard.Define("inventory.world", burst: 12, perSecond: 15, maxPayloadBytes: InventoryNetRules.MaxItemIdLength + InventoryNetRules.MaxPathLength);
+
+        /// <summary>Longest "send it all again" a player may make: the owner asks when it spawns (and again if its ownership changes), and never again by itself (nothing calls RequestResync): three at once, one every two seconds.</summary>
+        private const int ResyncBurst = 3;
+        private const double ResyncPerSecond = 0.5;
+        /// <summary>
+        /// Snapshots one player may be sent: 20 at once (a second of the fastest the schedule allows), then 8 a second. The schedule (Min Send Interval) already lets a burst of changes be ONE message; this is what bounds the
+        /// capture and the send per player when requests - honest drags or a flood of refused ones, each of which makes a snapshot due - keep coming. A snapshot that is not sent now stays due and goes out as soon as there is room.
+        /// </summary>
+        private const int SnapshotBurst = 20;
+        private const double SnapshotsPerSecond = 8;
+
         private readonly SyncVar<InventoryAppearance> appearance = new SyncVar<InventoryAppearance>();
 
         // Server
@@ -54,17 +82,27 @@ namespace GameNet
         private uint handledSeq;
         private bool ownerReady;
         private bool serverHooked;
-        private float nextAppearanceCheck;
-        private float nextStorageCheck;
+        // Whole milliseconds of the monotonic clock (a float of seconds since the process started loses its fractions after a few weeks); the send schedule is pure float timing, so it gets seconds since this relay started.
+        private long nextAppearanceCheckMs;
+        private long nextStorageCheckMs;
+        private long scheduleOriginMs;
         private GameObject holdTarget;
         private float holdStartedAt;
-        private WeaponNetMath.RateLimiter requestLimiter = new WeaponNetMath.RateLimiter(30f, 20f);
-        private WeaponNetMath.RateLimiter useLimiter = new WeaponNetMath.RateLimiter(8f, 4f);
-        private WeaponNetMath.RateLimiter worldLimiter = new WeaponNetMath.RateLimiter(10f, 6f);
-        private WeaponNetMath.RateLimiter messageLimiter = new WeaponNetMath.RateLimiter(4f, 3f);
+        // Per player (one set of buckets per inventory: bounded by the players), on the monotonic clock. TokenBucket(capacity, perSecond).
+        private readonly TokenBucket requestLimiter = new TokenBucket(20, 30, MonotonicClock.Source);
+        private readonly TokenBucket useLimiter = new TokenBucket(4, 8, MonotonicClock.Source);
+        private readonly TokenBucket worldLimiter = new TokenBucket(6, 10, MonotonicClock.Source);
+        private readonly TokenBucket messageLimiter = new TokenBucket(3, 4, MonotonicClock.Source);
+        private readonly TokenBucket resyncLimiter = new TokenBucket(ResyncBurst, ResyncPerSecond, MonotonicClock.Source);
+        private readonly TokenBucket snapshotLimiter = new TokenBucket(SnapshotBurst, SnapshotsPerSecond, MonotonicClock.Source);
 
         // Clients
         private uint sentSeq;
+        // The newest acknowledgement any snapshot carried (shown or not) and when the owner last sent a request: if the server has not acknowledged what was sent within StuckSeconds, a request was lost on the way
+        // (a gate refused it) and the view would stay frozen, so the owner asks for the inventory again (the Resync bucket on the server allows far more than this ever asks).
+        private uint newestAck;
+        private double lastRequestAt, nextWatchdogAt;
+        private const double StuckSeconds = 3.0;
         private bool remoteDirty;
         private EquipmentVisuals ownerVisuals;
 
@@ -93,6 +131,7 @@ namespace GameNet
             base.OnStartServer();
             Resolve();
             schedule = new InventorySendSchedule(minSendInterval, pollInterval);
+            scheduleOriginMs = MonotonicClock.NowMs();
             HookServer(true);
             HookServerDefinitions(true);
             UpdateAppearance();
@@ -206,6 +245,7 @@ namespace GameNet
             if (IsOwner)
             {
                 HookOwnerVisuals(true);
+                WatchForLostRequests();
             }
             else if (remoteDirty && inventory.ApplyAppearance(appearance.Value))
             {
@@ -213,43 +253,78 @@ namespace GameNet
             }
         }
 
+        /// <summary>The owner sent requests the server never acknowledged: ask for the inventory again (once every few seconds at the most) so that its view is not left behind a request that was lost.</summary>
+        private void WatchForLostRequests()
+        {
+            if (IsServerInitialized || (int)(sentSeq - newestAck) <= 0)
+                return;
+            double now = Time.unscaledTimeAsDouble;
+            if (now - lastRequestAt < StuckSeconds || now < nextWatchdogAt)
+                return;
+            nextWatchdogAt = now + StuckSeconds;
+            AskForSnapshot();
+        }
+
         // ------------------------------------------------------------------ server: sending
         private void ServerUpdate()
         {
-            float now = Time.unscaledTime;
-            if (now >= nextAppearanceCheck)
+            long nowMs = MonotonicClock.NowMs();
+            if (nowMs >= nextAppearanceCheckMs)
             {
-                nextAppearanceCheck = now + 0.2f;
+                nextAppearanceCheckMs = nowMs + 200;
                 UpdateAppearance(); // drawn / sheathed changes without an inventory event
             }
-            if (now >= nextStorageCheck)
+            if (nowMs >= nextStorageCheckMs)
             {
-                nextStorageCheck = now + 0.5f;
+                nextStorageCheckMs = nowMs + 500;
                 CheckOpenStorage();
             }
             NetworkConnection owner = Owner;
             if (!ownerReady || owner == null || !owner.IsValid || owner.IsLocalClient)
                 return; // the host's own player is the server's copy itself
+            float now = (nowMs - scheduleOriginMs) * 0.001f;
             switch (schedule.Evaluate(now))
             {
                 case InventorySendSchedule.Decision.Send:
-                    SendSnapshot(owner, inventory.CaptureSnapshot(handledSeq), now);
+                    // What the server sends ONE connection is limited here, not per request: the capture is not even made while the player's snapshots a second are used up (the snapshot stays due).
+                    if (snapshotLimiter.TryTake())
+                        SendSnapshot(owner, inventory.CaptureSnapshot(handledSeq), now);
                     break;
                 case InventorySendSchedule.Decision.Poll:
                     InventorySnapshot s = inventory.CaptureSnapshot(handledSeq);
-                    if (lastSent == null || !s.SameState(lastSent))
+                    if (lastSent != null && s.SameState(lastSent))
+                        schedule.Polled(now);
+                    else if (snapshotLimiter.TryTake())
                         SendSnapshot(owner, s, now);
                     else
-                        schedule.Polled(now);
+                        schedule.Polled(now); // no room now: looked at again at the next poll
                     break;
             }
         }
 
         private void SendSnapshot(NetworkConnection owner, InventorySnapshot s, float now)
         {
+            // The connection's output budget (bytes a second for everything the server pushes at one client): over it the snapshot is not sent now, and - the schedule is not told it went - it is due again at the next look.
+            if (!NetPayloadBudget.TrySpend(owner, SnapshotBytes(s)))
+                return;
             TargetInventorySnapshot(owner, s);
             lastSent = s;
             schedule.Sent(now);
+        }
+
+        /// <summary>About what a snapshot takes on the wire (its stacks and texts), for the output budget: every occupied slot is listed, so a full bag costs the most.</summary>
+        private static int SnapshotBytes(InventorySnapshot s)
+        {
+            if (s == null)
+                return 0;
+            long n = 32 + (s.storageName != null ? s.storageName.Length : 0);
+            if (s.quickSlots != null)
+                for (int i = 0; i < s.quickSlots.Length; i++)
+                    n += 2 + (s.quickSlots[i] != null ? s.quickSlots[i].Length : 0);
+            if (s.stacks != null)
+                for (int i = 0; i < s.stacks.Length; i++)
+                    n += 28 + (s.stacks[i].itemId != null ? s.stacks[i].itemId.Length : 0) + (s.stacks[i].durabilities != null ? 4L * s.stacks[i].durabilities.Length : 0);
+            return (int)Math.Min(int.MaxValue / 2, n);
         }
 
         private void OnServerInventoryChanged()
@@ -272,7 +347,7 @@ namespace GameNet
             NetworkConnection owner = Owner;
             if (!IsServerInitialized || owner == null || !owner.IsValid || owner.IsLocalClient || string.IsNullOrEmpty(text))
                 return;
-            if (!messageLimiter.TryTake(Time.unscaledTime))
+            if (!messageLimiter.TryTake())
                 return;
             TargetInventoryMessage(owner, text.Length > MaxMessageLength ? text.Substring(0, MaxMessageLength) : text, (byte)kind);
         }
@@ -295,25 +370,49 @@ namespace GameNet
         {
             // Every request is answered by a snapshot, refused ones too: the client then shows the server's truth.
             ownerReady = true;
-            if ((int)(seq - handledSeq) > 0)
-                handledSeq = seq;
+            AcknowledgeSeq(seq);
             schedule.MarkDirty();
         }
+
+        /// <summary>
+        /// Counts a request as seen WITHOUT making a snapshot due (a field assignment, nothing to flood). The owner's client ignores every snapshot whose acknowledgement is older than the last request it sent, so a request the
+        /// gate or a bucket refused before <see cref="Acknowledge"/> would leave its view frozen until the next request that is accepted; this keeps the next snapshot (whatever made it due) showable.
+        /// </summary>
+        private void AcknowledgeSeq(uint seq)
+        {
+            if ((int)(seq - handledSeq) > 0)
+                handledSeq = seq;
+        }
+
+        /// <summary>The size of a request as the guard measures a payload: its item id and its path (the only texts it carries).</summary>
+        private static int RequestBytes(in InventoryRequest request) =>
+            (request.itemId != null ? request.itemId.Length : 0) + (request.path != null ? request.path.Length : 0);
 
         [ServerRpc]
         private void CmdInventoryRequest(InventoryRequest request)
         {
+            if (!NetRpcGuard.Enter(this, null, RequestRpc, RequestBytes(request)))
+            {
+                AcknowledgeSeq(request.seq); // refused, but the owner's view must not freeze behind it (see AcknowledgeSeq)
+                return;
+            }
             if (inventory == null)
                 return;
-            Acknowledge(request.seq);
-            if (!InventoryNetRules.IsWellFormed(request) || IsWorldKind(request.Kind))
-                return;
-            float now = Time.unscaledTime;
             InventoryRequestKind kind = request.Kind;
-            if (kind != InventoryRequestKind.Resync && !requestLimiter.TryTake(now))
+            // "Send it all again" is a few bytes in and a whole snapshot out, and an acknowledgement is what makes that snapshot due: it has its own bucket and, over it, it is dropped BEFORE it makes one due
+            // (it is still counted as seen, so the owner's view is not frozen by it).
+            if (kind == InventoryRequestKind.Resync && !resyncLimiter.TryTake())
+            {
+                AcknowledgeSeq(request.seq);
+                return;
+            }
+            Acknowledge(request.seq);
+            if (!InventoryNetRules.IsWellFormed(request) || IsWorldKind(kind))
+                return;
+            if (kind != InventoryRequestKind.Resync && !requestLimiter.TryTake())
                 return;
             bool use = kind == InventoryRequestKind.UseSelected || kind == InventoryRequestKind.UseItem;
-            if (use && !useLimiter.TryTake(now))
+            if (use && !useLimiter.TryTake())
                 return;
             if (!IsAlive && !AllowedWhileDead(kind))
                 return;
@@ -324,12 +423,17 @@ namespace GameNet
         [ServerRpc]
         private void CmdInventoryWorldRequest(InventoryRequest request, NetworkObject target)
         {
+            if (!NetRpcGuard.Enter(this, null, WorldRpc, RequestBytes(request)))
+            {
+                AcknowledgeSeq(request.seq);
+                return;
+            }
             if (inventory == null)
                 return;
             Acknowledge(request.seq);
             if (!InventoryNetRules.IsWellFormed(request) || !IsWorldKind(request.Kind))
                 return;
-            if (!worldLimiter.TryTake(Time.unscaledTime) || !IsAlive)
+            if (!worldLimiter.TryTake() || !IsAlive)
                 return;
             GameObject go = ResolveTarget(target, request.path);
             if (go == null || go.scene != PlayerScene)
@@ -463,6 +567,7 @@ namespace GameNet
             if (!IsClientInitialized || !IsOwner || IsServerInitialized)
                 return;
             request.seq = ++sentSeq;
+            lastRequestAt = Time.unscaledTimeAsDouble;
             CmdInventoryRequest(request);
         }
 
@@ -486,6 +591,7 @@ namespace GameNet
                     return;
             }
             request.seq = ++sentSeq;
+            lastRequestAt = Time.unscaledTimeAsDouble;
             CmdInventoryWorldRequest(request, nob);
         }
 
@@ -494,6 +600,8 @@ namespace GameNet
         {
             if (IsServerInitialized || inventory == null || snapshot == null)
                 return;
+            if ((int)(snapshot.ack - newestAck) > 0)
+                newestAck = snapshot.ack;
             // Sent before the server had our latest request: a newer one is on its way (this one would undo what is shown).
             if (!InventoryNetRules.ShouldApply(snapshot.ack, sentSeq))
                 return;

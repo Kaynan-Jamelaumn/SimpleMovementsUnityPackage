@@ -28,7 +28,9 @@ public enum ItemType
     /// <summary>Crafting resources: ores, wood, herbs, cloth, gems (<see cref="MaterialSO"/>).</summary>
     Material,
     /// <summary>Anything else: keys, junk, valuables, quest items (<see cref="MiscItemSO"/>).</summary>
-    Miscellaneous
+    Miscellaneous,
+    /// <summary>A bag, pouch, quiver or box that holds other items (<see cref="ContainerSO"/>).</summary>
+    Container
 }
 
 /// <summary>
@@ -51,6 +53,37 @@ public interface IItemInstanceValue
     /// <paramref name="fromTop"/> 0 is the next copy the stack gives, 1 the one after it, and so on.
     /// </summary>
     float InstanceValueFactor(InventoryItem stack, int fromTop = 0);
+}
+
+/// <summary>
+/// An item whose copies change while time passes (food that spoils): the values its copies keep (the durability list, one per
+/// copy) are aged by the item itself. The inventory tells it how long a stack was away from the rules (a saved character
+/// logged out); the item's own service ages the stacks that are in play.
+/// </summary>
+public interface IItemTimeAging
+{
+    /// <summary>
+    /// Ages the values of a stack of <paramref name="count"/> copies after <paramref name="awaySeconds"/> real seconds away.
+    /// Returns true when a value changed (the list was changed in place).
+    /// </summary>
+    bool AgeAway(IList<int> values, int count, double awaySeconds);
+}
+
+/// <summary>
+/// An item whose copies change while time passes in play (food that spoils), for whoever keeps copies where the services that age
+/// stacks in play do not reach them: a bag's contents are aged by <see cref="AgeInPlay"/> when the bag is next opened, by the
+/// time since it was last aged, exactly as that much time in the bag would have aged them.
+/// </summary>
+public interface IItemPlayAging
+{
+    /// <summary>Do this item's copies change with time now (the settings may switch it off)?</summary>
+    bool AgesInPlay { get; }
+
+    /// <summary>
+    /// Ages the values of a stack of <paramref name="count"/> copies (the list is padded when it is shorter) by
+    /// <paramref name="seconds"/> of play, at the world's default conditions. Returns true when a value changed.
+    /// </summary>
+    bool AgeInPlay(IList<int> values, int count, double seconds);
 }
 
 /// <summary>

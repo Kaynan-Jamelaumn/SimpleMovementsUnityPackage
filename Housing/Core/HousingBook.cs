@@ -271,6 +271,15 @@ public sealed partial class HousingBook
         Changed();
     }
 
+    /// <summary>Puts back what <see cref="PaidOut"/> took off the debt when the books could not be written (nothing is durable anywhere yet): no event, no notice.</summary>
+    public void UndoPaidOut(string key, string name, long amount)
+    {
+        if (string.IsNullOrEmpty(key) || amount <= 0) return;
+        HousingAccount a = EnsureAccount(key, name);
+        a.owed = Add(a.owed, amount);
+        Changed();
+    }
+
     /// <summary>How much more the player may deposit (rent accounts hold at most a few terms, and only for tenants).</summary>
     public long DepositRoom(string key)
     {
@@ -371,6 +380,35 @@ public sealed partial class HousingBook
         if (ClaimFee(b, Now) > 0) b.feePaid = true;
         if (left == null || left.Count == 0) save.held.Remove(b);
         else b.stacks = left;
+        Changed();
+    }
+
+    /// <summary>A deep copy of a held bundle (what <see cref="UndoClaimed"/> puts back).</summary>
+    public static HeldBundle CopyOf(HeldBundle b)
+    {
+        if (b == null) return null;
+        var copy = new HeldBundle { id = b.id, key = b.key, name = b.name, source = b.source, createdAt = b.createdAt, feePaid = b.feePaid, stacks = new List<HeldStack>(b.stacks != null ? b.stacks.Count : 0) };
+        if (b.stacks != null)
+            foreach (HeldStack h in b.stacks)
+                if (h != null)
+                    copy.stacks.Add(new HeldStack
+                    {
+                        itemId = h.itemId, count = h.count, durability = h.durability, loadedRounds = h.loadedRounds,
+                        durabilities = h.durabilities != null ? new List<int>(h.durabilities) : new List<int>(),
+                    });
+        return copy;
+    }
+
+    /// <summary>
+    /// A claim was undone for the character (its items went back): the bundle is held again exactly as <paramref name="before"/> (a <see cref="CopyOf"/> taken before the claim), so the same items are not in the books
+    /// and the character both. The bundle may have been removed (all of it was claimed) or shortened.
+    /// </summary>
+    public void UndoClaimed(HeldBundle before)
+    {
+        if (before == null) return;
+        HeldBundle now = Held(before.id);
+        if (now == null) save.held.Add(before);
+        else { now.stacks = before.stacks; now.feePaid = before.feePaid; }
         Changed();
     }
 

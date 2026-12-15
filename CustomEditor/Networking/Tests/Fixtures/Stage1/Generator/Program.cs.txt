@@ -1,0 +1,249 @@
+// Generates the golden Stage 1 fixtures with the REAL Stage 1 code (the sources in Stage1Data are a verbatim copy of the Stage 1 baseline).
+// usage: fixturegen <outDir> [postgresConnectionString]
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using GameNet.Persistence;
+
+static class Program
+{
+    // virtual time: leases are "live" for 45 s after T0 + 100 ms, whatever the clock of the machine that runs the tests
+    const long T0 = 1_800_000_000_000L;
+
+    sealed class Facts
+    {
+        public readonly Dictionary<string, string> Ids = new Dictionary<string, string>();   // label -> id
+        public readonly Dictionary<string, string> Passwords = new Dictionary<string, string>();
+        public readonly Dictionary<string, string> Hashes = new Dictionary<string, string>();
+        public readonly Dictionary<string, string> Accounts = new Dictionary<string, string>();    // character label -> account label
+        public readonly List<string> CharacterLabels = new List<string>();
+        public readonly Dictionary<string, string> Names = new Dictionary<string, string>();
+        public readonly HashSet<string> Deleted = new HashSet<string>();
+        public readonly Dictionary<string, string> TicketIds = new Dictionary<string, string>();
+    }
+
+    static string Cyr(string before, string after) => before + ((char)0x0430).ToString() + after; // a Cyrillic small a
+
+    static Dictionary<string, string> Sections(string who, int n) => new Dictionary<string, string>
+    {
+        { "card", "Elf - Ranger - Lv " + n },
+        { "profile", "{\"name\":\"" + who + "\",\"race\":\"elf\",\"class\":\"ranger\",\"look\":{\"hair\":" + n + "}}" },
+        { "inventory", "{\"slots\":[{\"id\":\"sword\",\"n\":1},{\"id\":\"potion\",\"n\":" + n + "}],\"owner\":\"" + who + "\"}" },
+        { "wallet", "{\"gold\":" + (100 * n) + ",\"silver\":" + n + "}" },
+        { "location", "{\"realm\":\"city\",\"x\":" + n + ",\"y\":2,\"z\":3}" },
+        { "knowledge", "{\"crafting\":[\"forge\"],\"alchemy\":" + n + "}" },
+    };
+
+    static string Create(ICharacterDatabase db, Facts f, string label, string accountLabel, string name, int level, long at)
+    {
+        DbResult<CharacterRecord> r = db.CreateCharacter(f.Ids["acct:" + accountLabel], name, Sections(label, level), 0, at);
+        if (!r.IsOk) throw new Exception("create " + name + ": " + r);
+        f.Ids[label] = r.Value.Id;
+        f.Accounts[label] = accountLabel;
+        f.Names[label] = name;
+        f.CharacterLabels.Add(label);
+        return r.Value.Id;
+    }
+
+    static LeaseGrant Lease(ICharacterDatabase db, Facts f, string label, string server, long generation, string realm, long at)
+    {
+        DbResult<LeaseGrant> g = db.AcquireLease(f.Ids[label], f.Ids["acct:" + f.Accounts[label]], new HostRef(server, generation, realm), at, 45_000);
+        if (!g.IsOk) throw new Exception("lease " + label + ": " + g);
+        return g.Value;
+    }
+
+    static SaveSet Set(string nonce, params string[] pairs)
+    {
+        var s = new SaveSet { Nonce = nonce };
+        for (int i = 0; i < pairs.Length; i += 2) s.Sections[pairs[i]] = pairs[i + 1];
+        return s;
+    }
+
+    // ---------------------------------------------------------------- phase A: hosts, accounts, characters
+    static void PhaseA(ICharacterDatabase db, Facts f)
+    {
+        db.RegisterHost("city-1", T0);
+        db.RegisterHost("dungeon-1", T0 + 1);
+        foreach (string a in new[] { "alice", "bob", "carol", "dave" })
+        {
+            string pw = a + "-pass-" + (a.Length);
+            string hash = PasswordHasher.Hash(pw, 120_000);   // the Stage 1 default cost
+            DbResult<AccountRecord> r = db.CreateAccount(a, hash, T0 + 10);
+            if (!r.IsOk) throw new Exception("account " + a + ": " + r);
+            f.Ids["acct:" + a] = r.Value.Id;
+            f.Passwords[a] = pw;
+            f.Hashes[a] = hash;
+        }
+        Create(db, f, "aria", "alice", "Aria", 7, T0 + 20);
+        Create(db, f, "zoe", "alice", "Zoë O'Neil", 3, T0 + 21);
+        Create(db, f, "oldhero", "alice", "Old Hero", 9, T0 + 22);
+        Create(db, f, "maria", "alice", "Maria", 4, T0 + 23);
+        Create(db, f, "bill", "alice", "Bill", 5, T0 + 24);
+        Create(db, f, "cleo", "alice", "Cleo", 6, T0 + 25);
+        Create(db, f, "void", "alice", "Void Walker", 8, T0 + 26);
+        Create(db, f, "bryn", "bob", "Bryn", 2, T0 + 27);
+        Create(db, f, "maria2", "bob", Cyr("M", "ria"), 1, T0 + 28);   // Cyrillic a: a different name to Stage 1, the same to the skeleton
+        Create(db, f, "bi1l", "bob", "Bi1l", 1, T0 + 29);              // a digit one: the same as Bill to the skeleton
+        Create(db, f, "cato", "carol", "Cato", 2, T0 + 30);
+    }
+
+    // ---------------------------------------------------------------- phase B: authority and state
+    static void PhaseB(ICharacterDatabase db, Facts f)
+    {
+        long city = 1;
+        // Aria is played right now: a live lease on city-1, several saves
+        LeaseGrant aria = Lease(db, f, "aria", "city-1", city, "city", T0 + 100);
+        long v = 1;
+        v = db.Save(aria.Token, v, Set("n1", "inventory", "{\"slots\":[{\"id\":\"bow\",\"n\":1}],\"owner\":\"aria\"}"), T0 + 110, 45_000).Value;
+        v = db.Save(aria.Token, v, Set("n2", "wallet", "{\"gold\":777,\"silver\":7}"), T0 + 120, 45_000).Value;
+        v = db.Save(aria.Token, v, Set("n3", "location", "{\"realm\":\"city\",\"x\":10,\"y\":2,\"z\":3}"), T0 + 130, 45_000).Value;
+
+        // Zoe logged out: released, no lease
+        LeaseGrant zoe = Lease(db, f, "zoe", "city-1", city, "city", T0 + 200);
+        long zv = db.Save(zoe.Token, 1, Set("z1", "wallet", "{\"gold\":42,\"silver\":0}"), T0 + 210, 45_000).Value;
+        if (db.Release(zoe.Token, zv, Set("z2", "location", "{\"realm\":\"city\",\"x\":1,\"y\":1,\"z\":1}"), T0 + 220) != DbStatus.Ok) throw new Exception("release");
+
+        // the deleted character
+        if (db.DeleteCharacter(f.Ids["acct:alice"], f.Ids["oldhero"], T0 + 300) != DbStatus.Ok) throw new Exception("delete");
+
+        // Bryn is being handed to a dungeon host: a live transfer ticket (InTransit)
+        LeaseGrant bryn = Lease(db, f, "bryn", "city-1", city, "city", T0 + 400);
+        long bv = db.Save(bryn.Token, 1, Set("b1", "inventory", "{\"slots\":[{\"id\":\"axe\",\"n\":1}],\"owner\":\"bryn\"}"), T0 + 410, 45_000).Value;
+        DbResult<TransferTicket> ticket = db.BeginTransfer(bryn.Token, bv, Set("b2", "location", "{\"realm\":\"dungeon\",\"x\":0,\"y\":0,\"z\":0}"), new HostRef("dungeon-1", 0, "dungeon:7"), T0 + 450, 60_000);
+        if (!ticket.IsOk) throw new Exception("begin " + ticket);
+        f.TicketIds["bryn"] = ticket.Value.TransferId;
+
+        // Void held a lease on dungeon-1 generation 1, then dungeon-1 restarted: the lease is void
+        Lease(db, f, "void", "dungeon-1", 1, "dungeon:3", T0 + 600);
+        long d1 = db.RegisterHost("dungeon-1", T0 + 700);   // generation 2
+        if (d1 != 2) throw new Exception("dungeon-1 generation " + d1);
+
+        // Cleo went city -> dungeon and the dungeon accepted her: LastTransferId is set, the lease is the dungeon's
+        LeaseGrant cleo = Lease(db, f, "cleo", "city-1", city, "city", T0 + 800);
+        DbResult<TransferTicket> t2 = db.BeginTransfer(cleo.Token, 1, Set("c1", "location", "{\"realm\":\"dungeon\",\"x\":5,\"y\":5,\"z\":5}"), new HostRef("dungeon-1", 0, "dungeon:9"), T0 + 850, 60_000);
+        if (!t2.IsOk) throw new Exception("begin2 " + t2);
+        DbResult<LeaseGrant> acc = db.AcceptTransfer(f.Ids["cleo"], t2.Value.TransferId, new HostRef("dungeon-1", d1, "dungeon:9"), T0 + 900, 45_000);
+        if (!acc.IsOk) throw new Exception("accept " + acc);
+        f.TicketIds["cleo"] = t2.Value.TransferId;
+
+        if (db.UpdateAccount(f.Ids["acct:carol"], null, T0 + 950, true, "cheating") != DbStatus.Ok) throw new Exception("ban");
+        db.UpdateAccount(f.Ids["acct:alice"], null, T0 + 960, null, null);
+        db.Audit("fixture.note", null, null, "city-1", "generated by the Stage 1 code", T0 + 1000);
+    }
+
+    static string Digest(CharacterRecord r)
+    {
+        var sb = new StringBuilder();
+        foreach (var kv in r.Sections.OrderBy(k => k.Key, StringComparer.Ordinal))
+            sb.Append(kv.Key).Append('=').Append(kv.Value.Data).Append('\n');
+        using (SHA256 sha = SHA256.Create())
+            return string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString())).Select(b => b.ToString("x2")));
+    }
+
+    // ---------------------------------------------------------------- the manifest: what the tests check, one line per fact, '|' separated
+    static void WriteManifest(string path, string kind, ICharacterDatabase db, Facts f)
+    {
+        var lines = new List<string>();
+        lines.Add("# golden fixture '" + kind + "' made by the Stage 1 code (see Fixtures/Stage1/README.txt). Lines: T|virtual time ; H|server|generation ; A|label|id|name|password|storedHash|banned ; C|label|id|accountLabel|name|version|epoch|deleted|lease|transfer|lastTransferId|sectionsSha256");
+        lines.Add("T|" + T0);
+        lines.Add("H|city-1|1");
+        lines.Add("H|dungeon-1|2");
+        foreach (string a in new[] { "alice", "bob", "carol", "dave" })
+        {
+            AccountRecord acct = db.GetAccount(f.Ids["acct:" + a]);
+            lines.Add("A|" + a + "|" + acct.Id + "|" + acct.Name + "|" + f.Passwords[a] + "|" + acct.PasswordHash + "|" + (acct.Banned ? 1 : 0));
+        }
+        foreach (string label in f.CharacterLabels)
+        {
+            string id = f.Ids[label];
+            CharacterRecord r = db.GetCharacter(id);
+            if (r == null)
+            {
+                lines.Add("C|" + label + "|" + id + "|" + f.Accounts[label] + "|" + f.Names[label] + "|0|0|1|-|-|-|-");
+                continue;
+            }
+            string lease = r.Lease == null ? "-" : r.Lease.Host.ServerId + "#" + r.Lease.Host.Generation + "/" + r.Lease.Host.Realm + ":" + r.Lease.State + ":" + r.Lease.ExpiresMs;
+            string transfer = r.Transfer == null ? "-" : r.Transfer.Id + ":" + r.Transfer.ToServer + "/" + r.Transfer.ToRealm + ":" + r.Transfer.ExpiresMs + ":" + r.Transfer.Version;
+            lines.Add("C|" + label + "|" + id + "|" + f.Accounts[label] + "|" + r.Name + "|" + r.Version + "|" + r.Epoch + "|0|" + lease + "|" + transfer + "|" + (string.IsNullOrEmpty(r.LastTransferId) ? "-" : r.LastTransferId) + "|" + Digest(r));
+        }
+        File.WriteAllLines(path, lines, new UTF8Encoding(false));
+    }
+
+    static void Clean(string folder)
+    {
+        foreach (string p in new[] { "db.lock" })
+        {
+            string f = Path.Combine(folder, p);
+            if (File.Exists(f)) File.Delete(f);
+        }
+    }
+
+    static int Main(string[] args)
+    {
+        string outDir = Path.GetFullPath(args[0]);
+        string pg = args.Length > 1 ? args[1] : null;
+        if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
+        Directory.CreateDirectory(outDir);
+
+        // 1) a local-file folder with the write-ahead log only (never compacted)
+        {
+            string folder = Path.Combine(outDir, "localfile-wal-only");
+            var f = new Facts();
+            LocalFileDatabase db = LocalFileDatabase.Open(folder, new LocalFileOptions { FlushToDisk = false, CompactAtBytes = long.MaxValue });
+            PhaseA(db, f);
+            PhaseB(db, f);
+            WriteManifest(Path.Combine(outDir, "localfile-wal-only.manifest"), "localfile-wal-only", db, f);
+            db.Abandon();   // killed: no snapshot, the log is all there is
+            Clean(folder);
+        }
+
+        // 2) a local-file folder with a snapshot AND a log after it
+        {
+            string folder = Path.Combine(outDir, "localfile-snapshot-wal");
+            var f = new Facts();
+            LocalFileDatabase db = LocalFileDatabase.Open(folder, new LocalFileOptions { FlushToDisk = false, CompactAtBytes = 1 });   // compacts after every commit
+            PhaseA(db, f);
+            db.Dispose();
+            db = LocalFileDatabase.Open(folder, new LocalFileOptions { FlushToDisk = false, CompactAtBytes = long.MaxValue });
+            PhaseB(db, f);
+            WriteManifest(Path.Combine(outDir, "localfile-snapshot-wal.manifest"), "localfile-snapshot-wal", db, f);
+            db.Abandon();
+            Clean(folder);
+        }
+
+        // 3) SQLite
+        {
+            string folder = Path.Combine(outDir, "sqlite");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "characters.db");
+            var f = new Facts();
+            var db = new SqlCharacterDatabase(new SqlOptions { Dialect = SqlDialectKind.Sqlite, ConnectionString = "Data Source=" + file });
+            PhaseA(db, f);
+            PhaseB(db, f);
+            WriteManifest(Path.Combine(outDir, "sqlite.manifest"), "sqlite", db, f);
+            db.Dispose();
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            foreach (string leftover in new[] { file + "-wal", file + "-shm" })
+                if (File.Exists(leftover)) File.Delete(leftover);
+        }
+
+        // 4) PostgreSQL (the caller dumps the database afterwards with pg_dump)
+        if (pg != null)
+        {
+            Directory.CreateDirectory(Path.Combine(outDir, "postgres"));
+            var opts = new SqlOptions { Dialect = SqlDialectKind.PostgreSql, ConnectionString = pg };
+            SqlCharacterDatabase.DropAll(opts);
+            var f = new Facts();
+            var db = new SqlCharacterDatabase(opts);
+            PhaseA(db, f);
+            PhaseB(db, f);
+            WriteManifest(Path.Combine(outDir, "postgres.manifest"), "postgres", db, f);
+            db.Dispose();
+        }
+        Console.WriteLine("fixtures written to " + outDir);
+        return 0;
+    }
+}

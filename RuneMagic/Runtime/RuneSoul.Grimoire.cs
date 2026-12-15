@@ -271,7 +271,9 @@ namespace RuneMagic
         }
 
         /// <summary>Is the soul back from the world's store (so what it says about its grimoire is true)?</summary>
-        private bool GrimoireSoulReady() => !RuneSoulSaves.Enabled || !WorldStore.IsOpen || RuneSoulSaves.IsKept(this);
+        private bool GrimoireSoulReady() =>
+            GameNet.PersistenceHooks.ServerManaged ? recordRestored // the soul is part of the character's record: until it is back, "given" and "serial" mean nothing
+                                                   : !RuneSoulSaves.Enabled || !WorldStore.IsOpen || RuneSoulSaves.IsKept(this);
 
         /// <summary>
         /// Gives the Mage their own grimoire: once (a new Mage "spawns with" one), and again once per visit when it is not in the

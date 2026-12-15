@@ -269,6 +269,14 @@ public partial class InjuryController
             return;
         InjurySettings s = Settings;
         bool changed = false;
+        // A character kept in the database: what falls off leaves the inventory in memory, the character is stored in ONE commit and the items appear in the world only after that is acknowledged.
+        // Not now (the character is not settled): nothing falls off this time.
+        GroundDropBatch batch = GroundDropBatch.Begin(inv.Player, "limb", false, out string refusal);
+        if (refusal != null)
+        {
+            Debug.LogWarning($"[Injuries] What was worn or held on a lost limb stays on: {refusal}", this);
+            return;
+        }
 
         // Armour worn on the lost parts.
         var slots = new List<ArmorSlotType>();
@@ -283,7 +291,7 @@ public partial class InjuryController
                 InventoryItem item = slot != null && slot.heldItem != null ? slot.heldItem.GetComponent<InventoryItem>() : null;
                 if (item == null || !(item.itemScriptableObject is ArmorSO armor) || !slots.Contains(armor.ArmorSlotType))
                     continue;
-                if (DropToWorld(inv, item, slot, record, at))
+                if (DropToWorld(inv, item, slot, record, at, batch))
                     changed = true;
             }
         }
@@ -302,11 +310,11 @@ public partial class InjuryController
         if (held != null && (lostMain || (lostOff && heldTwoHanded)))
         {
             InventorySlot slot = inv.FindSlotHolding(held.gameObject);
-            if (DropToWorld(inv, held, slot, record, at))
+            if (DropToWorld(inv, held, slot, record, at, batch))
                 changed = true;
         }
         InventoryItem off = inv.OffHandItem;
-        if (off != null && lostOff && DropToWorld(inv, off, inv.OffHandSlot, record, at))
+        if (off != null && lostOff && DropToWorld(inv, off, inv.OffHandSlot, record, at, batch))
             changed = true;
 
         if (changed)
@@ -315,16 +323,23 @@ public partial class InjuryController
             inv.RefreshHands();
             inv.NotifyInventoryChanged();
         }
+        batch?.Commit();
     }
 
     /// <summary>Drops one item into the world next to the limb (into the bag when it has no model to drop).</summary>
-    private bool DropToWorld(InventoryManager inv, InventoryItem item, InventorySlot slot, SeveredLimbRecord record, Vector3 at)
+    private bool DropToWorld(InventoryManager inv, InventoryItem item, InventorySlot slot, SeveredLimbRecord record, Vector3 at, GroundDropBatch batch = null)
     {
         if (item == null || item.itemScriptableObject == null)
             return false;
         ItemSO so = item.itemScriptableObject;
         Vector2 r = UnityEngine.Random.insideUnitCircle * 0.6f;
-        GameObject go = ItemHandler.SpawnWorldItem(so, item.stackCurrent, item.DurabilityList, at + new Vector3(r.x, 0.2f, r.y), inv.Player);
+        if (batch != null && batch.Add(item, slot, at + new Vector3(r.x, 0.2f, r.y),
+                created => SeveredLimbLink.Attach(created, record, false, Settings.cleanup != null ? Settings.cleanup.droppedItemSeconds : 0f)))
+        {
+            record.DroppedItems.Add(so.Name);
+            return true;
+        }
+        GameObject go = batch == null ? ItemHandler.SpawnWorldItem(so, item.stackCurrent, item.DurabilityList, at + new Vector3(r.x, 0.2f, r.y), inv.Player) : null;
         if (go == null)
         {
             // No model (or a network client): it cannot lie in the world, so it goes to the bag instead of staying in use.

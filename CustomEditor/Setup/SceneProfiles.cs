@@ -189,18 +189,18 @@ namespace SimpleMovements.Setup
 
             // ---------------------------------------------------------------- the Network World
             p.Add(SetupRequirement.Make("Network World", "'Network World' object", SetupLevel.Required)
-                .Explain("A scene NetworkObject every client observes. It carries the global relays (world cycle, duels, trading, terrain, parties, portals).",
-                         "A root object named 'Network World' with a NetworkObject and a NetworkObserver.")
+                .Explain("A scene NetworkObject that carries the global relays (world cycle, duels, trading, terrain, parties, portals, housing, animals). Every client that has logged in observes it, wherever it is; a connection that has not logged in does not.",
+                         "A root object named 'Network World' with a NetworkObject and no Network Observer that ignores the manager.")
                 .Checks(ctx =>
                 {
-                    GameObject world = ctx.RootNamed("Network World");
+                    GameObject world = ctx.RootNamed(NetworkSetupMenu.WorldObjectName);
                     if (world == null)
                         return SetupResult.Missing("No root object named 'Network World'.");
                     return world.GetComponent<NetworkObject>() != null ? SetupResult.Ok("Found.", world) : SetupResult.Wrong("It has no NetworkObject.", world);
                 })
                 .Fixes("Create Network World", ctx =>
                 {
-                    GameObject world = ctx.RootNamed("Network World");
+                    GameObject world = ctx.RootNamed(NetworkSetupMenu.WorldObjectName);
                     if (world == null)
                     {
                         ctx.Adopt(NetworkSetupMenu.BuildNetworkWorld());
@@ -210,34 +210,71 @@ namespace SimpleMovements.Setup
                     return true;
                 }));
 
-            p.Add(SetupRequirement.Make("Network World", "Seen by every client", SetupLevel.Required)
-                .Explain("The relays must reach every player wherever they are, so the Network World's observer ignores the realm rule.",
-                         "Network World ▸ Network Observer ▸ Override Type: Ignore Manager.")
+            p.Add(SetupRequirement.Make("Network World", "Hidden from clients that have not logged in", SetupLevel.Required)
+                .Explain("The relays carry the state of the whole world: every party, every duel, every door's lock. A Network Observer that ignores the manager's conditions shows them to anybody holding a socket open, also to a connection that has not logged in. " +
+                         "Without a Network Observer the object follows the realm rule, whose first test is whether the connection has logged in.",
+                         "Network World: no Network Observer with Override Type Ignore Manager (remove the component).")
                 .Checks(ctx =>
                 {
-                    GameObject world = ctx.RootNamed("Network World");
+                    GameObject world = ctx.RootNamed(NetworkSetupMenu.WorldObjectName);
                     if (world == null)
                         return SetupResult.Skip("Needs the Network World first.");
                     var observer = world.GetComponent<NetworkObserver>();
                     if (observer == null)
-                        return SetupResult.Missing("No Network Observer: the realm rule would hide the relays from players in other scenes.", world);
-                    return NetworkSetupMenu.WorldObserverIgnoresManager(observer) ? SetupResult.Ok("Ignores the manager's conditions.", observer)
-                        : SetupResult.Wrong("Its observer follows the manager's conditions.", observer);
+                        return SetupResult.Ok("No observer of its own: it follows the realm rule, which hides it from a connection that has not logged in.", world);
+                    return NetworkSetupMenu.WorldObserverIgnoresManager(observer)
+                        ? SetupResult.Wrong("Its observer ignores the manager's conditions: a connection that has not logged in would observe every relay.", observer)
+                        : SetupResult.Ok("Its observer follows the manager's conditions.", observer);
                 })
-                .Fixes("Set Ignore Manager", ctx =>
+                .Fixes("Remove The Observer", ctx =>
                 {
-                    GameObject world = ctx.RootNamed("Network World");
-                    if (world == null)
+                    GameObject world = ctx.RootNamed(NetworkSetupMenu.WorldObjectName);
+                    NetworkObserver observer = world != null ? world.GetComponent<NetworkObserver>() : null;
+                    if (observer == null || !NetworkSetupMenu.WorldObserverIgnoresManager(observer))
                         return false;
-                    NetworkObserver observer = ctx.Add<NetworkObserver>(world); // the existing one when there is one
-                    ctx.Record(observer, "Observer override");
-                    NetworkSetupMenu.ConfigureWorldObserver(observer);
-                    ctx.Dirty(observer);
+                    ctx.Dirty(world);
+                    if (ctx.UseUndo)
+                        Undo.DestroyObjectImmediate(observer);
+                    else
+                        Object.DestroyImmediate(observer);
+                    return true;
+                }));
+
+            p.Add(SetupRequirement.Make("Network World", "'Network Login' object", SetupLevel.Required)
+                .Explain("The login relay lives on an object of its own that EVERY connection observes (its observer ignores the realm rule): it is the only thing a connection that has not logged in may see. Nothing else may share it, " +
+                         "and it must not be on the Network World: that object carries the state of the world.",
+                         "A root object named 'Network Login' with a NetworkObject, a Network Observer with Override Type Ignore Manager and the Net Login relay (Tools ▸ SimpleMovements ▸ Network ▸ Add Missing Relays To Network World does all of it).")
+                .Checks(ctx =>
+                {
+                    GameObject world = ctx.RootNamed(NetworkSetupMenu.WorldObjectName);
+                    Type loginType = SetupUtil.TypeByName("GameNet.NetLogin");
+                    if (loginType == null)
+                        return SetupResult.Skip("Net Login is not in this project.");
+                    if (world != null && world.GetComponent(loginType) != null)
+                        return SetupResult.Wrong("Net Login is on the Network World together with the game relays: a connection that has not logged in would observe all of them.", world);
+                    GameObject login = ctx.RootNamed(NetworkSetupMenu.LoginObjectName);
+                    if (login == null)
+                        return SetupResult.Missing("No root object named 'Network Login'.");
+                    if (login.GetComponent<NetworkObject>() == null)
+                        return SetupResult.Wrong("It has no NetworkObject.", login);
+                    var observer = login.GetComponent<NetworkObserver>();
+                    if (observer == null || !NetworkSetupMenu.WorldObserverIgnoresManager(observer))
+                        return SetupResult.Wrong("Its observer must ignore the manager's conditions, or a connection that has not logged in could not reach the login.", login);
+                    return SetupResult.Ok("Found.", login);
+                })
+                .Fixes("Set Up Network Login", ctx =>
+                {
+                    GameObject world = ctx.RootNamed(NetworkSetupMenu.WorldObjectName);
+                    if (world != null)
+                        return NetworkSetupMenu.EnsureRelayLayout(ctx.Scene, world).Count > 0;
+                    ctx.Adopt(NetworkSetupMenu.BuildNetworkLogin());
                     return true;
                 }));
 
             foreach (string relay in NetworkSetupMenu.GlobalRelayComponents)
-                p.Add(Relay(relay));
+                p.Add(Relay(relay, NetworkSetupMenu.WorldObjectName));
+            foreach (string relay in NetworkSetupMenu.LoginRelayComponents)
+                p.Add(Relay(relay, NetworkSetupMenu.LoginObjectName));
 
             p.Add(SceneIds());
 
@@ -349,6 +386,7 @@ namespace SimpleMovements.Setup
             ["GameNet.NetPortals"] = (SetupLevel.Recommended, "The free player slots of dungeon portals shown when a player selects one."),
             ["GameNet.NetHousing"] = (SetupLevel.Recommended, "Houses and inn rooms to rent: requests to the server's housing office, each player's own view, who may use which doors, chests, beds and gardens, the doors' state."),
             ["GameNet.NetAnimals"] = (SetupLevel.Recommended, "Animal husbandry: requests to the server, which keeps every animal and pen, and each player's picture of the pens near them."),
+            ["GameNet.NetLogin"] = (SetupLevel.Required, "Accounts and characters kept by the server: login, the character list, entering the world. Does nothing without a Persistence Settings asset."),
         };
 
         private static SetupRequirement ComponentOnManager(string typeName, SetupLevel level, string why)
@@ -380,26 +418,26 @@ namespace SimpleMovements.Setup
                 });
         }
 
-        private static SetupRequirement Relay(string typeName)
+        private static SetupRequirement Relay(string typeName, string objectName)
         {
             string shortName = SetupUtil.ShortName(typeName);
             (SetupLevel level, string why) info = RelayInfo.TryGetValue(typeName, out var i) ? i : (SetupLevel.Recommended, "A global network relay.");
             return SetupRequirement.Make("Network World", ObjectNames.NicifyVariableName(shortName) + " relay", info.level)
-                .Explain(info.why, $"Add {shortName} to the 'Network World' object (Tools ▸ SimpleMovements ▸ Network ▸ Add Missing Relays To Network World).")
+                .Explain(info.why, $"Add {shortName} to the '{objectName}' object (Tools ▸ SimpleMovements ▸ Network ▸ Add Missing Relays To Network World).")
                 .Checks(ctx =>
                 {
                     Type t = SetupUtil.TypeByName(typeName);
                     if (t == null)
                         return SetupResult.Skip($"{shortName} is not in this project.");
-                    GameObject world = ctx.RootNamed("Network World");
+                    GameObject world = ctx.RootNamed(objectName);
                     if (world == null)
-                        return SetupResult.Skip("Needs the Network World first.");
+                        return SetupResult.Skip($"Needs the {objectName} object first.");
                     Component c = world.GetComponent(t);
-                    return SetupResult.Present(c != null, "On the Network World.", "Not on the Network World: this system does not work online.", c != null ? (Object)c : world);
+                    return SetupResult.Present(c != null, $"On the {objectName}.", $"Not on the {objectName}: this system does not work online.", c != null ? (Object)c : world);
                 })
                 .Fixes("Add Relay", ctx =>
                 {
-                    GameObject world = ctx.RootNamed("Network World");
+                    GameObject world = ctx.RootNamed(objectName);
                     Type t = SetupUtil.TypeByName(typeName);
                     if (world == null || t == null)
                         return false;

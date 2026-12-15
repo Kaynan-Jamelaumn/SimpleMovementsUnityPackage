@@ -54,11 +54,11 @@ public class ThirstManager : NeedStatusManager
     public void ConsumeDrink(float amount) => Consume(amount);
 
     public void AddDrinkEffect(string effectName, float drinkAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(DrinkEffectRoutines, effectName, drinkAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyDrinkEffectRoutine);
+        => AddEffect(DrinkEffectRoutines, effectName, drinkAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyDrinkEffectRoutine, nameof(ApplyDrinkEffectRoutine));
     public void AddDrinkAddFactorEffect(string effectName, float drinkFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(DrinkEffectRoutines, effectName, drinkFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyDrinkAddFactorEffectRoutine);
+        => AddEffect(DrinkEffectRoutines, effectName, drinkFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyDrinkAddFactorEffectRoutine, nameof(ApplyDrinkAddFactorEffectRoutine));
     public void AddDrinkRemoveFactorEffect(string effectName, float drinkRemoveFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(DrinkEffectRoutines, effectName, drinkRemoveFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyDrinkRemoveFactorEffectRoutine);
+        => AddEffect(DrinkEffectRoutines, effectName, drinkRemoveFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyDrinkRemoveFactorEffectRoutine, nameof(ApplyDrinkRemoveFactorEffectRoutine));
 
     public void RemoveDrinkEffect(string effectName = null, Coroutine effectRoutine = null) => RemoveEffect(DrinkEffectRoutines, effectName, effectRoutine);
     public void StopAllDrinkEffects() => StopAllEffects(DrinkEffectRoutines);

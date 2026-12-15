@@ -15,6 +15,9 @@ public class CraftDatabase : ScriptableObject
 
     [Tooltip("The physics of the simulation (time step, heat, the steel model, forging, abrasion, smelting, leather).")]
     public CraftSimulationSettings settings = new CraftSimulationSettings();
+    [Tooltip("What dishes from the kitchen do to whoever eats them: the effects of each course (main, staple, soup, sweet), of a " +
+             "delicious taste, of salt, of the seasonings' virtues and of a full meal. Tuning values for the game.")]
+    public CraftMealSettings meals = new CraftMealSettings();
     [Tooltip("Everything the rules are made of.")]
     public CraftContent content = new CraftContent();
     [Tooltip("Template items for designs, by design id (the design's own Template wins): weapons to copy moves and models from.")]

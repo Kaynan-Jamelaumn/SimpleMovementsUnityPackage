@@ -56,6 +56,11 @@ public static class WorldStore
 
     /// <summary>Before each write: every system puts its latest part in (<see cref="Put"/>).</summary>
     public static event Action Committing;
+    /// <summary>
+    /// Before each write, after every <see cref="Committing"/> part is in: systems whose part follows what the OTHER parts hold put
+    /// theirs in last (the definitions of the packed containers the housing chests name, see <see cref="ContainerItems"/>).
+    /// </summary>
+    public static event Action Sealing;
     /// <summary>The world changed (a session started or ended): systems drop what they loaded and read the new world.</summary>
     public static event Action WorldChanged;
 
@@ -70,6 +75,7 @@ public static class WorldStore
         commitDelay = CommitDelay;
         runner = null;
         Committing = null;
+        Sealing = null;
         WorldChanged = null;
         Interlocked.Exchange(ref writeFailures, 0);
         lastWriteError = null;
@@ -129,6 +135,17 @@ public static class WorldStore
         return null;
     }
 
+    /// <summary>The names of the parts the open world holds (empty when it is not open).</summary>
+    public static List<string> SectionNames()
+    {
+        Ensure();
+        var names = new List<string>();
+        if (file != null)
+            foreach (Section s in file.sections)
+                if (s != null && !string.IsNullOrEmpty(s.name)) names.Add(s.name);
+        return names;
+    }
+
     /// <summary>Puts a system's part in (written at the next commit). Always into the world that is open, even while it closes.</summary>
     public static void Put(string section, string json)
     {
@@ -158,6 +175,19 @@ public static class WorldStore
     public static void Commit() => Commit(false);
 
     /// <summary>
+    /// Writes the world NOW and waits for the disk: true only when the whole world is on disk when this returns (a part that could not be put in, a disk error, a commit already running: false, and the world stays
+    /// dirty). Used where a value must be durable BEFORE something else is stored (a chest's contents before the character that took them out, see ChestFence; the housing books before a withdrawn purse or a claimed
+    /// bundle is stored, see HousingService); never from a frame-critical path.
+    /// </summary>
+    public static bool CommitNow()
+    {
+        if (file == null || openWorld == null)
+            return false;
+        Commit(true);
+        return file != null && !dirty && !committing && !partFailed;
+    }
+
+    /// <summary>
     /// Every system puts its part in, then the whole world is written - unless a part could not be put: then the world on
     /// disk stays as it was (whole) and the write is tried again at the next change. <paramref name="now"/>: written before
     /// this returns (a world closing, the game quitting or going to the background).
@@ -169,20 +199,20 @@ public static class WorldStore
         try
         {
             bool whole = true;
-            Action parts = Committing;
-            if (parts != null)
-                foreach (Delegate part in parts.GetInvocationList())
-                {
-                    try
+            foreach (Action phase in new[] { Committing, Sealing })
+                if (phase != null)
+                    foreach (Delegate part in phase.GetInvocationList())
                     {
-                        ((Action)part)();
+                        try
+                        {
+                            ((Action)part)();
+                        }
+                        catch (Exception e)
+                        {
+                            whole = false;
+                            Debug.LogException(e);
+                        }
                     }
-                    catch (Exception e)
-                    {
-                        whole = false;
-                        Debug.LogException(e);
-                    }
-                }
             if (file == null) return;
             if (!whole)
             {
@@ -398,7 +428,7 @@ public static class WorldStore
         // (A write left aside that cannot be read, with no world and no backup, is a first write that never finished.)
         if (loaded == null && (mainExists || File.Exists(backup)))
         {
-            Refuse($"The world '{world}' cannot be read ({path}): nothing is kept until it is fixed (it is not written over).");
+            Refuse($"The world '{world}' cannot be read ({path}): nothing is kept until it is repaired (it is not written over).");
             return;
         }
         if (main == null && mainExists)

@@ -259,6 +259,10 @@ namespace GameNet
         SetDrawn = 15,
         /// <summary>Send the whole inventory again.</summary>
         Resync = 16,
+        /// <summary>Pack <see cref="InventoryRequest.amount"/> units (0 = all) of the stack in <see cref="InventoryRequest.from"/> into the container in <see cref="InventoryRequest.to"/>.</summary>
+        PutInContainer = 17,
+        /// <summary>Take stack number <see cref="InventoryRequest.amount"/> (<see cref="InventoryRequest.itemId"/> expected there) out of the container in <see cref="InventoryRequest.from"/>.</summary>
+        TakeFromContainer = 18,
     }
 
     /// <summary>
@@ -318,9 +322,11 @@ namespace GameNet
         public const int MaxQuickSlots = 32;
         /// <summary>Most durability entries of one stack in a message.</summary>
         public const int MaxDurabilities = 4096;
+        /// <summary>Most stacks one container holds (ContainerLimits.MaxEntries).</summary>
+        public const int MaxContainerStacks = 64;
 
         /// <summary>Is <paramref name="kind"/> a known <see cref="InventoryRequestKind"/>?</summary>
-        public static bool IsKnownKind(byte kind) => kind >= (byte)InventoryRequestKind.Move && kind <= (byte)InventoryRequestKind.Resync;
+        public static bool IsKnownKind(byte kind) => kind >= (byte)InventoryRequestKind.Move && kind <= (byte)InventoryRequestKind.TakeFromContainer;
 
         /// <summary>An item id a client may send: empty, or short enough.</summary>
         public static bool IsValidItemId(string id) => id == null || id.Length <= MaxItemIdLength;
@@ -365,6 +371,10 @@ namespace GameNet
                     return !string.IsNullOrEmpty(r.itemId);
                 case InventoryRequestKind.AssignQuickSlot:
                     return r.amount >= 0 && r.amount < MaxQuickSlots;
+                case InventoryRequestKind.PutInContainer:
+                    return r.from.IsValid && r.to.IsValid && !r.from.Equals(r.to) && r.amount >= 0 && r.amount <= 1_000_000 && !string.IsNullOrEmpty(r.itemId);
+                case InventoryRequestKind.TakeFromContainer:
+                    return r.from.IsValid && r.amount >= 0 && r.amount < MaxContainerStacks && !string.IsNullOrEmpty(r.itemId);
                 default:
                     return true;
             }

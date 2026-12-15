@@ -80,7 +80,8 @@ player.
 
 On the **Network World** object, five global relays handle things that belong to no single player: `NetHubWorld`
 (cycle timer), `NetDuels`, `NetTrading`, `NetWorldChunks` (terrain changes and weather), `NetSocial` (parties, guilds,
-inspection).
+inspection). Only a client that has **logged in** observes this object. The login relay (`NetLogin`) lives on an object of
+its own, **Network Login**, that every connection observes: it is the only thing a stranger can see.
 
 ## 3. The scripts per part of the game
 

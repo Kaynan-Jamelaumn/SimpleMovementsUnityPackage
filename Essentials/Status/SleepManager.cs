@@ -495,7 +495,7 @@ public class SleepManager : StatusManager, INeedStages
 
     // Effect methods (potions over time: positive restores rest)
     public void AddSleepEffect(string effectName, float sleepAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(SleepEffectRoutines, effectName, sleepAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySleepEffectRoutine);
+        => AddEffect(SleepEffectRoutines, effectName, sleepAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySleepEffectRoutine, nameof(ApplySleepEffectRoutine));
 
     public void RemoveSleepEffect(string effectName = null, Coroutine effectRoutine = null)
         => RemoveEffect(SleepEffectRoutines, effectName, effectRoutine);

@@ -18,7 +18,7 @@ public static class CraftingEditorTools
     private const string Menu = SMMenu.Root + "Crafting/";
 
     /// <summary>What a station preset has.</summary>
-    public enum StationPreset { Smithy, Smeltery, Tannery, Leatherworks, Complete, Test, Woodshop, Tailor, Armourer, Spinnery, Lapidary, Jeweller }
+    public enum StationPreset { Smithy, Smeltery, Tannery, Leatherworks, Complete, Test, Woodshop, Tailor, Armourer, Spinnery, Lapidary, Jeweller, Kitchen }
 
     [MenuItem(SMMenu.Root + "Project Setup/Create Crafting Database (Resources)", false, SMMenu.ProjectSetup + 9)]
     public static CraftDatabase CreateDatabaseMenu() => ProjectDatabase(true);
@@ -52,6 +52,9 @@ public static class CraftingEditorTools
 
     [MenuItem(Menu + "Create Jeweller's (jeweller's bench, buffing wheel, assembly)", false, SMMenu.Crafting + 3)]
     private static void JewellerMenu() => CreateStation(StationPreset.Jeweller);
+
+    [MenuItem(Menu + "Create Kitchen (hearth, butcher's bench, cold box)", false, SMMenu.Crafting + 3)]
+    private static void KitchenMenu() => CreateStation(StationPreset.Kitchen);
 
     [MenuItem(Menu + "Create Complete Workshop", false, SMMenu.Crafting + 4)]
     private static void CompleteMenu() => CreateStation(StationPreset.Complete);
@@ -131,6 +134,7 @@ public static class CraftingEditorTools
             case StationPreset.Spinnery: return CraftTools.Spinnery;
             case StationPreset.Lapidary: return CraftTools.Lapidary;
             case StationPreset.Jeweller: return CraftTools.Jeweller;
+            case StationPreset.Kitchen: return CraftTools.None; // a kitchen works with its hearth and bench, no workshop tools
             default: return CraftTools.Everything;
         }
     }
@@ -322,6 +326,24 @@ public static class CraftingEditorTools
             assembly = Place("Assembly Bench", 1.4f);
             Shape(PrimitiveType.Cube, "Bench", assembly, new Vector3(0f, 0.4f, 0f), new Vector3(1.4f, 0.8f, 0.7f), wood);
         }
+        // A kitchen (also part of a complete workshop and the test station): an open hearth with a trammel to hang the pan,
+        // grill or pot from, a butcher's bench with its grinder and stuffer, and a cold box.
+        bool kitchen = preset == StationPreset.Kitchen || preset == StationPreset.Complete || test;
+        if (kitchen)
+        {
+            Transform hearth = Place("Kitchen Hearth", 1.2f);
+            Shape(PrimitiveType.Cube, "Hearth Stones", hearth, new Vector3(0f, 0.15f, 0f), new Vector3(1.1f, 0.3f, 0.9f), stone);
+            Shape(PrimitiveType.Cube, "Crane Post", hearth, new Vector3(-0.5f, 0.8f, 0f), new Vector3(0.06f, 1.6f, 0.06f), iron);
+            Shape(PrimitiveType.Cube, "Crane Arm", hearth, new Vector3(-0.15f, 1.55f, 0f), new Vector3(0.75f, 0.05f, 0.05f), iron);
+            Shape(PrimitiveType.Cube, "Trammel", hearth, new Vector3(0.15f, 1.15f, 0f), new Vector3(0.03f, 0.8f, 0.03f), iron);
+            Shape(PrimitiveType.Cylinder, "Pot", hearth, new Vector3(0.15f, 0.62f, 0f), new Vector3(0.36f, 0.15f, 0.36f), iron);
+            Transform bench = Place("Butcher's Bench", 1.3f);
+            Shape(PrimitiveType.Cube, "Block Top", bench, new Vector3(0f, 0.4f, 0f), new Vector3(1.2f, 0.8f, 0.7f), wood);
+            Shape(PrimitiveType.Cylinder, "Grinder", bench, new Vector3(-0.35f, 0.95f, 0f), new Vector3(0.14f, 0.15f, 0.14f), iron);
+            Shape(PrimitiveType.Cylinder, "Stuffer", bench, new Vector3(0.35f, 1f, 0f), new Vector3(0.16f, 0.2f, 0.16f), iron);
+            Transform cold = Place("Cold Box", 0.7f);
+            Shape(PrimitiveType.Cube, "Box", cold, new Vector3(0f, 0.4f, 0f), new Vector3(0.65f, 0.8f, 0.6f), new Color(0.55f, 0.6f, 0.62f));
+        }
         // Centre the row on the root and cover it with one collider (the interaction point is its middle).
         foreach ((string _, Transform t) in places)
             t.localPosition -= new Vector3(x * 0.5f, 0f, 0f);
@@ -336,6 +358,7 @@ public static class CraftingEditorTools
         so.FindProperty("stationName").stringValue = title;
         so.FindProperty("tools").intValue = (int)tools;
         so.FindProperty("testStation").boolValue = test;
+        so.FindProperty("kitchen").boolValue = kitchen;
         // What the tank may be filled with: water from the well, brine and quenching oil (oil hardens a blade of high
         // carbon steel without cracking it; the stock items include a Quenching Oil) - a test station every quenchant.
         List<string> quenchants = CraftThermal.PresetQuenchants(CraftDatabase.Instance.Rules, tools, test);
@@ -350,6 +373,9 @@ public static class CraftingEditorTools
         // the ore bench: a streak plate (the colour of an ore's powder tells hematite from magnetite, galena from tin stone)
         // and a balance for its lumps
         if ((tools & CraftTools.OreBench) != 0) kit |= CraftInstruments.StreakPlate | CraftInstruments.Scale;
+        // a kitchen by itself: no instruments (the cook goes by the sizzle, the colour and the feel; tick a Thermometer on the
+        // station to show degrees on the hearth and bench screens)
+        if (preset == StationPreset.Kitchen) kit = CraftInstruments.None;
         so.FindProperty("instruments").intValue = (int)(test ? CraftInstruments.All : kit);
         so.FindProperty("range").floatValue = Mathf.Max(3f, x * 0.5f + 1.5f);
         so.ApplyModifiedPropertiesWithoutUndo();

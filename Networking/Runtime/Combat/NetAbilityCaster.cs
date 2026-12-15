@@ -5,6 +5,7 @@ using FishNet.Managing.Timing;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using FishNet.Transporting;
+using GameNet.Security;
 using UnityEngine;
 
 namespace GameNet
@@ -14,7 +15,8 @@ namespace GameNet
     /// and every client replays it.
     /// <list type="bullet">
     /// <item>Owner to server: the player's own machine sends cast, aim and cancel intentions (<see cref="IAbilityNetBridge"/>);
-    /// the server validates them (ownership, slot, ability id, finite and clamped aim, rate limits, then the caster's own
+    /// every call passes the shared gate first (<see cref="NetRpcGuard"/>), then the server validates them (ownership, slot,
+    /// ability id, finite and clamped aim, a finer rate per caster, then the caster's own
     /// checks: cooldown, resources, range and line of sight judged with lag compensation) and casts, or tells the owner why
     /// not.</item>
     /// <item>Server to observers: every cast start, release, aim change and interrupt. Clients play a cosmetic copy of
@@ -52,6 +54,23 @@ namespace GameNet
         public const float InputBufferSeconds = 0.15f;
         /// <summary>Farthest aimed point accepted from a client (metres from the caster).</summary>
         public const float MaxAimDistance = 160f;
+        /// <summary>
+        /// Longest ability id accepted from a client: asset GUIDs are 32 characters, a spell's id "rune:form:spell" under 64, a runtime
+        /// definition "runtime:name:xxxxxxxx" follows its name; this leaves room for those and bounds what a stranger can make the server hold.
+        /// </summary>
+        public const int MaxAbilityIdLength = 256;
+
+        // The gate in front of every client call (per connection; the buckets further down are finer rules per caster). The numbers follow how often
+        // an honest client really sends each call:
+        // - cast: RequestCast lets one request per SLOT through every PendingSeconds (0.35 s) and a hand presses at most about 6 keys a second,
+        //   so 6 calls a second is the busiest honest rate: rate 20 is 3 times that, the burst of 16 is two and a half seconds of it.
+        // - aim: OwnerStreamAim streams it at aimSendRate (default 15, most 30 per second, [Range(5, 30)]) only while a cast that follows the crosshair
+        //   winds up: rate 60 is 2 times the largest setting, 4 times the default; the burst of 80 is two and a half seconds of the largest setting.
+        // - cancel: one call per press of the cancel key (PlayerAbilityController.Update, AbilityCaster.CancelCasting, only while a cast winds up):
+        //   3 a second at the very most, so rate 10 and a burst of 8.
+        private static readonly RpcId CastRpc = NetRpcGuard.Define("combat.ability.cast", burst: 16, perSecond: 20, maxPayloadBytes: MaxAbilityIdLength);
+        private static readonly RpcId AimRpc = NetRpcGuard.Define("combat.ability.aim", burst: 80, perSecond: 60);
+        private static readonly RpcId CancelRpc = NetRpcGuard.Define("combat.ability.cancel", burst: 8, perSecond: 10);
 
         private readonly SyncList<NetAbilitySlotContent> contents = new SyncList<NetAbilitySlotContent>();
         private readonly SyncVar<NetworkObject> summoner = new SyncVar<NetworkObject>();
@@ -68,7 +87,7 @@ namespace GameNet
         // Owner (client-only copy).
         private readonly Dictionary<int, float> pendingUntil = new Dictionary<int, float>();
         private ushort nextSeq;
-        private float nextAimSend;
+        private long nextAimSendMs;
         private Vector3 lastSentAimPoint, lastSentAimDirection;
 
         // Clients: copies of the server's casts by server cast id.
@@ -76,10 +95,17 @@ namespace GameNet
         private readonly List<NetAbilitySlotContent> applied = new List<NetAbilitySlotContent>();
         private bool contentsAppliedOnce;
 
-        // Server.
-        private AbilityNetMath.RateLimiter castLimiter = new AbilityNetMath.RateLimiter(12f, 6f);
-        private AbilityNetMath.RateLimiter aimLimiter = new AbilityNetMath.RateLimiter(40f, 20f);
-        private AbilityNetMath.RateLimiter cancelLimiter = new AbilityNetMath.RateLimiter(8f, 4f);
+        // Server: the rules of THIS caster, finer than the per-connection gate. Token buckets on the monotonic millisecond clock (GameNet.Security),
+        // made on first use: only a caster with an owner ever gets a call, so mobs and summons pay nothing.
+        private sealed class ServerBuckets
+        {
+            public readonly TokenBucket Cast = new TokenBucket(6, 12, MonotonicClock.Source);
+            public readonly TokenBucket Aim = new TokenBucket(20, 40, MonotonicClock.Source);
+            public readonly TokenBucket Cancel = new TokenBucket(4, 8, MonotonicClock.Source);
+        }
+
+        private ServerBuckets buckets;
+        private ServerBuckets Buckets => buckets ?? (buckets = new ServerBuckets());
         private bool hasRemoteAim;
         private CastRequest remoteAim;
         private float remoteAimTime;
@@ -354,11 +380,15 @@ namespace GameNet
             }
             AbilitySlot s = caster.GetSlot(slotIndex);
             PreciseTick view = TimeManager.GetPreciseTick(TickType.LastPacketTick);
+            // The id only lets the server notice a slot that changed meanwhile (empty = no check): one longer than it accepts is left out, not sent.
+            string abilityId = s != null && s.ability != null ? s.ability.Id : "";
+            if (abilityId != null && abilityId.Length > MaxAbilityIdLength)
+                abilityId = "";
             var msg = new NetAbilityCastRequest
             {
                 slot = (byte)slotIndex,
                 seq = ++nextSeq,
-                abilityId = s != null && s.ability != null ? s.ability.Id : "",
+                abilityId = abilityId,
                 target = NetTarget(request.target),
                 point = request.point,
                 hasPoint = request.hasPoint,
@@ -400,10 +430,10 @@ namespace GameNet
             }
             if (tracking == null)
                 return;
-            float now = Time.unscaledTime;
-            if (now < nextAimSend)
+            long now = MonotonicClock.NowMs();
+            if (now < nextAimSendMs)
                 return;
-            nextAimSend = now + 1f / Mathf.Max(1f, aimSendRate);
+            nextAimSendMs = now + (long)(1000f / Mathf.Max(1f, aimSendRate));
             CastRequest r = player.BuildAimRequest(tracking.Definition, tracking.Stats);
             if (!AbilityNetMath.AimChanged(lastSentAimPoint, lastSentAimDirection, r.point, r.direction, 0.05f, 0.5f))
                 return;
@@ -426,9 +456,11 @@ namespace GameNet
         [ServerRpc]
         private void CmdCast(NetAbilityCastRequest req, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, CastRpc, req.abilityId != null ? req.abilityId.Length : 0))
+                return;
             if (caster == null || conn == null)
                 return;
-            if (!castLimiter.TryTake(Time.unscaledTime))
+            if (!Buckets.Cast.TryTake())
                 return; // spam: dropped without an answer (the owner's pending request simply times out)
             ReportView(conn, req.viewTick, req.viewPercent);
 
@@ -471,7 +503,9 @@ namespace GameNet
         [ServerRpc]
         private void CmdAim(NetAbilityAim aim, Channel channel = Channel.Unreliable, NetworkConnection conn = null)
         {
-            if (caster == null || conn == null || !aimLimiter.TryTake(Time.unscaledTime))
+            if (!NetRpcGuard.Enter(conn, AimRpc))
+                return;
+            if (caster == null || conn == null || !Buckets.Aim.TryTake())
                 return;
             ReportView(conn, aim.viewTick, aim.viewPercent);
             if (!ReadRequest(aim.target, aim.point, aim.hasPoint, aim.direction, aim.hasDirection, out CastRequest request))
@@ -482,9 +516,11 @@ namespace GameNet
         }
 
         [ServerRpc]
-        private void CmdCancelCasting()
+        private void CmdCancelCasting(NetworkConnection conn = null)
         {
-            if (caster == null || !cancelLimiter.TryTake(Time.unscaledTime))
+            if (!NetRpcGuard.Enter(conn, CancelRpc))
+                return;
+            if (caster == null || !Buckets.Cancel.TryTake())
                 return;
             if (buffered.active)
             {

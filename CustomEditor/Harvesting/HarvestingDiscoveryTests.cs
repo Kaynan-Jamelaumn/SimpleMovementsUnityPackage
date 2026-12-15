@@ -170,7 +170,10 @@ namespace HarvestingSystem.Tests
                 Assert.That(open, Is.Not.Null, id);
                 List<Rect> organs = open.scene.Where(sh => sh.unit >= 0 && sh.points.Count > 2)
                     .GroupBy(sh => sh.unit).Select(g => Bounds(g.SelectMany(sh => sh.points))).ToList();
-                Assert.That(organs.Count, Is.GreaterThanOrEqualTo(5), $"{id}: its organs are drawn");
+                // Every organ still in the body (blood is drawn at the throat, not in the cavity), each on its own.
+                int inside = c.condition.units.Count(u => !u.taken && a.materials[u.material].method == HarvestMethod.Organs && a.materials[u.material].kind != HarvestMaterialKind.Blood);
+                Assert.That(inside, Is.GreaterThanOrEqualTo(3), id);
+                Assert.That(organs.Count, Is.EqualTo(inside), $"{id}: its organs are drawn");
                 for (int i = 0; i < organs.Count; i++)
                     for (int j = i + 1; j < organs.Count; j++)
                         if (Overlap(organs[i], organs[j]) > 0.5f)

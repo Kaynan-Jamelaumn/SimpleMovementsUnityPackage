@@ -149,26 +149,41 @@ public static partial class HarvestDefaults
 
     // ================================================================== shared materials
     /// <summary>
-    /// The meat of a four-legged animal: haunch, backstrap, shoulder, ribs, neck and shanks, together about
-    /// <paramref name="portions"/> portions from a typical adult, each worth <paramref name="value"/> × its cut.
+    /// The meat of a four-legged animal, together about <paramref name="portions"/> portions from a typical adult, each worth
+    /// <paramref name="value"/> × its cut: the haunch, the backstrap and the tenderloin under it, the shoulder, the ribs and the
+    /// brisket, the neck, the shanks, the cheeks, the tail - and the trimmings, what is left on the bones once the main cuts are
+    /// off. A cut a body is too small to give is left out (a wolf has no tenderloin worth taking).
     /// </summary>
     private static void QuadrupedMeat(HarvestAnatomyData a, string prefix, float portions, float value, float spoil = 45f)
     {
-        void Cut(string id, string name, float share, float difficulty, float worth, float hunger, params (string region, float weight)[] from)
+        // A cut of <share> of the portions that needs <needs> first, left out when it would come to less than <least> portions.
+        void Piece(string id, string name, float share, float least, float difficulty, float worth, float hunger, string[] needs, params (string region, float weight)[] from)
         {
-            float p = Math.Max(0.6f, portions * share);
+            float natural = portions * share;
+            if (natural < least)
+                return;
+            float p = Math.Max(0.6f, natural);
             HarvestMaterial m = Material(id, $"{prefix} {name}", HarvestMaterialKind.Meat, HarvestMethod.Butchering, "cut")
-                .Yield(Math.Max(0.6f, p * 0.8f), Math.Max(1f, p * 1.2f)).Hard(difficulty).Needs(HarvestMethods.Hide).Spoils(spoil)
+                .Yield(Math.Max(0.6f, p * 0.8f), Math.Max(1f, p * 1.2f)).Hard(difficulty).Needs(needs).Spoils(spoil)
                 .Worth(value * worth, 1f, 5f).Food(hunger).Tint(Meat);
             foreach ((string region, float weight) in from) m.From(region, 1, weight);
             a.materials.Add(m);
         }
-        Cut("haunch", "haunch", 0.3f, 0.4f, 1.1f, 28f, ("haunch", 1f), ("hindleg_l", 0.2f), ("hindleg_r", 0.2f));
-        Cut("backstrap", "backstrap", 0.14f, 0.45f, 1.6f, 30f, ("back", 1f));
-        Cut("shoulder", "shoulder", 0.22f, 0.4f, 1f, 26f, ("shoulder", 1f));
-        Cut("ribs", "ribs", 0.1f, 0.35f, 0.9f, 24f, ("ribs", 1f));
-        Cut("neck", "neck meat", 0.08f, 0.3f, 0.7f, 22f, ("neck", 1f));
-        Cut("shank", "shanks", 0.08f, 0.35f, 0.6f, 20f, ("foreleg_l", 1f), ("foreleg_r", 1f), ("hindleg_l", 1f), ("hindleg_r", 1f));
+        string[] skinned = { HarvestMethods.Hide };
+        Piece("haunch", "haunch", 0.28f, 0f, 0.4f, 1.1f, 28f, skinned, ("haunch", 1f), ("hindleg_l", 0.2f), ("hindleg_r", 0.2f));
+        Piece("backstrap", "backstrap", 0.11f, 0f, 0.45f, 1.6f, 30f, skinned, ("back", 1f));
+        Piece("shoulder", "shoulder", 0.2f, 0f, 0.4f, 1f, 26f, skinned, ("shoulder", 1f));
+        Piece("ribs", "ribs", 0.07f, 0f, 0.35f, 0.9f, 24f, skinned, ("ribs", 1f));
+        Piece("neck", "neck meat", 0.07f, 0f, 0.3f, 0.7f, 22f, skinned, ("neck", 1f));
+        Piece("shank", "shanks", 0.07f, 0f, 0.35f, 0.6f, 20f, skinned, ("foreleg_l", 1f), ("foreleg_r", 1f), ("hindleg_l", 1f), ("hindleg_r", 1f));
+        // The tenderloin lies inside, under the spine: the body has to be opened to reach it.
+        Piece("tenderloin", "tenderloin", 0.04f, 0.3f, 0.5f, 2.4f, 34f, new[] { HarvestMethods.Hide, HarvestMethods.Cavity }, ("back", 1f));
+        Piece("brisket", "brisket", 0.05f, 0.4f, 0.35f, 0.9f, 24f, skinned, ("ribs", 1f), ("shoulder", 0.3f));
+        Piece("cheeks", "cheeks", 0.015f, 0.1f, 0.5f, 1.5f, 22f, skinned, ("head", 1f));
+        Piece("tail_meat", "tail", 0.02f, 0.15f, 0.35f, 0.8f, 20f, skinned, ("tail", 1f));
+        // What is left on the bones once the main cuts are off: mince and sausage meat.
+        Piece("trimmings", "trimmings", 0.08f, 0.5f, 0.3f, 0.35f, 14f, new[] { HarvestMethods.Hide, "haunch", "backstrap", "shoulder" },
+            ("haunch", 1f), ("shoulder", 1f), ("ribs", 1f), ("back", 1f), ("neck", 1f));
     }
 
     /// <summary>Sinew of the four legs (one each) and the long sinew along the back (the best bowstring).</summary>
@@ -180,6 +195,12 @@ public static partial class HarvestDefaults
         a.materials.Add(Material("back_sinew", $"{prefix} back sinew", HarvestMaterialKind.Tendon, HarvestMethod.Tendons, "sinew")
             .From("back").Count().Hard(0.6f).Needs(HarvestMethods.Hide).Spoils(60f)
             .Worth(value * 2f, 0.15f, 10f).Tint(Sinew).Describe("The long sinew along the spine: the finest bowstrings and sinew backing."));
+        a.materials.Add(Material("achilles", $"{prefix} Achilles tendon", HarvestMaterialKind.Tendon, HarvestMethod.Tendons, "tendon")
+            .From("hindleg_l").From("hindleg_r").Count().Hard(0.6f).Needs(HarvestMethods.Hide).Spoils(60f)
+            .Worth(value * 1.6f, 0.12f, 8f).Tint(Sinew).Describe("The thickest, strongest tendon in the body, off the back of the hock: heavy lashings, the toughest cordage."));
+        a.materials.Add(Material("neck_ligament", $"{prefix} neck ligament", HarvestMaterialKind.Tendon, HarvestMethod.Tendons, "sinew")
+            .From("neck").Count().Hard(0.55f).Needs(HarvestMethods.Hide).Spoils(60f)
+            .Worth(value * 1.4f, 0.1f, 8f).Tint(Sinew).Describe("The elastic band along the neck that holds the head up: springy sinew for bows and slings."));
     }
 
     /// <summary>The skull, the long bones of the legs, the ribs, the spine and the pelvis.</summary>
@@ -197,6 +218,10 @@ public static partial class HarvestDefaults
             .Hard(0.5f).Needs(HarvestMethods.Hide).Worth(value, 1f, 6f).Tint(Ivory));
         a.materials.Add(Material("pelvis", $"{prefix} pelvis", HarvestMaterialKind.Bone, HarvestMethod.Bones, "pelvis").From("haunch").Count()
             .Hard(0.5f).Needs(HarvestMethods.Hide).Worth(value * 0.8f, 0.8f, 6f).Tint(Ivory));
+        a.materials.Add(Material("marrow", $"{prefix} marrow", HarvestMaterialKind.Fat, HarvestMethod.Bones, "longbone")
+            .From("hindleg_l").From("hindleg_r").From("foreleg_l").From("foreleg_r").Count().Hard(0.5f).Needs(HarvestMethods.Hide).Spoils(90f)
+            .Worth(value * 1.4f, 0.15f, 6f).Food(14f).Tint(new Color(0.95f, 0.85f, 0.72f)).Alchemy("oil", 1f, 0.7f)
+            .Describe("Soft marrow from the long bones, reached by sawing them open: roasted in the bone it is a delicacy, rendered it is the base of a fine salve. Take the meat off first."));
     }
 
     /// <summary>
@@ -226,8 +251,9 @@ public static partial class HarvestDefaults
     /// <summary>
     /// The rest of a body's parts, from the worthless to the prized, so a player learns which are worth the trouble: the
     /// spleen (nobody wants it), the bladder (a waterproof pouch), the brain (enough to tan its own hide; it must be
-    /// taken fresh), the eyes (cloud within minutes), the tongue and the sweetbread (delicacies), the blood (an empty vial
-    /// a portion, before it clots) and the adrenal glands (hidden, fragile, and worth a lot to an alchemist).
+    /// taken fresh), the eyes (cloud within minutes), the tongue and the sweetbread (delicacies), the blood (vials of it by the
+    /// size of the body, before it clots), the suet (the hard fat round the kidneys) and the adrenal glands (hidden, fragile,
+    /// and worth a lot to an alchemist).
     /// </summary>
     private static void MoreOrgans(HarvestAnatomyData a, string prefix, float value, string chest, string belly, string head = "head")
     {
@@ -250,15 +276,28 @@ public static partial class HarvestDefaults
         a.materials.Add(Material("sweetbread", $"{prefix} sweetbread", HarvestMaterialKind.Organ, HarvestMethod.Organs, "gland").From(chest).Count().Hard(0.55f)
             .Spoils(15f).Worth(value * 2.5f, 0.2f, 5f).Food(16f).Uses(HarvestUse.Food | HarvestUse.Trade).Tint(new Color(0.95f, 0.85f, 0.8f))
             .Describe("A small pale gland by the heart. Cooks pay well for it."));
-        a.materials.Add(Material("blood", $"{prefix} blood", HarvestMaterialKind.Other, HarvestMethod.Organs, "gland").From(chest, 2).Count().Hard(0.35f)
-            .Spoils(20f).TakeWithin(10f).Container(Containers.Vial).Worth(value * 1f, 0.25f, 4f).Uses(HarvestUse.Alchemy | HarvestUse.Food)
-            .Alchemy("sanguine_sap", 1f, 0.9f).Tint(new Color(0.5f, 0.05f, 0.08f))
-            .Describe("Drained into a vial before it clots: black pudding, or a base for blood draughts."));
+        // Blood is drawn off into vials soon after death, before it clots: a bigger body gives more vials (the square root of its
+        // mass keeps a cow to a handful), a rabbit none worth drawing. Drawing most of it bleeds the carcass: its meat keeps longer.
+        int vials = BloodVials(a);
+        if (vials > 0)
+            a.materials.Add(Material("blood", $"{prefix} blood", HarvestMaterialKind.Blood, HarvestMethod.Organs, "gland").From(chest, vials).Count().Hard(0.35f)
+                .Spoils(20f).TakeWithin(10f).Container(Containers.Vial).Worth(value * 1f, 0.25f, 4f).Uses(HarvestUse.Alchemy | HarvestUse.Food)
+                .Alchemy("sanguine_sap", 1f, 0.9f).Tint(new Color(0.5f, 0.05f, 0.08f))
+                .Describe("Drawn off into vials before it clots, and the sooner the better: black pudding, or a base for blood draughts. Draw most of it and the carcass is bled, and its meat keeps longer."));
+        // The hard fat round the kidneys: it renders cleaner and keeps far longer than the fat under the skin.
+        float slabs = Math.Max(0.6f, (float)Math.Sqrt(a.mass) / 12f);
+        a.materials.Add(Material("suet", $"{prefix} suet", HarvestMaterialKind.Fat, HarvestMethod.Butchering, "fat").From(belly).From("back", 1, 0.5f)
+            .Yield(slabs * 0.8f, slabs * 1.2f, "slab").Hard(0.35f).Needs(HarvestMethods.Hide, HarvestMethods.Cavity).Spoils(160f)
+            .Worth(value * 1.4f, 0.6f, 4f).Food(10f).Tint(Fat).Alchemy("oil", 2f, 0.6f)
+            .Describe("The hard white fat packed round the kidneys: puddings, pastry, candles. It keeps far longer than other fat."));
         a.materials.Add(Material("adrenals", $"{prefix} adrenal gland", HarvestMaterialKind.Gland, HarvestMethod.Organs, "gland").From(belly, 2).Count().Hard(0.75f, 10)
             .Rare(1f, 12).Spoils(20f).Worth(value * 7f, 0.01f, 10f, 2).Fragile().Uses(HarvestUse.Alchemy | HarvestUse.Trade)
             .Alchemy("berserker_essence", 0.6f, 0.7f).Tint(new Color(0.85f, 0.6f, 0.25f))
             .Describe("Two tiny glands on the kidneys, easy to miss: the fury of the fight, for an alchemist."));
     }
+
+    /// <summary>How many vials of blood a body gives: about a third of the square root of its mass in kilos (a wolf 2, a deer 3, a bear 5, a cow 8; a rabbit none).</summary>
+    public static int BloodVials(HarvestAnatomyData a) => a == null ? 0 : Math.Min(12, (int)Math.Round(Math.Sqrt(Math.Max(0f, a.mass)) / 3.0));
 
     // ================================================================== unusual bodies
     /// <summary>The regions of a shapeless creature (a slime, an ooze): its body, and the core floating in it (its weak point).</summary>
@@ -671,7 +710,7 @@ public static partial class HarvestDefaults
             .Worth(12f, 0.3f, 8f, 2).Tint(Ivory));
         a.materials.Add(Material("claws", "Troll claw", HarvestMaterialKind.Claw, HarvestMethod.Trophies, "claw").From("arm_l", 5).From("arm_r", 5).Count().Hard(0.45f)
             .Worth(6f, 0.05f, 5f, 2).Tint(Horn));
-        a.materials.Add(Material("blood", "Troll blood", HarvestMaterialKind.Other, HarvestMethod.Organs, "gland").From("chest", 4).Count().Hard(0.35f)
+        a.materials.Add(Material("blood", "Troll blood", HarvestMaterialKind.Blood, HarvestMethod.Organs, "gland").From("chest", 4).Count().Hard(0.35f)
             .Spoils(60f).TakeWithin(30f).Container(Containers.Vial).Worth(1f, 0.25f, 5f, 2).Uses(HarvestUse.Trade)
             .Discovery(Discoveries.TrollRegeneration, 45f, HarvestUse.Alchemy).Alchemy("restorative_essence", 1.2f, 0.6f).Tint(new Color(0.3f, 0.4f, 0.25f))
             .Describe("Thick and greenish, and it will not clot. A curiosity - unless someone learns what it can do."));

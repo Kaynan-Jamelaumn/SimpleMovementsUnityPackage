@@ -593,9 +593,9 @@ public static class HarvestDiagram
             case "heart": along = 0.74f; across = 0.42f; l = 0.08f; w = 0.09f; break;
             case "lungs": along = 0.78f; across = 0.62f; l = 0.12f; w = 0.1f; break;
             case "liver": along = 0.58f; across = 0.55f; l = 0.12f; w = 0.11f; break;
-            case "gall": along = 0.55f; across = 0.44f; l = 0.03f; w = 0.03f; break;
+            case "gall": along = 0.55f; across = 0.41f; l = 0.03f; w = 0.03f; break; // under the liver, touching it (not half inside it)
             case "stomach": along = 0.44f; across = 0.62f; l = 0.09f; w = 0.09f; break;
-            case "spleen": along = 0.44f; across = 0.79f; l = 0.06f; w = 0.03f; break;
+            case "spleen": along = 0.52f; across = 0.79f; l = 0.06f; w = 0.03f; break; // beside the stomach, clear of the kidneys
             case "kidney": along = 0.32f + 0.08f * index; across = 0.78f; l = 0.04f; w = 0.05f; break;
             case "intestines": along = 0.32f; across = 0.4f; l = 0.13f; w = 0.13f; break;
             case "bladder": along = 0.13f; across = 0.42f; l = 0.04f; w = 0.045f; break;

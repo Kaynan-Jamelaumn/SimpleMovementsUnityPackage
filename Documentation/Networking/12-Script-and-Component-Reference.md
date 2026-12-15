@@ -24,12 +24,14 @@ Added by **Create Bootstrap Scene**.
 | `NetLagCompensation` | Server | Records every `LagCompensated` object's position each tick and rewinds them during a player's hit checks. |
 | `HeadlessServer` | Dedicated server | Caps the frame rate to the tick rate, mutes audio, logs a status line. |
 | `NetSpawnProvider` | Server | Not a component: installed by `NetSession`. Network-spawns objects passed to `NetSpawn.Spawn` in the scene they were created in. |
-| `RealmObserverCondition` (asset) | Server | Who sees what: same scene only; in the World within *World Distance* (140 m) with a small hysteresis; owners always see their objects. Options to apply the distance in the City or dungeons too. |
+| `RealmObserverCondition` (asset) | Server | Who sees what: **first the login gate** (a connection that has not logged in sees the login relay and nothing else; the global relays go to every connection that has logged in), then same scene only; in the World within *World Distance* (140 m, at most 200) with a small hysteresis; owners always see their objects. Options to apply the distance in the City or dungeons too. |
 
 ## 2. On the "Network World" object (Bootstrap scene)
 
-A scene NetworkObject that every client observes (its observer ignores the conditions). It carries the global relays.
-Added by **Create Bootstrap Scene**.
+A scene NetworkObject that every client observes **once it has logged in** (it has no observer of its own: it follows the
+realm rule, whose first test is "has this connection logged in", and which lets the Bootstrap scene's objects through for
+everyone who has). It carries the global relays. Added by **Create Bootstrap Scene**. Do **not** give it a Network Observer
+that ignores the manager: a connection that has not logged in would then receive every party, duel and door lock.
 
 | Component | What it does |
 |---|---|
@@ -38,6 +40,20 @@ Added by **Create Bootstrap Scene**.
 | `NetTrading` | Player-to-player trading: request (T key), offers, lock, confirm. The server swaps items and money when both confirm. Builds the `TradeWindow` UI on clients. |
 | `NetWorldChunks` | The open world's shared state: terrain objects removed on the server (chopped trees, mined rocks) and the weather clock. |
 | `NetSocial` | Parties (the server's `PartySystem` decides; every client gets every party, so all machines know who is in whose party), every player's guild, alliance, fame, title and level, and inspection (the server builds the answer from its copy and sends it to the asker only). See Player 09. Added to old Bootstrap scenes by **Add Missing Relays To Network World**. |
+
+## 2b. On the "Network Login" object (Bootstrap scene)
+
+A scene NetworkObject that **every** connection observes, also one that has not logged in (its observer ignores the realm
+rule): it is the only thing a stranger may see. It carries the login relay and **nothing else**; the server refuses to call
+its setup healthy (self-check "Login relay") when another relay shares the object. Added by **Create Bootstrap Scene**, or
+by **Add Missing Relays To Network World** in a scene made before (it also takes `NetLogin` off the Network World and removes
+a Network Observer that ignored the realm rule).
+
+| Component | What it does |
+|---|---|
+| `NetLogin` | Accounts and characters kept by the server: what the server offers, login / register, the character list, create / delete / enter. Does nothing when there is no Persistence Settings asset. Shows the `ServerLoginScreen` on clients. See [15 - Persistence](15-Persistence-Login-and-Transfers.md). |
+
+`PlayerPersistence` (loads, saves and hands over one player's character) is added to each player at runtime by `NetLogin`: nothing to put on the prefab.
 
 ## 3. On the player prefab root
 

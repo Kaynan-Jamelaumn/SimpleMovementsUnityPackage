@@ -177,8 +177,22 @@ MeasureFit, TestGem, IdentifyGem, EvaluateGem, OrientGem, CleaveGem, SawGem, Fac
 SeatSetting, FinishJewel, CleanGem, GrindGem, WeaveCloth, then Routine, HandsOn, FillTank, JoinYarn (`piece` the bobbin
 wound onto, `other` the bobbin wound on), StackCover (a setting: `a` how far the drying stack is covered, 0 open sun - 1
 all shaded), RipCut (`a` and `b` where the taper's line starts and ends along the board, `c` and `d` its widths there in
-mm, `i0` the saw's wander in thousandths) and InspectItem (`itemId` the runtime id of a finished item in the bag, tried
-at a bench where such things are made) (SawGem's `i1` carries the misses, FacetGem's `i1` the botched facets and `i2`
+mm, `i0` the saw's wander in thousandths), InspectItem (`itemId` the runtime id of a finished item in the bag, tried
+at a bench where such things are made) and FixToGear (a jewel fixed onto gear at the jeweller's bench, one step a request:
+`i0` the `CraftGearWork` - Begin with `itemId` the gear, `id` the jewel, `i1` the place, `i2` the `CraftGearMethod`; Strike
+with `i1` the rivet and `a` 4 × the hammer's charge; Flux with `a` the share covered; Heat with `a` the peak heat as a share
+of the solder's flow; Done; Cancel - see [09 — Setting Jewels on Gear](09-Setting-Jewels-on-Gear.md)) and Cook (the kitchen, one step a request:
+`i0` the `CraftCookStep` - at the hearth Begin with `i1` the `CraftCookVessel`, Place with `itemId`, `count` and `i1` the
+`CraftCut` (Cracked and Beaten for eggs), Wood with `id` the fuel, Hang with `a` the metres, Flip / Rest / Poke / CutOpen /
+ServePiece with `i1` the piece, Lid with `flag` on or off, Water with `a` the litres, Stir, Drop, ServePot, ServeFat, Cancel,
+Season with `i1` the piece (or `CraftKitchenSteps.WholePot`), `a` the grams and either `itemId` a seasoning in the bag or `id` a
+seasoning open in the spice box (or the larder's `salt` / `dripping`), Taste and SeasonToTaste with `i1` the piece or the whole
+pot, Skim, Drain; at the butcher's bench BenchAdd with `itemId`, `count`
+and `i1` the `CraftSausagePart` (or `CraftKitchenSteps.CasingPart`), BenchBegin, Chill with `a` the minutes, Grind with `i1`
+the plate and `a` the crank's speed, Salt with `a` the percent, Mix with `i1` the strokes, Stuff with `a` the pressure, Link with
+`a` the kilograms of a link, BenchFinish, BenchCancel - see [10 — The Kitchen](10-Kitchen.md); the station's
+`CraftStation.KitchenIngredient(item, ...)` says what an item is to the kitchen and `CraftFoodProfiles.ForHarvest` decides it
+for a harvested part) (SawGem's `i1` carries the misses, FacetGem's `i1` the botched facets and `i2`
 the asymmetry × 1000, CleaveGem's `i0` 1 for nick-and-snap, PolishGem's `points` the seconds on each of the 9 regions, WeaveCloth's
 `points` the rows' beats and `i1` how many); a PutItem with no item and a fibre id lays a batch of that fibre on the
 fibre bench. A project item that is a fibre by its name ("Raw Wool", "Wool", "Fleece", "Flax", "Cotton bale") is laid
@@ -192,7 +206,7 @@ unknown): each copy laid down makes a batch shaped by it (`CraftFibre.Grade`: qu
 when the player strikes: a `CraftTimingHit` with `score` (0-1), `grade`, signed `offset`, `position` and `damage`.
 `Score(distance, target)` and `Zone(grade, target)` give the curve itself; `CraftMode.DrawTimingBar` draws one.
 
-UI: `CraftFibreMode`, `CraftLapidaryMode`, `CraftJewellerMode`, and new places in `CraftWoodshopMode` and
+UI: `CraftFibreMode`, `CraftLapidaryMode`, `CraftJewellerMode`, `CraftGearSettingMode`, and new places in `CraftWoodshopMode` and
 `CraftTailorMode`.
 
 ### The woodshop and the tailor's
@@ -339,8 +353,9 @@ the station is a copy following the server's (`IsMirror`, `SetMirror`, `SetMirro
 
 ## Practice (`CraftMastery`)
 
-A player's practice in each craft (`CraftDiscipline`: Smithing, Leatherwork, Woodwork, Tailoring, Jewellery, Alchemy) is
-kept in their journal (`CraftJournalData.mastery`, `AlchemyJournalData.mastery`: a `CraftMasteryNote` per craft with its
+A player's practice in each craft (`CraftDiscipline`: Smithing, Leatherwork, Woodwork, Tailoring, Jewellery, Alchemy,
+Cookery - a dish served is Cookery's finished work, filed in the cookbook `CraftJournalData.kitchen`, see
+[10 — The Kitchen](10-Kitchen.md)) is kept in their journal (`CraftJournalData.mastery`, `AlchemyJournalData.mastery`: a `CraftMasteryNote` per craft with its
 experience and items finished). The rules, all pure and static:
 
 | Member | What it does |
@@ -413,6 +428,8 @@ terms (`CraftHands.FeelingAt(level, blows)`: an area whose hands strike says *bl
 | `CraftStockItemSO` (asset) | a raw material: Metal (composition and size), Ore, Hide, Wood, Fasteners, Fuel, Supply, Agent; ore lumps and hides keep a value per copy (deposit and lump, animal) in the stack's durability list |
 | `CraftPieceItemSO` (runtime) | one worked piece carried off a station, with its whole state (an unfinished assembly carries its parts) |
 | `ForgedWeaponSO`, `ForgedArmorSO` (runtime) | a finished item: a copy of its design's template with the numbers of what was made, and a `CraftedItemRecord` (maker, quality, tier, parts, procedure, inspection, the assembly itself) |
+| `SetWeaponSO`, `SetArmorSO` (runtime) | gear with jewels fixed on it (`set:…`, `CraftSetGearItems`): a copy of the gear that adds each jewel's effects as strong as it is held - see [09 — Setting Jewels on Gear](09-Setting-Jewels-on-Gear.md) |
+| `CookedFoodSO` (runtime) | a dish from the kitchen (`dish:…`, `CraftDishItems`): named by what the heat did and how it tastes, it sates and keeps as its definition (`CraftDish`) says, and eating it gives its meal's effects (its course, taste and seasonings: `CraftMeal`, sized by the Crafting Database's *Meals*); each copy carries its own quality and marks, and a copy with germs that lived through the heat makes whoever eats it sick - see [10 — The Kitchen](10-Kitchen.md) |
 
 Runtime items are written to `persistentDataPath/Crafting/Items` (offline, or on the server) and found again by id:
 `ItemDatabase.Id(item)` gives `craftpiece:…` / `crafted:…` / `craftstock:…` (`IRuntimeItem`), and `ItemDatabase.Item(id)`

@@ -20,6 +20,10 @@ public interface ICraftStationNet
     void Tell(CombatEntity player, string text);
     /// <summary>Server: opens the station's window on a remote player's screen; false when the player cannot be reached.</summary>
     bool Open(CombatEntity player);
+    /// <summary>Server: what a remote player's screen shows of the jewel they are fixing onto gear here (<see cref="CraftGearFixView"/>; empty = nothing on the bench).</summary>
+    void SendGearFix(CombatEntity player, string state);
+    /// <summary>Server: what a remote player's screen shows of their cooking here (<see cref="CraftKitchenView"/>, or "-0"/"-1": nothing at the hearth/the bench).</summary>
+    void SendKitchen(CombatEntity player, string state);
 }
 
 /// <summary>
@@ -55,7 +59,7 @@ public interface ICraftStationNet
 /// </summary>
 [DisallowMultipleComponent]
 [AddComponentMenu("SimpleMovements/Crafting/Craft Station")]
-public class CraftStation : MonoBehaviour, IInteractable
+public partial class CraftStation : MonoBehaviour, IInteractable
 {
     [Header("Station")]
     [Tooltip("Name in the prompt and the window.")]
@@ -368,6 +372,8 @@ public class CraftStation : MonoBehaviour, IInteractable
 
     private void Update()
     {
+        if (RulesHere)
+            TickKitchen(Time.deltaTime); // the hearth burns whether or not the workshop has anything in it
         if (workshop == null || !RulesHere)
             return;
         conditionsTimer += Time.deltaTime;
@@ -465,6 +471,8 @@ public class CraftStation : MonoBehaviour, IInteractable
         // the hands are at the station from now: what fills from nothing (the loom) starts filling
         if (!testStation)
             GuardOf(player).Touch(Time.unscaledTimeAsDouble);
+        SyncGearFix(player); // a jewel they left on the bench shows again
+        SyncKitchen(player); // and what they left on the fire
         Touch();
     }
 
@@ -520,6 +528,19 @@ public class CraftStation : MonoBehaviour, IInteractable
             Net.SendRequest(r);
             reason = cut;
             return true;
+        }
+        // With a character database the workshop's own file and the character record cannot be put in order yet (a crash between the two writes could double or lose an item), so a character of the database may not work
+        // here unless the operator accepted that (Persistence Settings > Allow Unordered Flows). A test station and the single-player game are not affected.
+        // The kitchen and gear setting keep nothing in a store of their own: the food and the gear stay in the bag until the moment
+        // they are served or set, which takes them and gives the dish or the set gear in the same frame (the character's record alone).
+        if (!testStation && r.kind != CraftRequestKind.Cook && r.kind != CraftRequestKind.FixToGear)
+        {
+            string unordered = GameNet.PersistenceHooks.UnorderedFlow(player);
+            if (unordered != null)
+            {
+                reason = unordered;
+                return false;
+            }
         }
         CraftWorkshop w = EnsureWorkshop();
         // The shape of what reaches the workshop, whoever sent it and wherever (a test station too): a drawn path too long
@@ -745,6 +766,8 @@ public class CraftStation : MonoBehaviour, IInteractable
             case CraftRequestKind.Routine: ok = Routine(player, r, out reason); break;
             case CraftRequestKind.Inspect: ok = Inspect(player, r.piece, out reason); break;
             case CraftRequestKind.InspectItem: ok = InspectItem(player, r.item != null ? r.item : ItemDatabase.Item(r.itemId), out reason); break;
+            case CraftRequestKind.FixToGear: ok = FixToGear(player, r, out reason); break;
+            case CraftRequestKind.Cook: ok = Cook(player, r, out reason); break;
             case CraftRequestKind.Assay: ok = Assay(player, r.piece, out reason); break;
             case CraftRequestKind.Suspend: w.Suspend(); ok = true; break;
             case CraftRequestKind.Resume: w.Resume(); ok = true; break;
@@ -803,6 +826,8 @@ public class CraftStation : MonoBehaviour, IInteractable
         byHand.Remove(player);
         told.Remove(player);
         pots.Forget(player); // their open pots of oil, wax, dye and varnish go with them
+        fixing.Remove(player); // a jewel they were fixing onto gear: both are still in their bag
+        ForgetCook(player); // their food on the fire: what was not served is still raw in their bag
     }
 
     /// <summary>Is <paramref name="player"/> working at a 3D work place here (the full pace of the hands)?</summary>
@@ -2101,7 +2126,7 @@ public class CraftStation : MonoBehaviour, IInteractable
     {
         if (GetComponentInChildren<Collider>() == null)
             errors.Add("No collider on the station or its children: the Player Interactor cannot find it.");
-        if (Tools == CraftTools.None)
+        if (Tools == CraftTools.None && !kitchen)
             errors.Add("The station has no tools.");
         if (Has(CraftTools.QuenchTank) && Rules.Quenchant(quenchMedium) == null)
             errors.Add($"Unknown quenchant '{quenchMedium}'.");

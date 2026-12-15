@@ -31,10 +31,16 @@ namespace GameNet
         private string appliedCode;
         private Coroutine applyRoutine;
 
+        /// <summary>
+        /// The owner sends its character ONCE per spawn (SendCharacter, below; with accounts not at all), so three calls cover a respawn or two in a row and half a call a second is far above anything an unmodified
+        /// client does. What a call costs the server is a JSON read of up to <see cref="CharacterSave.MaxEncodedLength"/> characters, a scan of every player for the character's holder and, when that session is silent,
+        /// the end of ANOTHER player's connection (EndIfStale): so the call is gated before any of it, and a text longer than a character can be is refused unread.
+        /// </summary>
+        private static readonly RpcId CharacterRpc = NetRpcGuard.Define("player.character", burst: 3, perSecond: 0.5, maxPayloadBytes: CharacterSave.MaxEncodedLength);
+
         // Server: a character the owner sent while another session plays it. It is theirs as soon as that session is gone.
         private string waitingCode;
         private Coroutine waitingRoutine;
-        private float nextCharacterAt;
         // Server: since when this player's connection has been leaving while it still holds its character (-1: it is not).
         private float leavingSince = -1f;
 
@@ -44,6 +50,8 @@ namespace GameNet
         /// <summary>Owner: sends this machine's character (<see cref="CharacterSession.Current"/>) to the server.</summary>
         private void SendCharacter()
         {
+            if (NetLogin.ClientUsesAccounts)
+                return; // the server keeps the characters (accounts): it loaded this one from its database, nothing is sent
             CharacterSave save = CharacterSession.Current;
             if (save == null)
                 return; // no start screens (e.g. the City scene played directly): the prefab's own class and race stay
@@ -60,15 +68,15 @@ namespace GameNet
         [ServerRpc]
         private void ServerSetCharacter(string code)
         {
+            if (!NetRpcGuard.Enter(this, null, CharacterRpc, code != null ? code.Length : 0))
+                return;
+            if (PersistenceHooks.ServerManaged)
+                return; // with accounts the character is the one the database holds for this login, never one a client names
             if (string.IsNullOrEmpty(code) || code.Length > CharacterSave.MaxEncodedLength)
                 return;
             if (characterAccepted && lockCharacterAfterFirst)
                 return;
-            // A client sends its character once: a flood is dropped.
-            float now = Time.unscaledTime;
-            if (now < nextCharacterAt)
-                return;
-            nextCharacterAt = now + 0.5f;
+            // A client sends its character once: a flood is dropped by the guard (the old per-player spacing on a float clock is gone with it).
             TrySetCharacter(code, true);
         }
 
@@ -132,6 +140,18 @@ namespace GameNet
             if (waitingRoutine != null)
                 StopCoroutine(waitingRoutine);
             waitingRoutine = null;
+        }
+
+        /// <summary>
+        /// Server: the character the database holds for this player's login (its id is the database's, so it is the player's lasting key).
+        /// It goes through the same checks and the same application as a character a client used to send; no client input is involved.
+        /// </summary>
+        public void AcceptFromDatabase(CharacterSave profile)
+        {
+            if (!IsServerInitialized || profile == null)
+                return;
+            StopWaiting();
+            Accept(profile);
         }
 
         private void Accept(CharacterSave wanted)
@@ -245,7 +265,6 @@ namespace GameNet
         private void ForgetCharacter()
         {
             StopWaiting();
-            nextCharacterAt = 0f;
             if (applyRoutine != null)
                 StopCoroutine(applyRoutine);
             applyRoutine = null;

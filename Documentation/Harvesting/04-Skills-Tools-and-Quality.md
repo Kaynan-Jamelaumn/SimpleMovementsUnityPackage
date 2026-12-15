@@ -117,7 +117,7 @@ Every piece gets a **quality** (0-100%) and a **grade**: *Ruined* (under 15%), *
 |---|---|
 | **The fight** | The piece's condition after the fight (a cracked claw, a pierced heart, a hide full of holes). Under 8% (*Destroyed Below*) it is destroyed and cannot be taken. |
 | **The hands** | Each stage's precision and the harm done (tears, nicks, splinters, cracks, spills); for meat, how much was left behind. |
-| **Freshness** | Quality × (1 − 0.75 × staleness) (*Freshness Weight*). |
+| **Freshness** | Quality × (1 − 0.75 × staleness) (*Freshness Weight*): the carcass's when the piece is taken, and from then on the piece's own, as it spoils in the bag or is kept ([08](08-Spoilage-and-Preservation.md)). |
 | **The tools** | Their fitness (a little directly, mostly through the work's margins); the wrong tool makes it *rough*. |
 | **The skill** | Up to +6% at the top (*Skill Quality Bonus*), +2% with Hunter's Knowledge, +5% on hides with Flawless Pelts. |
 | **The creature** | Age (young: tender meat, small trophies; old and ancient: tougher meat, finer horns and claws), elites +4%. |
@@ -142,10 +142,18 @@ nicked while skinning.*"
 
 A material with *Spoil Minutes* spoils: that many real minutes at 20 °C, twice as fast for every 10 °C warmer, half as
 fast for every 10 °C colder, not at all at 0 °C or below (*Doubling Degrees*, *Freezing Point*). The temperature is the
-Weather System's where the carcass lies. Bones, claws, horns and teeth never spoil. Gutting slows the meat (×0.6), a
-torn gut hastens it (×1.5). A farm animal laid out hours after it died starts that far spoiled (its game hours dead, in
+Weather System's where the carcass lies. Bones, claws, horns and teeth never spoil. Gutting slows the meat (×0.6),
+bleeding it — drawing most of the blood into vials — slows it a little (×0.85, *Bled Spoil Factor*), a torn gut hastens
+it (×1.5). A farm animal laid out hours after it died starts that far spoiled (its game hours dead, in
 real minutes, at the temperature where it lies); its stay starts when it is laid out. Below 45% freshness a piece is *starting to turn* and comes out marked *spoiling*; at 5% it
 comes out *spoiled*; once it is gone completely the material can no longer be taken. The window says how long each material keeps (*turns in 12 min*, *frozen*).
 
+**The carcass's clock is the carcass's.** A piece taken from it keeps the freshness it has at that moment and goes on
+spoiling by itself — in the bag, in a chest, on the ground — with a shelf life of its material's *Spoil Minutes* × the
+settings' *Inventory Shelf Life Scale* (3), unless it is kept (salted, smoked, dried, pickled, cooked or embalmed in a
+Preserving Storage) or stored in a cold place. All of that is chapter [08 — Spoilage and
+Preservation](08-Spoilage-and-Preservation.md); *Spoil In Inventory* off gives the old behaviour (a piece keeps the
+freshness it was taken with).
+
 Spoiled or poisoned food is still food — eating it is not a good idea: food is less filling the worse its quality, and
-a spoiled, poisoned, tainted, soiled or gut-shot piece sates hardly at all.
+a spoiled, poisoned, tainted, soiled or gut-shot piece sates hardly at all and makes whoever eats it sick.

@@ -633,8 +633,21 @@ may be faceted or a cabochon):
 | Gem bracelet | `gem_bracelet` | Bracers | Cuff, Prong head | 0.5-12 ct, faceted | Head soldered on, Stone set (4 claws) |
 | Brooch | `brooch` | Trinket | Pin, Bezel | 0.5-15 ct, either | Bezel soldered to the pin, Stone set (bezel) |
 | Gem charm | `charm` | Trinket | Bail, Claw cage, Cord | 1-25 ct, cabochon | Bail soldered on, Stone set (4 claws) |
+| Gem collet | `gem_collet` | Trinket (a mount for gear) | Foot plate, Collet | 0.3-20 ct, either | Collet soldered to the foot, Stone set (bezel) |
+| Claw mount | `claw_mount` | Trinket (a mount for gear) | Foot plate, Claw head | 0.3-15 ct, faceted | Claw head soldered to the foot, Stone set (4 claws) |
 
-A prong head is formed with as many prongs as its design's claws; only the rings take the ring sizer's measure.
+A prong head is formed with as many prongs as its design's claws; only the rings take the ring sizer's measure. Any
+trinket (a brooch, a charm, a collet, a claw mount, or a trinket of the project's own) can be fixed onto a weapon or a piece
+of armour at the jeweller's bench; the two mounts are made for it ([09](09-Setting-Jewels-on-Gear.md)).
+
+## The kitchen
+
+The kitchen has no list of dishes: it cooks whatever the Harvest Database and the farm call food, and names the dish by what
+the heat did ([10](10-Kitchen.md)). Of the built-in creatures, the meat, fat, livers, kidneys, hearts, tongues, sweetbreads and
+suet go on the fire, the blood makes black pudding and blood sausages, the bones make broth and the intestines are casings;
+stomachs, lungs, spleens, bladders, brains, eyes, gall bladders and adrenal glands are not food. Boars, bears, wolves, the cerberus
+and the hydra carry trichinae in their flesh (and pigs, in a project that adds them); the eagle is a bird, whose germs take
+longer to kill (and chickens and ducks, when added).
 
 ## What things are worth
 

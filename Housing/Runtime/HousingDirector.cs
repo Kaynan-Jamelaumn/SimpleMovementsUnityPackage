@@ -88,7 +88,7 @@ public static class HousingClock
 /// only keeps that list (the server runs the rest).
 /// </summary>
 [DefaultExecutionOrder(-40)]
-public class HousingDirector : MonoBehaviour
+public partial class HousingDirector : MonoBehaviour
 {
     private static HousingDirector instance;
     private static readonly List<Property> properties = new List<Property>();
@@ -126,6 +126,9 @@ public class HousingDirector : MonoBehaviour
         inns.Clear();
         book = null;
         worldDirty = chestsDirty = false;
+        windows.Clear();
+        settling.Clear();
+        chestOrderingUsers = 0;
         AccessChanged = null;
         BooksChanged = null;
         // (With domain reload off the store's events were emptied: the books hook in again.)
@@ -385,6 +388,8 @@ public class HousingDirector : MonoBehaviour
     /// <summary>Another world (a session started or ended): the books of this one are put away; the other's load when needed.</summary>
     private static void OnWorldChanged()
     {
+        windows.Clear();
+        settling.Clear();
         book = null;
         broken = false;
         Closed = "";
@@ -787,6 +792,14 @@ public class HousingDirector : MonoBehaviour
     /// </summary>
     public static List<StorageItem> LiveItems(Storage s)
     {
+        // With persistence the books keep the chest as it was when its window opened, and the FENCED image while its deposits wait for the character's commit (see HousingDirector.Chests.cs and ChestFence).
+        if (s != null && settling.TryGetValue(s, out List<StorageItem> held)) return held;
+        if (s != null && windows.TryGetValue(s, out ChestWindow w) && IsShown(s)) return w.Opened;
+        return WindowItems(s);
+    }
+
+    private static List<StorageItem> WindowItems(Storage s)
+    {
         InventoryManager user = s != null ? s.User : null;
         if (user == null || !user.IsAuthoritative || user.OpenedStorage != s) return s != null ? s.items : new List<StorageItem>();
         var live = new List<StorageItem>();
@@ -947,10 +960,22 @@ public class HousingDirector : MonoBehaviour
         // (Not while its kept balances are still to come back: what is paid in would not be saved with the books. Tried again in a moment.)
         if (w == null || w.IsReplica || w.AwaitingRestore || WalletSaves.IsRestoring(w)) return;
         CurrencyDefinition money = Settings.Currency;
+        // A character kept in the database must be settled first (the money must not move into an unsettled record): tried again in a moment.
+        if (GameNet.PersistenceHooks.CheckValueMove(p) != null) return;
         int amount = (int)Math.Min(a.owed, (long)Math.Max(0, money.MaxAmount - w.GetBalance(money)));
         if (amount <= 0 || !w.TryAdd(money, amount)) return;
         book.PaidOut(key, amount);
-        Tell(key, $"{money.Format(amount)} the housing office owed you is back in your purse.");
+        // Out of the books first, then into the purse: with a character database that ORDER is enforced (the pure PaymentFlow): the books are made durable (without the debt) BEFORE the purse is stored with the money. The
+        // other way round, a crash between the two writes would leave the money in the purse AND still owed. If the books cannot be written the payment is undone in memory and tried again.
+        string name = PartySystem.NameOf(p);
+        int paid = amount;
+        GameNet.Persistence.PaymentFlow.BooksToPurse<bool>(GameNet.PersistenceHooks.ServerManaged,
+            booksDurable: () => { SaveNow(); return WorldStore.CommitNow(); },
+            undo: () => { if (w.TrySpend(money, paid)) book.UndoPaidOut(key, name, paid); },
+            storeCharacter: () => HousingService.CharacterAfterBooks(p, paid),
+            legacy: () => { },
+            ok: () => { Tell(key, $"{money.Format(paid)} the housing office owed you is back in your purse."); return true; },
+            fail: why => false);
     }
 
     /// <summary>A message for a player, if they are online.</summary>
@@ -961,9 +986,17 @@ public class HousingDirector : MonoBehaviour
     }
 
     // ---------------------------------------------------------------- running
-    private void OnEnable() => Storage.AnyReleased += OnChestReleased;
+    private void OnEnable()
+    {
+        Storage.AnyReleased += OnChestReleased;
+        HookChestOrdering();
+    }
 
-    private void OnDisable() => Storage.AnyReleased -= OnChestReleased;
+    private void OnDisable()
+    {
+        Storage.AnyReleased -= OnChestReleased;
+        UnhookChestOrdering();
+    }
 
     private void Update()
     {

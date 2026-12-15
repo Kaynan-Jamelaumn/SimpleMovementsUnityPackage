@@ -22,7 +22,7 @@ public class InventoryUIBuildSettings
     {
         SlotType.Helmet, SlotType.Amulet, SlotType.Shoulders, SlotType.Cloak, SlotType.Armor, SlotType.Wrist,
         SlotType.Gloves, SlotType.Belt, SlotType.Leggings, SlotType.Ring, SlotType.Boots, SlotType.Ring,
-        SlotType.Shield, SlotType.Trinket,
+        SlotType.Shield, SlotType.Trinket, SlotType.Back,
     };
     public bool buildStorage = true;
     public int storageSlots = 16;

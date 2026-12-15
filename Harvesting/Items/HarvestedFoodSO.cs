@@ -8,13 +8,16 @@ using UnityEngine;
 /// sick (it hurts over time and sates far less).
 /// </summary>
 [CreateAssetMenu(fileName = "Harvested Food", menuName = "SimpleMovements/Harvesting/Harvested Food", order = 3)]
-public class HarvestedFoodSO : ConsumableSO, IHarvestedItem, IItemInstanceTooltip, IItemInstanceValue, IRuntimeItem, IAlchemyIngredient
+public class HarvestedFoodSO : ConsumableSO, IHarvestedItem, IHarvestedTreatment, IItemInstanceTooltip, IItemInstanceValue, IItemTimeAging, IItemPlayAging, IRuntimeItem, IAlchemyIngredient
 {
     [Header("Harvesting")]
     [Tooltip("The creature it comes from (an anatomy id of the Harvest Database: bear, deer...).")]
     [SerializeField] private string anatomyId = "";
     [Tooltip("The material of that creature it is (haunch, liver...).")]
     [SerializeField] private string materialId = "";
+    [Tooltip("Only for a piece that has been kept (salted, smoked, dried, pickled, cooked): the id of that treatment in the Harvest " +
+             "Settings. Its shelf life, price, weight and food follow it. Empty for a fresh piece.")]
+    [SerializeField] private string treatmentId = "";
 
     [Header("Sickness")]
     [Tooltip("Health lost over Sickness Seconds by eating a spoiled, poisoned, tainted or soiled piece (scaled by how bad it is).")]
@@ -33,7 +36,13 @@ public class HarvestedFoodSO : ConsumableSO, IHarvestedItem, IItemInstanceToolti
 
     public string AnatomyId => anatomyId;
     public string MaterialId => materialId;
+    public string TreatmentId => treatmentId ?? "";
     public string RuntimeId => runtimeId;
+
+    /// <summary>Real seconds went by while this stack was away from the rules (a saved character logged out): ages its pieces.</summary>
+    public bool AgeAway(IList<int> values, int count, double awaySeconds) => HarvestAging.AgeAway(this, values, count, awaySeconds);
+    public bool AgesInPlay => HarvestAging.Spoils(this);
+    public bool AgeInPlay(IList<int> values, int count, double seconds) => HarvestAging.AgeInPlay(this, values, count, seconds);
 
     public string AlchemyId => ((Object)this).name;
     public string AlchemyName => Name;
@@ -61,20 +70,24 @@ public class HarvestedFoodSO : ConsumableSO, IHarvestedItem, IItemInstanceToolti
         shouldBeDestroyedOn0UsesLeft = true;
     }
 
-    /// <summary>Fills the item from a creature's material: name, description, price, weight, what it sates, icon and model.</summary>
-    public void Setup(HarvestAnatomyData a, HarvestMaterial m, Sprite itemIcon, GameObject model, string id = null)
+    /// <summary>
+    /// Fills the item from a creature's material: name, description, price, weight, what it sates, icon and model; for a piece
+    /// kept with <paramref name="treatment"/> those are the treatment's ("Smoked haunch": dearer, lighter, a little less filling).
+    /// </summary>
+    public void Setup(HarvestAnatomyData a, HarvestMaterial m, Sprite itemIcon, GameObject model, string id = null, HarvestTreatment treatment = null)
     {
         anatomyId = a != null ? a.id : "";
         materialId = m != null ? m.id : "";
+        treatmentId = treatment != null ? treatment.id : "";
         runtimeId = id;
         alchemy = null;
         if (m == null)
             return;
-        name = m.Name;
-        description = string.IsNullOrWhiteSpace(m.description) ? $"From {(a != null ? HarvestText.Capital(a.Name.ToLowerInvariant()) : "a creature")}." : m.description;
+        name = HarvestedItemInfo.TreatedName(m, treatment);
+        description = HarvestedItemInfo.TreatedDescription(a, m, treatment);
         itemType = ItemType.Food;
-        price = Mathf.Max(0.01f, m.value); // never exactly 0: a discovery can raise it
-        weight = m.weight;
+        price = Mathf.Max(0.01f, m.value * (treatment != null ? treatment.value : 1f)); // never exactly 0: a discovery can raise it
+        weight = m.weight * (treatment != null ? treatment.weight : 1f);
         stackMax = 20;
         if (itemIcon != null) icon = itemIcon;
         if (model != null) prefab = model;
@@ -82,7 +95,8 @@ public class HarvestedFoodSO : ConsumableSO, IHarvestedItem, IItemInstanceToolti
         {
             new ConsumableEffect
             {
-                effectType = ConsumableEffectType.Food, itemType = ConsumableType.Food, effectName = m.Name, amount = Mathf.Max(0f, m.foodValue),
+                effectType = ConsumableEffectType.Food, itemType = ConsumableType.Food, effectName = name,
+                amount = Mathf.Max(0f, m.foodValue * (treatment != null ? treatment.food : 1f)),
                 applicationChance = 1f, minimumLevel = 1,
             },
         });

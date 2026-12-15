@@ -512,7 +512,7 @@ public static class CraftItems
     /// Copies the serialized data of <paramref name="from"/> into <paramref name="into"/> (a subclass instance), field by
     /// field down to <paramref name="upTo"/>: a deep copy first (Instantiate), so lists and references are its own.
     /// </summary>
-    private static void CopySerialized(ItemSO from, ItemSO into, Type upTo)
+    internal static void CopySerialized(ItemSO from, ItemSO into, Type upTo)
     {
         ItemSO copy = UnityEngine.Object.Instantiate(from);
         for (Type t = upTo; t != null && t != typeof(ScriptableObject); t = t.BaseType)

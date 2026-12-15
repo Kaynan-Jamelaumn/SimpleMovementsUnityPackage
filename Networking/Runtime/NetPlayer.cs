@@ -42,6 +42,18 @@ namespace GameNet
             "CinemachineInputAxisController", "CinemachineInputProvider", "Player",
         };
 
+        /// <summary>
+        /// The longest name an honest client sends: the character creation's own limit (<c>CharacterCatalog.maxNameLength</c> is at most 32, CharacterCatalog.cs:36) and the join menu's text field (24, NetBootstrap.cs:420).
+        /// The server keeps 20 of them (<see cref="CleanName"/>); a longer text is no name, and is refused before it is looked at.
+        /// </summary>
+        private const int MaxRequestedNameLength = 32;
+
+        /// <summary>
+        /// The owner asks for its name ONCE per spawn (OnStartClient, below: the join menu's or the character's name), so three calls cover a respawn or two in a row and half a call a second is far
+        /// above anything an unmodified client does. A name is a SyncVar that goes to every observer, so a flood of renames would be a flood to everyone who sees the player.
+        /// </summary>
+        private static readonly RpcId NameRpc = NetRpcGuard.Define("player.name", burst: 3, perSecond: 0.5, maxPayloadBytes: MaxRequestedNameLength);
+
         /// <summary>The player's name, the same on every machine (set by the server, asked for by the owner).</summary>
         public readonly SyncVar<string> DisplayName = new SyncVar<string>("");
 
@@ -89,6 +101,8 @@ namespace GameNet
             all.Remove(this);
             if (Local == this)
                 Local = null;
+            // the id this player had and the row that holds its entity are released (a server keeps running for months while players come and go)
+            HubWorld.PlayerIds.Forget(Entity);
         }
 
         public override void OnStartNetwork()
@@ -105,6 +119,15 @@ namespace GameNet
             base.OnStopNetwork();
             all.Remove(this);
             StopWaiting(); // a character it waited for is no longer wanted
+        }
+
+        public override void OnStopServer()
+        {
+            base.OnStopServer();
+            // The player leaves (disconnect, quit, kick): its character is stored and released while its inventory and stats still exist.
+            PlayerPersistence persistence = GetComponent<PlayerPersistence>();
+            if (persistence != null)
+                persistence.OnPlayerStopping();
         }
 
         public override void OnStartServer()
@@ -154,6 +177,10 @@ namespace GameNet
         [ServerRpc]
         private void ServerSetName(string wanted)
         {
+            if (!NetRpcGuard.Enter(this, null, NameRpc, wanted != null ? wanted.Length : 0))
+                return;
+            if (PersistenceHooks.ServerManaged)
+                return; // with accounts the name is the character's, set by the server
             DisplayName.Value = CleanName(wanted, Owner != null ? Owner.ClientId : 0);
         }
 
@@ -162,16 +189,9 @@ namespace GameNet
         {
             if (string.IsNullOrWhiteSpace(wanted))
                 return "Player " + (clientId + 1);
-            var sb = new System.Text.StringBuilder();
-            foreach (char c in wanted.Trim())
-            {
-                if (c == '<' || c == '>' || char.IsControl(c))
-                    continue;
-                sb.Append(c);
-                if (sb.Length >= 20)
-                    break;
-            }
-            string s = sb.ToString().Trim();
+            // markup brackets go, and so does everything Validate.Text refuses (see Validate.Strip)
+            string stripped = GameNet.Security.Validate.Strip(wanted.Trim().Replace("<", "").Replace(">", ""), 20);
+            string s = stripped.Trim();
             return s.Length == 0 ? "Player " + (clientId + 1) : s;
         }
 

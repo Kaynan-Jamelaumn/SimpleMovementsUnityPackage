@@ -134,6 +134,12 @@ public class AgriKnowledge : MonoBehaviour
     /// <summary>On a network client: skills come from the server, and are never saved here.</summary>
     public static bool FollowsServer => GameNet.NetAuthority.IsNetworked && !GameNet.NetAuthority.IsServer;
 
+    /// <summary>
+    /// This character's journal is NOT kept in a file here: a client follows the server, and with a character database (<see cref="GameNet.PersistenceHooks.ServerManaged"/>) it is the "knowledge" section of the character's
+    /// record (one source of truth: a file keyed by the character's name would be a second one, and a new character of that name would pick up the old file).
+    /// </summary>
+    private static bool NoDiskFile => FollowsServer || GameNet.PersistenceHooks.KnowledgeInRecord;
+
     public void ReceiveFromServer(string json)
     {
         data = AgriSkillData.FromJson(json);
@@ -181,7 +187,7 @@ public class AgriKnowledge : MonoBehaviour
         if (!saveToDisk || !Application.isPlaying) { dirty = notebookDirty = false; return; }
         try
         {
-            if (dirty && !FollowsServer)
+            if (dirty && !NoDiskFile)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(SavePath));
                 File.WriteAllText(SavePath, Data.ToJson());
@@ -202,7 +208,7 @@ public class AgriKnowledge : MonoBehaviour
     private void Load()
     {
         loaded = true;
-        if (!saveToDisk || !Application.isPlaying || FollowsServer) return;
+        if (!saveToDisk || !Application.isPlaying || NoDiskFile) return;
         try
         {
             if (File.Exists(SavePath)) data = AgriSkillData.FromJson(File.ReadAllText(SavePath));

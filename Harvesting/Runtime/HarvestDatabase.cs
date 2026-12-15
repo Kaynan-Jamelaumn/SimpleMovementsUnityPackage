@@ -67,6 +67,7 @@ public class HarvestDatabase : ScriptableObject
                     instance.name = "HarvestDatabase (built-in)";
                     instance.hideFlags = HideFlags.DontSave;
                 }
+                instance.ApplyRules();
             }
             return instance;
         }
@@ -77,6 +78,10 @@ public class HarvestDatabase : ScriptableObject
     {
         instance = db;
         searched = db != null;
+        if (db != null)
+            db.ApplyRules();
+        else
+            HarvestItemCode.Rules = HarvestFreshnessRules.Default;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -84,11 +89,23 @@ public class HarvestDatabase : ScriptableObject
     {
         instance = null;
         searched = false;
+        HarvestItemCode.Rules = HarvestFreshnessRules.Default;
     }
 
     public HarvestSettings Settings => settings ??= HarvestSettings.Defaults();
 
-    private void OnValidate() => MarkChanged();
+    private void OnValidate()
+    {
+        MarkChanged();
+        if (instance == this)
+            ApplyRules(); // a setting changed in the Inspector (also in Play Mode): every reader of a piece's value sees it
+    }
+
+    /// <summary>
+    /// Hands what freshness does to a piece (how much of its quality it takes, where "starting to turn" and "spoiled" begin) to
+    /// <see cref="HarvestItemCode.Rules"/>, so every reader of a piece's value - the price, the food, the tooltip - agrees.
+    /// </summary>
+    public void ApplyRules() => HarvestItemCode.Rules = Settings.FreshnessRules();
 
     /// <summary>Forget the compiled creatures (call after changing anatomies from code).</summary>
     public void MarkChanged() => version++;
@@ -193,5 +210,20 @@ public class HarvestDatabase : ScriptableObject
             }
         if (!includeBuiltIn && (anatomies == null || anatomies.Count == 0))
             warnings.Add("No creatures: add anatomies or turn Include Built In on.");
+        if (settings?.treatments != null)
+        {
+            var treatmentIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (HarvestTreatment t in settings.treatments)
+            {
+                if (t == null) { warnings.Add("An empty entry in Treatments."); continue; }
+                // The id is part of the id of every item the treatment makes ("harvest:deer/haunch~salted").
+                if (string.IsNullOrWhiteSpace(t.id) || t.id.Trim() != t.id || t.id.IndexOf(HarvestPreservation.IdSeparator) >= 0 || t.id.IndexOf('/') >= 0)
+                    errors.Add($"Treatment '{t.id}': the id must be a plain word (no spaces, '{HarvestPreservation.IdSeparator}' or '/'): it is part of every item id it makes.");
+                else if (!treatmentIds.Add(t.id))
+                    errors.Add($"Two treatments are called '{t.id}'.");
+                if (t.kinds == null || t.kinds.Count == 0)
+                    warnings.Add($"Treatment '{t.id}' works on no kind of material: it keeps nothing.");
+            }
+        }
     }
 }

@@ -284,13 +284,13 @@ public class SanityManager : StatusManager
 
     // Effect methods
     public void AddSanityEffect(string effectName, float sanityAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(SanityEffectRoutines, effectName, sanityAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySanityEffectRoutine);
+        => AddEffect(SanityEffectRoutines, effectName, sanityAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySanityEffectRoutine, nameof(ApplySanityEffectRoutine));
 
     public void AddSanityHealFactorEffect(string effectName, float sanityHealFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(SanityEffectRoutines, effectName, sanityHealFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySanityHealFactorEffectRoutine);
+        => AddEffect(SanityEffectRoutines, effectName, sanityHealFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySanityHealFactorEffectRoutine, nameof(ApplySanityHealFactorEffectRoutine));
 
     public void AddSanityDamageFactorEffect(string effectName, float sanityDamageFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(SanityEffectRoutines, effectName, sanityDamageFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySanityDamageFactorEffectRoutine);
+        => AddEffect(SanityEffectRoutines, effectName, sanityDamageFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySanityDamageFactorEffectRoutine, nameof(ApplySanityDamageFactorEffectRoutine));
 
     public void RemoveSanityEffect(string effectName = null, Coroutine effectRoutine = null)
         => RemoveEffect(SanityEffectRoutines, effectName, effectRoutine);

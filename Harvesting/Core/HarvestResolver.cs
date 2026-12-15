@@ -402,7 +402,7 @@ public static class HarvestResolver
             if (m.method == HarvestMethod.Bones)
                 WasteMeatAround(a, s, c, u.region, o);
         }
-        if (m.method == HarvestMethod.Organs)
+        if (m.method == HarvestMethod.Organs && m.kind != HarvestMaterialKind.Blood) // blood is drawn at the throat: the body stays shut
         {
             c.cavityOpen = true;
             if (m.hazard && (m.Shape == "intestines" || m.Shape == "stomach") && c.UnitsLeft(s, mi) == 0)
@@ -411,6 +411,8 @@ public static class HarvestResolver
                 o.lines.Add("The carcass is gutted: its meat keeps longer.");
             }
         }
+        if (m.kind == HarvestMaterialKind.Blood && c.CheckBled(a, s))
+            o.lines.Add("The carcass is bled: its meat keeps a little longer.");
     }
 
     /// <summary>A bone cut out before the meat around it was taken ruins half of that meat.</summary>

@@ -1,0 +1,31 @@
+<!--
+  Tells Unity's code stripper (IL2CPP, "Managed Stripping Level" Medium/High) to keep what this package reaches by NAME at run time. Without it a stripped build can lose these and fail in ways
+  that never show in the editor: a database driver that is looked up by type name, the network library's address lookup and packet limit, and the cryptography types the secure login channel uses.
+  Unity merges every link.xml it finds under Assets. An assembly listed here that a project does not have is simply ignored.
+-->
+<linker>
+  <!-- the network library: the connection address used by the per-address limits and bans -->
+  <assembly fullname="FishNet.Runtime">
+    <type fullname="FishNet.Connection.NetworkConnection" preserve="all" />
+    <!-- the cap on the size of one client message is read and lowered by name (NetTransportLimits): the manager's TransportManager property and the member behind it -->
+    <type fullname="FishNet.Managing.NetworkManager" preserve="all" />
+    <type fullname="FishNet.Managing.Transporting.TransportManager" preserve="all" />
+  </assembly>
+  <!-- database drivers (loaded by type name when a PostgreSQL or SQLite database is configured) -->
+  <assembly fullname="Npgsql" preserve="all" />
+  <assembly fullname="Microsoft.Data.Sqlite" preserve="all" />
+  <assembly fullname="Mono.Data.Sqlite" preserve="all" />
+  <assembly fullname="System.Data.Common" preserve="all" />
+  <!-- cryptography used by the secure channel, password hashing and key handling -->
+  <assembly fullname="mscorlib">
+    <type fullname="System.Security.Cryptography.Aes" preserve="all" />
+    <type fullname="System.Security.Cryptography.AesManaged" preserve="all" />
+    <type fullname="System.Security.Cryptography.HMACSHA256" preserve="all" />
+    <type fullname="System.Security.Cryptography.SHA256" preserve="all" />
+    <type fullname="System.Security.Cryptography.SHA256Managed" preserve="all" />
+    <type fullname="System.Security.Cryptography.RandomNumberGenerator" preserve="all" />
+    <type fullname="System.Security.Cryptography.Rfc2898DeriveBytes" preserve="all" />
+  </assembly>
+  <assembly fullname="System.Security.Cryptography.Algorithms" preserve="all" />
+  <assembly fullname="System.Security.Cryptography.Primitives" preserve="all" />
+</linker>

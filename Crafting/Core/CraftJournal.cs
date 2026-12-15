@@ -96,6 +96,8 @@ public class CraftJournalData
     public List<CraftMasteryNote> mastery = new List<CraftMasteryNote>();
     [Tooltip("An older journal's items and insights have been turned into practice.")]
     public bool masterySeeded;
+    [Tooltip("The cook's book: the dishes served, the feats done, the seasonings tasted (CraftCookbook).")]
+    public CraftCookbookData kitchen = new CraftCookbookData();
 
     public const int MaxExperiments = 40;
 
@@ -119,6 +121,8 @@ public class CraftJournalData
             d.experiments ??= new List<CraftExperiment>();
             d.gems ??= new List<string>();
             d.mastery ??= new List<CraftMasteryNote>();
+            d.kitchen ??= new CraftCookbookData();
+            d.kitchen.Repair();
             return d;
         }
         catch (Exception)
@@ -200,6 +204,13 @@ public static class CraftJournal
         ["weaving_beat"] = "Beat each row in evenly with the reed: a row beaten off its measure lies askew, and a bad beat skips a pick - a flaw across the cloth. Tension the warp evenly first, or the cloth puckers.",
         ["seat_fit"] = "A seat cut wider than the stone never holds it, however hard the setting is pushed: cut the seat to the girdle.",
     };
+
+    // the kitchen's lessons are insights like the others: taught once, when the cook makes the mistake (CraftCookbook.Lessons)
+    static CraftJournal()
+    {
+        foreach (KeyValuePair<string, string> lesson in CraftCookbook.Lessons)
+            if (!Insights.ContainsKey(lesson.Key)) Insights.Add(lesson.Key, lesson.Value);
+    }
 
     public static bool HasInsight(CraftJournalData d, string id) => d != null && d.insights.Contains(id);
 

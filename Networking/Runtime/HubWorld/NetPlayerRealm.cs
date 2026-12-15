@@ -3,6 +3,7 @@ using System;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
+using GameNet.Security;
 using HubWorld;
 using UnityEngine;
 
@@ -116,18 +117,30 @@ namespace GameNet
         [Tooltip("Metres a player may stand from a gate's trigger when their client asks to use that gate (server check).")]
         [SerializeField, Min(0f)] private float gateTolerance = 4f;
 
-        [Tooltip("Seconds between two gate requests of the same player (both on the client and on the server).")]
-        [SerializeField, Min(0.05f)] private float requestInterval = 0.5f;
+        [Tooltip("Seconds between two gate requests of the same player (both on the client and on the server). At least 0.125: the server's gate allows eight a second.")]
+        [SerializeField, Min(MinRequestInterval)] private float requestInterval = 0.5f;
+
+        /// <summary>The shortest Request Interval, whatever is set: <see cref="GateRpc"/> allows eight calls a second, and the interval is how often an honest client sends one.</summary>
+        private const float MinRequestInterval = 0.125f;
 
         [Tooltip("Seconds the owner's client waits for the ground under its player after an arrival before confirming anyway.")]
         [SerializeField, Min(1f)] private float groundWaitLimit = 15f;
 
+        // The gate in front of the two client calls (per connection); requestInterval above is the finer rule of this player. The numbers follow how
+        // often an honest client really sends each call:
+        // - arrival: ConfirmArrivalWhenReady sends it ONCE per arrival token (confirmedToken) and a token comes with a trip between realms, which
+        //   takes seconds: a burst of 3 and a rate of 1 a second are far above that.
+        // - gate: RequestGate lets one request through every requestInterval seconds (0.5 s by default, so 2 a second at the most; the interval is held
+        //   to at least MinRequestInterval = 0.125 s, so 8 a second at the very most): rate 8 is 4 times the default, the burst of 6 is three seconds of it.
+        private static readonly RpcId ArrivalRpc = NetRpcGuard.Define("realm.arrival", burst: 3, perSecond: 1);
+        private static readonly RpcId GateRpc = NetRpcGuard.Define("realm.gate", burst: 6, perSecond: 8);
+
         private CombatEntity entity;
         private HubWorldDirector appliedDirector;
         private bool viewDirty = true;
-        private float nextClientRequest, nextServerRequest;
+        private long nextClientRequestMs, nextServerRequestMs;
         private int confirmedToken, waitingToken;
-        private float waitingSince;
+        private long waitingSinceMs;
 
         /// <summary>The player's combat entity.</summary>
         public CombatEntity Entity
@@ -200,20 +213,26 @@ namespace GameNet
 
         /// <summary>The owner's client has loaded the destination and has the ground under its player.</summary>
         [ServerRpc]
-        private void ServerConfirmArrival(int token)
+        private void ServerConfirmArrival(int token, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, ArrivalRpc))
+                return;
             HubWorldDirector director = HubWorldDirector.Instance;
-            if (director != null && Entity != null && token != 0)
+            // A token is a positive serial (HubWorldDirector.HoldForClient): zero and negative numbers are nothing the server ever handed out.
+            if (director != null && Entity != null && token > 0)
                 director.ConfirmArrival(Entity, token);
         }
 
         /// <summary>The owner asks to use the gate its player stands at; the server checks and decides.</summary>
         [ServerRpc]
-        private void ServerUseGate(RealmGate.GateKind gate)
+        private void ServerUseGate(RealmGate.GateKind gate, NetworkConnection conn = null)
         {
-            if (Time.unscaledTime < nextServerRequest)
+            if (!NetRpcGuard.Enter(conn, GateRpc))
                 return;
-            nextServerRequest = Time.unscaledTime + requestInterval;
+            long now = MonotonicClock.NowMs();
+            if (now < nextServerRequestMs)
+                return;
+            nextServerRequestMs = now + (long)(Mathf.Max(MinRequestInterval, requestInterval) * 1000f);
             HubWorldDirector director = HubWorldDirector.Instance;
             CombatEntity player = Entity;
             if (director == null || player == null || !player.IsAlive)
@@ -266,12 +285,13 @@ namespace GameNet
                 waitingToken = 0;
                 return;
             }
+            long now = MonotonicClock.NowMs();
             if (waitingToken != token)
             {
                 waitingToken = token;
-                waitingSince = Time.unscaledTime;
+                waitingSinceMs = now;
             }
-            if (!ArrivedHere(View.Value.realm) && Time.unscaledTime - waitingSince < groundWaitLimit)
+            if (!ArrivedHere(View.Value.realm) && now - waitingSinceMs < (long)(groundWaitLimit * 1000f))
                 return;
             confirmedToken = token;
             waitingToken = 0;
@@ -293,9 +313,10 @@ namespace GameNet
         /// <summary>Owner side: asks the server to use the gate the player stands at (rate-limited).</summary>
         public void RequestGate(RealmGate.GateKind gate)
         {
-            if (!IsOwner || !IsClientInitialized || Time.unscaledTime < nextClientRequest)
+            long now = MonotonicClock.NowMs();
+            if (!IsOwner || !IsClientInitialized || now < nextClientRequestMs)
                 return;
-            nextClientRequest = Time.unscaledTime + requestInterval;
+            nextClientRequestMs = now + (long)(Mathf.Max(MinRequestInterval, requestInterval) * 1000f);
             ServerUseGate(gate);
         }
 

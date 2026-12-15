@@ -714,7 +714,7 @@ namespace RuneMagic
         private void BuildView(RuneSoulView v)
         {
             v.runeUser = runeUser;
-            v.kept = tracked && RuneSoulSaves.IsKept(this);
+            v.kept = tracked && (GameNet.PersistenceHooks.ServerManaged ? recordRestored : RuneSoulSaves.IsKept(this));
             v.message = message;
             v.messageSeq = messageSeq;
             if (!runeUser)
@@ -808,6 +808,26 @@ namespace RuneMagic
 
         /// <summary>The state to save (saves only).</summary>
         internal RuneSoulState StateForSave => state;
+
+        /// <summary>
+        /// The soul came back from the character's RECORD (a character database is running, <see cref="RuneSoulSaves.RestoreFromRecord"/>): <paramref name="saved"/> null = a new character, which starts fresh. From now on the soul is
+        /// "back": its grimoire may be given and its view says it is kept.
+        /// </summary>
+        internal void RestoreFromRecord(RuneSoulState saved)
+        {
+            recordRestored = true;
+            recordHadState = saved != null;
+            RestoreFromSave(saved);
+        }
+
+        /// <summary>The soul came back from the character's record (see <see cref="RestoreFromRecord"/>).</summary>
+        internal bool RecordRestored => recordRestored;
+
+        /// <summary>This soul has something the record must keep: its player is a rune user, or it was restored from a record that held one (a rune user who changed class keeps theirs, dormant).</summary>
+        internal bool HasRecordState => tracked || recordHadState;
+
+        private bool recordRestored;
+        private bool recordHadState;
 
         /// <summary>The saved soul came back (saves only): it replaces the provisional one.</summary>
         internal void RestoreFromSave(RuneSoulState saved)

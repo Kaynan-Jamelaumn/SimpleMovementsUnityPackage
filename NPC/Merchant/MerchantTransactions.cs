@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GameNet;
 using UnityEngine;
 
 public enum MerchantTransactionType
@@ -148,7 +149,41 @@ public static class MerchantTransactions
     /// <summary>Checks and applies the request.</summary>
     public static MerchantTransactionResult Execute(in MerchantTransactionRequest request)
     {
-        MerchantTransactionResult result = request.Type == MerchantTransactionType.Buy ? ExecuteBuy(request) : ExecuteSell(request);
+        // A character kept in the database (DESIGN2 3.5, effect after ack): the character is stored right after the change, what leaves the record outside it (the sold items reaching the vendor's stock) is released only
+        // once that is acknowledged, and a commit that is not stored puts BOTH sides back (the character to what it was, the vendor's stock to what it was).
+        ValueMoves.Move move = null;
+        StockEffect fx = null;
+        GameObject buyer = request.Player; // (the request is an 'in' parameter: a lambda cannot use it)
+        if (ValueMoves.Active && request.Player != null)
+        {
+            move = ValueMoves.Begin(request.Player, "merchant:" + (request.Merchant != null ? request.Merchant.GetInstanceID() : 0), true, out string refusal);
+            if (refusal != null)
+                return MerchantTransactionResult.Fail(MerchantTransactionStatus.Failed, request, refusal);
+            if (move != null)
+                fx = new StockEffect();
+        }
+        MerchantTransactionResult result = request.Type == MerchantTransactionType.Buy ? ExecuteBuy(request, fx) : ExecuteSell(request, fx);
+        if (move != null)
+        {
+            if (!result.Succeeded)
+                move.End(); // nothing was changed that needs storing
+            else if (ValueMoves.Commit(move, result.Quantity,
+                         release: () => fx.OnStored?.Invoke(),
+                         revert: () =>
+                         {
+                             // the character goes back EXACTLY when nothing else changed since the commit (the picture taken before the deal: the very units that were bought or sold, with their own durability, and not
+                             // another unit of the same kind that happens to come first); then the shelf gets all the bought units back. Otherwise only what the character still has is undone (and only that goes back to the shelf):
+                             // nothing else that changed meanwhile is rolled back, and nothing is ever given back twice
+                             if (move.Restore())
+                             {
+                                 fx.OnNotStored?.Invoke();
+                                 return;
+                             }
+                             if (fx.UndoCharacter == null || !fx.UndoCharacter())
+                                 Debug.LogError("[Merchant] A deal that was not stored could not be undone (the character changed since): compensate the player.", buyer);
+                         }) == GameNet.Persistence.ValueMoveStatus.NotCommitted)
+                result = MerchantTransactionResult.Fail(MerchantTransactionStatus.Failed, request, "That could not be saved just now: nothing changed hands. Try again in a moment.");
+        }
         request.Merchant?.OnTransaction(result);
         if (result.Status == MerchantTransactionStatus.Success || result.Status == MerchantTransactionStatus.PartialSuccess)
         {
@@ -163,6 +198,20 @@ public static class MerchantTransactions
     /// happened. Other systems learn from it: harvesting tells a player what a part they sold is worth.
     /// </summary>
     public static event Action<MerchantTransactionRequest, MerchantTransactionResult> Completed;
+
+    /// <summary>What a purchase or a sale does to the vendor, held back until the character's commit is decided (only with persistence).</summary>
+    private sealed class StockEffect
+    {
+        /// <summary>The commit is acknowledged: the sold items may reach the vendor's stock.</summary>
+        public Action OnStored;
+        /// <summary>The commit is not stored AND the character was put back exactly: the units a purchase took from the shelf all go back.</summary>
+        public Action OnNotStored;
+        /// <summary>
+        /// The commit is not stored and the character could not be put back exactly: undoes only what the character still has (items and money), CHECKING before it acts, and returns the shelf units that really came back
+        /// (a purchase). False = it could not be undone completely (the deal then stands as far as it cannot be undone: a loss, never a duplicate).
+        /// </summary>
+        public Func<bool> UndoCharacter;
+    }
 
     // ------------------------------------------------------------------ buy
     private static MerchantTransactionResult CheckBuy(in MerchantTransactionRequest r, out MerchantStockSlot slot, out InventoryManager inventory,
@@ -207,7 +256,7 @@ public static class MerchantTransactions
         return new MerchantTransactionResult(MerchantTransactionStatus.Success, r, r.Quantity, unit, (int)total, "");
     }
 
-    private static MerchantTransactionResult ExecuteBuy(in MerchantTransactionRequest r)
+    private static MerchantTransactionResult ExecuteBuy(in MerchantTransactionRequest r, StockEffect fx)
     {
         MerchantTransactionResult check = CheckBuy(r, out MerchantStockSlot slot, out InventoryManager inventory, out CurrencyWallet wallet, out CurrencyDefinition currency);
         if (!check.Succeeded)
@@ -229,7 +278,41 @@ public static class MerchantTransactions
 
         // 3. The merchant's stock goes down.
         r.Merchant.Inventory.Take(slot, added);
+        if (fx != null)
+        {
+            // the shelf is reserved at once (nobody else can buy these units); if the purchase is not stored the units go back
+            Merchant shop = r.Merchant;
+            int count = added;
+            fx.OnNotStored = () =>
+            {
+                if (shop != null)
+                    shop.Inventory.Return(slot, count, shop.MaxBuybackLines);
+            };
+        }
         int paid = unit * added;
+        if (fx != null)
+        {
+            // not stored: the bought units leave the inventory and the money comes back
+            int boughtCount = added;
+            int price = paid;
+            ItemSO boughtItem = slot.Item;
+            Merchant undoShop = r.Merchant;
+            MerchantStockSlot undoSlot = slot;
+            fx.UndoCharacter = () =>
+            {
+                if (inventory == null || wallet == null)
+                    return true; // the player left: the record is as last stored
+                // only the units the player STILL HAS go back (to the shelf, and their price to the wallet): units already used or sold on are gone, and neither the shelf nor the wallet gets them twice
+                int back = inventory.RemoveItems(boughtItem, boughtCount);
+                if (back > 0)
+                {
+                    if (undoShop != null) undoShop.Inventory.Return(undoSlot, back, undoShop.MaxBuybackLines);
+                    if (!wallet.TryAdd(currency, unit * back))
+                        Debug.LogError($"[Merchant] Could not refund {currency.Format(unit * back)} (wallet full) for a purchase that was not stored.", undoShop);
+                }
+                return back >= boughtCount;
+            };
+        }
         string text = added > 1 ? $"Bought {added} {slot.Item.Name} for {currency.Format(paid)}." : $"Bought {slot.Item.Name} for {currency.Format(paid)}.";
         return new MerchantTransactionResult(left > 0 ? MerchantTransactionStatus.PartialSuccess : MerchantTransactionStatus.Success, r, added, unit, paid,
             left > 0 ? text + $" {left} did not fit and were refunded." : text);
@@ -279,7 +362,7 @@ public static class MerchantTransactions
         return new MerchantTransactionResult(MerchantTransactionStatus.Success, r, r.Quantity, unit, (int)total, "");
     }
 
-    private static MerchantTransactionResult ExecuteSell(in MerchantTransactionRequest r)
+    private static MerchantTransactionResult ExecuteSell(in MerchantTransactionRequest r, StockEffect fx)
     {
         MerchantTransactionResult check = CheckSell(r, out InventoryManager inventory, out CurrencyWallet wallet, out CurrencyDefinition currency);
         if (!check.Succeeded)
@@ -310,8 +393,39 @@ public static class MerchantTransactions
         }
 
         // 3. The merchant may sell it on.
+        if (fx != null)
+        {
+            // not stored: the sold items come back (as they were) and the money goes again
+            int soldCount = removed;
+            int received = pay;
+            GameObject seller = r.Player;
+            fx.UndoCharacter = () =>
+            {
+                if (inventory == null || wallet == null || seller == null)
+                    return true; // the player left: the record is as last stored
+                // CHECK FIRST: if the money was spent meanwhile (the player cannot give it back) the sale stands as made (a loss for the seller: the items are NOT restored, never both the items and the money)
+                if (!wallet.CanAfford(currency, received) || !wallet.TrySpend(currency, received))
+                    return false;
+                GiveBack(inventory, seller, item, soldCount, durabilities); // into the bag, else dropped at the feet: never lost
+                return true;
+            };
+        }
         if (r.Merchant.ResellsBoughtItems)
-            r.Merchant.Inventory.AddBought(item, removed, r.Merchant.MaxBuybackLines);
+        {
+            if (fx == null)
+                r.Merchant.Inventory.AddBought(item, removed, r.Merchant.MaxBuybackLines);
+            else
+            {
+                // the items reach the vendor's shelf only after the removal from the character is acknowledged
+                Merchant shop = r.Merchant;
+                int count = removed;
+                fx.OnStored = () =>
+                {
+                    if (shop != null)
+                        shop.Inventory.AddBought(item, count, shop.MaxBuybackLines);
+                };
+            }
+        }
         string text = removed > 1 ? $"Sold {removed} {item.Name} for {currency.Format(pay)}." : $"Sold {item.Name} for {currency.Format(pay)}.";
         return new MerchantTransactionResult(removed < r.Quantity ? MerchantTransactionStatus.PartialSuccess : MerchantTransactionStatus.Success, r, removed, unit, pay, text);
     }

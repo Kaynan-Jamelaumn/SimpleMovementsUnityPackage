@@ -591,6 +591,20 @@ public class AnimalDirector : MonoBehaviour
             if (noCrate != null) return Answer(AnimalResult.Fail(noCrate), request);
         }
 
+        // With a character database the character's record must be settled before value leaves it ("Saving...", "Reconnecting..."); without one this is null.
+        if (plan.fee > 0L || (!string.IsNullOrEmpty(plan.takeItem) && plan.takeCount > 0) || plan.takeWater > 0f)
+        {
+            string saving = GameNet.PersistenceHooks.CheckValueMove(player);
+            if (saving != null) return Answer(AnimalResult.Fail(saving), request);
+        }
+
+        // What comes out of the book (eggs, manure, a crated animal) makes the animals' book durable on this thread before the character is stored (see BooksThenCharacter): a character may cause only a few such writes a second.
+        if (plan.give != null && plan.give.Count > 0 && GameNet.PersistenceHooks.ServerManaged)
+        {
+            string tooFast = GameNet.ValueMoves.DurableWriteBudget(player.gameObject);
+            if (tooFast != null) return Answer(AnimalResult.Fail(tooFast), request);
+        }
+
         // The money first: nothing else is taken when it cannot be paid.
         InventoryManager inv = InventoryManager.For(player);
         CurrencyWallet wallet = null;
@@ -624,6 +638,55 @@ public class AnimalDirector : MonoBehaviour
         // (After the take: it makes the whole struct anew.)
         taken.paid = paid;
 
+        // Value LEFT the character (the fee, the feed, the water): with a character database the CHARACTER is stored first and the book changes only after that commit is acknowledged (effect after ack, DESIGN2 3.5): the other
+        // way round a crash between the two writes lets the book keep the effect (the animal fed, the fee paid) while the character still holds what it paid with. Nothing left the character: nothing to store first.
+        bool valueLeft = paid > 0L || poured > 0f || (takenItems != null && takenItems.Count > 0);
+        if (!valueLeft)
+            return Settle(pen, request, player, key, now, c, plan, b, inv, wallet, money, paid, taken, takenItems, container, poured);
+        AnimalResult settled = null;
+        bool returned = false;
+        Action release = () =>
+        {
+            // (A late release may run minutes later from the session layer's pump, when the player, its bag or the pen are gone: nothing here may throw into the pump, and a player who left has nobody to be told.)
+            try
+            {
+                settled = Settle(pen, request, player, key, now, c, plan, b, inv, wallet, money, paid, taken, takenItems, container, poured);
+                // (the answer of a request whose commit was late reaches the player as a message: the call that asked has long returned)
+                if (returned && player != null && !string.IsNullOrEmpty(settled.message)) HubWorld.HubWorldMessages.Send(player, settled.message, settled.ok ? HubWorld.HubMessageKind.Info : HubWorld.HubMessageKind.Warning);
+            }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogException(e);
+                settled = Answer(AnimalResult.Fail("That could not be completed."), request);
+            }
+        };
+        Action revert = () =>
+        {
+            try
+            {
+                GiveBack(player, inv, takenItems, taken, container, poured, wallet, money, paid);
+                settled = Answer(AnimalResult.Fail("That could not be saved: nothing was taken from you. Try again in a moment."), request);
+                if (returned && player != null) HubWorld.HubWorldMessages.Send(player, settled.message, HubWorld.HubMessageKind.Warning);
+            }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogException(e);
+            }
+        };
+        long escrowed = paid + (takenItems != null ? takenItems.Count : 0) + (poured > 0f ? 1 : 0);
+        GameNet.PersistenceHooks.CommitValueMove(player, escrowed, release, revert);
+        returned = true;
+        // (An outcome that is not known yet: the request is neither done nor undone until the database answers; the player is told then.)
+        return settled ?? Answer(AnimalResult.Fail("Your request is being confirmed by the character database: look again in a moment."), request);
+    }
+
+    /// <summary>
+    /// The second half of <see cref="Perform"/>: what the request took (<paramref name="taken"/>, <paramref name="paid"/>, the water) is already out of the character and, with a character database, that is stored; now the
+    /// book changes (the commit, all or nothing - a commit that fails gives everything back), then what only the world can do (a carcass, the tool's wear, what came of it) and what the book answers a retry with.
+    /// </summary>
+    private static AnimalResult Settle(AnimalPen pen, AnimalRequest request, CombatEntity player, string key, double now, AnimalSimContext c, AnimalPlan plan, AnimalBook b, InventoryManager inv,
+        CurrencyWallet wallet, CurrencyDefinition money, long paid, AnimalTaken taken, List<ItemSO> takenItems, InventoryItem container, float poured)
+    {
         // What the commit may change, kept aside: a commit that fails leaves the world as it was. A request for the whole
         // pen (mucking out, care or medicine for every animal) may change every animal in it.
         bool wholePen = request.kind == AnimalActionKind.CleanPen || request.kind == AnimalActionKind.Breed
@@ -728,6 +791,7 @@ public class AnimalDirector : MonoBehaviour
         }
         // 3 What came of it (the manure forked up, the eggs collected with their codes, a crate), as the Item Database knows it.
         bool crateGiven = request.kind != AnimalActionKind.Crate;
+        bool gave = false; // something that was in the book (eggs, manure, a crated animal) is now in the character
         try
         {
             if (plan.give != null)
@@ -741,6 +805,7 @@ public class AnimalDirector : MonoBehaviour
                         continue;
                     }
                     AnimalToolkit.Give(player, item, g.count, g.codes);
+                    gave = true;
                     if (request.kind == AnimalActionKind.Crate) crateGiven = true;
                 }
         }
@@ -783,7 +848,31 @@ public class AnimalDirector : MonoBehaviour
         if (instance != null) instance.Deliver();
         AnyChanged?.Invoke(pen.PenId);
         if (!string.IsNullOrEmpty(fromPen) && fromPen != pen.PenId && animal.pen != fromPen) AnyChanged?.Invoke(fromPen);
+        // What came OUT of the book (eggs, manure, a crated animal) is in the character now: with a character database the book is written first, durably, and only then is the character stored - the other way round a crash
+        // between the two lets the book still hold what the character already has (it could be collected twice). Not undone when the character's commit is late: the book is final, the save is retried.
+        if (gave && GameNet.PersistenceHooks.ServerManaged) BooksThenCharacter(player, 1);
         return result;
+    }
+
+    /// <summary>
+    /// Writes the animals' book to the disk NOW (waits for a write in flight, then writes on this thread) and says whether it is there. For the moments where the ORDER of two writes matters (see <see cref="BooksThenCharacter"/>).
+    /// </summary>
+    public static bool SaveDurable() => instance != null && instance.Save(true);
+
+    /// <summary>
+    /// Value that left the book is in the character: the book is made durable FIRST, then the character is stored (the commit is not waited for beyond its own deadline, and a failure is not undone: the book is final, so the
+    /// character keeps what it holds and the save is retried by the next autosave; a crash before that loses the value, never doubles it).
+    /// </summary>
+    private static void BooksThenCharacter(CombatEntity player, long escrowed)
+    {
+        if (!SaveDurable())
+        {
+            Debug.LogWarning("Animals: the animals' book could not be written right now: the character is stored by the next autosave (a crash in between could let the same eggs be collected twice).");
+            return;
+        }
+        GameNet.Persistence.ValueMoveStatus status = GameNet.PersistenceHooks.CommitValueMove(player, escrowed, () => { }, () => GameNet.PersistenceHooks.NotifyChanged(player));
+        if (status != GameNet.Persistence.ValueMoveStatus.Committed)
+            Debug.LogWarning($"Animals: the character was not stored right after the book was written ({status}); it is stored by the next save.");
     }
 
     /// <summary>Why an animal cannot be crated into the player's bag (null: it can): no livestock item of its breed, or no room for it.</summary>

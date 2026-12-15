@@ -118,6 +118,39 @@ public static class ItemHandler
             return;
         }
 
+        // A character kept in the database: the item leaves the inventory, the character is stored, and only after that is acknowledged does the item appear in the world (see GroundDropBatch).
+        GroundDropBatch batch = GroundDropBatch.Begin(player, "drop:" + (lastSlot != null ? lastSlot.GetInstanceID() : draggedObject.GetInstanceID()), false, out string refusal);
+        if (refusal != null)
+        {
+            ReturnItemToLastSlot(lastItemSlotObject, draggedObject);
+            InventoryManager inventory = player != null ? InventoryManager.For(player.transform) : null;
+            if (inventory != null)
+                inventory.ShowMessage(refusal);
+            return;
+        }
+        if (batch != null)
+        {
+            bool staged = false;
+            try
+            {
+                staged = batch.Add(draggedItem, lastSlot, position);
+                if (staged)
+                    ArmorEquipmentHandler.NotifyEquipmentChanged(playerStatusController);
+            }
+            catch (System.Exception e)
+            {
+                // no exception may leave the request with the pending move open (it would block this slot for ten minutes) or with the item detached from every slot
+                Debug.LogException(e, draggedObject);
+            }
+            finally
+            {
+                batch.Commit(); // stages nothing new: stores what was staged (and spawns it after the acknowledgement), or ends the pending move when nothing was
+            }
+            if (!staged && batch.Count == 0)
+                ReturnItemToLastSlot(lastItemSlotObject, draggedObject); // nothing was taken out of the inventory: the item goes back where it was
+            return;
+        }
+
         if (CreateDroppedItem(draggedItem, position, player) == null)
         {
             ReturnItemToLastSlot(lastItemSlotObject, draggedObject); // nothing was created: nothing is lost

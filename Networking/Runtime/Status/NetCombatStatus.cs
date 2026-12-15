@@ -2,10 +2,12 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using FishNet.Transporting;
 using FishNet.Utility.Template;
+using GameNet.Security;
 using HubWorld;
 using ProceduralDungeon;
 using UnityEngine;
@@ -199,6 +201,16 @@ namespace GameNet
         [Tooltip("Minimum seconds between two requests of the same kind from the owner (stat upgrade, sleep).")]
         [Min(0f)] public float requestInterval = 0.25f;
 
+        // The gate in front of every client call (per connection); requestInterval above is the finer rule of this object. The numbers follow how
+        // often an honest client really sends each call (all three are button or key presses, none is sent from an Update loop):
+        // - upgrade: a click on a stat's "+" (ExperienceManager.UpgradeStat through UpgradeRequest); a player clicking as fast as a hand can
+        //   (about 8 a second) is the busiest honest rate: rate 24 is 3 times that, the burst of 24 is three seconds of it.
+        // - sleep: the sleep key (SleepController.Update, one press = one call), so 2 a second at the very most: rate 6 is 3 times that.
+        // - give up: the Give Up button of the unconscious screen (UnconsciousScreen), pressed once, twice at the very most: rate 6, burst 6.
+        private static readonly RpcId UpgradeRpc = NetRpcGuard.Define("status.upgrade", burst: 24, perSecond: 24, maxPayloadBytes: StatusReplication.MaxNameLength);
+        private static readonly RpcId SleepRpc = NetRpcGuard.Define("status.sleep", burst: 6, perSecond: 6);
+        private static readonly RpcId GiveUpRpc = NetRpcGuard.Define("status.giveup", burst: 6, perSecond: 6);
+
         // ------------------------------------------------------------------ synchronized state
 
         // Everyone who sees the character. (Send rates are explicit: settings equal to Fish-Net's defaults would be
@@ -248,9 +260,10 @@ namespace GameNet
         private Coroutine respawnRoutine;
         private Pose spawnPose;
         private bool hasSpawnPose;
-        private float lastUpgradeRequest = -1000f;
-        private float lastSleepRequest = -1000f;
-        private float lastGiveUpRequest = -1000f;
+        // The last accepted request of each kind (monotonic milliseconds, 0 = never): three longs, nothing grows.
+        private long lastUpgradeRequestMs;
+        private long lastSleepRequestMs;
+        private long lastGiveUpRequestMs;
         private readonly List<string> traitNames = new List<string>();
 
         // Client.
@@ -489,7 +502,7 @@ namespace GameNet
                 return;
             }
             float left = u.Remaining;
-            DownedState next = new DownedState
+            DownedState state = new DownedState
             {
                 down = true,
                 endTick = float.IsInfinity(left) ? 0u : StatusReplication.EndTick(Time.time + left, Time.time, TimeManager.Tick, TimeManager.TickDelta),
@@ -498,10 +511,10 @@ namespace GameNet
             };
             // The end tick is computed from a float timer: only send it again when it really moved (not every tick).
             DownedState current = downed.Value;
-            if (current.down && current.sleeping == next.sleeping && current.deficit == next.deficit &&
-                (next.endTick > current.endTick ? next.endTick - current.endTick : current.endTick - next.endTick) <= 2u)
+            if (current.down && current.sleeping == state.sleeping && current.deficit == state.deficit &&
+                (state.endTick > current.endTick ? state.endTick - current.endTick : current.endTick - state.endTick) <= 2u)
                 return;
-            downed.Value = next;
+            downed.Value = state;
         }
 
         private static Resource Quantized(StatusManager m) => new Resource
@@ -702,13 +715,25 @@ namespace GameNet
 
         // ------------------------------------------------------------------ requests (owner -> server)
 
+        // Per object: at least requestInterval seconds between two accepted requests of one kind (true and the clock moves on when it is).
+        private bool AllowRequest(ref long lastMs)
+        {
+            long now = MonotonicClock.NowMs();
+            if (lastMs != 0 && now - lastMs < (long)(Mathf.Max(0f, requestInterval) * 1000f))
+                return false;
+            lastMs = now;
+            return true;
+        }
+
         /// <summary>The owner asks to spend a stat upgrade point; the server checks the name, its points and the rate.</summary>
         [ServerRpc]
-        private void ServerUpgradeStat(string stat)
+        private void ServerUpgradeStat(string stat, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, UpgradeRpc, stat != null ? stat.Length : 0))
+                return;
             if (xpManager == null || entity == null || entity.IsDead)
                 return;
-            if (!StatusReplication.Allow(ref lastUpgradeRequest, Time.unscaledTime, requestInterval))
+            if (!AllowRequest(ref lastUpgradeRequestMs))
                 return;
             string valid = StatusReplication.ValidStatName(stat, xpManager.AvailableStats);
             if (valid != null)
@@ -717,11 +742,13 @@ namespace GameNet
 
         /// <summary>The owner asks to fall asleep (true) or wake up (false); the server checks it is alive and not stunned.</summary>
         [ServerRpc]
-        private void ServerSetSleeping(bool sleep)
+        private void ServerSetSleeping(bool sleep, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, SleepRpc))
+                return;
             if (playerStatus == null || entity == null || playerStatus.SleepManager == null)
                 return;
-            if (!StatusReplication.Allow(ref lastSleepRequest, Time.unscaledTime, requestInterval))
+            if (!AllowRequest(ref lastSleepRequestMs))
                 return;
             if (sleep && (entity.IsDead || entity.IsStunned || entity.IsUnconscious))
                 return;
@@ -747,11 +774,13 @@ namespace GameNet
 
         /// <summary>The unconscious owner gives up (dies at once); the server checks it is really down and the rules allow it.</summary>
         [ServerRpc]
-        private void ServerGiveUp()
+        private void ServerGiveUp(NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, GiveUpRpc))
+                return;
             if (entity == null || entity.Downed == null || !entity.Downed.IsDown || !entity.Downed.Rules.allowGiveUp)
                 return;
-            if (!StatusReplication.Allow(ref lastGiveUpRequest, Time.unscaledTime, requestInterval))
+            if (!AllowRequest(ref lastGiveUpRequestMs))
                 return;
             entity.Downed.GiveUp();
         }

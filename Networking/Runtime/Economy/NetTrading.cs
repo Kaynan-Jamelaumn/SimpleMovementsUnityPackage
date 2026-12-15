@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using FishNet.Connection;
 using FishNet.Object;
+using GameNet.Persistence;
+using GameNet.Security;
 using HubWorld;
 using UnityEngine;
 
@@ -43,12 +45,31 @@ namespace GameNet
         [Tooltip("Show the built-in trade window on clients (turn off to use your own UI with View / ViewChanged).")]
         [SerializeField] private bool createWindow = true;
 
+        /// <summary>Most stacks any offer may carry (a trade window lists a handful; the rules default to 12). Bigger offers are dropped by the guard before anything reads them, so the Trade Rules' Max Items Per Side is held to this (<see cref="ClampRules"/>).</summary>
+        private const int MaxOfferStacks = 128;
+        /// <summary>What one stack of an offer takes on the wire at the most (a slot, a quantity and an item id of at most 64 characters): the guard measures an offer as stacks x this.</summary>
+        private const int OfferBytesPerStack = 80;
+        /// <summary>Clients whose request limiter is kept (the least recently used are forgotten; nothing ever clears itself).</summary>
+        private const int MaxTrackedClients = 256;
+
+        // The guard's numbers. Every trade call is a click or a key press: the T key (ClientUpdate: it asks the player in view, or accepts a request - a few presses a second even when mashed, and a
+        // request that is on its way blocks the next), the buttons of the trade window (TradeWindow.cs:263-287 add, remove or edit an offer - each sends the WHOLE offer again - lock; 338-339 accept and
+        // decline; 385-386 confirm and cancel), one after another by hand. Offers are the busiest (a stack per click, a few clicks a second); the others about one a second. The guard allows about three
+        // times that sustained and about two seconds of it as a burst (Fish-Net delivers calls that queued during a hitch together). The finer rule "one request per Request Interval, across all of them" below stays.
+        private static readonly RpcId ProposeRpc = NetRpcGuard.Define("trade.propose", burst: 4, perSecond: 2);
+        private static readonly RpcId RespondRpc = NetRpcGuard.Define("trade.respond", burst: 6, perSecond: 4);
+        private static readonly RpcId OfferRpc = NetRpcGuard.Define("trade.offer", burst: 12, perSecond: 8, maxPayloadBytes: MaxOfferStacks * OfferBytesPerStack);
+        private static readonly RpcId LockRpc = NetRpcGuard.Define("trade.lock", burst: 6, perSecond: 4);
+        private static readonly RpcId ConfirmRpc = NetRpcGuard.Define("trade.confirm", burst: 6, perSecond: 4);
+        private static readonly RpcId CancelRpc = NetRpcGuard.Define("trade.cancel", burst: 6, perSecond: 4);
+
         private TradeBook book;
-        private readonly Dictionary<int, float> nextRequest = new Dictionary<int, float>();
+        /// <summary>One request per Request Interval and client across propose, respond, offer, lock and confirm (a cancel is never limited by it): bounded, least recently used, it never clears itself.</summary>
+        private KeyedRateLimiter<int> requestLimiter;
         private readonly Dictionary<int, string> dirty = new Dictionary<int, string>();
         private readonly List<Trade> ended = new List<Trade>();
         private readonly List<int> sendBuffer = new List<int>();
-        private float nextCheck;
+        private double nextCheck;
 
         private TradeView view = TradeView.Closed("");
         private TradeWindow window;
@@ -95,6 +116,26 @@ namespace GameNet
             Instance = this;
             if (rules == null)
                 rules = new TradeRules();
+            if (ClampRules())
+                Debug.LogWarning($"[Net] Trade Rules > Max Items Per Side is above {MaxOfferStacks}, the most an offer may carry (the server call refuses bigger ones before reading them): using {MaxOfferStacks}.", this);
+        }
+
+        protected override void OnValidate()
+        {
+            base.OnValidate();
+            ClampRules();
+        }
+
+        /// <summary>Keeps Max Items Per Side between 1 and what the server call accepts (<see cref="MaxOfferStacks"/>): a bigger number would make every honest full offer a refused, struck call. True when it had to change.</summary>
+        private bool ClampRules()
+        {
+            if (rules == null)
+                return false;
+            int clamped = Mathf.Clamp(rules.maxItemsPerSide, 1, MaxOfferStacks);
+            if (clamped == rules.maxItemsPerSide)
+                return false;
+            rules.maxItemsPerSide = clamped;
+            return true;
         }
 
         private void OnDestroy()
@@ -112,7 +153,8 @@ namespace GameNet
         {
             base.OnStartServer();
             book = new TradeBook(rules);
-            nextRequest.Clear();
+            // One request per Request Interval, with room for six that the network delivered together (a hitch: an offer, a lock and a confirm, each a click).
+            requestLimiter = new KeyedRateLimiter<int>(6, 1.0 / Math.Max(0.02, requestInterval), MaxTrackedClients, MonotonicClock.Source);
             dirty.Clear();
         }
 
@@ -120,7 +162,7 @@ namespace GameNet
         {
             base.OnStopServer();
             book = null;
-            nextRequest.Clear();
+            requestLimiter = null;
             dirty.Clear();
         }
 
@@ -156,10 +198,10 @@ namespace GameNet
 
         private void ServerUpdate()
         {
-            float now = Time.unscaledTime;
+            double now = Now;
             if (now >= nextCheck)
             {
-                nextCheck = now + 0.25f;
+                nextCheck = now + 0.25;
                 ended.Clear();
                 book.Expire(Now, WhyApart, ended);
                 foreach (Trade t in ended)
@@ -246,7 +288,8 @@ namespace GameNet
 
         /// <summary>
         /// The caller's player, when the request is allowed now (one request per interval; <paramref name="rateLimited"/>
-        /// false for a cancel, which must never be lost - the replies are merged per frame anyway).
+        /// false for a cancel, which must never be lost - the replies are merged per frame anyway). The player comes first:
+        /// nothing is kept (not even a limiter entry) for a connection that has none.
         /// </summary>
         private bool Caller(NetworkConnection conn, out CombatEntity me, out int myId, bool rateLimited = true)
         {
@@ -254,18 +297,45 @@ namespace GameNet
             myId = 0;
             if (book == null || conn == null || !conn.IsActive)
                 return false;
-            if (rateLimited)
-            {
-                float now = Time.unscaledTime;
-                if (nextRequest.TryGetValue(conn.ClientId, out float allowedAt) && now < allowedAt)
-                    return false;
-                nextRequest[conn.ClientId] = now + requestInterval;
-            }
             me = NetObjects.PlayerOf(conn);
             if (me == null)
                 return false;
             myId = PlayerIds.Of(me);
-            return myId > 0;
+            if (myId <= 0)
+                return false;
+            return !rateLimited || (requestLimiter != null && requestLimiter.TryTake(conn.ClientId));
+        }
+
+        /// <summary>
+        /// The spawned player whose network id (<c>PlayerIds</c>: an object id plus one) is <paramref name="id"/>, or null. Integer compares over the spawned players only: an id a client invented (they are small
+        /// numbers anyone can count through) costs a few compares - <c>PlayerIds.Find</c> would scan every player and ask each for its id - and the player found is made known to <c>PlayerIds</c> so the rules find it at once.
+        /// </summary>
+        private static CombatEntity PlayerWithNetworkId(int id)
+        {
+            if (id <= 0 || id >= PlayerIds.LocalIdBase)
+                return null;
+            IReadOnlyList<NetPlayer> all = NetPlayer.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                NetPlayer p = all[i];
+                if (p == null || p.NetworkObject == null || p.NetworkObject.ObjectId + 1 != id || p.Entity == null)
+                    continue;
+                return PlayerIds.Of(p.Entity) == id ? p.Entity : null;
+            }
+            return null;
+        }
+
+        /// <summary>The size of an offer as the guard measures a payload: its stacks times what one takes at the most (no list is walked; a hostile count cannot overflow).</summary>
+        private static int OfferBytes(List<TradeItemOffer> items) =>
+            items == null ? 0 : (int)Math.Min(int.MaxValue / 2, (long)items.Count * OfferBytesPerStack);
+
+        /// <summary>Is <paramref name="other"/> somewhere <paramref name="me"/> could see them: the same realm and scene, and within a few times the trade range?</summary>
+        private bool IsInView(CombatEntity me, CombatEntity other)
+        {
+            if (me == null || other == null || CombatRules.AreSeparated(me, other) || me.gameObject.scene != other.gameObject.scene)
+                return false;
+            float range = Mathf.Max(1f, rules.range) * 3f;
+            return (me.Position - other.Position).sqrMagnitude <= range * range;
         }
 
         private void MarkDirty(int playerId, string message = null)
@@ -297,13 +367,23 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerTradePropose(int targetId, NetworkConnection conn = null)
         {
-            if (!Caller(conn, out CombatEntity me, out int myId))
+            if (!NetRpcGuard.Enter(conn, ProposeRpc))
                 return;
-            CombatEntity target = PlayerIds.Find(targetId);
-            if (target == null || target == me || NetObjects.OwnerOf(target) == null)
+            if (!Caller(conn, out CombatEntity me, out int myId))
                 return;
             if (!me.IsAlive)
                 return;
+            // Not PlayerIds.Find: an id that is no spawned player's is refused at once, without scanning the players (ids are small numbers anyone can count through).
+            CombatEntity target = PlayerWithNetworkId(targetId);
+            if (targetId == myId || (target != null && target == me))
+                return;
+            // An id nobody has, a player in another realm or scene and a player out of sight all get the SAME answer, which says nothing about who (or whether anybody) is there. (Before, "<Name> is too far away"
+            // answered for ANY live id in ANY realm, so ids could be counted through to read every player's name and to tell who is online.)
+            if (target == null || NetObjects.OwnerOf(target) == null || !IsInView(me, target))
+            {
+                Tell(conn, "There is nobody there to trade with.");
+                return;
+            }
             string apart = WhyApart(myId, targetId);
             if (apart != null)
             {
@@ -323,6 +403,8 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerTradeRespond(bool accept, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, RespondRpc))
+                return;
             if (!Caller(conn, out _, out int myId))
                 return;
             Trade t = book.TradeOf(myId);
@@ -352,6 +434,8 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerTradeOffer(List<TradeItemOffer> items, int money, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, OfferRpc, OfferBytes(items)))
+                return;
             if (!Caller(conn, out _, out int myId))
                 return;
             Trade t = book.TradeOf(myId);
@@ -385,6 +469,8 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerTradeLock(bool locked, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, LockRpc))
+                return;
             if (!Caller(conn, out _, out int myId))
                 return;
             Trade t = book.TradeOf(myId);
@@ -410,6 +496,8 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerTradeConfirm(int revision, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, ConfirmRpc))
+                return;
             if (!Caller(conn, out _, out int myId))
                 return;
             Trade t = book.TradeOf(myId);
@@ -436,6 +524,8 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerTradeCancel(NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, CancelRpc))
+                return;
             if (!Caller(conn, out _, out int myId, false))
                 return;
             Trade t = book.Cancel(myId, "cancelled");
@@ -464,12 +554,24 @@ namespace GameNet
                 return;
             }
             bool done;
-            try { done = pa != null && pb != null && TradeExchange.Execute(pa, pb, Currency, out reason); }
-            catch (Exception e)
+            Action undoExchange = null;
+            // With accounts both characters must be settled in the database BEFORE their items change places in memory
+            // (nothing may be left unsaved that the trade would then build on).
+            string unsettled = pa != null && pb != null ? PersistenceHooks.CheckTrade(PlayerIds.Find(a), PlayerIds.Find(b)) : null;
+            if (unsettled != null)
             {
-                Debug.LogException(e, this);
                 done = false;
-                reason = "Something went wrong.";
+                reason = unsettled;
+            }
+            else
+            {
+                try { done = pa != null && pb != null && TradeExchange.Execute(pa, pb, Currency, out reason, out undoExchange); }
+                catch (Exception e)
+                {
+                    Debug.LogException(e, this);
+                    done = false;
+                    reason = "Something went wrong.";
+                }
             }
             if (pa == null || pb == null)
                 reason = "A player left.";
@@ -481,9 +583,57 @@ namespace GameNet
                 MarkDirty(b, text);
                 return;
             }
+            // The items and the money changed places: both characters are stored together, in ONE transaction, and nobody is told before the database ACKNOWLEDGED it. If it could not be stored, exactly this exchange
+            // is undone (the trade stays open, nothing is announced). If the answer is missing, memory stays as the trade left it (the database may hold it), no value move of either player is allowed meanwhile, the trade
+            // is closed, and both are told when it is known.
+            string nameA = NameOf(a), nameB = NameOf(b);
+            ExchangeFlow flow = PersistenceHooks.NotifyTrade(PlayerIds.Find(a), PlayerIds.Find(b), undoExchange, end => TradeDecidedLate(a, b, nameA, nameB, end));
+            if (flow == ExchangeFlow.Undone)
+            {
+                book.Unlock(t, Now);
+                const string notSaved = "The trade could not be saved just now: nothing changed hands. Try again in a moment.";
+                MarkDirty(a, notSaved);
+                MarkDirty(b, notSaved);
+                return;
+            }
             book.Complete(t);
-            MarkDirty(a, $"Trade with {NameOf(b)} completed.");
-            MarkDirty(b, $"Trade with {NameOf(a)} completed.");
+            if (flow == ExchangeFlow.Pending)
+            {
+                const string pendingText = "The trade is being saved. You will be told when it is final: do not trade or drop items until then.";
+                MarkDirty(a, pendingText);
+                MarkDirty(b, pendingText);
+                return;
+            }
+            MarkDirty(a, $"Trade with {nameB} completed.");
+            MarkDirty(b, $"Trade with {nameA} completed.");
+        }
+
+        /// <summary>The answer of a trade whose commit was not answered in time arrived (from the persistence pump, on the main thread). Stored: announce it. Not stored: it was undone already. Unknowable: the characters are lost to this server.</summary>
+        private void TradeDecidedLate(int a, int b, string nameA, string nameB, ValueMoveEnd end)
+        {
+            if (book == null)
+                return; // the server stopped
+            switch (end)
+            {
+                case ValueMoveEnd.Stored:
+                    MarkDirty(a, $"Trade with {nameB} completed.");
+                    MarkDirty(b, $"Trade with {nameA} completed.");
+                    break;
+                case ValueMoveEnd.NotStored:
+                {
+                    const string notSaved = "The trade could not be saved: nothing changed hands.";
+                    MarkDirty(a, notSaved);
+                    MarkDirty(b, notSaved);
+                    break;
+                }
+                default:
+                {
+                    const string lost = "The trade could not be confirmed: contact the server operator if an item is missing.";
+                    MarkDirty(a, lost);
+                    MarkDirty(b, lost);
+                    break;
+                }
+            }
         }
 
         private void Tell(NetworkConnection conn, string text)

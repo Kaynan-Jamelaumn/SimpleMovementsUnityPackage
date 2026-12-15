@@ -40,7 +40,7 @@ You do **not** need a remote server, a hosting account or a second computer. Eve
 | **Connection** | One client connected to the server. | Fish-Net's `NetworkConnection`. |
 | **NetworkManager** | The Fish-Net component that runs everything: it starts the server or client and holds the other managers. | Lives in the **Bootstrap** scene. |
 | **Transport** | How bytes travel (UDP sockets). | **Tugboat** on port **7770**. |
-| **NetworkObject** | A component that gives a GameObject a network identity, so the server and clients agree it is "the same object". | On the player prefab root, mob prefabs, world items, portals, interactables, and on two scene objects (Network World, Dungeon Instance). |
+| **NetworkObject** | A component that gives a GameObject a network identity, so the server and clients agree it is "the same object". | On the player prefab root, mob prefabs, world items, portals, interactables, and on three scene objects (Network World, Network Login, Dungeon Instance). |
 | **NetworkBehaviour** | A script that can send network messages. It needs a NetworkObject on the same object or a parent. | All the `Net...` components (`NetPlayer`, `NetMob`, `NetInventory`...). |
 | **Spawning** | Creating a networked object on the server and telling the clients to create their copy. | Gameplay code calls `GameNet.NetSpawn.Spawn(go)` after `Instantiate`. Offline it does nothing. |
 | **Prefab vs scene object** | A *spawned* object comes from a prefab registered with Fish-Net. A *scene object* is placed in a scene and identified by a **scene id**. | The **Fix Scene Network Ids** menu repairs scene ids if Fish-Net complains. |
@@ -99,7 +99,8 @@ Bootstrap.unity
 │   ├─ NetPlayerSpawner      creates each player's character when they arrive in the City
 │   ├─ NetLagCompensation    remembers positions for fair hit checks
 │   └─ HeadlessServer        frame cap, no audio, status log on a dedicated server
-└─ Network World             a scene NetworkObject every client sees, holding the global relays:
+├─ Network Login             a scene NetworkObject EVERY connection sees (also one that has not logged in): the login relay, and nothing else
+└─ Network World             a scene NetworkObject every client that has LOGGED IN sees, holding the global relays:
     ├─ NetHubWorld           world cycle timer and hub messages
     ├─ NetDuels              duel requests and duels
     ├─ NetTrading            player-to-player trading

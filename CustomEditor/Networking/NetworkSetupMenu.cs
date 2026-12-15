@@ -79,6 +79,7 @@ namespace GameNet.EditorTools
             NetPlayerSpawner spawner = go.GetComponent<NetPlayerSpawner>();
             GameObject playerPrefab = spawner != null && spawner.playerPrefab != null ? spawner.playerPrefab.gameObject : null;
             BuildNetworkWorld();
+            BuildNetworkLogin();
 
             Directory.CreateDirectory(Path.GetDirectoryName(BootstrapPath) ?? "Assets/Scenes");
             EditorSceneManager.SaveScene(scene, BootstrapPath);
@@ -166,20 +167,39 @@ namespace GameNet.EditorTools
             return false;
         }
 
+        /// <summary>The object that carries the global relays (world cycle, duels, trading, terrain, parties, portals, housing, animals).</summary>
+        internal const string WorldObjectName = "Network World";
+
+        /// <summary>The object that carries the login relay and nothing else: the only thing a connection that has not logged in may observe.</summary>
+        internal const string LoginObjectName = "Network Login";
+
         /// <summary>
-        /// Creates the "Network World" object in the active scene: a scene NetworkObject every client observes (its
-        /// observer ignores the manager's conditions) carrying the global relays.
+        /// Creates the "Network World" object in the active scene: a scene NetworkObject carrying the global relays. It has NO NetworkObserver of its own, so it follows the manager's realm condition: that condition hides
+        /// it from a connection that has not logged in (a stranger must learn nothing of the world: no party, no duel, no door's lock) and shows it to every connection that has, wherever it is (it is an object of the
+        /// Bootstrap scene, which is no realm).
         /// </summary>
         internal static GameObject BuildNetworkWorld()
         {
-            var world = new GameObject("Network World");
+            var world = new GameObject(WorldObjectName);
             world.AddComponent<NetworkObject>();
-            ConfigureWorldObserver(world.AddComponent<NetworkObserver>());
             AddByName(world, GlobalRelayComponents, null);
             return world;
         }
 
-        /// <summary>The Network World is seen by every client: its observer ignores the manager's (realm) conditions.</summary>
+        /// <summary>
+        /// Creates the "Network Login" object in the active scene: a scene NetworkObject with the login relay and nothing else. Its observer ignores the manager's conditions, so EVERY connection observes it, also one
+        /// that has not logged in: that is how a stranger reaches the login. Nothing else may share this object (it would be shown to strangers too).
+        /// </summary>
+        internal static GameObject BuildNetworkLogin()
+        {
+            var login = new GameObject(LoginObjectName);
+            login.AddComponent<NetworkObject>();
+            ConfigureWorldObserver(login.AddComponent<NetworkObserver>());
+            AddByName(login, LoginRelayComponents, null);
+            return login;
+        }
+
+        /// <summary>The Network Login is seen by every connection: its observer ignores the manager's (realm) conditions.</summary>
         internal static void ConfigureWorldObserver(NetworkObserver observer)
         {
             if (observer == null)
@@ -193,13 +213,73 @@ namespace GameNet.EditorTools
             }
         }
 
-        /// <summary>Is the Network World's observer set to ignore the manager's conditions (seen by everyone)?</summary>
+        /// <summary>Is this observer set to ignore the manager's conditions (seen by everyone, also by a connection that has not logged in)? Right for the Network Login, wrong for everything else.</summary>
         internal static bool WorldObserverIgnoresManager(NetworkObserver observer)
         {
             if (observer == null)
                 return false;
             SerializedProperty overrideType = new SerializedObject(observer).FindProperty("_overrideType");
             return overrideType == null || overrideType.intValue == (int)NetworkObserver.ConditionOverrideType.IgnoreManager;
+        }
+
+        /// <summary>
+        /// Brings the relays of a Bootstrap scene to the layout that keeps strangers out: the game relays on the "Network World" object with no observer that ignores the realm rule, the login relay on its own
+        /// "Network Login" object. Older scenes had everything on one object that every connection observed. Returns what was changed (empty = nothing); the caller saves the scene.
+        /// </summary>
+        internal static List<string> EnsureRelayLayout(Scene scene, GameObject world)
+        {
+            var done = new List<string>();
+            if (world == null || !scene.IsValid())
+                return done;
+            NetworkObserver observer = world.GetComponent<NetworkObserver>();
+            if (observer != null && WorldObserverIgnoresManager(observer))
+            {
+                Undo.DestroyObjectImmediate(observer);
+                done.Add("removed the observer of '" + world.name + "' that ignored the realm rule (it showed the game relays to connections that had not logged in)");
+            }
+            Type loginType = FindType("GameNet.NetLogin");
+            Component misplaced = loginType != null ? world.GetComponent(loginType) : null;
+            if (misplaced != null)
+            {
+                Undo.DestroyObjectImmediate(misplaced);
+                done.Add("took Net Login off '" + world.name + "'");
+            }
+            GameObject login = null;
+            foreach (GameObject root in scene.GetRootGameObjects())
+                if (root.name == LoginObjectName)
+                    login = root;
+            if (login == null)
+            {
+                login = BuildNetworkLogin();
+                SceneManager.MoveGameObjectToScene(login, scene);
+                Undo.RegisterCreatedObjectUndo(login, "Create Network Login");
+                done.Add("created '" + LoginObjectName + "' with the login relay (save the scene, then run Fix Scene Network Ids)");
+            }
+            else
+            {
+                Undo.RegisterFullObjectHierarchyUndo(login, "Network Login");
+                if (login.GetComponent<NetworkObject>() == null)
+                {
+                    login.AddComponent<NetworkObject>();
+                    done.Add("gave '" + LoginObjectName + "' a NetworkObject");
+                }
+                if (login.GetComponent<NetworkObserver>() == null)
+                {
+                    ConfigureWorldObserver(login.AddComponent<NetworkObserver>());
+                    done.Add("gave '" + LoginObjectName + "' an observer that every connection obeys");
+                }
+                var added = new List<string>();
+                AddByName(login, LoginRelayComponents, added);
+                if (added.Count > 0)
+                    done.Add("added " + string.Join(", ", added) + " to '" + LoginObjectName + "'");
+            }
+            if (done.Count > 0)
+            {
+                EditorUtility.SetDirty(world);
+                EditorUtility.SetDirty(login);
+                EditorSceneManager.MarkSceneDirty(scene);
+            }
+            return done;
         }
         /// <summary>
         /// Gives the scene NetworkObjects of <paramref name="scene"/> their scene ids (what Fish-Net's Reserialize Scenes
@@ -253,12 +333,15 @@ namespace GameNet.EditorTools
             EditorUtility.DisplayDialog("Network - scene ids", report.Length > 0 ? report.ToString() : "No open scene.", "OK");
         }
 
-        /// <summary>Global relay components placed on the "Network World" object (by type name; missing ones are skipped).</summary>
+        /// <summary>Global relay components placed on the "Network World" object (by type name; missing ones are skipped). NOT the login relay: that one is the only thing a stranger may observe and has an object of its own.</summary>
         internal static readonly string[] GlobalRelayComponents =
         {
             "GameNet.NetHubWorld", "GameNet.NetDuels", "GameNet.NetTrading", "GameNet.NetWorldChunks", "GameNet.NetSocial",
             "GameNet.NetPortals", "GameNet.NetHousing", "GameNet.NetAnimals",
         };
+
+        /// <summary>The components of the "Network Login" object (by type name).</summary>
+        internal static readonly string[] LoginRelayComponents = { "GameNet.NetLogin" };
 
         /// <summary>
         /// Adds the global relays a "Network World" object of the open scenes is missing (a Bootstrap scene made before a
@@ -277,7 +360,7 @@ namespace GameNet.EditorTools
                 {
                     foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                     {
-                        if (t.name != "Network World" || t.GetComponent<NetworkObject>() == null)
+                        if (t.name != WorldObjectName || t.GetComponent<NetworkObject>() == null)
                             continue;
                         var added = new List<string>();
                         Undo.RegisterFullObjectHierarchyUndo(t.gameObject, "Add Missing Relays");
@@ -288,6 +371,9 @@ namespace GameNet.EditorTools
                             EditorUtility.SetDirty(t.gameObject);
                             EditorSceneManager.MarkSceneDirty(s);
                         }
+                        // the login relay lives on an object of its own, and the Network World must not be observed by a connection that has not logged in
+                        foreach (string change in EnsureRelayLayout(s, t.gameObject))
+                            report.AppendLine($"{s.name}: {change}.");
                     }
                 }
             }
@@ -867,7 +953,9 @@ namespace GameNet.EditorTools
                 scenes = scenes,
                 target = target,
                 locationPathName = ExecutablePath(server, target),
-                options = server ? BuildOptions.None : BuildOptions.None,
+                // These are LOCAL TEST builds: development builds, so that the editor's Run menu can start them with -allowinsecuredev (see LocalTestFlags). A development build is never trusted by itself; without that flag
+                // it behaves like a real server, which refuses to start unless accounts, a pepper, a server key and a declared encrypted transport are in place. Build a REAL server yourself (File > Build Settings, Development Build OFF).
+                options = BuildOptions.Development,
             };
             if (server)
                 options.subtarget = (int)StandaloneBuildSubtarget.Server;
@@ -924,11 +1012,17 @@ namespace GameNet.EditorTools
 
         private static readonly List<Process> launched = new List<Process>();
 
+        /// <summary>
+        /// What the editor adds to the processes it launches for a local test: the development conveniences (a server that makes its own key, accepts the missing pepper and the undeclared transport, a client that trusts the first key it sees),
+        /// which a DEVELOPMENT build honours only when it is started with this flag. Only the editor's Run menu passes it; a server you start yourself never gets it, so it is held to the production rules.
+        /// </summary>
+        private const string LocalTestFlags = " -allowinsecuredev";
+
         [MenuItem(SMMenu.Root + "Network/Run/Local Dedicated Server", false, SMMenu.Network + 60)]
-        public static void LaunchServer() => Launch(true, NetLaunchOptions.BuildArguments(NetMode.Server, null, NetLaunchOptions.DefaultPort, null, true), "Server");
+        public static void LaunchServer() => Launch(true, NetLaunchOptions.BuildArguments(NetMode.Server, null, NetLaunchOptions.DefaultPort, null, true) + LocalTestFlags, "Server");
 
         [MenuItem(SMMenu.Root + "Network/Run/Client (joins 127.0.0.1)", false, SMMenu.Network + 61)]
-        public static void LaunchClient() => Launch(false, NetLaunchOptions.BuildArguments(NetMode.Client, NetLaunchOptions.DefaultAddress, NetLaunchOptions.DefaultPort, "Client" + (launched.Count + 1)), "Client");
+        public static void LaunchClient() => Launch(false, NetLaunchOptions.BuildArguments(NetMode.Client, NetLaunchOptions.DefaultAddress, NetLaunchOptions.DefaultPort, "Client" + (launched.Count + 1)) + LocalTestFlags, "Client");
 
         [MenuItem(SMMenu.Root + "Network/Run/Server And Two Clients", false, SMMenu.Network + 62)]
         public static void LaunchServerAndClients()
@@ -1080,6 +1174,16 @@ namespace GameNet.EditorTools
             NetPlayerSpawner spawner = UnityEngine.Object.FindAnyObjectByType<NetPlayerSpawner>(FindObjectsInactive.Include);
             if (spawner != null && spawner.playerPrefab == null)
                 problems.Add("The Net Player Spawner (open scene) has no player prefab.");
+            if (spawner != null && PersistenceSettings.IsConfigured && UnityEngine.Object.FindAnyObjectByType<NetLogin>(FindObjectsInactive.Include) == null)
+                problems.Add("Persistence Settings are on, but the open scene has no Net Login relay (on its own 'Network Login' object: Add Missing Relays To Network World): nobody could log in.");
+            if (PersistenceSettings.IsConfigured)
+            {
+                SecuritySettings security = SMAssets.Load<SecuritySettings>(SMAssets.Settings, SecuritySettings.AssetName);
+                if (security == null)
+                    problems.Add("Persistence Settings are on but there are no Security Settings (Network ▸ Security ▸ Create Security Settings): a built client could not verify the server before it sends a password, so it would refuse to log in.");
+                else if (security.pinnedServerKeys.Count == 0 && !security.allowTrustOnFirstUse)
+                    problems.Add("The Security Settings pin no server key and first-use trust is off: no client could log in (Network ▸ Security ▸ Generate Server Identity pins the key for you).");
+            }
 #else
             problems.Add("Fish-Net is not installed (no FISHNET define): the game runs in single player only.");
 #endif

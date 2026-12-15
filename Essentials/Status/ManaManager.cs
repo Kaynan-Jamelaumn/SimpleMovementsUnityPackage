@@ -67,16 +67,16 @@ public class ManaManager : StatusManager
 
     // Effect methods
     public void AddManaEffect(string effectName, float manaAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(ManaEffectRoutines, effectName, manaAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyManaEffectRoutine);
+        => AddEffect(ManaEffectRoutines, effectName, manaAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyManaEffectRoutine, nameof(ApplyManaEffectRoutine));
 
     public void AddManaHealFactorEffect(string effectName, float manaHealFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(ManaEffectRoutines, effectName, manaHealFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyManaHealFactorEffectRoutine);
+        => AddEffect(ManaEffectRoutines, effectName, manaHealFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyManaHealFactorEffectRoutine, nameof(ApplyManaHealFactorEffectRoutine));
 
     public void AddManaDamageFactorEffect(string effectName, float manaDamageFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(ManaEffectRoutines, effectName, manaDamageFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyManaDamageFactorEffectRoutine);
+        => AddEffect(ManaEffectRoutines, effectName, manaDamageFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyManaDamageFactorEffectRoutine, nameof(ApplyManaDamageFactorEffectRoutine));
 
     public void AddManaRegenEffect(string effectName, float manaRegenAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(ManaEffectRoutines, effectName, manaRegenAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyManaRegenEffectRoutine);
+        => AddEffect(ManaEffectRoutines, effectName, manaRegenAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyManaRegenEffectRoutine, nameof(ApplyManaRegenEffectRoutine));
 
     public void RemoveManaEffect(string effectName = null, Coroutine effectRoutine = null)
         => RemoveEffect(ManaEffectRoutines, effectName, effectRoutine);

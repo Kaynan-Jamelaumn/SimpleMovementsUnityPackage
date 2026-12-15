@@ -538,6 +538,11 @@ public static class ItemPresets
                     case ArmorSlotType.Bracers: return new Vector2Int(1, 2);
                     default: return new Vector2Int(1, 1); // rings, amulets, trinkets
                 }
+            case ContainerSO bag:
+                if (bag.Holds == ContainerKinds.Ammunition) return new Vector2Int(1, 3); // a quiver
+                Vector2Int largest = bag.LargestItem;
+                if (largest.x == 1 && largest.y == 1) return new Vector2Int(1, 1);         // a pouch
+                return bag.Slots >= 10 ? new Vector2Int(2, 3) : new Vector2Int(2, 2);       // a backpack, a sack
             default:
                 return new Vector2Int(1, 1); // potions, food, ammo, materials
         }

@@ -35,9 +35,12 @@ it; fiddly to skin) and a **tail**.
 |---|---|---|
 | Pelt / hide | Skinning | One whole hide; becomes the tannery's hide of the same animal (sheep: deer hide). Spoils 120 (rabbit 100). |
 | Haunch, backstrap, shoulder, ribs, neck meat, shanks | Butchering | Bulk portions, from their regions (shanks: all four legs). Wait for the hide. Spoil 45. Food. |
+| Tenderloin, brisket, cheeks, tail, trimmings | Butchering | The finer cuts, from the same portions: the **tenderloin** lies inside under the spine (worth the most per portion: the body must be open, so take an organ first), the **brisket** comes off the ribs, the **cheeks** from the head, the **tail**, and the **trimmings** — the mince and sausage meat left on the bones — wait for the haunch, backstrap and shoulder to be taken. A body too small to give a cut leaves it out: a wolf and a goat have none of these five, a sheep only the cheeks and the trimmings; bear, deer, boar, cow, horse, pig, cerberus and hydra have all five. Spoil 45. Food. |
 | Fat (bear), lard (boar) | Butchering | Trimmed from the belly and back. Spoils 80. Food; alchemy: oil. |
-| Leg sinew ×4, back sinew | Tendons | The back sinew makes the finest bowstrings (worth twice as much). Spoil 60. |
+| Suet | Butchering | The hard white fat round the kidneys (the body must be open): puddings, pastry, candles. Keeps far longer than other fat (spoils 160). Food; alchemy: oil. |
+| Leg sinew ×4, back sinew, Achilles tendon ×2, neck ligament | Tendons | The back sinew makes the finest bowstrings (worth twice as much); the Achilles tendon, off the back of the hock, is the toughest cordage (×1.6); the neck ligament is springy stuff for bows and slings (×1.4). Spoil 60. |
 | Skull, femurs, humeri, rib bones, vertebrae, pelvis | Bones | Never spoil. Saw them free after the meat around them is taken. |
+| Marrow ×4 | Bones (a fat) | The long bones of the four legs sawn open: roasted in the bone, a delicacy; rendered, a salve's base (alchemy: oil). Spoils 90. Take the meat first, or half of it round the bone is lost. |
 | Heart, lungs, liver, kidneys ×2, gall bladder, stomach, intestines | Organs | Spoil 10-20. Heart and liver: food and *sanguine sap*; the gall bladder: fragile, *bitter resin*, soils the liver when torn; stomach and guts soil the cavity when torn, and taking them guts the carcass. |
 | Claws (bear 5+5, wolf 5+4), fangs ×4 | Trophies | Pried loose. |
 | Antlers (deer, 60% — stags), hooves (deer, boar), tusks (boar), horns (sheep, 50% — rams), foot (rabbit) | Trophies | Antlers and horns are sawn off. |
@@ -47,11 +50,14 @@ it; fiddly to skin) and a **tail**.
 | Brain | Organs | Crafting (enough to tan its own hide) and alchemy (*serene essence*). Spoils in 45 minutes. |
 | Eyes ×2 | Organs | Alchemy (*serene essence*). Must be taken within 20 minutes of death: they cloud. |
 | Tongue, sweetbread | Organs | Food, and they sell well (delicacies). |
-| Blood ×2 | Organs | Alchemy (*sanguine sap*) and food. Needs an **Empty vial** each, within 10 minutes of death (it clots). |
+| Blood (by mass) | Blood | Alchemy (*sanguine sap*) and food (black pudding). Drawn at the throat — not from the cavity — into an **Empty vial** each, within 10 minutes of death (it clots). About a third of the square root of the body's mass in kilograms, at most 12: wolf 2, goat 2, deer 3, boar 3, sheep 3, pig 3, cerberus 4, bear 5, horse 7, cow 8, hydra 10; none for a rabbit. Draw half or more and the carcass is **bled**: its meat, fat and hide keep a little longer ([03](03-The-Work.md#blood-and-the-bled-carcass)). Spoils 20. |
 | Adrenal glands ×2 | Organs | Hidden (Anatomy 12 to notice), fragile, valuable: alchemy (*berserker essence*), and they sell. |
 
-The rabbit gives only its pelt, a saddle, legs and a foot; the sheep has no claws or fat. The bear, wolf, deer, boar and
-sheep all have the organs above, from the worthless spleen to the prized adrenal glands.
+The rabbit gives only its pelt, a saddle, legs and a foot (no blood worth drawing, no organs); the sheep has no claws or
+fat. The bear, wolf, deer, boar and sheep all have the organs above, from the worthless spleen to the prized adrenal glands,
+and the tendons, marrow, suet and blood. The drake (its own meat, one cut) and the troll have their own lists below, though
+the drake shares the four-legged sinews; the other unusual bodies (eagle, salmon, giant spider, giant serpent, slime, giant
+turtle) have **no** blood, marrow or finer cuts.
 
 ## Farm animals: cow, horse, goat, pig, chicken, duck
 
@@ -63,7 +69,7 @@ sheep, the pig like the boar, the birds like the eagle.
 
 | Creature | Mass, height | Pelt | What it gives |
 |---|---|---|---|
-| **Cow** | 600 kg, 1.4 m | 13×18 (the tannery's cow hide) | *Cow hide* (worth 18); *beef* cuts — haunch, backstrap, shoulder, ribs, neck meat, shanks — about 40 portions; *beef tallow* (oil); leg and back sinew; the six bones; the organs of the four-legged game (heart to adrenal glands); *cow horn* ×2 (70%); a *hoof* from each leg. Toughness 1.1. |
+| **Cow** | 600 kg, 1.4 m | 13×18 (the tannery's cow hide) | *Cow hide* (worth 18); *beef* cuts — haunch, backstrap, tenderloin, shoulder, ribs, brisket, neck meat, shanks, cheeks, tail, trimmings — about 40 portions; *beef tallow* (oil); leg and back sinew; the six bones; the organs of the four-legged game (heart to adrenal glands); *cow horn* ×2 (70%); a *hoof* from each leg. Toughness 1.1. |
 | **Horse** | 500 kg, 1.6 m | 13×18 (cow hide) | *Horse hide*; *horse* cuts, about 34 portions; sinew worth more than most; the bones and organs; hooves. |
 | **Goat** | 50 kg, 0.8 m | 8×10 (deer hide) | *Goatskin*; *goat* cuts, about 6 portions; sinew, bones, organs; *goat horn* ×2 (billies and nannies both); hooves. |
 | **Pig** | 110 kg, 0.9 m | 9×12 (boar hide) | *Pigskin*; *pork* cuts, about 13 portions; *lard* (oil); sinew, bones, organs; hooves. No tusks. Toughness 1.1. |
@@ -111,9 +117,11 @@ you can spare the hide).
 | Tusks, claws | Trophies | |
 
 
-**Troll blood ×4** (Organs): a curiosity worth 1 a vial — it will not clot — taken into an *Empty vial* within 30 minutes
-of death. When a script makes the discovery `troll_regeneration` (`HarvestDefaults.Discoveries.TrollRegeneration`), it
-becomes an alchemy ingredient (*restorative essence*) worth 45 a vial, for everyone. The **troll spleen** is worth nothing.
+**Troll blood ×4** (Blood): a curiosity worth 1 a vial — it will not clot — drawn at the throat into an *Empty vial*
+within 30 minutes of death, like any blood ([03](03-The-Work.md#blood-and-the-bled-carcass)); drawing half or more bleeds
+the carcass. It spoils in 60 minutes at 20 °C. When a script makes the discovery `troll_regeneration`
+(`HarvestDefaults.Discoveries.TrollRegeneration`), it becomes an alchemy ingredient (*restorative essence*) worth 45 a
+vial, for everyone. The **troll spleen** is worth nothing.
 
 ## Eagle
 

@@ -13,6 +13,8 @@ public static class SlotTypeHelper
             return SlotType.Common;
         if (item is ArmorSO armor)
             return ArmorSlotTypeToSlotType(armor.ArmorSlotType);
+        if (item is ContainerSO container)
+            return container.WornOnBack ? SlotType.Back : SlotType.Common;
         return ItemTypeToSlotType(item.ItemType);
     }
 
@@ -182,6 +184,7 @@ public static class SlotTypeHelper
             SlotType.Shoulders => "Shoulders",
             SlotType.Wrist => "Bracers",
             SlotType.Amulet => "Amulet",
+            SlotType.Back => "Back",
             _ => slotType.ToString()
         };
     }

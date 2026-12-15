@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using FishNet.Connection;
 using FishNet.Object;
+using GameNet.Security;
 using UnityEngine;
 
 namespace GameNet
@@ -67,6 +68,26 @@ namespace GameNet
         /// <summary>The server drops a watcher this far beyond where the client should have forgotten (it lies, or it lags).</summary>
         private const float WatcherSlack = 60f;
         private const int MaxWatchers = 512;
+        /// <summary>The longest request a client may send (characters of JSON; an honest one is a few hundred).</summary>
+        private const int MaxRequestJson = 4096;
+        /// <summary>Clients whose limiter state is kept per field (the least recently used are forgotten; a client that left is forgotten at once besides).</summary>
+        private const int MaxTrackedClients = 256;
+        /// <summary>Seconds a watcher that was over its output budget waits before it is sent its picture again.</summary>
+        private const double BudgetRetrySeconds = 1.0;
+
+        /// <summary>
+        /// A request to work the field: the farm window sends ONE at a time and waits for the answer, greying its buttons meanwhile (FarmWindow.cs:572-576, 593-597, 144-147 - a look at the spot repeats at
+        /// most every 0.4 s, FarmWindow.cs:150-155), so an honest client does a few a second (button clicks plus the look that follows each). The guard allows about three times that sustained and two to three seconds
+        /// of it as a burst; the finer per-field rule (Request Interval, below) still answers "Not so fast." to a client that is only slightly over.
+        /// </summary>
+        private static readonly RpcId RequestRpc = NetRpcGuard.Define("farm.request", burst: 16, perSecond: 12, maxPayloadBytes: MaxRequestJson);
+        /// <summary>
+        /// Watching a garden: LookAround (below) runs every 0.5 s on every field and sends ONE call when the player comes within the garden's watch distance, one when it walks away, and one every 2 s while a
+        /// change it missed has not been caught up (FellBehind) or every 5 s while no picture has come. Arriving in (or teleporting out of) a district of up to a hundred gardens sends one call per garden in the same
+        /// half second and, while their pictures are still on their way, asks again for every garden every 5 s (100 / 5 = 20 a second): that is the busiest an honest client gets, so the burst covers the hundred and the
+        /// rate allows 30 a second sustained. (The calls that cost - a picture built and sent - are limited per field and by the output budget besides; a flood of these is still thousands a second.)
+        /// </summary>
+        private static readonly RpcId WatchRpc = NetRpcGuard.Define("farm.watch", burst: 150, perSecond: 30);
 
         [Tooltip("Least seconds between two pictures of the field sent to the clients (changes in between go together).")]
         [SerializeField, Range(0.1f, 5f)] private float sendInterval = 0.5f;
@@ -79,11 +100,17 @@ namespace GameNet
 
         // Server
         private bool dirty, wasSimulated;
-        private float nextSend, nextRefresh, nextPrune;
+        private double nextSend, nextRefresh, nextPrune;
         private int transfer, sentSoil = int.MinValue, sentPlants = int.MinValue;
-        private readonly Dictionary<int, (float tokens, float at)> requestTokens = new Dictionary<int, (float, float)>();
-        private readonly Dictionary<int, float> nextWatch = new Dictionary<int, float>();
-        private readonly Dictionary<int, float> nextRefusal = new Dictionary<int, float>();
+        // Per field and client (by client id): bounded and least-recently-used, nothing here clears itself when it grows, and a client that leaves is forgotten at once.
+        /// <summary>Requests: a burst of <see cref="RequestBurst"/>, then one per Request Interval.</summary>
+        private KeyedRateLimiter<int> requestLimiter;
+        /// <summary>A client that asks again to watch before half a second has passed is not answered (it asks again if nothing came).</summary>
+        private KeyedRateLimiter<int> watchLimiter;
+        /// <summary>"Not so fast." is answered once a second at most.</summary>
+        private KeyedRateLimiter<int> refusalLimiter;
+        /// <summary>Watchers that were over their output budget: until when they are left alone (what they are owed stays owed).</summary>
+        private readonly Dictionary<NetworkConnection, double> budgetRetry = new Dictionary<NetworkConnection, double>(ReferenceComparer<NetworkConnection>.Instance);
         /// <summary>
         /// The clients watching the garden (their player is near it), and those still owed a whole picture - by identity: a
         /// connection that ended compares unequal even to itself (its id is gone), so it could never be taken out otherwise.
@@ -100,6 +127,8 @@ namespace GameNet
         /// <summary>The changes of one send, by the picture they start from (watchers holding the same picture share them).</summary>
         private readonly Dictionary<SoilPicture, byte[]> deltas = new Dictionary<SoilPicture, byte[]>();
         private int revision, wholeSize = -1;
+        // The packed size of the last whole picture made (0 = none yet).
+        private int lastWholeBytes;
         private SoilPicture wholeSizeOf;
         /// <summary>
         /// The last picture shown, packed, kept once nobody watches (a sleeping garden): a client that comes back holding it
@@ -126,7 +155,7 @@ namespace GameNet
         /// </summary>
         private byte[] kept;
         private static readonly List<NetSoilField> keeping = new List<NetSoilField>();
-        private float askAgainAt, nextLook;
+        private double askAgainAt, nextLook;
 
         private SoilField Field => soilField != null ? soilField : (soilField = GetComponent<SoilField>());
 
@@ -141,6 +170,7 @@ namespace GameNet
             base.OnStartServer();
             Field.Net = this;
             dirty = true;
+            EnsureLimiters();
             session = NetSession.Instance;
             if (session != null) session.ClientLeft += OnClientLeft;
         }
@@ -151,9 +181,8 @@ namespace GameNet
             if (session != null) session.ClientLeft -= OnClientLeft;
             session = null;
             if (soilField != null && ReferenceEquals(soilField.Net, this)) soilField.Net = null;
-            requestTokens.Clear();
-            nextWatch.Clear();
-            nextRefusal.Clear();
+            requestLimiter = watchLimiter = refusalLimiter = null;
+            budgetRetry.Clear();
             watchers.Clear();
             owed.Clear();
             due.Clear();
@@ -191,14 +220,23 @@ namespace GameNet
             Unkeep();
         }
 
+        /// <summary>The limiters, made once the Request Interval is known (the server started).</summary>
+        private void EnsureLimiters()
+        {
+            if (requestLimiter != null) return;
+            requestLimiter = new KeyedRateLimiter<int>(RequestBurst, 1.0 / Mathf.Max(0.005f, requestInterval), MaxTrackedClients, MonotonicClock.Source);
+            watchLimiter = new KeyedRateLimiter<int>(1, 2.0, MaxTrackedClients, MonotonicClock.Source);
+            refusalLimiter = new KeyedRateLimiter<int>(1, 1.0, MaxTrackedClients, MonotonicClock.Source);
+        }
+
         /// <summary>Server: a client left - it watches no more (told while its id is still its own).</summary>
         private void OnClientLeft(NetworkConnection conn)
         {
             if (conn == null) return;
             Unwatch(conn);
-            requestTokens.Remove(conn.ClientId);
-            nextWatch.Remove(conn.ClientId);
-            nextRefusal.Remove(conn.ClientId);
+            requestLimiter?.Remove(conn.ClientId);
+            watchLimiter?.Remove(conn.ClientId);
+            refusalLimiter?.Remove(conn.ClientId);
         }
 
         // ------------------------------------------------------------------ server: the field for everyone
@@ -209,12 +247,12 @@ namespace GameNet
 
         private void LateUpdate()
         {
-            float now = Time.unscaledTime;
+            double now = Time.unscaledTimeAsDouble;
             if (IsServerInitialized)
             {
                 if (now >= nextPrune)
                 {
-                    nextPrune = now + 1f;
+                    nextPrune = now + 1.0;
                     PruneWatchers();
                 }
                 // A host playing alone (or nobody near) sends nothing: the field and its window are its own. The pictures
@@ -243,14 +281,14 @@ namespace GameNet
                     wasSimulated = true;
                     sentSoil = sentPlants = int.MinValue;
                     dirty = true;
-                    nextSend = 0f;
+                    nextSend = 0.0;
                 }
                 if (watchers.Count > 0) Publish(now);
                 return;
             }
             if (IsClientInitialized && now >= nextLook)
             {
-                nextLook = now + 0.5f;
+                nextLook = now + 0.5;
                 LookAround(now);
             }
         }
@@ -262,7 +300,7 @@ namespace GameNet
         /// since the picture it holds (watchers holding the same share them), or the whole picture when it holds none or the
         /// changes would be no smaller.
         /// </summary>
-        private void Publish(float now)
+        private void Publish(double now)
         {
             bool refresh = now >= nextRefresh;
             bool timed = refresh || dirty && now >= nextSend;
@@ -283,7 +321,17 @@ namespace GameNet
             scratch.AddRange(watchers);
             foreach (NetworkConnection c in scratch)
             {
-                if (!c.IsActive) continue;
+                if (!c.IsActive)
+                {
+                    Unwatch(c);
+                    continue;
+                }
+                // Over its output budget a moment ago: left alone until then (what it is owed stays owed).
+                if (budgetRetry.TryGetValue(c, out double retryAt))
+                {
+                    if (now < retryAt) continue;
+                    budgetRetry.Remove(c);
+                }
                 bool owesWhole = owed.Contains(c), owesNow = owesWhole || due.Contains(c);
                 if (!owesNow && !timed) continue;
                 held.TryGetValue(c, out SoilPicture has);
@@ -296,13 +344,28 @@ namespace GameNet
                     data = DeltaFor(has, clock, ref whole);
                     if (data != null) kind = DeltaData;
                 }
-                if (data == null) data = whole ??= PackWhole(clock);
-                SendBytes(kind, data, c);
+                if (data == null)
+                {
+                    // The whole picture is the expensive thing to build (collected, written, compressed): for a connection that cannot be sent one - by the size of the last one made - it is not built at all, and the
+                    // connection is left alone for a while. The budget refuses bytes; this is what keeps a refusal from costing the build every time.
+                    if (whole == null && lastWholeBytes > 0 && !NetPayloadBudget.CanSpend(c, lastWholeBytes))
+                    {
+                        budgetRetry[c] = now + BudgetRetrySeconds;
+                        continue;
+                    }
+                    data = whole ??= PackWhole(clock);
+                }
+                if (!SendBytes(kind, data, c))
+                {
+                    // Over this connection's output budget: nothing was sent, it is neither marked as served nor as holding anything new, and it is tried again shortly.
+                    budgetRetry[c] = now + BudgetRetrySeconds;
+                    continue;
+                }
+                owed.Remove(c);
+                due.Remove(c);
                 if (shown != null) held[c] = shown;
                 else held.Remove(c);
             }
-            owed.Clear();
-            due.Clear();
             deltas.Clear();
         }
 
@@ -375,6 +438,13 @@ namespace GameNet
         /// server does), then the picture itself. Revision 0: the field's own picture, nothing to build on.
         /// </summary>
         private byte[] PackWhole(double clock)
+        {
+            byte[] packed = PackWholeNow(clock);
+            lastWholeBytes = packed.Length; // what the next picture will cost: asked of the output budget before it is built (Publish)
+            return packed;
+        }
+
+        private byte[] PackWholeNow(double clock)
         {
             if (shown != null && !wholeOnly) return Pack(shown, clock);
             byte[] picture = Field.ExportVisual();
@@ -455,6 +525,7 @@ namespace GameNet
             owed.Remove(c);
             due.Remove(c);
             held.Remove(c);
+            budgetRetry.Remove(c);
         }
 
         /// <summary>Server: watchers that left, went to another scene or are far beyond the garden are dropped.</summary>
@@ -472,17 +543,23 @@ namespace GameNet
             foreach (NetworkConnection c in scratch) Unwatch(c);
         }
 
-        /// <summary>Sends bytes to one client, in parts.</summary>
-        private void SendBytes(byte kind, byte[] data, NetworkConnection to)
+        /// <summary>
+        /// Sends bytes to one client, in parts. False only when the connection is over its output budget (<see cref="NetPayloadBudget"/>): a whole picture of a field is the largest thing a request of a few bytes can
+        /// make the server send, so what one CONNECTION is sent is limited, however many requests, fields or watches it took. Nothing is queued: the caller keeps what is owed, owed.
+        /// </summary>
+        private bool SendBytes(byte kind, byte[] data, NetworkConnection to)
         {
-            if (to == null) return;
-            List<byte[]> parts = NetPayload.Split(data ?? Array.Empty<byte>());
+            if (to == null) return true;
+            data ??= Array.Empty<byte>();
+            if (!NetPayloadBudget.TrySpend(to, data.Length)) return false;
+            List<byte[]> parts = NetPayload.Split(data);
             int id = ++transfer;
             for (int i = 0; i < parts.Count; i++)
                 TargetData(to, kind, id, (short)i, (short)parts.Count, parts[i]);
+            return true;
         }
 
-        private void SendText(byte kind, string text, NetworkConnection to) => SendBytes(kind, NetPayload.Pack(text ?? ""), to);
+        private bool SendText(byte kind, string text, NetworkConnection to) => SendBytes(kind, NetPayload.Pack(text ?? ""), to);
 
         // ------------------------------------------------------------------ server: to one player
         private NetworkConnection RemoteOf(CombatEntity player)
@@ -501,7 +578,7 @@ namespace GameNet
             // once while the garden is awake, else when it wakes.
             if (held.ContainsKey(conn)) due.Add(conn);
             else owed.Add(conn);
-            if (Field.Simulated) Publish(Time.unscaledTime);
+            if (Field.Simulated) Publish(Time.unscaledTimeAsDouble);
             TargetOpen(conn);
             return true;
         }
@@ -531,36 +608,6 @@ namespace GameNet
         private static string Clip(string text) => text.Length > MaxMessageLength ? text.Substring(0, MaxMessageLength) : text;
 
         // ------------------------------------------------------------------ server: requests
-        private static bool Allowed(Dictionary<int, float> next, NetworkConnection conn, float interval)
-        {
-            float now = Time.unscaledTime;
-            if (next.TryGetValue(conn.ClientId, out float at) && now < at) return false;
-            if (next.Count > 64) next.Clear(); // players come and go
-            next[conn.ClientId] = now + interval;
-            return true;
-        }
-
-        /// <summary>
-        /// A player's requests may come a few at once (an action, then the look at what it did) but on average no faster
-        /// than one per <see cref="requestInterval"/>.
-        /// </summary>
-        private bool TakeRequestToken(NetworkConnection conn)
-        {
-            float now = Time.unscaledTime;
-            float rate = 1f / Mathf.Max(0.005f, requestInterval);
-            if (!requestTokens.TryGetValue(conn.ClientId, out (float tokens, float at) b))
-            {
-                if (requestTokens.Count > 64) requestTokens.Clear(); // players come and go
-                b = (RequestBurst, now);
-            }
-            b.tokens = Mathf.Min(RequestBurst, b.tokens + (now - b.at) * rate);
-            b.at = now;
-            bool ok = b.tokens >= 1f;
-            if (ok) b.tokens -= 1f;
-            requestTokens[conn.ClientId] = b;
-            return ok;
-        }
-
         /// <summary>Is the request well formed (a known action, a spot on or near the field, short texts)?</summary>
         private bool Valid(FarmRequest r)
         {
@@ -576,17 +623,18 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerRequest(string json, NetworkConnection conn = null)
         {
-            if (conn == null || !conn.IsActive) return;
+            if (!NetRpcGuard.Enter(conn, RequestRpc, json != null ? json.Length : 0)) return;
             CombatEntity player = NetObjects.PlayerOf(conn);
             if (player == null) return; // nobody to answer
             // A request is answered (the player's window waits for it), with the number it came with.
             int seq = 0;
             void Refuse(string why) => ((ISoilFieldNet)this).SendResult(player, new FarmResult { ok = false, message = why, seq = seq });
-            if (!TakeRequestToken(conn))
+            EnsureLimiters();
+            if (!requestLimiter.TryTake(conn.ClientId))
             {
                 // A window sends one request at a time, so only a flood gets here: answered once a second (read for its
                 // number only then), the rest dropped unread.
-                if (Allowed(nextRefusal, conn, 1f))
+                if (refusalLimiter.TryTake(conn.ClientId))
                 {
                     TryRead(json, out FarmRequest flood);
                     seq = flood.seq;
@@ -631,7 +679,7 @@ namespace GameNet
         private static bool TryRead(string json, out FarmRequest request)
         {
             request = default;
-            if (string.IsNullOrEmpty(json) || json.Length > 4096) return false;
+            if (string.IsNullOrEmpty(json) || json.Length > MaxRequestJson) return false;
             try
             {
                 request = JsonUtility.FromJson<FarmRequest>(json);
@@ -652,15 +700,18 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerWatch(bool watch, int holds, ulong holdsHash, NetworkConnection conn = null)
         {
-            if (conn == null || !conn.IsActive || conn.IsLocalClient) return;
+            if (!NetRpcGuard.Enter(conn, WatchRpc)) return;
+            if (conn.IsLocalClient) return;
             if (!watch)
             {
                 Unwatch(conn);
                 return;
             }
-            if (!Allowed(nextWatch, conn, 0.5f)) return; // the client asks again if nothing came
             CombatEntity player = NetObjects.PlayerOf(conn);
-            if (player == null || player.gameObject.scene != Field.gameObject.scene) return;
+            if (player == null) return; // nothing is kept (not even a limiter entry) for a connection with no player
+            EnsureLimiters();
+            if (!watchLimiter.TryTake(conn.ClientId)) return; // the client asks again if nothing came
+            if (player.gameObject.scene != Field.gameObject.scene) return;
             if (Field.DistanceFromOutline(player.transform.position) > Field.drawDistance + WatchMargin + WatcherSlack) return;
             if (!watchers.Contains(conn) && watchers.Count >= MaxWatchers) return;
             watchers.Add(conn);
@@ -695,7 +746,7 @@ namespace GameNet
         /// Client: watches the garden while this machine's player (or camera) is within its Draw Distance plus a margin, and
         /// forgets it - picture, mesh and memory - when it is further than that plus another margin.
         /// </summary>
-        private void LookAround(float now)
+        private void LookAround(double now)
         {
             if (IsServerInitialized || Field == null) return;
             float d = LocalDistance();
@@ -763,7 +814,7 @@ namespace GameNet
         private void FellBehind(bool keep)
         {
             if (!keep) mirror = null;
-            float now = Time.unscaledTime;
+            double now = Time.unscaledTimeAsDouble;
             if (behind && now < askAgainAt) return; // asked already
             behind = true;
             askAgainAt = now + AskBehindEvery;

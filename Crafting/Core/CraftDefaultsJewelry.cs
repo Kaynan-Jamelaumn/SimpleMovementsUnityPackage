@@ -216,6 +216,16 @@ public static partial class CraftDefaults
                 SupplyPart("cord", "Cord", CraftSupplyKind.Thread, 1, CraftComponentFunction.Thread) },
             Joint("bail", "Bail soldered on", CraftJointKind.Solder, "bail", "setting", 1, 0.8f),
             Joint("set", "Stone set", CraftJointKind.ProngSet, "setting", "stone", 4, 1.2f)));
+        // Mounts: a jewel made to go on a weapon or a piece of armour - a foot plate under the setting takes the rivets or the
+        // solder when it is fixed on at the jeweller's bench (CraftStation.GearSetting). Worn alone, it is a trinket like a brooch.
+        list.Add(Jewel("gem_collet", "Gem collet", ArmorSlotType.Trinket, "Mounts for gear", "A stone in a bezel collet on a foot plate, made to be riveted or soldered onto a weapon or a piece of armour: the collar keeps knocks off the stone.", 4, 0.5f, 450, 30,
+            new[] { JewelMetal("foot", "Foot plate", CraftComponentFunction.Band, CraftJewelPart.Band, 0.6f), JewelMetal("setting", "Collet", CraftComponentFunction.Setting, CraftJewelPart.Bezel, 0.7f), Stone(0.3f, 20), Solder() },
+            Joint("seat", "Collet soldered to the foot", CraftJointKind.Solder, "foot", "setting", 1, 0.8f),
+            Joint("set", "Stone set", CraftJointKind.BezelSet, "setting", "stone", 1, 1.2f)));
+        list.Add(Jewel("claw_mount", "Claw mount", ArmorSlotType.Trinket, "Mounts for gear", "A faceted stone held up in claws on a foot plate, made to be fixed onto a weapon or a piece of armour: it shows the stone off, but a hard knock reaches it.", 5, 0.3f, 350, 35,
+            new[] { JewelMetal("foot", "Foot plate", CraftComponentFunction.Band, CraftJewelPart.Band, 0.6f), JewelMetal("setting", "Claw head", CraftComponentFunction.Setting, CraftJewelPart.Prongs, 0.6f), Stone(0.3f, 15, true, false), Solder() },
+            Joint("head", "Claw head soldered to the foot", CraftJointKind.Solder, "foot", "setting", 1, 0.8f),
+            Joint("set", "Stone set", CraftJointKind.ProngSet, "setting", "stone", 4, 1.2f)));
     }
 
     /// <summary>Wire and strip for the jeweller: (suffix, length, width, thickness mm).</summary>

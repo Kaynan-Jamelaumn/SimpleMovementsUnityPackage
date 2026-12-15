@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using GameNet.Persistence;
 using UnityEngine;
 
 /// <summary>Where a request was made: what the player is standing at (the server checks it; offline it is the open window).</summary>
@@ -79,11 +80,22 @@ public static class HousingService
         HousingReply reply = Run(b, player, key, name, r, desk);
         // Views are not remembered: a window's view refresh between a request and its retry must not hide the retry's answer.
         if (!string.IsNullOrEmpty(r.requestId) && (HousingRequestKind)r.kind != HousingRequestKind.View) recent[key] = (r.requestId, Copy(reply), Time.unscaledTime);
-        if (recent.Count > 2048) recent.Clear();
+        if (recent.Count > 2048) TrimRecent();
         return reply;
     }
 
     private static HousingReply Copy(HousingReply r) => new HousingReply { ok = r.ok, message = r.message };
+
+    // Forget the OLDEST tenth, never everything: a table that wipes itself when it grows can be made to do so on purpose (by many requests from many characters) and then forgets every retry
+    // protection at once, so a repeated request would be done twice.
+    private static void TrimRecent()
+    {
+        var all = new List<KeyValuePair<string, (string id, HousingReply reply, float at)>>(recent);
+        all.Sort((a, b) => a.Value.at.CompareTo(b.Value.at));
+        int remove = Mathf.Max(1, all.Count / 10);
+        for (int i = 0; i < remove && i < all.Count; i++)
+            recent.Remove(all[i].Key);
+    }
 
     private static HousingReply Run(HousingBook b, CombatEntity player, string key, string name, HousingRequest r, HousingDesk desk)
     {
@@ -98,13 +110,9 @@ public static class HousingService
                 if (!q.ok) return HousingReply.Fail(q.reason);
                 if (r.expected > 0 && r.expected != q.total) return HousingReply.Fail("The price changed: look again.");
                 if (!Take(player, q.total, out CurrencyWallet w, out string why)) return HousingReply.Fail(why);
-                if (!b.Stay(desk.inn.InnId, q.roomId, key, name, r.nights, q.total, now, out why))
-                {
-                    GiveBack(w, q.total);
-                    return HousingReply.Fail(why);
-                }
-                Commit(w);
-                return HousingReply.Ok($"{q.roomName} is yours for {r.nights} night{(r.nights == 1 ? "" : "s")}.");
+                return Pay(player, w, q.total,
+                    () => b.Stay(desk.inn.InnId, q.roomId, key, name, r.nights, q.total, now, out string stayWhy) ? null : stayWhy,
+                    () => HousingReply.Ok($"{q.roomName} is yours for {r.nights} night{(r.nights == 1 ? "" : "s")}."));
             }
             case HousingRequestKind.ExtendStay:
             {
@@ -114,13 +122,9 @@ public static class HousingService
                 if (!q.ok) return HousingReply.Fail(q.reason);
                 if (r.expected > 0 && r.expected != q.total) return HousingReply.Fail("The price changed: look again.");
                 if (!Take(player, q.total, out CurrencyWallet w, out string why)) return HousingReply.Fail(why);
-                if (!b.Extend(desk.inn.InnId, key, r.nights, q.total, now, out why))
-                {
-                    GiveBack(w, q.total);
-                    return HousingReply.Fail(why);
-                }
-                Commit(w);
-                return HousingReply.Ok($"You stay {r.nights} more night{(r.nights == 1 ? "" : "s")}.");
+                return Pay(player, w, q.total,
+                    () => b.Extend(desk.inn.InnId, key, r.nights, q.total, now, out string extendWhy) ? null : extendWhy,
+                    () => HousingReply.Ok($"You stay {r.nights} more night{(r.nights == 1 ? "" : "s")}."));
             }
             case HousingRequestKind.LeaveRoom:
             {
@@ -140,15 +144,11 @@ public static class HousingService
                 if (r.expected != q.delta) return HousingReply.Fail("The prices changed: look again.");
                 long pay = Math.Max(0, q.delta);
                 if (!Take(player, pay, out CurrencyWallet w, out string why)) return HousingReply.Fail(why);
-                if (!b.PlaceOrder(key, name, items, pay, now, out why))
-                {
-                    GiveBack(w, pay);
-                    return HousingReply.Fail(why);
-                }
-                Commit(w);
-                if (q.later)
-                    return HousingReply.Ok($"Your change takes effect in {Clock(q.effectiveIn)} (offers are binding: until then your order stands as it was, and may still win).{HeldNote(b, key, now)}");
-                return HousingReply.Ok($"Your order stands: it is looked at every clearing (the next in {Clock(b.NextClearing(now) - now)}).{HeldNote(b, key, now)}");
+                return Pay(player, w, pay,
+                    () => b.PlaceOrder(key, name, items, pay, now, out string orderWhy) ? null : orderWhy,
+                    () => q.later
+                        ? HousingReply.Ok($"Your change takes effect in {Clock(q.effectiveIn)} (offers are binding: until then your order stands as it was, and may still win).{HeldNote(b, key, now)}")
+                        : HousingReply.Ok($"Your order stands: it is looked at every clearing (the next in {Clock(b.NextClearing(now) - now)}).{HeldNote(b, key, now)}"));
             }
             case HousingRequestKind.CancelOrder:
             {
@@ -169,13 +169,9 @@ public static class HousingService
                 if (r.amount <= 0) return HousingReply.Fail("Deposit something.");
                 if (r.amount > room) return HousingReply.Fail(room > 0 ? $"Your rent account may take {Money.Format((int)Math.Min(int.MaxValue, room))} more." : "A rent account is for the rent of a house you have.");
                 if (!Take(player, r.amount, out CurrencyWallet w, out string why)) return HousingReply.Fail(why);
-                if (!b.Deposited(key, name, r.amount))
-                {
-                    GiveBack(w, r.amount);
-                    return HousingReply.Fail("Your rent account cannot take that.");
-                }
-                Commit(w);
-                return HousingReply.Ok($"{Money.Format((int)r.amount)} is in your rent account.");
+                return Pay(player, w, r.amount,
+                    () => b.Deposited(key, name, r.amount) ? null : "Your rent account cannot take that.",
+                    () => HousingReply.Ok($"{Money.Format((int)r.amount)} is in your rent account."));
             }
             case HousingRequestKind.Withdraw:
             {
@@ -187,6 +183,8 @@ public static class HousingService
                 long want = Math.Min(Math.Min(r.amount, room), int.MaxValue);
                 if (want <= 0) return HousingReply.Fail(r.amount <= 0 ? "Withdraw something." : "Your purse is full.");
                 if (!w.CanReceive(Money, (int)want)) return HousingReply.Fail("Your purse cannot take that now (no room for the coins).");
+                string saving = GameNet.PersistenceHooks.CheckValueMove(player);
+                if (saving != null) return HousingReply.Fail(saving); // (the character's record is not settled: the money must not move now)
                 long taken = b.Withdraw(key, want);
                 if (taken <= 0) return HousingReply.Fail("There is nothing to withdraw.");
                 if (!w.TryAdd(Money, (int)taken))
@@ -194,10 +192,16 @@ public static class HousingService
                     b.UndoWithdraw(key, name, taken); // back where it was, whatever the account's cap
                     return HousingReply.Fail("Your purse cannot take it now.");
                 }
-                // Out of the books first, then into the purse: saved in that order.
-                HousingDirector.SaveNow();
-                WalletSaves.SaveNow(w);
-                return HousingReply.Ok($"{Money.Format((int)taken)} is back in your purse.");
+                // Out of the books first, then into the purse: saved in that order. With a character database the order is ENFORCED (the pure PaymentFlow, tested): the books are on the disk (without the money) BEFORE the
+                // purse is stored with it, the other way round a crash between the two leaves the money in both places; if the books cannot be written the move is undone in memory.
+                long drawn = taken;
+                return PaymentFlow.BooksToPurse(GameNet.PersistenceHooks.ServerManaged,
+                    booksDurable: () => { HousingDirector.SaveNow(); return WorldStore.CommitNow(); },
+                    undo: () => { if (w.TrySpend(Money, (int)drawn)) b.UndoWithdraw(key, name, drawn); },
+                    storeCharacter: () => CharacterAfterBooks(player, drawn),
+                    legacy: () => { HousingDirector.SaveNow(); WalletSaves.SaveNow(w); },
+                    ok: () => HousingReply.Ok($"{Money.Format((int)drawn)} is back in your purse."),
+                    fail: HousingReply.Fail);
             }
             case HousingRequestKind.Claim:
             {
@@ -205,9 +209,29 @@ public static class HousingService
                 // A window that showed the fee sends it (flag): a claim is never charged other than what the player saw.
                 HeldBundle held = b.Held(r.bundleId);
                 if (r.flag && held != null && held.key == key && b.ClaimFee(held, now) != r.expected) return HousingReply.Fail("The fee changed: look again.");
+                string claimSaving = GameNet.PersistenceHooks.CheckValueMove(player);
+                if (claimSaving != null) return HousingReply.Fail(claimSaving); // (the character's record is not settled: what is held must not move into it now)
+                object before = GameNet.PersistenceHooks.TakeValueMoveSnapshot(player, true); // null without a character database
+                HeldBundle heldBefore = HousingBook.CopyOf(held); // what the books held, to put it back if the claim is undone
                 bool ok = HousingDirector.Claim(player, r.bundleId, out string message);
-                if (ok) Commit(CurrencyWallet.For(player, false));
-                return ok ? HousingReply.Ok(message) : HousingReply.Fail(message);
+                if (!ok) return HousingReply.Fail(message);
+                // What was held in the books is now in the character: the books are written FIRST (and the fee with them), then the character is stored (a crash between the two loses the claim, never doubles it).
+                return PaymentFlow.BooksToPurse(GameNet.PersistenceHooks.ServerManaged,
+                    booksDurable: () => { HousingDirector.SaveNow(); return WorldStore.CommitNow(); },
+                    undo: () =>
+                    {
+                        // the books could not be written: the character is put back to what it was before the claim (its record was never stored with the items), the file keeps the held bundle
+                        // The bundle goes back into the books ONLY when the character really goes back (else the character keeps the items and the books must keep saying "claimed": never in both).
+                        if (GameNet.PersistenceHooks.TryRestoreValueMoveSnapshot(player, before))
+                            b.UndoClaimed(heldBefore);
+                        else
+                            Debug.LogError("Housing: the claimed items could not be taken back from the character (its inventory changed): the books keep them as claimed.");
+                        Debug.LogError("Housing: the books could not be written while a claim was made: the claim is undone for the character; the held items stay held in the file.");
+                    },
+                    storeCharacter: () => CharacterAfterBooks(player, 1),
+                    legacy: () => Commit(CurrencyWallet.For(player, false)),
+                    ok: () => HousingReply.Ok(message),
+                    fail: HousingReply.Fail);
             }
             case HousingRequestKind.Grant:
             {
@@ -264,6 +288,9 @@ public static class HousingService
         if (wallet == null || wallet.IsReplica) { why = "You have no purse."; return false; }
         // (Its kept balances not back yet: what it paid would not be saved with what it bought.)
         if (wallet.AwaitingRestore || WalletSaves.IsRestoring(wallet)) { why = "One moment: your purse is being fetched."; return false; }
+        // (With a character database: the character's record must be settled before money leaves it: "Saving...", "Reconnecting...". Without one this is null.)
+        string saving = GameNet.PersistenceHooks.CheckValueMove(player);
+        if (saving != null) { why = saving; return false; }
         if (GameNet.NetAuthority.IsNetworked && !Money.KeepBetweenSessions)
         {
             why = "Housing is paid in money that is kept between sessions (the currency's Keep Between Sessions).";
@@ -287,6 +314,49 @@ public static class HousingService
     {
         if (w != null) WalletSaves.SaveNow(w);
         HousingDirector.SaveNow();
+    }
+
+    /// <summary>
+    /// A payment (the purse -> the books): EFFECT AFTER ACK. The money has left the purse in memory (<see cref="Take"/>); the character is stored FIRST, and the books change (and are written) only once that commit is acknowledged -
+    /// <paramref name="book"/> makes the books' change and returns null, or why it cannot (the money is then given back). A commit that is certainly not stored gives the money back and changes nothing. One whose answer is missing
+    /// leaves the money in escrow (the character may not be stored, no further payment is taken) and the books change, or the money returns, when the database answers: the player is told then. Without a character database the
+    /// commit is nothing and this is the old sequence (the books, then the purse and the books written).
+    /// </summary>
+    private static HousingReply Pay(CombatEntity player, CurrencyWallet w, long amount, Func<string> book, Func<HousingReply> ok)
+    {
+        return PaymentFlow.PurseToBooks(amount,
+            commit: (release, revert) => GameNet.PersistenceHooks.CommitValueMove(player, amount, release, revert),
+            book: () =>
+            {
+                try
+                {
+                    return book();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                    return "The housing office could not do that.";
+                }
+            },
+            refund: () => GiveBack(w, amount), // (stored by the next save: the money is back in the purse in memory at once)
+            settle: () => Commit(w),
+            ok: ok,
+            fail: HousingReply.Fail,
+            pending: () => HousingReply.Fail("Your payment is being confirmed by the character database: look again in a moment."),
+            late: result => { if (!string.IsNullOrEmpty(result.message)) HubWorld.HubWorldMessages.Send(player, result.message, result.ok ? HubWorld.HubMessageKind.Info : HubWorld.HubMessageKind.Warning); });
+    }
+
+    /// <summary>
+    /// Value that left the books is in the character now (a withdrawal, a claim) and the books are already on the disk without it: the character is stored (the answer is not waited for beyond the commit's own deadline). When the commit is
+    /// not acknowledged nothing is undone - the books are final, so the character must keep what it holds and the save is retried (the escrow keeps the character from being written meanwhile, then the autosave stores it); a crash
+    /// before that loses the value, never doubles it.
+    /// </summary>
+    internal static GameNet.Persistence.ValueMoveStatus CharacterAfterBooks(CombatEntity player, long escrowed)
+    {
+        GameNet.Persistence.ValueMoveStatus status = GameNet.PersistenceHooks.CommitValueMove(player, escrowed, () => { }, () => GameNet.PersistenceHooks.NotifyChanged(player));
+        if (status != GameNet.Persistence.ValueMoveStatus.Committed)
+            Debug.LogWarning($"Housing: the character was not stored right after the books were written ({status}); it is stored by the next save.");
+        return status;
     }
 
     // ---------------------------------------------------------------- views

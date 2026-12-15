@@ -288,7 +288,8 @@ public class HarvestMaterial
                 case HarvestMaterialKind.Tooth: return "fang";
                 case HarvestMaterialKind.Horn: return "horn";
                 case HarvestMaterialKind.Chitin: return "plate";
-                case HarvestMaterialKind.Essence: return "gland";
+                case HarvestMaterialKind.Essence:
+                case HarvestMaterialKind.Blood: return "gland";
                 default: return "cut";
             }
         }
@@ -384,7 +385,8 @@ public class HarvestMaterial
         }
         if (sh == "intestines" || sh == "stomach" || sh == "bladder")
             u |= HarvestUse.Crafting; // catgut, casings, waterskins
-        if ((kind == HarvestMaterialKind.Organ || kind == HarvestMaterialKind.Gland || kind == HarvestMaterialKind.Essence || kind == HarvestMaterialKind.Other) && value >= 15f)
+        if ((kind == HarvestMaterialKind.Organ || kind == HarvestMaterialKind.Gland || kind == HarvestMaterialKind.Essence || kind == HarvestMaterialKind.Other ||
+             kind == HarvestMaterialKind.Blood) && value >= 15f)
             u |= HarvestUse.Trade;
         return u;
     }

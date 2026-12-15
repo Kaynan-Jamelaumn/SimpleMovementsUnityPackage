@@ -929,8 +929,11 @@ public class HarvestableCreature : MonoBehaviour, IInteractable, IDeathRemovalHa
             pending.Remove(key);
         if (carcass != null)
         {
+            // Only a lock that was really removed is a change of the carcass (Release does the same): a cancel of nothing must not make the server send the whole carcass to everyone who watches it.
+            int locksBefore = carcass.locks.Count;
             carcass.Unlock(material, key);
-            Touch(true);
+            if (carcass.locks.Count != locksBefore)
+                Touch(true);
         }
     }
 
@@ -1095,7 +1098,8 @@ public class HarvestableCreature : MonoBehaviour, IInteractable, IDeathRemovalHa
             if (item == null)
             {
                 item = HarvestItems.ItemFor(data, pm);
-                codes = HarvestItems.Codes(item, count, piece.quality, piece.marks);
+                // The pieces leave the carcass as fresh as the carcass was, and go on spoiling where they are put.
+                codes = HarvestItems.Codes(item, count, piece.quality, piece.marks, carcass.Freshness(pm));
             }
             if (item == null)
                 continue;

@@ -104,6 +104,8 @@ namespace GameNet
             {
                 if (NetLagCompensation.Instance != null)
                     NetLagCompensation.Instance.Forget(conn);
+                NetRpcGuard.Forget(conn);
+                NetPayloadBudget.Forget(conn);
                 ClientLeft?.Invoke(conn);
             }
         }

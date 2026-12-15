@@ -36,10 +36,11 @@ narrows them further. The margins are never so wide that the work does itself.
 | | Feathers, loose scales | **Scrape** — plucking or scaling over the regions they come from. |
 | | Wing membranes (countable) | **Trace** around it, then **Pull** it off. |
 | **Butchering** (Butchering) | Cuts of meat | **Trace** the seam around each region the cut comes from (a shank is four legs): joints along the seam are slow going. |
-| | Fat | **Scrape** — trimming it off. |
-| **Tendons** (Tendon Extraction) | Sinew, tendons | For each: **Steady** — free both ends — then **Pull** it out whole. |
-| **Bones** (Bone Harvesting) | Skulls, long bones, ribs, vertebrae, a pelvis, a wishbone | For each: **Saw** it free at the joint, then **Scrape** it clean. |
+| | Fat, suet | **Scrape** — trimming it off. |
+| **Tendons** (Tendon Extraction) | Sinew, tendons (the Achilles tendon, the neck ligament) | For each: **Steady** — free both ends — then **Pull** it out whole. |
+| **Bones** (Bone Harvesting) | Skulls, long bones, ribs, vertebrae, a pelvis, a wishbone, and the **marrow** of the long bones | For each: **Saw** it free at the joint, then **Scrape** it clean. Marrow is the long bones sawn open: take the meat first. |
 | **Organs** (Organ Harvesting) | Hearts, livers, lungs, kidneys, the gall bladder, glands, sacs, stones | **Trace** — open the body, slowly over the gut (once per carcass) — then for each organ: **Steady** — cut it free without nicking it or the gut — then **Pull** — lift it out. |
+| | **Blood** | **Trace** — cut the throat across the neck (once: the first vial opens it) — then for each vial: **Steady** — hold the vial under the flow. The body stays shut. See [Blood and the bled carcass](#blood-and-the-bled-carcass). |
 | **Trophies** (Trophy Extraction) | Claws, teeth, fangs, talons, scales, shell plates | **Pry** them loose, one after another. |
 | | Horns, antlers, tusks, beaks, paws | For each: **Saw** it off at the base. |
 
@@ -55,17 +56,43 @@ A carcass is taken apart in an order, as a real one is:
 * **The hide first.** Meat, fat, tendons and bones of a creature with a hide wait for it to come off (*the hide must come
   off first*). **Hack the hide off** strips it in one go when the player only wants what is under it: quick, and the
   hide is ruined (a pelt's, that is: the feathers or scales growing beside it stay on).
-* **Opening the body** is the first stage of the first organ taken; after that the cavity is open for everyone.
+* **Opening the body** is the first stage of the first organ taken; after that the cavity is open for everyone. Blood
+  does not open it ([below](#blood-and-the-bled-carcass)).
+* **Cuts that lie inside** wait for the body to be open as well as the hide: the **tenderloin** (under the spine) and the
+  **suet** (round the kidneys). The **trimmings** — what is left on the bones — wait for the main cuts (haunch,
+  backstrap, shoulder) to be taken.
 * **Taking the guts** (stomach, intestines) **guts** the carcass: its meat and hide spoil slower from then on (×0.6).
   A gut torn — by the fight or a slip of the knife — **soils** the cavity: the meat around it spoils faster (×1.5) and
   the pieces there come out *contaminated*.
 * **Meat before bones.** Sawing a bone out of a region still full of meat tears up the meat around it: the details warn
-  about it ("Cutting it out now tears up the haunch around it: take the meat first").
+  about it ("Cutting it out now tears up the haunch around it: take the meat first"). Marrow counts as a bone: sawing
+  the long bones open before the meat is off wastes half the meat round them as well.
 * **Skill gates.** Some materials need a level to try at all (a drake's hide: Skinning 15; its fire gland: Organ
   Harvesting 20).
 * **Rare finds** — a bezoar in a bear's stomach, a heartstone in a drake, a musk pod in a deer — show as *Something
   unusual* until the player's Anatomy is good enough to tell what they are (or they have taken one from that species
   before), and they are not drawn among the organs until then.
+
+## Blood and the bled carcass
+
+Blood is the one material that is taken **soon after death**: it clots (a body's blood must be taken within 10 minutes
+of death, a troll's — it never really clots — within 30), so the window shows how long is left. It is a countable
+material of its own (*Blood*), taken into **vials**: each piece needs an *Empty vial* in the bag, like venom or bile.
+
+* **Cut the throat.** One **Trace** across the neck (across the region the blood comes from, in a body without a neck),
+  slow over the great vessels (amber); a ragged cut spills what you came for. It is done once: after the first vial the
+  throat is open and the later vials skip the cut.
+* **Fill each vial.** A **Steady** stage: press on the mouth of the vial, under the flow, and hold it there until it is
+  full. The hand wanders; keep the vial under the stream or the blood runs to waste.
+* **The body stays shut.** Blood does not open the cavity, so nothing inside is touched or soiled.
+* **How much.** By the size of the body: about a third of the square root of its mass in kilograms, at most 12 vials —
+  a wolf 2, a deer 3, a bear 5, a cow 8; a rabbit gives none worth drawing. (These come from the built-in masses and a
+  tuning formula, `HarvestDefaults.BloodVials`; a creature you author lists its own Blood material and count.)
+* **A bled carcass.** Once at least half of the blood the fight left whole is in vials, the carcass is **bled** and
+  the report says so (*The carcass is bled: its meat keeps a little longer*): its meat, fat and hide spoil ×0.85
+  (*Bled Spoil Factor*) from then on, on top of the gutting factor. A carcass that is bled *and* gutted keeps best.
+* **Spoilage and use.** Blood spoils fast (20 minutes at 20 °C): it is alchemy (*sanguine sap*) and food (black pudding),
+  and it can be dried, cooked or embalmed to keep ([08](08-Spoilage-and-Preservation.md)).
 
 ## Partial harvesting, coming back, sharing
 

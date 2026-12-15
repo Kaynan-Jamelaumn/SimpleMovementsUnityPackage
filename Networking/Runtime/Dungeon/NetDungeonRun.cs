@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using FishNet.Connection;
 using FishNet.Object;
+using GameNet.Security;
 using ProceduralDungeon;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -43,6 +44,8 @@ namespace GameNet
     /// <see cref="DungeonBuilder.BeginReplica"/>: each floor is meshed on a worker thread and built in order, the
     /// server-only components are switched off, and received states are applied (or kept until their floor exists).</para>
     /// <para>Nothing here runs offline: without a session the dungeon is the single-player one.</para>
+    /// <para><b>What a client may tell it.</b> The three calls a client makes (floor built, use, hold) are gated by <see cref="NetRpcGuard"/> before anything else, and only a connection that belongs to the run (it has the run's scene loaded - the only
+    /// ones that see this relay - or its player takes part in the run) is listened to at all; what the relay keeps per client is bounded and forgotten when the client leaves.</para>
     /// </remarks>
     [DisallowMultipleComponent]
     public class NetDungeonRun : NetworkBehaviour
@@ -53,6 +56,30 @@ namespace GameNet
         public const float InteractInterval = 0.2f;
         /// <summary>Slack added to an element's use range (metres): positions on the server lag a little.</summary>
         public const float RangeTolerance = 0.75f;
+
+        /// <summary>Clients whose per-run state is kept: a run holds a party, so this is far above any real one. A table that is full takes no more clients (entries of clients that left are dropped first); nothing is cleared to make room.</summary>
+        private const int MaxTrackedClients = 64;
+
+        /// <summary>
+        /// A client tells the relay a floor of the dungeon is built: once per floor, when its worker has meshed it and the builder has placed it (BuildFloors, below), so at most the dungeon's floors (two to four by default,
+        /// seven for the largest size, DungeonProfile.cs:33-40) over the first seconds after it arrives - and all of them at once for a client that cannot show the dungeon (it tells at once for each floor it receives, ClientFloor).
+        /// Four a second sustained is far above floors that take a few frames each to build; 24 at once cover a dungeon three times the largest default, and a second arrival.
+        /// </summary>
+        private static readonly RpcId FloorBuiltRpc = NetRpcGuard.Define("dungeon.floorbuilt", burst: 24, perSecond: 4);
+
+        /// <summary>
+        /// A use of a dungeon element: the client itself holds one request back until <see cref="InteractInterval"/> (0.2 s) has passed since its last (ClientRequestInteract, below), so an unmodified client sends five a second
+        /// at the very most, and the relay keeps the same spacing per client behind the guard. Ten a second sustained is twice that; ten at once cover two seconds of presses that queued behind a lag spike.
+        /// </summary>
+        private static readonly RpcId InteractRpc = NetRpcGuard.Define("dungeon.interact", burst: 10, perSecond: 10);
+
+        /// <summary>
+        /// The player starts (true) or stops (false) holding Interact on an element that takes time to use: one call for each press that begins a hold and each release that cancels it (PlayerInteractor.cs:772, 790; an
+        /// element that is used at once reports nothing, and a hold that is completed is told by the use itself). A hand mashing the key at its fastest (eight presses a second) makes sixteen, so the guard allows thirty a second
+        /// sustained and forty at once: the call costs one dictionary write, so nothing here is worth turning an honest, frustrated player away for. Nothing the call says is believed: the relay times the hold itself, and a use
+        /// still has to pass every check of <see cref="ServerUsable"/>.
+        /// </summary>
+        private static readonly RpcId HoldRpc = NetRpcGuard.Define("dungeon.hold", burst: 40, perSecond: 30);
 
         [Tooltip("How close (metres) a player of the run must come to a way down (stairs, drop, climb) before the floor below is sent to the run's clients.")]
         [Min(4f)] public float revealDistance = 18f;
@@ -125,6 +152,9 @@ namespace GameNet
                 if (h.player != null)
                     DungeonSession.SetControls(h.player, true);
             holds.Clear();
+            builtByClient.Clear();
+            useHolds.Clear();
+            deferredUses.Clear();
             bool another = false;
             foreach (NetDungeonRun r in all)
                 another |= r != null && r != this && r.IsServerInitialized;
@@ -190,18 +220,19 @@ namespace GameNet
         private readonly List<byte[]> serverFloors = new List<byte[]>();
         private readonly Dictionary<long, StoredState> serverStates = new Dictionary<long, StoredState>();
         private readonly Dictionary<int, Built> builtByClient = new Dictionary<int, Built>();
-        private readonly Dictionary<int, float> lastInteract = new Dictionary<int, float>();
+        // Per client, bounded (least recently used clients are forgotten), on the monotonic clock: a bucket of two that refills one per InteractInterval.
+        private readonly KeyedRateLimiter<int> interactSpacing = new KeyedRateLimiter<int>(2, 1.0 / InteractInterval, MaxTrackedClients, MonotonicClock.Source);
         private readonly List<Hold> holds = new List<Hold>();
         // What each client says its player holds Interact on (an element of this generation), and since when (server time).
         private struct UseHold
         {
             public int element;
-            public float since;
+            public double since;
         }
         private readonly Dictionary<int, UseHold> useHolds = new Dictionary<int, UseHold>();
-        private readonly Dictionary<int, float> lastHoldReport = new Dictionary<int, float>();
+        private readonly List<int> pruneBuffer = new List<int>();
         private bool[] floorHasFall;
-        private float nextReveal;
+        private double nextReveal;
         private bool warnedUnkeyedSeeds;
 
         private void ServerUpdate()
@@ -217,9 +248,10 @@ namespace GameNet
                 if (instance != null)
                     StartGeneration(run, instance);
             }
-            if (serverInstance != null && Time.unscaledTime >= nextReveal)
+            double now = Time.unscaledTimeAsDouble;
+            if (serverInstance != null && now >= nextReveal)
             {
-                nextReveal = Time.unscaledTime + revealInterval;
+                nextReveal = now + revealInterval;
                 RevealReached();
             }
             UpdateHolds();
@@ -282,7 +314,7 @@ namespace GameNet
             RpcHeader(serverHeader);
             int arrival = instance.Layout.PlayerSpawn.Valid ? instance.Layout.PlayerSpawn.Floor : 0;
             RevealUpTo(Mathf.Max(0, arrival));
-            nextReveal = 0f;
+            nextReveal = 0.0;
         }
 
         /// <summary>Sends the floors the party has reached (and the one below a way down they are close to).</summary>
@@ -427,10 +459,41 @@ namespace GameNet
             if (connection == null)
                 return;
             builtByClient.Remove(connection.ClientId);
-            lastInteract.Remove(connection.ClientId);
+            interactSpacing.Remove(connection.ClientId);
             useHolds.Remove(connection.ClientId);
-            lastHoldReport.Remove(connection.ClientId);
             deferredUses.Remove(connection.ClientId);
+        }
+
+        /// <summary>
+        /// Is this connection one of the run's? It has the run's scene loaded - the only clients that see this relay, and so the only ones that can have anything to tell it - or its player is a participant of the run
+        /// (the way <see cref="ServerUsable"/> judges one). A stranger is neither, and nothing it says is written down.
+        /// </summary>
+        private bool BelongsToRun(NetworkConnection conn)
+        {
+            if (conn == null)
+                return false;
+            if (conn.Scenes.Contains(gameObject.scene))
+                return true;
+            CombatEntity player = NetObjects.PlayerOf(conn);
+            GameObject mover = player != null ? PlayerLocator.MovableRoot(player) : null;
+            return mover != null && serverRun != null && serverRun.IsParticipant(mover);
+        }
+
+        /// <summary>
+        /// Is there room in a per-client table for this client (one that is in it already always has)? Entries of connections that are gone are dropped first; a table that is still full takes no more clients:
+        /// nothing is cleared to make room.
+        /// </summary>
+        private bool HasRoom<T>(Dictionary<int, T> table, int clientId)
+        {
+            if (table.ContainsKey(clientId) || table.Count < MaxTrackedClients)
+                return true;
+            pruneBuffer.Clear();
+            foreach (int id in table.Keys)
+                if (!ServerManager.Clients.TryGetValue(id, out NetworkConnection c) || c == null || !c.IsActive)
+                    pruneBuffer.Add(id);
+            foreach (int id in pruneBuffer)
+                table.Remove(id);
+            return table.Count < MaxTrackedClients;
         }
 
         /// <summary>Server: may <paramref name="player"/>'s controls wait for their client (installed as <see cref="DungeonSession.ArrivalHold"/>)?</summary>
@@ -478,9 +541,14 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerFloorBuilt(int generation, int floor, NetworkConnection conn = null)
         {
-            if (conn == null || generation != serverGeneration || floor < 0 || floor >= serverFloors.Count)
+            if (!NetRpcGuard.Enter(conn, FloorBuiltRpc))
+                return;
+            // Only a connection that belongs to the run can have been sent a floor, and what is kept per client is bounded: a stranger's report is never written down.
+            if (generation != serverGeneration || floor < 0 || floor >= serverFloors.Count || !BelongsToRun(conn))
                 return;
             if (builtByClient.TryGetValue(conn.ClientId, out Built b) && b.generation == generation && b.floor >= floor)
+                return;
+            if (!HasRoom(builtByClient, conn.ClientId))
                 return;
             builtByClient[conn.ClientId] = new Built { generation = generation, floor = floor };
         }
@@ -488,12 +556,13 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerInteract(int generation, int elementId, NetworkConnection conn = null)
         {
-            if (conn == null || generation != serverGeneration || serverInstance == null || serverRun == null || !serverRun.IsInside)
+            if (!NetRpcGuard.Enter(conn, InteractRpc))
                 return;
-            float now = Time.unscaledTime;
-            if (lastInteract.TryGetValue(conn.ClientId, out float last) && now - last < InteractInterval)
+            if (generation != serverGeneration || serverInstance == null || serverRun == null || !serverRun.IsInside || !BelongsToRun(conn))
+                return;
+            if (!interactSpacing.TryTake(conn.ClientId))
                 return;   // spam
-            lastInteract[conn.ClientId] = now;
+            double now = Time.unscaledTimeAsDouble;
             if (!ServerUsable(conn, elementId, out CombatEntity player, out DungeonElement element, out IDungeonNetInteract target))
                 return;
             // Used by holding Interact: only after the hold this client reported on this very element lasted long enough.
@@ -507,7 +576,7 @@ namespace GameNet
                 if (!heldLongEnough)
                 {
                     // No hold reported at all (a client without the interaction relay): the server times the hold from now.
-                    if (!reported)
+                    if (!reported && HasRoom(deferredUses, conn.ClientId))
                         deferredUses[conn.ClientId] = new DeferredUse { element = elementId, generation = serverGeneration, at = now + hold };
                     return;
                 }
@@ -557,7 +626,7 @@ namespace GameNet
         private struct DeferredUse
         {
             public int element, generation;
-            public float at;
+            public double at;
         }
         private readonly Dictionary<int, DeferredUse> deferredUses = new Dictionary<int, DeferredUse>();
         private readonly List<int> dueUses = new List<int>();
@@ -567,7 +636,7 @@ namespace GameNet
         {
             if (deferredUses.Count == 0)
                 return;
-            float now = Time.unscaledTime;
+            double now = Time.unscaledTimeAsDouble;
             dueUses.Clear();
             foreach (KeyValuePair<int, DeferredUse> kv in deferredUses)
                 if (now >= kv.Value.at)
@@ -602,7 +671,9 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerHold(int generation, int elementId, bool holding, NetworkConnection conn = null)
         {
-            if (conn == null || generation != serverGeneration || serverInstance == null)
+            if (!NetRpcGuard.Enter(conn, HoldRpc))
+                return;
+            if (generation != serverGeneration || serverInstance == null || !BelongsToRun(conn))
                 return;
             if (!holding)
             {
@@ -610,11 +681,10 @@ namespace GameNet
                     useHolds.Remove(conn.ClientId);
                 return;
             }
-            float now = Time.unscaledTime;
-            if (lastHoldReport.TryGetValue(conn.ClientId, out float last) && now - last < InteractInterval * 0.5f)
-                return;   // spam
-            lastHoldReport[conn.ClientId] = now;
-            useHolds[conn.ClientId] = new UseHold { element = elementId, since = now };
+            // (The old spacing between two reports is the guard's now: a report only starts the clock of a hold the server times itself, so sending more of them only moves that start later.)
+            if (!HasRoom(useHolds, conn.ClientId))
+                return;
+            useHolds[conn.ClientId] = new UseHold { element = elementId, since = Time.unscaledTimeAsDouble };
             deferredUses.Remove(conn.ClientId);
         }
 
@@ -631,7 +701,7 @@ namespace GameNet
         private readonly SortedDictionary<int, DungeonNetFloor> pendingFloors = new SortedDictionary<int, DungeonNetFloor>();
         private readonly Dictionary<long, DungeonElementStateMsg> pendingStates = new Dictionary<long, DungeonElementStateMsg>();
         private Coroutine buildRoutine;
-        private float lastClientInteract;
+        private double lastClientInteract;
 
         [ObserversRpc(ExcludeServer = true)]
         private void RpcHeader(byte[] data) => ClientHeader(data);
@@ -890,9 +960,10 @@ namespace GameNet
         {
             if (IsServerInitialized || !IsClientInitialized || element == null || element.Dungeon != Replica || clientGeneration == 0)
                 return false;
-            if (Time.unscaledTime - lastClientInteract < InteractInterval)
+            double now = Time.unscaledTimeAsDouble;
+            if (now - lastClientInteract < InteractInterval)
                 return true;   // just sent one
-            lastClientInteract = Time.unscaledTime;
+            lastClientInteract = now;
             ServerInteract(clientGeneration, element.Id);
             return true;
         }

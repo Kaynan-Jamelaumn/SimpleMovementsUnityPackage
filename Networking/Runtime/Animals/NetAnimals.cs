@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using FishNet.Connection;
 using FishNet.Object;
+using GameNet.Security;
 using UnityEngine;
 
 namespace GameNet
@@ -43,6 +44,21 @@ namespace GameNet
         private const long MaxExpected = 1000000000L;
         /// <summary>Real seconds between two veterinarian visits one client may ask for.</summary>
         private const float VetInterval = 2f;
+        /// <summary>Clients whose limiter state is kept (the least recently used are forgotten; a client that left is forgotten at once besides).</summary>
+        private const int MaxTrackedClients = 256;
+
+        /// <summary>
+        /// A pen action: the pen window sends one request at a time and greys its buttons until the answer comes (AnimalPenWindow.cs:79,261,590-742; AnimalPen.cs:292), so an honest client sends a few a second at
+        /// most. The guard allows about three times that sustained and two seconds of it as a burst; the finer per-client rule (Request Interval, below) still answers "Not so fast." to a client that is only slightly over.
+        /// </summary>
+        private static readonly RpcId RequestRpc = NetRpcGuard.Define("animals.request", burst: 12, perSecond: 8, maxPayloadBytes: MaxRequestLength);
+        /// <summary>
+        /// Watching a pen: AnimalDirector.ClientFrame (AnimalDirector.cs:311-345) runs every 0.5 s and sends ONE call per pen that came into view or went out of it, so a teleport into (or out of) a district
+        /// sends one per pen - up to <see cref="MaxWatchedPens"/> (64) each way in the same tick. That is the burst; walking past pens is about one a second, and a pen whose picture has not come is asked for again
+        /// every 5 s (up to 64 / 5 = 13 a second when none has come), so the busiest honest sustained rate is about 13 a second: 16 sustained leaves room, a flood is thousands. (Starting to watch is what costs: it is
+        /// limited per client below and by the output budget besides.)
+        /// </summary>
+        private static readonly RpcId WatchRpc = NetRpcGuard.Define("animals.watch", burst: 128, perSecond: 16, maxPayloadBytes: MaxIdLength);
 
         [Tooltip("Least seconds between two pictures of a pen sent to one client (changes in between go together).")]
         [SerializeField, Range(0.1f, 5f)] private float sendInterval = 0.5f;
@@ -51,25 +67,32 @@ namespace GameNet
         [Tooltip("Seconds a client's requests must be apart on average (a few may come at once).")]
         [SerializeField, Range(0.02f, 1f)] private float requestInterval = 0.1f;
 
-        // Server (by client id; forgotten when the client leaves)
-        private readonly Dictionary<int, (float tokens, float at)> tokens = new Dictionary<int, (float, float)>();
-        private readonly Dictionary<int, float> nextRefusal = new Dictionary<int, float>();
-        private readonly Dictionary<int, float> nextWatch = new Dictionary<int, float>();
-        /// <summary>When each client may next send for the veterinarian (a visit costs money and work: a few, never a flood).</summary>
-        private readonly Dictionary<int, float> nextVet = new Dictionary<int, float>();
+        // Server (by client id; bounded and least-recently-used: nothing here clears itself when it grows, and a client that leaves is forgotten at once)
+        /// <summary>Requests: a burst of 8, then one per Request Interval.</summary>
+        private KeyedRateLimiter<int> requestLimiter;
+        /// <summary>"Not so fast." is answered once a second at most.</summary>
+        private KeyedRateLimiter<int> refusalLimiter;
+        /// <summary>Starting to watch a pen is what costs (a picture is built and sent): a street of pens comes into view at once - a burst, then a few a second.</summary>
+        private KeyedRateLimiter<int> watchLimiter;
+        /// <summary>Sending for the veterinarian: a visit costs money and work - a few, never a flood.</summary>
+        private KeyedRateLimiter<int> vetLimiter;
         /// <summary>Who watches each pen: the connection, the picture's revision it holds, when it was sent.</summary>
         private readonly Dictionary<string, Dictionary<int, Watcher>> watchers = new Dictionary<string, Dictionary<int, Watcher>>(StringComparer.Ordinal);
         private readonly List<int> drop = new List<int>();
         private readonly List<string> emptyPens = new List<string>();
         private NetSession session;
-        private float nextSend, nextPrune;
+        private double nextSend, nextPrune;
         private int transfer;
 
         private struct Watcher
         {
             public NetworkConnection conn;
             public int revision;
-            public float sentAt;
+            public double sentAt;
+            /// <summary>The packed size of the last picture sent (0 = none): asked of the output budget BEFORE the next one is built.</summary>
+            public int bytes;
+            /// <summary>Over its output budget a moment ago: left alone until then (the picture is not built for it).</summary>
+            public double retryAt;
         }
 
         // Client
@@ -95,6 +118,7 @@ namespace GameNet
             base.OnStartServer();
             Instance = this;
             AnimalNet.Relay = this;
+            EnsureLimiters();
             session = NetSession.Instance;
             if (session != null) session.ClientLeft += OnClientLeft;
         }
@@ -104,14 +128,20 @@ namespace GameNet
             base.OnStopServer();
             if (session != null) session.ClientLeft -= OnClientLeft;
             session = null;
-            tokens.Clear();
-            nextRefusal.Clear();
-            nextWatch.Clear();
-            nextVet.Clear();
-            watchTokens.Clear();
+            requestLimiter = refusalLimiter = watchLimiter = vetLimiter = null;
             watchers.Clear();
             if (ReferenceEquals(AnimalNet.Relay, this)) AnimalNet.Relay = null;
             if (Instance == this) Instance = null;
+        }
+
+        /// <summary>The limiters, made once the Request Interval is known (the server started).</summary>
+        private void EnsureLimiters()
+        {
+            if (requestLimiter != null) return;
+            requestLimiter = new KeyedRateLimiter<int>(8, 1.0 / Mathf.Max(0.02f, requestInterval), MaxTrackedClients, MonotonicClock.Source);
+            refusalLimiter = new KeyedRateLimiter<int>(1, 1.0, MaxTrackedClients, MonotonicClock.Source);
+            watchLimiter = new KeyedRateLimiter<int>(16, 4.0, MaxTrackedClients, MonotonicClock.Source);
+            vetLimiter = new KeyedRateLimiter<int>(1, 1.0 / VetInterval, MaxTrackedClients, MonotonicClock.Source);
         }
 
         public override void OnStartClient()
@@ -145,11 +175,10 @@ namespace GameNet
         {
             if (conn == null) return;
             int id = conn.ClientId;
-            tokens.Remove(id);
-            nextRefusal.Remove(id);
-            nextWatch.Remove(id);
-            nextVet.Remove(id);
-            watchTokens.Remove(id);
+            requestLimiter?.Remove(id);
+            refusalLimiter?.Remove(id);
+            watchLimiter?.Remove(id);
+            vetLimiter?.Remove(id);
             foreach (Dictionary<int, Watcher> w in watchers.Values) w.Remove(id);
         }
 
@@ -159,14 +188,14 @@ namespace GameNet
         private void LateUpdate()
         {
             if (!IsServerInitialized || watchers.Count == 0) return;
-            float now = Time.unscaledTime;
+            double now = Time.unscaledTimeAsDouble;
             if (now >= nextPrune)
             {
-                nextPrune = now + 1f;
+                nextPrune = now + 1.0;
                 Prune();
             }
             if (now < nextSend) return;
-            nextSend = now + 0.25f;
+            nextSend = now + 0.25;
             foreach (KeyValuePair<string, Dictionary<int, Watcher>> kv in watchers)
             {
                 if (kv.Value.Count == 0) continue;
@@ -179,12 +208,14 @@ namespace GameNet
                 {
                     Watcher w = kv.Value[id];
                     bool due = (w.revision != revision && now - w.sentAt >= sendInterval) || now - w.sentAt >= refreshInterval;
-                    if (!due) continue;
+                    if (!due || now < w.retryAt) continue;
                     CombatEntity player = NetObjects.PlayerOf(w.conn);
                     if (player == null) continue;
-                    SendViewTo(w.conn, pen, player);
-                    w.revision = AnimalDirector.RevisionOf(kv.Key);
+                    // Over its output budget the picture was not sent: it is still owed, not marked as held, and the connection is left alone for a while (the picture is not even built meanwhile).
+                    bool sent = SendViewTo(w.conn, pen, player, ref w.bytes);
+                    w.revision = sent ? AnimalDirector.RevisionOf(kv.Key) : int.MinValue;
                     w.sentAt = now;
+                    w.retryAt = sent ? 0 : now + NetPayloadBudget.BackoffSeconds;
                     kv.Value[id] = w;
                 }
             }
@@ -212,10 +243,14 @@ namespace GameNet
             foreach (string id in emptyPens) watchers.Remove(id);
         }
 
-        private void SendViewTo(NetworkConnection conn, AnimalPen pen, CombatEntity player)
+        /// <summary>Sends the pen's picture. False only when the connection is over its output budget (nothing was sent: the caller keeps it owed).</summary>
+        private bool SendViewTo(NetworkConnection conn, AnimalPen pen, CombatEntity player, ref int lastBytes)
         {
+            // A connection that cannot be sent a picture the size of the last one gets none built: the view, its JSON and its compression are what cost, the refusal is free.
+            if (conn != null && conn.IsActive && !conn.IsLocalClient && lastBytes > 0 && !NetPayloadBudget.CanSpend(conn, lastBytes)) return false;
             AnimalPenView view = AnimalDirector.ViewFor(pen, player);
-            if (view != null) SendText(conn, ViewData, view.ToJson());
+            if (view == null) return true;
+            return SendText(conn, ViewData, view.ToJson(), ref lastBytes);
         }
 
         private void AddWatcher(NetworkConnection conn, AnimalPen pen, CombatEntity player)
@@ -228,16 +263,32 @@ namespace GameNet
                 watchers[pen.PenId] = list = new Dictionary<int, Watcher>();
             }
             else if (!list.ContainsKey(conn.ClientId) && watched >= MaxWatchedPens) return;
-            SendViewTo(conn, pen, player);
-            list[conn.ClientId] = new Watcher { conn = conn, revision = AnimalDirector.RevisionOf(pen.PenId), sentAt = Time.unscaledTime };
+            int bytes = 0;
+            bool sent = SendViewTo(conn, pen, player, ref bytes);
+            list[conn.ClientId] = new Watcher { conn = conn, revision = sent ? AnimalDirector.RevisionOf(pen.PenId) : int.MinValue, sentAt = Time.unscaledTimeAsDouble, bytes = bytes };
         }
 
-        private void SendText(NetworkConnection conn, byte kind, string text)
+        /// <summary>
+        /// Sends text in parts to one client. False only when the connection is over its output budget (<see cref="NetPayloadBudget"/>): the reply is dropped, never queued. True when it was sent or
+        /// there was nobody to send it to.
+        /// </summary>
+        private bool SendText(NetworkConnection conn, byte kind, string text)
         {
-            if (conn == null || !conn.IsActive || conn.IsLocalClient) return;
-            List<byte[]> list = NetPayload.Split(NetPayload.Pack(text ?? ""));
+            int ignored = 0;
+            return SendText(conn, kind, text, ref ignored);
+        }
+
+        /// <summary><see cref="SendText(NetworkConnection, byte, string)"/>, telling the caller what the packed text weighed (for the next look at the output budget).</summary>
+        private bool SendText(NetworkConnection conn, byte kind, string text, ref int packedBytes)
+        {
+            if (conn == null || !conn.IsActive || conn.IsLocalClient) return true;
+            byte[] packed = NetPayload.Pack(text ?? "");
+            packedBytes = packed.Length;
+            if (!NetPayloadBudget.TrySpend(conn, packed.Length)) return false;
+            List<byte[]> list = NetPayload.Split(packed);
             int id = ++transfer;
             for (int i = 0; i < list.Count; i++) TargetData(conn, kind, id, (short)i, (short)list.Count, list[i]);
+            return true;
         }
 
         private static NetworkConnection RemoteOf(CombatEntity player)
@@ -247,69 +298,42 @@ namespace GameNet
         }
 
         // ------------------------------------------------------------------ server: requests
-        private bool TakeToken(NetworkConnection conn)
+        /// <summary>A request from its JSON (false when it is unreadable).</summary>
+        private static bool TryRead(string json, out AnimalRequest request)
         {
-            float now = Time.unscaledTime;
-            const float burst = 8f;
-            float rate = 1f / Mathf.Max(0.02f, requestInterval);
-            if (!tokens.TryGetValue(conn.ClientId, out (float tokens, float at) b))
+            request = default;
+            try
             {
-                if (tokens.Count > 512) tokens.Clear();
-                b = (burst, now);
+                request = JsonUtility.FromJson<AnimalRequest>(json);
+                return true;
             }
-            b.tokens = Mathf.Min(burst, b.tokens + (now - b.at) * rate);
-            b.at = now;
-            bool ok = b.tokens >= 1f;
-            if (ok) b.tokens -= 1f;
-            tokens[conn.ClientId] = b;
-            return ok;
-        }
-
-        private readonly Dictionary<int, (float tokens, float at)> watchTokens = new Dictionary<int, (float, float)>();
-
-        private bool TakeWatchToken(NetworkConnection conn)
-        {
-            float now = Time.unscaledTime;
-            const float burst = 16f, rate = 4f;
-            if (!watchTokens.TryGetValue(conn.ClientId, out (float tokens, float at) b))
+            catch (Exception)
             {
-                if (watchTokens.Count > 512) watchTokens.Clear();
-                b = (burst, now);
+                request = default;
+                return false;
             }
-            b.tokens = Mathf.Min(burst, b.tokens + (now - b.at) * rate);
-            b.at = now;
-            bool ok = b.tokens >= 1f;
-            if (ok) b.tokens -= 1f;
-            watchTokens[conn.ClientId] = b;
-            return ok;
-        }
-
-        private static bool Allowed(Dictionary<int, float> next, NetworkConnection conn, float interval)
-        {
-            float now = Time.unscaledTime;
-            if (next.TryGetValue(conn.ClientId, out float at) && now < at) return false;
-            if (next.Count > 512) next.Clear();
-            next[conn.ClientId] = now + interval;
-            return true;
         }
 
         [ServerRpc(RequireOwnership = false)]
         private void ServerRequest(string json, NetworkConnection conn = null)
         {
-            if (conn == null || !conn.IsActive || conn.IsLocalClient) return;
+            if (!NetRpcGuard.Enter(conn, RequestRpc, json != null ? json.Length : 0))
+                return;
+            if (conn.IsLocalClient) return;
             CombatEntity player = NetObjects.PlayerOf(conn);
             if (player == null) return; // nobody to answer
             if (string.IsNullOrEmpty(json) || json.Length > MaxRequestLength) return;
-            AnimalRequest r;
-            try { r = JsonUtility.FromJson<AnimalRequest>(json); }
-            catch (Exception) { return; }
-            string penId = Cut(r.pen, MaxIdLength);
-            void Refuse(string why) => SendAnswer(conn, penId, new AnimalResult { ok = false, seq = r.seq, message = why });
-            if (!TakeToken(conn))
+            EnsureLimiters();
+            if (!requestLimiter.TryTake(conn.ClientId))
             {
-                if (Allowed(nextRefusal, conn, 1f)) Refuse("Not so fast.");
+                // Only a flood gets here (a window sends one request at a time): answered once a second at most, and only then is the request read, for its number. The rest is dropped unread.
+                if (refusalLimiter.TryTake(conn.ClientId) && TryRead(json, out AnimalRequest flood))
+                    SendAnswer(conn, Cut(flood.pen, MaxIdLength), new AnimalResult { ok = false, seq = flood.seq, message = "Not so fast." });
                 return;
             }
+            if (!TryRead(json, out AnimalRequest r)) return;
+            string penId = Cut(r.pen, MaxIdLength);
+            void Refuse(string why) => SendAnswer(conn, penId, new AnimalResult { ok = false, seq = r.seq, message = why });
             if (!Valid(ref r))
             {
                 Refuse("That cannot be done.");
@@ -317,7 +341,7 @@ namespace GameNet
             }
             // Sending for the veterinarian: at most one every few seconds per client (each visit is real work and money). The
             // slot is taken whatever the request's outcome (a changed fee is refused too), so the text claims no visit.
-            if (r.kind == AnimalActionKind.CallVet && !Allowed(nextVet, conn, VetInterval))
+            if (r.kind == AnimalActionKind.CallVet && !vetLimiter.TryTake(conn.ClientId))
             {
                 Refuse("Wait a moment before sending for the veterinarian again.");
                 return;
@@ -340,13 +364,19 @@ namespace GameNet
                 return;
             }
             pen.PerformHere(r, player); // answers through SendResult
-            SendViewTo(conn, pen, player);
-            // That picture is the one this watcher holds now: the next goes with the next change, not the same one again.
+            // That picture is the one this watcher holds now: the next goes with the next change, not the same one again (unless the connection was over its output budget: then it is still owed).
             if (watchers.TryGetValue(pen.PenId, out Dictionary<int, Watcher> list) && list.TryGetValue(conn.ClientId, out Watcher w))
             {
-                w.revision = AnimalDirector.RevisionOf(pen.PenId);
-                w.sentAt = Time.unscaledTime;
+                bool sent = SendViewTo(conn, pen, player, ref w.bytes);
+                w.revision = sent ? AnimalDirector.RevisionOf(pen.PenId) : int.MinValue;
+                w.sentAt = Time.unscaledTimeAsDouble;
+                w.retryAt = sent ? 0 : w.sentAt + NetPayloadBudget.BackoffSeconds;
                 list[conn.ClientId] = w;
+            }
+            else
+            {
+                int bytes = 0;
+                SendViewTo(conn, pen, player, ref bytes);
             }
         }
 
@@ -374,14 +404,17 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerWatch(string penId, bool watch, NetworkConnection conn = null)
         {
-            if (conn == null || !conn.IsActive || conn.IsLocalClient) return;
+            if (!NetRpcGuard.Enter(conn, WatchRpc, penId != null ? penId.Length : 0))
+                return;
+            if (conn.IsLocalClient) return;
             if (string.IsNullOrEmpty(penId) || penId.Length > MaxIdLength) return;
             if (!watch)
             {
                 if (watchers.TryGetValue(penId, out Dictionary<int, Watcher> list)) list.Remove(conn.ClientId);
                 return;
             }
-            if (!TakeWatchToken(conn)) return; // a street of pens comes into view at once: a burst, then a few a second
+            EnsureLimiters();
+            if (!watchLimiter.TryTake(conn.ClientId)) return; // a street of pens comes into view at once: a burst, then a few a second
             CombatEntity player = NetObjects.PlayerOf(conn);
             AnimalPen pen = AnimalDirector.FindPen(penId);
             if (player == null || pen == null) return;
@@ -446,7 +479,11 @@ namespace GameNet
             }
             AddWatcher(conn, pen, player);
             // At the watch cap no picture went with the watch: the window opens with one all the same.
-            if (!watchers.TryGetValue(penId, out Dictionary<int, Watcher> list) || !list.ContainsKey(conn.ClientId)) SendViewTo(conn, pen, player);
+            if (!watchers.TryGetValue(penId, out Dictionary<int, Watcher> list) || !list.ContainsKey(conn.ClientId))
+            {
+                int bytes = 0;
+                SendViewTo(conn, pen, player, ref bytes);
+            }
             TargetOpen(conn, penId);
         }
 

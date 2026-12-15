@@ -18,6 +18,7 @@ their attacks, and the equipment layer that turns worn/held items into stats, tr
 | [10 — Hands, Shields, Ranged & Body Parts](10-Hands-Shields-Ranged-and-Body-Parts.md) | One/two-handed and dual-wielded weapons, body-part damage, shield blocking and parries, bows / crossbows / firearms / throwing and ammo, equipment visuals, consumable quickslots, controls |
 | [11 — Grid Inventory](11-Grid-Inventory.md) | The optional grid mode: settings, item sizes, rotation, drag and drop, switching modes, limitations |
 | [12 — Item Drops](12-Item-Drops.md) | **What drops from chests, urns, barrels, mobs and bosses**: Item Drop Tables (items, chances, quantities, tiers) and the Item Drop Manager (every table, defaults, multipliers, blocked items) |
+| [13 — Bags & Containers](13-Bags-and-Containers.md) | **Pouches, quivers, backpacks and sacks**: the Container asset, packing and taking out (partial stacks, kinds, size, weight, count, bags in bags), worn on the back, multiplayer, saving, spoiling inside a bag |
 
 ## Five-minute setup
 

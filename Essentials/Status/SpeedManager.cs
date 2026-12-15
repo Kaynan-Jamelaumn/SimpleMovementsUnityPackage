@@ -122,13 +122,13 @@ public class SpeedManager : MonoBehaviour
 
     // Effect system methods
     public void AddSpeedEffect(string effectName, float speedAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(SpeedEffectRoutines, effectName, speedAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySpeedEffectRoutine);
+        => AddEffect(SpeedEffectRoutines, effectName, speedAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySpeedEffectRoutine, nameof(ApplySpeedEffectRoutine));
 
     public void AddSpeedFactorEffect(string effectName, float speedFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(SpeedEffectRoutines, effectName, speedFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySpeedFactorEffectRoutine);
+        => AddEffect(SpeedEffectRoutines, effectName, speedFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySpeedFactorEffectRoutine, nameof(ApplySpeedFactorEffectRoutine));
 
     public void AddSpeedMultiplierEffect(string effectName, float multiplierAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(SpeedEffectRoutines, effectName, multiplierAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySpeedMultiplierEffectRoutine);
+        => AddEffect(SpeedEffectRoutines, effectName, multiplierAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplySpeedMultiplierEffectRoutine, nameof(ApplySpeedMultiplierEffectRoutine));
 
     public void RemoveSpeedEffect(string effectName = null, Coroutine effectRoutine = null)
         => RemoveEffect(SpeedEffectRoutines, effectName, effectRoutine);
@@ -139,7 +139,17 @@ public class SpeedManager : MonoBehaviour
     public void StopAllSpeedEffectsByType(bool isBuff = true)
         => StopAllEffectsByType(SpeedEffectRoutines, isBuff);
 
-    // Effect management methods (copied from StatusManager pattern)
+    /// <summary>Adds the timed speed effects running now to <paramref name="into"/> (the character's save keeps them: the "effects" section).</summary>
+    public void CollectRunningEffects(List<CoroutineInfo> into)
+    {
+        if (into == null)
+            return;
+        foreach (CoroutineInfo e in speedEffectRoutines)
+            if (e != null && e.coroutine != null)
+                into.Add(e);
+    }
+
+    // Effect management methods (copied from StatusManager pattern). routineName: the routine's own name (nameof), so the character's save can start it again (see StatusManager.AddEffect).
     protected void AddEffect(
         List<CoroutineInfo> effectList,
         string effectName,
@@ -148,7 +158,8 @@ public class SpeedManager : MonoBehaviour
         float tickInterval,
         bool isProcedural = false,
         bool isStackable = false,
-        Func<string, float, float, float, bool, bool, IEnumerator> effectRoutineFunc = null
+        Func<string, float, float, float, bool, bool, IEnumerator> effectRoutineFunc = null,
+        string routineName = null
     )
     {
         // Slows and hastes of a networked copy run on the server; the resulting speed arrives through replication.
@@ -181,7 +192,15 @@ public class SpeedManager : MonoBehaviour
         {
             coroutine = effectCoroutine,
             effectName = effectName,
-            isBuff = amount > 0
+            isBuff = amount > 0,
+            routine = routineName ?? "",
+            amount = amount,
+            duration = duration,
+            tickInterval = tickInterval,
+            isProcedural = isProcedural,
+            isStackable = isStackable,
+            isModifier = revert != null,
+            startTime = Time.time,
         });
     }
 

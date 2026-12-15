@@ -4,6 +4,7 @@ using FishNet.Managing.Timing;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using FishNet.Transporting;
+using GameNet.Security;
 using UnityEngine;
 
 namespace GameNet
@@ -14,8 +15,10 @@ namespace GameNet
     /// <list type="bullet">
     /// <item>Owner to server: the player's own machine sends attack intentions (input pressed / released / tapped,
     /// reload, drop the charge, quick throw), its aim ray and whether it wants its block up (<see cref="IWeaponNetBridge"/>).
-    /// The server validates them (ownership, known values, finite aim pulled back near the player, rate limits, the
-    /// weapon really in the inventory), records the client's view tick for lag compensation and feeds them to its copy
+    /// Every call passes the shared gate first (<see cref="NetRpcGuard"/>: logged in, payload size, rate per connection, strikes
+    /// and a kick for a sustained flood); then the server validates them (ownership, known values, finite aim pulled back near
+    /// the player, a finer rate per object, the weapon really in the inventory), records the client's view tick for lag
+    /// compensation and feeds them to its copy
     /// of the player, whose own checks then decide (cooldowns, stamina, ammo, reloads, durability, combos).</item>
     /// <item>Server to everyone watching: charges, attacks, interruptions, shots (cosmetic projectiles), hit and impact
     /// feedback, reloads and shield bashes (<see cref="IWeaponPresentationSink"/>); the block state as a SyncVar.</item>
@@ -37,6 +40,23 @@ namespace GameNet
         /// <summary>Longest Item Database id accepted from a client.</summary>
         public const int MaxItemIdLength = 64;
 
+        // The gate in front of every client call (limits per connection; the buckets further down are finer rules per object). The numbers come
+        // from how often an honest client really sends each call:
+        // - input: discrete button events (WeaponController.cs ForwardPress / ReleaseAttackInput / PerformAttack / CancelCharge / Reload, no client
+        //   side attack cooldown): a player mashing 5 to 6 clicks a second sends a press and a release for each, so about 10 to 12 calls a
+        //   second at the very most. Rate 40 is about 3.5 times that, the burst of 40 is more than two seconds of it (a stalled server frame
+        //   makes the calls of those seconds arrive together).
+        // - aim: NetWeaponCombat.OwnerUpdate streams it at aimSendRate (default 20, most 40 per second, [Range(5, 40)]) while a ranged input is held:
+        //   rate 80 is 2 times the largest setting and 4 times the default, the burst of 100 is two and a half seconds of the largest setting.
+        // - throw: one call per quick slot key press (InventoryManager.UseItemFromInventory), a throwable's own cooldown applies on the client:
+        //   4 a second at the very most, so rate 12 and a burst of 12 (three seconds).
+        // - block: sent when the wish changes (BlockController.Update), so about two calls for each press of a block key mashed at 6 a second
+        //   (12 a second): rate 40 is 3.3 times that, the burst of 32 is two and a half seconds of it.
+        private static readonly RpcId InputRpc = NetRpcGuard.Define("combat.weapon.input", burst: 40, perSecond: 40);
+        private static readonly RpcId AimRpc = NetRpcGuard.Define("combat.weapon.aim", burst: 100, perSecond: 80);
+        private static readonly RpcId ThrowRpc = NetRpcGuard.Define("combat.weapon.throw", burst: 12, perSecond: 12, maxPayloadBytes: MaxItemIdLength);
+        private static readonly RpcId BlockRpc = NetRpcGuard.Define("combat.weapon.block", burst: 32, perSecond: 40);
+
         [Tooltip("The weapons to network. Empty = the WeaponController on this object or its children.")]
         [SerializeField] private WeaponController weapons;
         [Tooltip("The block to network. Empty = the BlockController on this object or its children.")]
@@ -50,19 +70,28 @@ namespace GameNet
         private readonly SyncVar<int> mainRounds = new SyncVar<int>(-1, new SyncTypeSettings(ReadPermission.OwnerOnly));
         private readonly SyncVar<int> offRounds = new SyncVar<int>(-1, new SyncTypeSettings(ReadPermission.OwnerOnly));
 
-        // Server
-        private WeaponNetMath.RateLimiter pressLimiter = new WeaponNetMath.RateLimiter(15f, 8f);
-        private WeaponNetMath.RateLimiter releaseLimiter = new WeaponNetMath.RateLimiter(30f, 16f);
-        private WeaponNetMath.RateLimiter aimLimiter = new WeaponNetMath.RateLimiter(60f, 30f);
-        private WeaponNetMath.RateLimiter throwLimiter = new WeaponNetMath.RateLimiter(6f, 3f);
-        private WeaponNetMath.RateLimiter blockLimiter = new WeaponNetMath.RateLimiter(20f, 10f);
-        private WeaponNetMath.RateLimiter failLimiter = new WeaponNetMath.RateLimiter(8f, 4f);
-        private float nextRoundsPoll;
+        // Server: the rules of THIS object, finer than the per-connection gate (a press and a release are told apart, a failure report is an
+        // output that is capped too). Token buckets on the monotonic millisecond clock (GameNet.Security), made on first use: only an owned
+        // player ever gets a call, so mobs that carry this component pay nothing.
+        private sealed class ServerBuckets
+        {
+            public readonly TokenBucket Press = new TokenBucket(8, 15, MonotonicClock.Source);
+            public readonly TokenBucket Release = new TokenBucket(16, 30, MonotonicClock.Source);
+            public readonly TokenBucket Aim = new TokenBucket(30, 60, MonotonicClock.Source);
+            public readonly TokenBucket Throw = new TokenBucket(3, 6, MonotonicClock.Source);
+            public readonly TokenBucket Block = new TokenBucket(10, 20, MonotonicClock.Source);
+            public readonly TokenBucket Fail = new TokenBucket(4, 8, MonotonicClock.Source);
+        }
+
+        private ServerBuckets buckets;
+        private long nextRoundsPollMs;
         private bool serverHooked;
 
         // Owner
-        private float nextAimSend;
+        private long nextAimSendMs;
         private Vector3 lastAimOrigin, lastAimDirection;
+
+        private ServerBuckets Buckets => buckets ?? (buckets = new ServerBuckets());
 
         /// <summary>The weapon controller this component networks (null on characters with a block only).</summary>
         public WeaponController Weapons => weapons;
@@ -216,6 +245,8 @@ namespace GameNet
                                  "(Tools > SimpleMovements > Network > Build Item Database).", this);
                 return false;
             }
+            if (id.Length > MaxItemIdLength)
+                return false; // the server refuses it, and the shared gate would count the call as abuse: it is not sent
             CmdQuickThrow(id, BuildInput(WeaponInputKind.Tap, AttackType.Normal));
             return true;
         }
@@ -260,12 +291,12 @@ namespace GameNet
                 return;
             if (weapons.MainHand.Ranged == null && weapons.OffHand.Ranged == null)
                 return; // melee attacks do not aim
-            float now = Time.unscaledTime;
-            if (now < nextAimSend || !weapons.TryGetAimRay(out Ray ray))
+            long now = MonotonicClock.NowMs();
+            if (now < nextAimSendMs || !weapons.TryGetAimRay(out Ray ray))
                 return;
             if (!WeaponNetMath.AimChanged(lastAimOrigin, lastAimDirection, ray.origin, ray.direction, 0.02f, 0.25f))
                 return;
-            nextAimSend = now + 1f / Mathf.Max(1f, aimSendRate);
+            nextAimSendMs = now + (long)(1000f / Mathf.Max(1f, aimSendRate));
             lastAimOrigin = ray.origin;
             lastAimDirection = ray.direction;
             PreciseTick view = TimeManager.GetPreciseTick(TickType.LastPacketTick);
@@ -282,23 +313,17 @@ namespace GameNet
         [ServerRpc]
         private void CmdWeaponInput(NetWeaponInput m, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, InputRpc))
+                return;
             if (weapons == null || conn == null)
                 return;
             if (!WeaponNetMath.IsKnownKind(m.kind) || !WeaponNetMath.IsKnownInput(m.input))
                 return;
             var kind = (WeaponInputKind)m.kind;
-            float now = Time.unscaledTime;
-            // Letting go is limited separately (and generously): a dropped release would leave a charge held.
+            // Letting go has a bucket of its own (and a generous one): a dropped release would leave a charge held.
             bool letGo = kind == WeaponInputKind.Release || kind == WeaponInputKind.CancelCharge;
-            if (letGo)
-            {
-                if (!releaseLimiter.TryTake(now))
-                    return;
-            }
-            else if (!pressLimiter.TryTake(now))
-            {
+            if (!(letGo ? Buckets.Release : Buckets.Press).TryTake())
                 return;
-            }
             ReportView(conn, m.viewTick, m.viewPercent);
             if (m.hasAim)
                 ApplyAim(m.aimOrigin, m.aimDirection);
@@ -330,7 +355,9 @@ namespace GameNet
         [ServerRpc]
         private void CmdWeaponAim(Vector3 origin, Vector3 direction, uint viewTick, byte viewPercent, Channel channel = Channel.Unreliable, NetworkConnection conn = null)
         {
-            if (weapons == null || conn == null || !aimLimiter.TryTake(Time.unscaledTime))
+            if (!NetRpcGuard.Enter(conn, AimRpc))
+                return;
+            if (weapons == null || conn == null || !Buckets.Aim.TryTake())
                 return;
             ReportView(conn, viewTick, viewPercent);
             ApplyAim(origin, direction);
@@ -339,7 +366,9 @@ namespace GameNet
         [ServerRpc]
         private void CmdQuickThrow(string weaponId, NetWeaponInput m, NetworkConnection conn = null)
         {
-            if (weapons == null || conn == null || !throwLimiter.TryTake(Time.unscaledTime))
+            if (!NetRpcGuard.Enter(conn, ThrowRpc, weaponId != null ? weaponId.Length : 0))
+                return;
+            if (weapons == null || conn == null || !Buckets.Throw.TryTake())
                 return;
             if (string.IsNullOrEmpty(weaponId) || weaponId.Length > MaxItemIdLength || !IsAlive)
                 return;
@@ -353,12 +382,14 @@ namespace GameNet
         }
 
         [ServerRpc]
-        private void CmdBlockIntent(bool wantsToBlock)
+        private void CmdBlockIntent(bool wantsToBlock, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, BlockRpc))
+                return;
             if (block == null)
                 return;
-            // Lowering always goes through (a dropped "down" would keep the block up); raising is rate limited.
-            if (wantsToBlock && !blockLimiter.TryTake(Time.unscaledTime))
+            // Lowering always goes through here (a dropped "down" would keep the block up); raising has its own bucket.
+            if (wantsToBlock && !Buckets.Block.TryTake())
                 return;
             block.SetRemoteIntent(wantsToBlock);
         }
@@ -399,10 +430,10 @@ namespace GameNet
             }
             if (weapons == null)
                 return;
-            float now = Time.unscaledTime;
-            if (now < nextRoundsPoll)
+            long now = MonotonicClock.NowMs();
+            if (now < nextRoundsPollMs)
                 return;
-            nextRoundsPoll = now + 1f / Mathf.Max(1f, roundsPollRate);
+            nextRoundsPollMs = now + (long)(1000f / Mathf.Max(1f, roundsPollRate));
             int main = weapons.RawLoadedRounds(WeaponHandSide.Main);
             if (mainRounds.Value != main)
                 mainRounds.Value = main;
@@ -510,7 +541,7 @@ namespace GameNet
             // The owner's UI and its empty clicks; the host's own player already saw it.
             if (!Broadcasts(from) || Owner == null || !Owner.IsValid || Owner.IsLocalClient)
                 return;
-            if (failLimiter.TryTake(Time.unscaledTime))
+            if (Buckets.Fail.TryTake())
                 RpcWeaponFailed(Owner, (byte)input, reason ?? "");
         }
 

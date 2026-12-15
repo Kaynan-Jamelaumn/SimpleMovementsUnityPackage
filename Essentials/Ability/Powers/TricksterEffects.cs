@@ -256,6 +256,13 @@ public class StealItemEffect : AbilityEffect
             to?.ShowMessage("There is nothing to steal.");
             return;
         }
+        // With a character database both characters must be settled (not in a trade, not saving, no chest window open) before the item changes hands: the theft is a value move between two records.
+        string unsettled = GameNet.PersistenceHooks.CheckTrade(mark, thief);
+        if (unsettled != null)
+        {
+            to.ShowMessage(unsettled);
+            return;
+        }
         List<InventoryItem> bag = from.GetBagItems(null, includeHotbar);
         bag.RemoveAll(i => i == null || i.itemScriptableObject == null || i.stackCurrent <= 0 || (onlySellable && !i.itemScriptableObject.CanBeSold));
         if (bag.Count == 0)
@@ -271,13 +278,49 @@ public class StealItemEffect : AbilityEffect
             to.ShowMessage("No room for the loot.");
             return;
         }
-        var durabilities = item.MaxDurability > 0 ? new List<int> { Mathf.RoundToInt(pick.durability) } : null;
-        int removed = from.RemoveItems(item, amount);
+        // each stolen unit keeps its OWN state (uses left, a potion's strength, a piece's quality), exactly as a trade moves them: the thief never gets fresh units for worn ones. Taken from the picked stack itself.
+        List<int> durabilities = GameNet.TradeExchange.UnitDurabilities(pick, amount);
+        int removed = from.ConsumeItem(pick, amount);
         if (removed <= 0)
             return;
-        to.AddItem(item, removed, durabilities);
-        to.ShowMessage($"Stole {item.Name}{(removed > 1 ? $" x{removed}" : "")}!", InventoryFeedback.Kind.Info);
-        from.ShowMessage($"{item.Name} was stolen!");
+        durabilities = GameNet.TradeExchange.Last(durabilities, removed);
+        int left = to.AddItem(item, removed, durabilities);
+        int moved = removed - left;
+        if (left > 0)
+        {
+            // it did not all fit after all (the bag changed): what did not go in goes back to its owner, the theft is what really moved
+            from.AddItem(item, left, GameNet.TradeExchange.Last(durabilities, left));
+            if (moved <= 0)
+                return;
+        }
+        string loot = $"Stole {item.Name}{(moved > 1 ? $" x{moved}" : "")}!";
+        string lost = $"{item.Name} was stolen!";
+        // With a character database: the item changed hands in memory, and BOTH records are stored in ONE transaction (a crash can never leave it in both or in neither); the thief and the victim are told only after
+        // the acknowledgement, and a commit that is refused undoes exactly this theft (nothing else the two characters did since their last save). Without a database this is just the message.
+        GameNet.Persistence.ExchangeFlow flow = GameNet.PersistenceHooks.NotifyTrade(mark, thief,
+            undo: () =>
+            {
+                // CONSERVATIVE (this can run later, after the thief used some of the loot): the victim gets back only the units that really came back from the thief, never a whole stack that is partly gone
+                int back = to.RemoveItems(item, moved);
+                if (back < moved)
+                    Debug.LogError($"[Heist] Undo: only {back} of {moved} {item.Name} could be taken back from the thief (the rest was used): the victim gets back only those.");
+                if (back > 0)
+                    from.AddItem(item, back, GameNet.TradeExchange.Last(durabilities, back));
+            },
+            late: end =>
+            {
+                if (end != GameNet.Persistence.ValueMoveEnd.Stored)
+                    return; // not stored: the undo has run; unknowable: the characters are lost to this server
+                to.ShowMessage(loot, InventoryFeedback.Kind.Info);
+                from.ShowMessage(lost);
+            });
+        if (flow == GameNet.Persistence.ExchangeFlow.Done)
+        {
+            to.ShowMessage(loot, InventoryFeedback.Kind.Info);
+            from.ShowMessage(lost);
+        }
+        else if (flow == GameNet.Persistence.ExchangeFlow.Undone)
+            to.ShowMessage("Their pockets slipped away from you.");
     }
 
     public override string Describe(in AbilityStats s) => wholeStack ? "steals a random stack of items" : "steals a random item";

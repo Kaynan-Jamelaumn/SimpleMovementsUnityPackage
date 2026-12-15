@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
+using GameNet.Security;
 using HubWorld;
 using UnityEngine;
 
@@ -27,8 +28,10 @@ namespace GameNet
     /// <para><b>Requests (client → server).</b> Invite, accept, decline, leave, remove from party, make leader
     /// (<see cref="PartySystem.ClientRequest"/>) and inspect (<see cref="PlayerInspection.ClientRequest"/>) are sent with
     /// the other player's id only: the asking player is always the connection's own player, never a value the client
-    /// sent. They are rate-limited per client and run through the same rules as single player on the server. A refused
-    /// party request comes back as a warning message; an inspection's answer is sent to the asking client only.</para>
+    /// sent. They are rate-limited per client (<see cref="NetRpcGuard"/> first, then the intervals below) and run through the same rules as single player on the server. A refused
+    /// party request comes back as a warning message; an inspection's answer is sent to the asking client only. A player id is looked up only among the players this server has (a number that names nobody costs a
+    /// few integer compares, never a scan that asks every player for its id), and whatever is said about ANOTHER player is for a player the caller can reach: one in another realm, or out of range, gets the same
+    /// generic refusal as a number that names nobody.</para>
     /// <para>Messages ("X joined the party") are sent by the server's party system through <see cref="HubWorldMessages"/>,
     /// which <see cref="NetHubWorld"/> delivers to the players concerned.</para>
     /// </remarks>
@@ -114,6 +117,21 @@ namespace GameNet
         /// <summary>Every player's guild, alliance, fame, title, level and Allow Inspect.</summary>
         public readonly SyncList<SocialView> Socials = new SyncList<SocialView>(new SyncTypeSettings(0.1f));
 
+        /// <summary>Clients whose spacing is kept (the least recently used are forgotten; nothing ever clears itself).</summary>
+        private const int MaxTrackedClients = 256;
+
+        /// <summary>
+        /// A party request is a button in the party window or on a nameplate (invite, accept, decline, leave, remove, make leader): one click each, two or three a second for a very busy leader. Five a second
+        /// sustained is above that and above what the Request Interval below lets through (four a second); eight cover two seconds of clicks that queued behind a lag spike.
+        /// </summary>
+        private static readonly RpcId PartyRpc = NetRpcGuard.Define("social.party", burst: 8, perSecond: 5);
+
+        /// <summary>
+        /// An inspection is one click on a player (the Inspect key on the current target, or the target frame's menu): a second or more apart by hand, and the Inspect Interval below lets two a second through.
+        /// Three a second sustained is above that; six cover two seconds queued behind a lag spike.
+        /// </summary>
+        private static readonly RpcId InspectRpc = NetRpcGuard.Define("social.inspect", burst: 6, perSecond: 3);
+
         [Tooltip("Seconds between two party requests of the same client (extra requests are dropped).")]
         [SerializeField, Min(0.05f)] private float requestInterval = 0.25f;
         [Tooltip("Seconds between two inspect requests of the same client.")]
@@ -124,10 +142,12 @@ namespace GameNet
         // Server.
         private int publishedRevision = -1;
         private PartySystem boundParties;
-        private float nextSocialPublish;
+        private double nextSocialPublish;
         private readonly Dictionary<(int from, int to, double expires), double> sentExpiries = new Dictionary<(int, int, double), double>();
-        private readonly Dictionary<int, float> nextRequest = new Dictionary<int, float>();
-        private readonly Dictionary<int, float> nextInspect = new Dictionary<int, float>();
+        // Per client, bounded (least recently used clients are forgotten), on the monotonic clock: a bucket of two that refills one per interval.
+        private KeyedRateLimiter<int> partySpacing, inspectSpacing;
+        // "Please wait a moment." is answered once a second at most, and only to a client that is over its spacing: the rest of a flood is dropped without a word.
+        private KeyedRateLimiter<int> inspectRefusals;
         private readonly List<PartySystem.PartySnapshot> partySnapshots = new List<PartySystem.PartySnapshot>();
         private readonly List<PartyInvite> inviteSnapshots = new List<PartyInvite>();
         private readonly List<PartyMemberView> memberViews = new List<PartyMemberView>();
@@ -136,7 +156,7 @@ namespace GameNet
 
         // Clients.
         private bool partiesDirty = true, socialsDirty = true;
-        private float nextClientRefresh;
+        private double nextClientRefresh;
         private PartySystem appliedParties;
         private readonly List<PartyInvite> clientInvites = new List<PartyInvite>();
 
@@ -171,17 +191,25 @@ namespace GameNet
         {
             base.OnStartServer();
             publishedRevision = -1;
-            nextSocialPublish = 0f;
+            nextSocialPublish = 0.0;
         }
 
         public override void OnStopServer()
         {
             base.OnStopServer();
-            nextRequest.Clear();
-            nextInspect.Clear();
+            partySpacing = inspectSpacing = inspectRefusals = null;
             sentExpiries.Clear();
             boundParties = null;
         }
+
+        private KeyedRateLimiter<int> PartySpacing =>
+            partySpacing ?? (partySpacing = new KeyedRateLimiter<int>(2, 1.0 / Mathf.Max(0.05f, requestInterval), MaxTrackedClients, MonotonicClock.Source));
+
+        private KeyedRateLimiter<int> InspectSpacing =>
+            inspectSpacing ?? (inspectSpacing = new KeyedRateLimiter<int>(2, 1.0 / Mathf.Max(0.1f, inspectInterval), MaxTrackedClients, MonotonicClock.Source));
+
+        private KeyedRateLimiter<int> InspectRefusals =>
+            inspectRefusals ?? (inspectRefusals = new KeyedRateLimiter<int>(1, 1.0, MaxTrackedClients, MonotonicClock.Source));
 
         public override void OnStartClient()
         {
@@ -253,9 +281,10 @@ namespace GameNet
                     PublishParties(parties);
                 }
             }
-            if (Time.unscaledTime >= nextSocialPublish)
+            double now = Time.unscaledTimeAsDouble;
+            if (now >= nextSocialPublish)
             {
-                nextSocialPublish = Time.unscaledTime + socialInterval;
+                nextSocialPublish = now + socialInterval;
                 PublishSocials();
             }
         }
@@ -347,28 +376,54 @@ namespace GameNet
 
         // ------------------------------------------------------------------ server: requests
 
+        /// <summary>
+        /// The spawned player whose network id (<c>PlayerIds</c>: an object id plus one) is <paramref name="id"/>, or null. Integer compares over the spawned players only: an id a client invented (they are small
+        /// numbers anyone can count through) costs a few compares - <c>PlayerIds.Find</c> would scan every player and ask each for its id - and the player found is made known to <c>PlayerIds</c> so the rules find it at once.
+        /// </summary>
+        private static CombatEntity PlayerWithNetworkId(int id)
+        {
+            if (id <= 0 || id >= PlayerIds.LocalIdBase)
+                return null;
+            IReadOnlyList<NetPlayer> all = NetPlayer.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                NetPlayer p = all[i];
+                if (p == null || p.NetworkObject == null || p.NetworkObject.ObjectId + 1 != id || p.Entity == null)
+                    continue;
+                return PlayerIds.Of(p.Entity) == id ? p.Entity : null;
+            }
+            return null;
+        }
+
         /// <summary>A client's party request: the asking player is the caller's own player, never a value it sent.</summary>
         [ServerRpc(RequireOwnership = false)]
         private void ServerPartyRequest(PartySystem.PartyRequest request, int otherId, NetworkConnection conn = null)
         {
-            if (conn == null || !conn.IsActive)
+            if (!NetRpcGuard.Enter(conn, PartyRpc))
                 return;
-            float now = Time.unscaledTime;
-            if (nextRequest.TryGetValue(conn.ClientId, out float allowedAt) && now < allowedAt)
+            if (!PartySpacing.TryTake(conn.ClientId))
                 return;
-            nextRequest[conn.ClientId] = now + requestInterval;
+            if (!Enum.IsDefined(typeof(PartySystem.PartyRequest), request))
+                return; // a number that is no request
 
             PartySystem parties = PartySystem.Instance;
             CombatEntity me = NetObjects.PlayerOf(conn);
             if (parties == null || me == null)
                 return;
-            CombatEntity other = PlayerIds.Find(otherId);
+            // Only the requests that name another player look one up, and only among the players this server has.
+            bool namesPlayer = request == PartySystem.PartyRequest.Invite || request == PartySystem.PartyRequest.Kick || request == PartySystem.PartyRequest.Promote;
+            CombatEntity other = namesPlayer ? PlayerWithNetworkId(otherId) : null;
             string reason = null;
             switch (request)
             {
                 case PartySystem.PartyRequest.Invite:
-                    if (other == null || other == me)
-                        return;
+                    // A number that names nobody, the caller itself and a player in another realm get the one answer: the party rules (which say who is already in a party, and tell the invited player
+                    // who asked) are not even asked about somebody the caller could not see.
+                    if (other == null || other == me || CombatRules.AreSeparated(me, other))
+                    {
+                        reason = "You can only invite another player.";
+                        break;
+                    }
                     parties.Invite(me, other, out reason);
                     break;
                 case PartySystem.PartyRequest.Accept:
@@ -382,12 +437,18 @@ namespace GameNet
                     return;
                 case PartySystem.PartyRequest.Kick:
                     if (other == null)
-                        return;
+                    {
+                        reason = "They are not in your party."; // the rules' own answer for anybody who is not: a number that names nobody gets it too
+                        break;
+                    }
                     parties.Kick(me, other, out reason);
                     break;
                 case PartySystem.PartyRequest.Promote:
                     if (other == null)
-                        return;
+                    {
+                        reason = "They are not in your party.";
+                        break;
+                    }
                     parties.Promote(me, other, out reason);
                     break;
                 default:
@@ -401,22 +462,64 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerInspect(int targetId, NetworkConnection conn = null)
         {
-            if (conn == null || !conn.IsActive)
+            if (!NetRpcGuard.Enter(conn, InspectRpc))
                 return;
-            float now = Time.unscaledTime;
-            if (nextInspect.TryGetValue(conn.ClientId, out float allowedAt) && now < allowedAt)
+            if (!InspectSpacing.TryTake(conn.ClientId))
             {
-                TargetInspect(conn, ToMessage(InspectData.Failed(targetId, "Please wait a moment.")));
+                if (InspectRefusals.TryTake(conn.ClientId))
+                    Reply(conn, InspectData.Failed(targetId, "Please wait a moment."));
                 return;
             }
-            nextInspect[conn.ClientId] = now + inspectInterval;
 
             CombatEntity me = NetObjects.PlayerOf(conn);
-            CombatEntity target = PlayerIds.Find(targetId);
+            CombatEntity target = me != null ? PlayerWithNetworkId(targetId) : null;
+            // What is said about another player (its name, its state, its equipment) is for a player the caller can reach: one in another realm, or out of range, gets the same words as a number that names
+            // nobody (so the words say nothing about who exists), and the inspection rules (which name the player in their refusals) are not asked about it.
             InspectData data = me == null ? InspectData.Failed(targetId, "You are not in the game.")
-                : target == null ? InspectData.Failed(targetId, "That player is not here.")
+                : !Reachable(me, target) ? InspectData.Failed(targetId, "You cannot inspect that player from here.")
                 : PlayerInspection.Build(me, target);
-            TargetInspect(conn, ToMessage(data));
+            Reply(conn, data);
+        }
+
+        /// <summary>Is <paramref name="target"/> a player <paramref name="me"/> could inspect from where it stands: itself, or one in the same realm within <see cref="PlayerInspection.MaxDistance"/> (0 = no limit)?</summary>
+        private static bool Reachable(CombatEntity me, CombatEntity target)
+        {
+            if (target == null)
+                return false;
+            if (target == me)
+                return true;
+            if (CombatRules.AreSeparated(me, target))
+                return false;
+            float max = PlayerInspection.MaxDistance;
+            return max <= 0f || (me.Position - target.Position).sqrMagnitude <= max * max;
+        }
+
+        /// <summary>Sends an inspection's answer to the asking client, unless the connection is over its output budget (the answer is dropped, never queued: the window asks again).</summary>
+        private void Reply(NetworkConnection conn, InspectData data)
+        {
+            InspectMessage message = ToMessage(data);
+            if (!NetPayloadBudget.TrySpend(conn, MessageBytes(message)))
+                return;
+            TargetInspect(conn, message);
+        }
+
+        /// <summary>About what an inspection's answer takes on the wire (its texts, plus a little for the numbers and the lengths).</summary>
+        private static int MessageBytes(in InspectMessage m)
+        {
+            long n = 64L + Len(m.error) + Len(m.name) + Len(m.title) + Len(m.guild) + Len(m.guildTag) + Len(m.alliance) + Len(m.race) + Len(m.className);
+            n += Total(m.statLabels) + Total(m.statValues) + Total(m.itemSlots) + Total(m.itemIds) + Total(m.itemNames);
+            return (int)Math.Min(int.MaxValue / 2, n);
+        }
+
+        private static int Len(string s) => s != null ? s.Length + 2 : 2;
+
+        private static long Total(string[] list)
+        {
+            long n = 4;
+            if (list != null)
+                for (int i = 0; i < list.Length; i++)
+                    n += Len(list[i]);
+            return n;
         }
 
         [TargetRpc]
@@ -427,9 +530,10 @@ namespace GameNet
         private void ClientUpdate()
         {
             // Also once a second: players who only now appeared here get their party id and guild.
-            bool refresh = Time.unscaledTime >= nextClientRefresh;
+            double now = Time.unscaledTimeAsDouble;
+            bool refresh = now >= nextClientRefresh;
             if (refresh)
-                nextClientRefresh = Time.unscaledTime + 1f;
+                nextClientRefresh = now + 1.0;
 
             PartySystem parties = PartySystem.Instance;
             if (parties != null && parties != appliedParties)

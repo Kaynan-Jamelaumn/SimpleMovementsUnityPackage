@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using FishNet.Connection;
 using FishNet.Object;
+using GameNet.Security;
 using UnityEngine;
 
 namespace GameNet
@@ -27,10 +28,23 @@ namespace GameNet
         [Tooltip("Least seconds between two requests of the same client.")]
         [SerializeField, Min(0f)] private float requestInterval = 0.12f;
 
+        /// <summary>
+        /// Everything a seated player does at the table. The fastest honest sender is arm wrestling: a push at most every Push Cooldown (ArmWrestlingGame.cs:14, 0.15 s by default, 0.05 s at the lowest
+        /// setting), pressed by mouse or by the number keys (CardTableUI.cs:116-119, 504) - a hand mashing a button does about 10 a second; every other game acts once in several seconds. The guard allows about
+        /// three times that sustained and two seconds of mashing as a burst; this table's own interval (below) is the stricter rule per table and player.
+        /// </summary>
+        private static readonly RpcId ActRpc = NetRpcGuard.Define("cardtable.act", burst: 20, perSecond: 30);
+
+        /// <summary>The table's own actions are small negative numbers (<see cref="CardTableActions"/>), a game's small positive ones; nothing else can mean anything.</summary>
+        private const int MinActionKind = -64, MaxActionKind = 1023;
+        /// <summary>Players whose last request time is kept (a table seats a handful; the least recently used are forgotten).</summary>
+        private const int MaxTrackedPlayers = 64;
+
         private CardTable table;
         private int sentVersion = int.MinValue;
-        private float nextSend;
-        private readonly Dictionary<int, float> nextRequest = new Dictionary<int, float>();
+        private double nextSend;
+        /// <summary>The per-table rule "least seconds between two requests of the same client": bounded, and it never clears itself.</summary>
+        private KeyedRateLimiter<int> requestLimiter;
         private readonly List<(int seat, CombatEntity player)> seated = new List<(int, CombatEntity)>();
         private readonly HashSet<NetworkConnection> viewers = new HashSet<NetworkConnection>();
         private readonly HashSet<NetworkConnection> stillSeated = new HashSet<NetworkConnection>();
@@ -44,6 +58,7 @@ namespace GameNet
             base.OnStartServer();
             Table.Net = this;
             sentVersion = int.MinValue;
+            EnsureLimiter();
         }
 
         public override void OnStopServer()
@@ -51,6 +66,14 @@ namespace GameNet
             base.OnStopServer();
             if (table != null && ReferenceEquals(table.Net, this))
                 table.Net = null;
+            requestLimiter = null;
+        }
+
+        /// <summary>One request per Request Interval per player, with room for two that the network delivered together.</summary>
+        private void EnsureLimiter()
+        {
+            if (requestLimiter == null)
+                requestLimiter = new KeyedRateLimiter<int>(2, requestInterval > 0.001f ? 1.0 / requestInterval : 1000.0, MaxTrackedPlayers, MonotonicClock.Source);
         }
 
         public override void OnStartClient()
@@ -74,10 +97,11 @@ namespace GameNet
                 return;
             CardTable t = Table;
             int version = t.ViewVersion;
-            if (version == sentVersion || Time.unscaledTime < nextSend)
+            double now = Time.unscaledTimeAsDouble;
+            if (version == sentVersion || now < nextSend)
                 return;
             sentVersion = version;
-            nextSend = Time.unscaledTime + sendInterval;
+            nextSend = now + sendInterval;
 
             byte[] onlookers = t.BuildView(-1).ToBytes();
             ObserversView(onlookers);
@@ -141,14 +165,17 @@ namespace GameNet
         [ServerRpc(RequireOwnership = false)]
         private void ServerAct(int kind, int arg, NetworkConnection conn = null)
         {
-            if (conn == null || !conn.IsActive)
+            if (!NetRpcGuard.Enter(conn, ActRpc))
                 return;
-            float now = Time.unscaledTime;
-            if (nextRequest.TryGetValue(conn.ClientId, out float allowed) && now < allowed)
-                return;
-            nextRequest[conn.ClientId] = now + requestInterval;
+            // Only a player seated at THIS table may act here: nothing is kept for anybody else and nobody else is answered.
             CombatEntity player = NetObjects.PlayerOf(conn);
-            if (player == null)
+            if (player == null || Table.SeatOf(player) < 0)
+                return;
+            // (The games check their own arguments - a bet against the chips, a card against the hand, a stake against the list - but nothing outside these kinds is an action at all.)
+            if (kind < MinActionKind || kind > MaxActionKind)
+                return;
+            EnsureLimiter();
+            if (!requestLimiter.TryTake(conn.ClientId))
                 return;
             if (!Table.Act(player, new CardAction(kind, arg), out string reason) && !string.IsNullOrEmpty(reason))
                 TargetMessage(conn, reason.Length > 200 ? reason.Substring(0, 200) : reason);

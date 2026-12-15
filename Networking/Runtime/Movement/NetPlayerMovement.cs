@@ -200,6 +200,14 @@ namespace GameNet
         /// <summary>The movement this component drives (null when the prefab has none).</summary>
         public MovementStateMachine Machine => machine;
 
+#if SM_LOADTEST
+        /// <summary>
+        /// Capacity kit only (this member exists only when the scripting define SM_LOADTEST is set): the SERVER feeds a player that has NO owner (a simulated bot, see Networking/Runtime/LoadTest) its inputs through this callback, in the place
+        /// where an owning client's devices would be read. Everything after it is the ordinary path: the same MoveData, the same Replicate, the same server step. Null for every real player, so nothing changes for them.
+        /// </summary>
+        public System.Func<MovementInput> ServerScriptedInput;
+#endif
+
         private void Awake()
         {
             machine = GetComponentInChildren<MovementStateMachine>(true);
@@ -370,6 +378,11 @@ namespace GameNet
         // The owner's input for this tick: held buttons, move and camera now; presses seen since the last tick.
         private MoveData BuildMoveData()
         {
+#if SM_LOADTEST
+            // a server-side bot (no owner): its scripted input goes down the same path as an owner's device input
+            if (ServerScriptedInput != null && machine != null && IsServerStarted && (Owner == null || !Owner.IsValid))
+                return new MoveData(ServerScriptedInput());
+#endif
             if (machine == null || !IsOwner)
                 return default;
             MovementInput input = machine.ReadDeviceInput();
@@ -417,6 +430,8 @@ namespace GameNet
             PerformReconcile(new MoveReconcile(machine.Capture()));
         }
 
+        // rpc-guard-ok: [Replicate] is Fish-Net's prediction input, not a [ServerRpc], so NetRpcGuard (login gate, rate, output budget) does not see it. What bounds it: only the OWNER of a spawned player can feed it,
+        // Fish-Net keeps a short queue of the inputs per object (the Prediction Manager's limit on queued server replicates, "Maximum Server Replicates" in recent versions: check it in yours, keep it small), and the server sanitises every number before the step (MovementInput.Sanitized below).
         [Replicate]
         private void PerformReplicate(MoveData md, ReplicateState state = ReplicateState.Invalid, Channel channel = Channel.Unreliable)
         {

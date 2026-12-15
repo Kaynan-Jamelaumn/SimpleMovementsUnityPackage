@@ -35,7 +35,8 @@ Bootstrap scene (first scene of the build)
      ├─ NetPlayerSpawner    gives each client a player when it arrives in the City
      ├─ NetLagCompensation  pose history of hittable objects; rewinds them for player hit queries
      └─ HeadlessServer      frame cap, no audio, status log on a dedicated server
- └─ Network World (scene NetworkObject seen by everyone): global relays - world cycle, duels, trading, messages, world chunks
+ ├─ Network Login (scene NetworkObject seen by every connection, also one that has not logged in): the login relay only
+ └─ Network World (scene NetworkObject seen by every client that has logged in): global relays - world cycle, duels, trading, messages, world chunks
 City scene     (loaded by the server at start, by each client when it joins)
 World scene    (loaded by the server when someone goes out; by a client when its player goes out)
 DungeonInstance scene (empty template; one stacked copy per dungeon run, with its own physics)
@@ -94,8 +95,13 @@ client sends carries the tick of the last state it received; the server derives 
 - **Several players on one machine:** **Build ▸ Server And Client**, then **Run ▸ Server And Two Clients** - a headless
   dedicated server plus two client windows, all on `127.0.0.1`. Logs go to `Builds/*.log`. **Run ▸ Stop Launched
   Processes** closes them. You can also join the built server from the editor with **Play In Editor As ▸ Client**.
+  These local builds are **development builds**, and the Run menu starts them with `-allowinsecuredev`: that flag is what lets a
+  local test server make its own key and run without a pepper or a declared encrypted transport, and lets a client trust the
+  first server key it sees. A server you start yourself without the flag is held to the production rules (see page 16).
 - **Command line** (built game):
-  - `Server.exe -batchmode -nographics -server -port 7770` (a server build starts a dedicated server by itself)
+  - `Server.exe -batchmode -nographics -server -port 7770` (a server build starts a dedicated server by itself). **A real
+    server build refuses to start until it is set up like one** (accounts, a pepper, a server key, a declared encrypted
+    transport: page 16, "What a server operator must do"); for a throwaway local test use a development build and add `-allowinsecuredev`.
   - `Client.exe -client -address 127.0.0.1 -port 7770 -name Ana`
   - `Game.exe -host` / `-offline`; also `-maxplayers 16`, `-tickrate 30`, `-shard 1234` (shard seed of the cycles).
 - **F9** toggles the connection status line (mode, clients, round-trip time, tick rate).

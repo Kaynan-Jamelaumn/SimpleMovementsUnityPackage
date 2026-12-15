@@ -1,0 +1,287 @@
+#if UNITY_INCLUDE_TESTS && UNITY_EDITOR
+using System;
+using System.Text;
+using GameNet.Security;
+using NUnit.Framework;
+
+namespace GameNet.Tests
+{
+    /// <summary>
+    /// X25519 against RFC 7748 and against OpenSSL (the vectors below were produced with Python's cryptography package, which uses OpenSSL, and
+    /// checked to reproduce the RFC's own numbers first). Plain C#.
+    /// </summary>
+    public class SecurityCurve25519Tests
+    {
+        private static byte[] H(string hex)
+        {
+            var b = new byte[hex.Length / 2];
+            for (int i = 0; i < b.Length; i++)
+                b[i] = Convert.ToByte(hex.Substring(2 * i, 2), 16);
+            return b;
+        }
+
+        private static string X(byte[] b)
+        {
+            var sb = new StringBuilder(b.Length * 2);
+            foreach (byte v in b)
+                sb.Append(v.ToString("x2"));
+            return sb.ToString();
+        }
+
+        [Test]
+        public void Rfc7748_Section5_2_ScalarMultiplicationVectors()
+        {
+            Assert.AreEqual("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552",
+                X(Curve25519.ScalarMult(H("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4"), H("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c"))));
+            Assert.AreEqual("95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957",
+                X(Curve25519.ScalarMult(H("4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d"), H("e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493"))));
+        }
+
+        [Test]
+        public void Rfc7748_Section5_2_IteratedVectors()
+        {
+            byte[] k = H("09" + new string('0', 62));
+            byte[] u = (byte[])k.Clone();
+            for (int i = 1; i <= 1000; i++)
+            {
+                byte[] next = Curve25519.ScalarMult(k, u);
+                u = k;
+                k = next;
+                if (i == 1)
+                    Assert.AreEqual("422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079", X(k));
+            }
+            Assert.AreEqual("684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51", X(k));
+        }
+
+        [Test]
+        public void Rfc7748_Section6_1_DiffieHellman()
+        {
+            byte[] aPriv = H("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+            byte[] bPriv = H("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb");
+            byte[] aPub = Curve25519.ScalarMultBase(aPriv);
+            byte[] bPub = Curve25519.ScalarMultBase(bPriv);
+            Assert.AreEqual("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a", X(aPub));
+            Assert.AreEqual("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f", X(bPub));
+            Assert.IsTrue(Curve25519.TryAgree(aPriv, bPub, out byte[] s1));
+            Assert.IsTrue(Curve25519.TryAgree(bPriv, aPub, out byte[] s2));
+            Assert.AreEqual("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742", X(s1));
+            Assert.AreEqual(X(s1), X(s2));
+        }
+
+        // scalar, u, expected (OpenSSL)
+        private static readonly string[][] OpenSslVectors =
+        {
+            new[] { "41d7fdc6822f52302f90113397b6a0779d02776ff19d2206a5bd3f47b1ee1fef", "5e55df3a8daec6c2ee7caad1ff10b4b17dc309e99753f55dd6074059a0486723", "e06428595f7563f4260a3cc8bcd326719c18fe272986879e4fbed47a61ad1e79" },
+            new[] { "5a97befeb26e7d0e3c1b51d8ade2d1faa81cf81312f23d39856b371f9eafc5bb", "81dbffbe324cf43fce251eb32a982533fc07c5211395ee9abf2d3c68f8100974", "12f4f5bd69015b42348cf9d8159f95d61716a0c14b79e0b008b2713a3d1c3e4f" },
+            new[] { "96d34c7c30f52b206a40c652187f56eb2e72a5b60d1d2c3e1283f35b7d2d129e", "c105958373659438bba41ca2119553c86a8e46dc2580d35f0d6436fc5dabf820", "90ee04cc3a57165fd05c150461e29aa892d59b3bd15e96b0c785327460a7db26" },
+            new[] { "9ecca88723ef103b4717c0772dcfa72163c3cf583d92f5969b8e7ad0c6e40f94", "f3918a5f079cbf21cf73566a3d45fe77c271762a06597d8ba9dcf85a4692849c", "4f829e017b9c4d6087bd21ca91958e4ff8abca08b2a6675357fe678f63ec402a" },
+            new[] { "57502804581be8f433c997d6a21a809664666620ba2339dcf361eb4278934550", "b31d7cce3c6ce3dc4d1cc18b49bf4ef7b8bf3213e629a8ed2d1584dfdbd09fc8", "64073bba74b80cced75403d0e01ab7128c18b9f9f4eab7577b62a4518e32bb18" },
+            new[] { "22c64aa1d30293e58a1ea9dfd6fdc7a45aca9f1702474c4503e294ed7db9de9e", "b52eb675a1890235033a449fe63ab65335251934306ddf132e5d3f0154c7a8da", "9c66e4af401a0cfb6ac5a57bef4f8426c127028e2233ac1c14b06e3e35087128" },
+            new[] { "8e4a10929d261611a23c69bb84da0dbac6ec03378ba33fb9276bca9e47e25f9f", "41192b44b7f151ee1545120d0cc552ea79a3bd701530b7e72e7990dec5289b62", "261c425ce451b5a4fb0be8cdb0ccf418b724786fb42f608360d033cb2d515d15" },
+            new[] { "eed7a61674977fdd8c2bfd2e76ab206862f226a3253f10c80136b6f9bf9ec399", "0063cdc54cd63aa6fb2c2766ba919ebba39bdb8511a3b771a150b7678075b513", "d6d61ee6f413dc0c31093b988de73161872aa77276e9ae99bae964f1b103063c" },
+            new[] { "388ef70e8fbe4cc2958d252e78f46346d274db28f732f5ff3043687fbda95399", "57dfc84ba743b68093193fe0da67b7710a9617ed6d79ffc833360ddd7c0c6fb6", "4eebe2dccffee9515da745eebd2e2cbdae39039e8c2a2566bf533fb7b6d5051c" },
+            new[] { "7aac389c9bce52d6e3f921beade02b5b883884462dff18f2e47b094a8c8b809b", "d111c5e3f7b94933114378866de7e4a31bfd5ebbf5d1e56d6170bf19ac12c2e0", "0e5774ca382788553533d2a53494f034a7acfed1fb76431b8341b3d5527c3338" },
+            new[] { "d50b7f3aa2586397ad99bfbae5400f274c96613ab033b738c3c9d2b60c14b105", "c9ec941d9dbbe6942e1cccec820185121bc3df60eb56fd59144e793e77bfc924", "774865903f3a7a09e4900dc0e3373612f06bd0df8ee91ce3c4e7040649776064" },
+            new[] { "c07728389c9b659916cbef78215720dc392ca6bc2910ec6bc41965bd27b7875f", "c96a88bfdaa75c562c7c173ce3368f246ac91998e3ce19a3dc5496af9dc4655e", "f2efb6050a96608083e72737542f0cce7d7c42f022e7d334f7168127a300b820" },
+            new[] { "c55f89499090dadb410ee6a1ff8631729d23066f48362960bcef8a66f13d8ce0", "ea98860753e9255871f435194f2bf12ae812136b6f38d7539425cf36bc57d69d", "8e19ac5eb077a6001f48382886fca49b6b30cf81a0484a39a5444628b3da8011" },
+            new[] { "ebc0ce9173f072fb72a47bad05c7d3a7a91377ea243674f11387448805e7c9b1", "437d6e14252166332cde073f4fc26ad30a390fa23e27ca66d0ead164a1e4522c", "85093b22b108681af70f5721a2f2b84b287037fd8b5dec288577a38892d33c06" },
+            new[] { "81aa250bd9bf4d5fe5aa3a112ca032ea7521b1621ee17ffe898e0c7d828781fb", "5fa592f023fefffd2b99037634c6c54145f4b993bd85fbe33750d73b5c829965", "15ab66b7a2046e34d4ba51086756ed1f71ac39401ae3be1e2c0956acd9cee04f" },
+            new[] { "d762dae6f13b95241ac9808bf473626cd45766da59d42138c352b7bcfff15d58", "2cbb68b99b5d27d731bed2e4012993732eca2440c4087231bd29f49e1e130518", "58a175cb4f3ed71daa310d78f020487690408bb612a3377f95707a532abfdb33" },
+            new[] { "d6a323d2610dabfb532096a57d3fee49017833aa4d4ae110eb9df158ee1fcef8", "85e80cfa1547afaaa18e93fc584600b5a5883aef7ea46f0b2827abddf5365d39", "ddf4031cc65193caac28d07a8883bcf08b430ed4ce97863e48588dd623052b24" },
+            new[] { "e64dfeb2f67ef47026fb87cb7ab85264c085ab9c14ea83354eddbc9e61add0f5", "ecac139e90c0a4130168d4ce38a866cbe43bf2b383ce061cec401eab475bc84d", "e190cc0658b74931465e1581a8ee74b9548cf16bf3873dafe4363daa02c30571" },
+            new[] { "d7e175d56d920bc5728ddd6ab74db93ee6e397dd4a95ca3ecfad61f3f0bf40d4", "2b82fa7fe36cabef7af2133c2ace153383974e14096e688f30b8e2774f0cb5ed", "f3eb22539fe4f5f28fcdb712b7a706a96701d0114f71c9afaabffce7ecba795e" },
+            new[] { "1933a77b72e0cf13ec9ff18fc5c78649e51d0b690eea1112755f295b0c7f3f19", "994b73373ccc447e767c2104bbce8878204b1ac37ccbdb969c8a2fe4f6c579be", "a3c38f64e9db737f2e702ca8d5db39fa67e12e40dfdfb4e6349fbf4dbdb71e1b" },
+            new[] { "c11a1dd05915e864804416077ead72eb30858e2b014b02dd64805bde5dd3fc0a", "9593cf4923bc5c5cad020e583dc7ffd287fa2c534efe5eaec09be82c928f661d", "11ec13058a1dc2cf394d7fc664f6c11f0f87fddb0bd144d7cd3feeec5679b75c" },
+            new[] { "a78f21ef5ce163765d87d38aca29d73c09814630178f354c969acc2a9b5ee6a9", "352674d43bb0a7980e4b84c44332b4095ebfaa900706dbd23047be7af86c7a5c", "8d73b886a0818249ffe1603071cd077238afc497e3aaaca2431ec86d66ba3a06" },
+            new[] { "5e26e0b7b7b4fec989271f881aeea3ab8aa4e4d903a119cab6d615d566cbf25e", "ba286e72857300f7ebcce37aa3af5f408d6bab6934564faeb451e69c83651051", "9f1135d486d56a7e9dbffb0b48650aa5702b7fcd30dd6df436965eef5ae2ef76" },
+            new[] { "cbd95985793ec319f1b47592f32dedff18288c8c7ee44d3da8334056004ac1c2", "5f8599e450efe1e4d3ebc4c039e92bc140eaae4f55fdfb56fa6ebeb8ff3779dc", "7f33c081ba359ae2d43cfdc794a3cc92ceb5a0b82e58ba29aea3b58c9879b96b" },
+            new[] { "246ba039e87633210029c28d2874aa0f92d5e4cfc17e25afadd3e3420147d6f8", "3d57503e55acacb29d1af2aae22a408dfa21cf13405c844b3b5344b1d8496f6f", "17207768c7667efc88c47b7ab7bff8a2206d26f6fc23450f668eb4e6e7c5c439" },
+            new[] { "7b9eaa97c456ead7a5936e9f6d310c20c7c78cee2a04294c9afa0b05d9db39b4", "18d971c151c95ff9d6d64658c5ae05139781c97fe0a8157f96f7b0392c80188c", "3451020533783310de5057a6f1809728e6fa3145a9ef70b7f45fe217159fa64b" },
+            new[] { "b035054039f7ad6431a85a070fb8625bd13bc4e02985855829bd04e950469ede", "ca4465cffc4b8d3a260bd656de382ab783757ebf2f306b2b238ff70b6bcd5ebf", "1d04648d6a667ea59be319e08c85ef357436ff5c5bd689ac42614f02c33c492d" },
+            new[] { "4b156c067fc211a1a1aa338855d9e4fb4ec3799f4b081407037bf6b67ef1f0ca", "4f1871aa5a58cbda5b07f6761b88a69c16f68d5294d0ed85a8be11155a9a4112", "932d3c616c09bb9a8fb04de19092825b764bc57d23fcb57bf53a0abeb9b5d502" },
+            new[] { "3d60c3a47b8328d838d6b09a8fc65b2dd7fefbbaa703d368785e85f7bcfc721d", "4cdcb69ada4d63968d3accf7778df5bb491db2dace53ae344c00fe3beb5e940f", "4840295e6e7cb4b7595a567c0379914d95cfec3bb7f299f62034a75996b0eb42" },
+            new[] { "57572b3f8cb04dc933a026077bb1acdce06b08d06ab0db4af74fc4cd027aee04", "a7b25385e8f15df566a996e4fd82e55f7664493a219232521fac0344d11e0b6b", "d1a59445bc4ef4dbbea1c4caa1d9e607319e02bf7e24eceba053b61af49afe20" },
+            new[] { "eb261b53405429c7afec7aff1f5ab437211ea8613300e772e3aa773a9c0ddeea", "7210d1ccadeb771edc838d94bb81659bbc5768471336e63da6afc8aa551cdb2e", "8fa36a6502689d817dd7bb5751beb8eade01f6010008bd0caab675e8bc450b25" },
+            new[] { "4c43b7f5842f4622ac92020aa73850a5ab049b17465ce609ef363539c49818c0", "7ee37e8e756cb1339627b625add6109cf75daee4814663201c46b2973a64d2d5", "bd175379177c3186986f42b3559ee517b13b998d12932ece570b4b61ae916139" },
+            new[] { "2e04947a79104284f3f9ef47bd7ba4e876d84e8b150e2c8a0e5da36229bb9915", "a6296be595fd577790629bd588afd74f053e3c1c1c2ca6c533775ebca60b2e32", "7a8fb304d345de45d97a95d02d8fbd85fba02b6b2ae318883442536ebb72a100" },
+            new[] { "51ddf0a6c57150f0e61269eb77386419f1da2881ac38a01cad152f75f61e2104", "7fb3ed5c85133c53b1dee5ef049553605988ca67a49f9070146e1a7f1fa11d8a", "b3f5640f7dcbe1cd1689d17b33fc194d6b8da7da008103e6feae64041c64d270" },
+            new[] { "e95ecb29ad05511e5eb5177c3709dceae582e5b8656b81aa86ed815a9413d9f7", "74e453c04c365ba5a79440b53b870dcddd3a9819457228c4d7439962e1ecf0fc", "d78f3af68de4777787123aca942b602a208263c8a53947f79b34769076979a42" },
+            new[] { "a6ea7db3499175b3831dffd5b5054a57e9ee13ee232f0848bfe1e9577858921b", "98816357f25b6b3418e30bcc6316179826b241808ddf11b04f8aed1a82b7b7c6", "241960479f8cd79c17dde48e130417c8b4f67280dd300f875fc0821402335d03" },
+            new[] { "68696c66c285b961dfae6ba9914606d53bf9ea0f35b85a25e8f3e645ad5a2bb2", "0cc33cd688fcf13c4693b814143bb5c1b4904a797dc924ccd003e44d5ad63a53", "53fbf1e1ce509a57655f1d090ff018a847bb3cf8ff9aca885f3e810fc1488a53" },
+            new[] { "1f2698c1f9b6909f9337f19bd91f78bc19c4573c2bd1ad2e04f2d344964b63e5", "c59c18607d9bdfc57a178df79de1277e3b6d5d8cb858256e535ff7f3322d463e", "a7cf89024c9b80d3a745c0e8a4ac0abdbf33cf5f10b43f8ab67b4afca7ca4673" },
+            new[] { "de8ed89648834088600f5600771a33beaefbd7ea83a4e20d482e68d884025532", "5b71436e648ee10db449084521403208700b98f75ea4dd0dc75ffecbbfb72764", "cc6434ce80dc1e345d3b60482e82ee722dccbe5ae0b64c2075ca7a6070ed6526" },
+            new[] { "bf2653f605c8d58de2f73044d79c18115d6fbd6d0d0df2f9654b2a3795cf3ae1", "709a9d7a451943c384b28d9783024ed1a8533e55b8cbfed70a2f62527a8ed3d9", "02e43f77d4310613f328d9748e057ee4bbf92f2bbbcbff7284dd1cee3ada2426" },
+            new[] { "7d72debdac85898f54df046614ede6848eac686874f232ae9631fdfdb10f9b2b", "240a697856bc66bb2c943ad03b806c8a31e61854400c61bb7bb8f2aa9962e76d", "9c36197cfc53f1f52b07be0aaec59d9d2efa2b5e027dc30240c8c24c4aa8a46f" },
+            new[] { "1c369ef0ffe9a82400ed3720c8d98a0507fe240d5c852065de11d81d1be9d78a", "9407b4139fb7cb0abc9d6a98e2003038a219dcfbbd2f03b63b6440ecf6969141", "f56225235cf72697dc1492a0f17e31c5048af66f2226ce4681c35883c9d27a23" },
+            new[] { "8a337c4d40f7d207522316d459d60384a04cc02875d2ca8f9e989c470a9cf443", "dfe9090fecc8a5a67002d1af3d4d8aeac2d3986ccd0b7189b9df85d60d9fc764", "164ceba25d9ede6cc651dfb98d75146ca0452cf0eda2039c452251534c89f40d" },
+            new[] { "e54aff5be00eff933646919507ab5f1c2eba7956a0b0b02f980f3e3eea6fcd40", "90c468f323a445bc6b5c2797d65d22bf6db36b37c2abae829f7962a1fbbf3e16", "0f07a276def341eefdc1e7a1cec3699c21f3e289226749bd602c390a80fa7d52" },
+            new[] { "e14e5ca3fcdd327975997b81248a434769836062d5a5f563c1b1d38b41b0b156", "d7ba0039a3618be1340e92494391b9f562ae2bfaf263ef46abbef8a3d70a85e1", "f4563687ce4ffe6403e79646ca6603a58236a7e99d651dc5829ca40860d51e7e" },
+            new[] { "1cced79012078c2d60f053497e5b6a35a8626d649b50e653c891852b03b73dde", "67db819fcd14b7148ddcef1c0966281944d01a9624046da8e56605af6e5f9b7e", "71a9910f7d13b2b900b31f564d6a2c333deebbff8c70dd9df749d5c4b1d6ae4a" },
+            new[] { "54f6d0bb7bde225e43fd0e1445eda5d53546bc2abd7b2039ade71ef293e37d4e", "bda4cc4288632a9e0c91efdb8ab6e278c83b6d0f9b48e5c1be093ef40a9cd7ea", "6f780ebe3096bdfea001460b87f69aa54fa3d205228e26334bd1a6fbb0e47173" },
+            new[] { "62d24d1abfe2d7a586ed55962b8f030d597558c64547ea1502b32bc2a2af3289", "71f2380408d590f6e66f9aabfbffc013a5e0eb06b62c0036171d22e5a4f3c621", "c52302240ae42f70c76ff3b69d51c88ad4b89da912cb7a4a08bc8705b713e60a" },
+            new[] { "881fd7e11312c65d1c03d7071ca93a94b365d0594de74f577c939caef6d953b4", "e0cc611ca1b67ea562570387f85a8eb24092b4517e1e0a8f4f03e452dbf3232d", "70757da48c0500b7a92378d7e36b80f29895b1b7aebd76597aa0a41cff485106" },
+            new[] { "2bc39c6d24ad40aab700508642e55fcec69335bc7eecff06e40388eabf1a170e", "00d7815b2b86505c7c96a410b6f52842ac168e62be576c7c8370e03c07645cab", "29c55db88f55182aedf12901355570a3dcabd1347685a4fc40f96d077ec5332b" },
+            new[] { "3f67ef4be9f8b1f3fd609a145930b798a9e8b563f4f7db5a4fe9d76c07c25394", "10e1790a4a3bbf836ec7913039a99f7e356bf450c33e3685c5295a07e1b6e40b", "bfd817d252154168009acef80554b4ea68d22d91890a5e04ee5c71a90ec5af0d" },
+            new[] { "19ceaa7cd23f33fe78257bdfbd6b0259f788952b57208d393b913601fd02b1f1", "198514c92b02043d9721686bf2b55937a4e7a4a8fb029d26acd944ad1c846910", "414bef3c9a43ac1acece2fcc277d8bd044ee34d4a9c8bd7b1195dd3453517d7e" },
+            new[] { "2f35ece49222bf77218af5d1d836f7376d808382fecc36cf25b8cd0f51ba5dc7", "0436ba3e792b9c11dd60705368db2897e11add886e10317353ddc95d406f2269", "e568a321a3007a7cde03abeea713d9d57080d22c80046fd50e3f7084ea64c139" },
+            new[] { "e1ba5673875d4adfb6a50f35ae1354e24efa05c48e6b80ec17c037db904ebaca", "1efb6f5da91d114dfa932aa4315579e1ab559d1a38a6cc7661b45ccaf13da35a", "c173ea75416b6891e13fd4f5a0f9bd3a32edd331edb239281be55149ee0bb55a" },
+            new[] { "732a277ebef07a842a67637aa55a0660cf0dfd8a4b42373baafb16159b764ab3", "a1e68745d29b93cedd95a07e970d3907f9e945c565ead4da671ac69d3ce46e57", "b21bb72b859e78afa9b0d12710120d0d8778959beeea8800d69e51ad4672156e" },
+            new[] { "c21da00dacdd5a3459174e62573d4cf9a2597c110e2fc63f182a5226d48363a8", "8b10d115684211a946cee47c33b7bb0ac465ac78aa39746374ecbfd796f0f724", "45da54892a463ed9959f773391adceec4332c543bc05de8493573df61ae27067" },
+            new[] { "5940c957eb08a81d8d5a1f155f78037d0a41f72c892723ffb7a7dedd66b15163", "ad66581ebe34270e5a6d6c1f0e1af1207f74adae4e16a2745fe48107465a6801", "21b05743fa5049b20fe2d1af1b1641f0055d578634af44d5345a6f770164fc5e" },
+            new[] { "3e7d575825afeb2310cfafd0721fba872674c0529a460044f97466c065713a75", "b29fdedb06ba2ffa71a7cbe7318e9590953d3a2b078e98ad2b4a43bb86cc46e7", "c27c553748813113d6842128946aeb450ee8aa69e48f9f6c18ab0ca79127465d" },
+            new[] { "47803ad65fc50347361fad1a75eb4b77d126a9dfc50bd3273575338c7f75bc6a", "0dfac0d086d2edae0c101e6b855849de70bd255085fb7052e52a1e55dbf1a32a", "d79f827d923ff9b226a480535da0d8e56dc587903751b6ae3f33dca727f4d136" },
+            new[] { "4199b83bd2231fcc4484b8586cc423edf7221f259aac258f1f2b50318b05b1fd", "729bf8abf37f4e27bf61f9e03c2d28b09a399cab38162eed3074712b2035fdcf", "aa1f01bd6e45cc6bf9c08518e408381155accab5d3472bf97bed4c647bfc4e07" },
+            new[] { "561daf4c881cbcacb90b2bd83b60be04705a12e92a742d6449affd03997502d4", "f9ff9bf07b0360ef92290a6b358cdb36b873a6d7e0edcafb5f4a9cf652c707ad", "3e81d5a94d5b54dec839668c62cbc0bbdd86f6f690ea3b19be80f0ad468c2b37" },
+            new[] { "5cf7cdc0a5002dcaf4cd796fba7da43414d2340eadc89d5290020f95c733ef05", "5b7931b67f2866cc667e88607528542d1fcb2d072269928cd02c22a011c17f29", "a9d93faf548c2eedd140eeff166f82c3ff85ff2a2edc1ee3552f78c6127b1366" },
+            new[] { "afa3b616a403547c96b8ea0678bfc62bde673714ef9e2dd2ba7f4b14b7af3be9", "c05ca61fcf51dcc0ec8f4191728f349dd35b1b2a52b20f1dfbf76a21a01301ff", "d22a2d7edf795407d86e0323520c00c6250b7bf0dd6e790c466975ddbd31254a" },
+            new[] { "dcff1ba7f4ae04af2b087158a58dc743edcb9540255143dfd2bb19852c954608", "9f66b8a206aaaa1611ef5fa21c818264aa7812a29892036fc1e36055345b1e93", "fa3c4df48816555e60c846d0fe79e10098e0fa3b47710ddfb8395434a271bb39" },
+            new[] { "f676f962e6bf9ade64b5cef213325ef37cf5fcb7d36096210f4989bedf500249", "cc46fbb8da4d63d454a739c112fb1cf065d6cd5afe01d119a12846409fd25a0c", "77a161e6b36469cbfb85c5f844591c9c2f550f5f21fe35eced9cc135d0b21906" },
+            new[] { "ae4e963f19619127e76621d1072e53582dc7f60ef643d2df3745baaf76032b4b", "afb224c538621476a09bdaa54b20d697c9b095254e6b198ab6bfa69cb9c30e82", "b2e52f771e64a4c11e58f1ce167091efebb71b7e51b8825b143f5f20fd2a074d" },
+            new[] { "c258e0483c02ee38f50cd1dd5efa8498603f2b5ac726a023034860d245c04cc6", "eda91cc3c5d664bf6aa36acb475507198c896e3a34c34a616f099a98262fa9b1", "56df5024595df32a20ca67dac76eb84de7b6db9b048288f12ca9176c4ad0af35" },
+            new[] { "f47b71c745cd2caa6d5f069bf6ab58ee4c2f42180f2298ae383308174dadce01", "256c2c0476f8632953f8eb3c9097e9df79f8a28614b9c0706d1e61b6c434e1a6", "35cc0efd2c6924f6fed904d3c741e3413a60c350fa45aba38d5fdd08cbe10d3b" },
+            new[] { "44aeda1ca72e40096ac375ae1ca42923cc98a181fea63b1276eb6e5622c8ed09", "9911927f62094e002f023a2c2d6462e4ddeaea4c8d1b27af3d0dccf0889abe18", "cb48c5179edff81e816e4fda7c8daac91a72009d0257b716421b592cac2c7072" },
+            new[] { "3a316907b3d521447bf8e6bf1039d40f8efff6521efba330618c4b7bf4e7d2ac", "e5e8aa0976076249905ab75a557d9197cb5547b7eea14d880c85323027813168", "9189dfaa4df5016b65af94827334b19d7ed9327c9251e1d149fd4d7cfef3926a" },
+            new[] { "2745099cbc4e9120e9bd0d1f91db2875955991f8c7373e68d595c5d39350cbc8", "bd3de4f458ddc41c9503bec0dd5de2a26b853998326fa8da995ee78b03164265", "d6e57d73d4048ee6948c22f150117b86c640133da0578ac7f0de0104faaed460" },
+            new[] { "5542c86ad58ea5bc5089e3749eaf94dd65babb1d472a0fbdc45088578e7a26b4", "e4b38d48b09fb4874b8331a6edeb1b2b3ad2fc44359fd7426ee539f54be9a30a", "4c9b36bc9bf4a64171691ff379d185deaa13a5f2c7b9cd503b9d93b9bb1c2e2f" },
+            new[] { "c1df014c4d6458173bf17c81ee1679c344e2edc42fe6769ddca30b5196e4818f", "dd198f7366b5720f515c98addad9a0273f85d298fd0989b22e97723b3f31629b", "3437ba858aea6a353afe7674e7f0a363aa737a578da51c3e814e482cd87caa74" },
+            new[] { "8bb3c0b64ab01f7c35377c8ba0b83aea6a1740553932e309b56b614d7f87e23b", "530195eb511ff0537a27514ef659079b9488e2708c6228f593c1913d76ae0100", "3a6bdce4cc1f0266ba41c3de124df5c7cc0ba39c54f50038e1f0da1f3267ad5c" },
+            new[] { "7185d750b07a802b3e1e30ac04949f844c70532bb59103c12f7d37ce3fcac99f", "b7000b6fc3686d1e78d135af1f0ee1faebb47c9b5fd1ea1407419f3b9fef5bc0", "c994d45a2fad64d476bac913d672663b20e56a78e6caca5b3ce995ee69b1026f" },
+            new[] { "fda6c855d05332dc61c21423ce485ddeaaac3faacd421af58da2e1e88eea738b", "40a04c8327dd1dd9b74abe9746ce57ebc5951873bac7c563eb5ea41d4b21fc88", "dc56ae2b8d91b9196a42718a52eb51aaba39a5c0292e3115f521f8589f882e6e" },
+            new[] { "79280e0af95beace5eaecc786133b16df5f9a50d0e369726532e5d97e572857d", "1996591af849b86d6781a43b221584242fc8225605cff4d838ad01ded7cb283f", "e0bf538bb32c44131d47470c63cba0c4f1540b3dfa8cb82da3ecc32cf0c83640" },
+            new[] { "967e5fa3ab1a951928e59bcfde0c427f75a2a59b163b12b9b6e5d09b1b875324", "f1f1f750443ff38b903b4dab8f1a155098ef706333df98641e6681f73baa481d", "380eb21fd583ab806c528d9f118f4adc3a0a5c64b9deccb03b861753dd392c03" },
+            new[] { "1f21d9d2c9ccea61164f0a6959be3a4eeaae7363b77e56299993737fa99cb556", "89e0c5f87057a98d6fe5753889b999d45a2f1de47050f6d9a3b5dce711d1c3c8", "49c24db72a9bfd7e4b541c203ea96d8300aee39ba6d300d6bbb5cdee3b9cf57a" },
+            new[] { "59f955ec45cdcf8dd81f3f75a1f0419940f252196fe6671be0ea485fe6c9e287", "b6096b63cec0186b34c445ffe5eb095ea5afd8f2b36fa05daa799fd5b1757772", "fc3c68bbabdcff830dbc680056fb8a6c21340f675d872e8f7abe54f96b9c3f4e" },
+            new[] { "e6173e2ab604cb05810ff30095bae0a02d42ae3350cc7d38b6d846ec58043058", "17871838adbb5e72ae184259b7b824831d10b041b83a7e4c8255749f810dd99d", "53a91b01d448c92c9201bac078e003ffea7c1af1f8995a6ba5483c64e3638b18" },
+            new[] { "15d6d45efd70afc8abd6a5a3afb5ce3e08b591f63f3a3e0cb4434e201284381f", "35cca1e339e1a9b54b123102f7d289c4f66a6bc5e1eb7e88f72654156907d4e5", "64ebd578e1d7bee356112a5de806a3ded40333cd6a4e1b6f30cca6642df21729" },
+            new[] { "8cd5ca8d215b36fbf14d46473de55b9adf4de5ca61d7a028fb91aad10764bf0c", "36189f5d8e3d9dd0f70627c99f6dd0b4853c55c4f5a24247f283271bf5316f13", "9924f7e103f22e529d8089b00034753454864ae2fdc458295843148811114224" },
+            new[] { "0f353f62f744eff3b538d6fccf7c5a24b2a09cb7337bb0a9c8be92b528fed3c1", "9db3610d8684b21579b14ffd3308845a3a37b629311df85196fa2fd8b86ca764", "f94dba1d9b05e730f83f925225442b55a5b2e1c0c332c07d9f065a26a41dc24d" },
+            new[] { "4d6f284a67ed7befd1faed4bd8257014035727a5b8f60c2f2b2411c415704bdd", "f5cd426dd17afd6faa39286b1e33872a3c108110a715d9d028582ca232827a48", "34377a39830b8d990b667d93387608829da2ca7db5a0c8a4193eeb270f980a6c" },
+            new[] { "0b18580f16a40211a1db665c5fd66909dc5a1d0b8b07c295cda59a5c639d509c", "fdc0e8dd924f34bcdd5fb8722a5e56d7419c97904768e7b981c11082ed054895", "fba99df30c4d136be275c45372c86d4005a8eed75209da84ba9067f8b64e8019" },
+            new[] { "01d812da183f004e607e3e594d178a8165747d203a812a9f5cf003ed010da4fa", "12a8a0e8d72b919375e57f58bcc2c16deeff973e24b2fa7cea5cd5acc73a923e", "5de294b7fb645d2e74367d8c12cbd41715fab26c5e4afd2d75266a29d1b87578" },
+            new[] { "eb3b9318a8d46e0c30f508f0a8820d204f974f2d19ee95723123f5e2affb333b", "bc02f4a88fc99f127871fa83611b5cc6927ee9ca915955ade32da54d200a17e6", "693ee6ab7b4a9f8b5d434dd892a9e049f2f858cd2d1da921c1f76e126955ee21" },
+            new[] { "82468a8e16838be4f600fb5481b28610f5239b44bfd2aee51718d7af179290ce", "86ec5f3ccd231678727fe59123994e99030021d5904d9013f8cb89b6d3866df4", "ba7563345f48c7b1e4c24825d82a76424137b03fe941f0577380bd9245570303" },
+            new[] { "76a0bfd089c95f2a05952f20645b64fd9a9b961dde7cef523936b4cffc0cbdad", "d8265f753f1036410a6850e3f4d1a48c24e2b4c204e5e5ac336e2b02b3a68c1b", "330e4c6a5df5f82a37cf79521d087654097643d2d0aff175c009d789adc41a32" },
+            new[] { "44294aaac955cfd5814b3428326e458260510ccd2d695a0f52da661e482a280e", "99751112d14fc18346bbdd5102f30db89206bdc95f35d074a6c77b2e5a3700d2", "66a79f038b815a9c4a6ed2d3b3e95841a1ba097019b42d5a4330cbcb774e7313" },
+            new[] { "e4e1c3437831affe8ba8155b8debcff49dc3933eccacc4363624c2a7267e9aee", "84fa28a8a6d4932382d18be2815e966fb9b4c8018c04e09a30d0a100230469b6", "ebb3fbcca3e34431120e7162c3b0f6aed96f6326265ef06526499a319606b160" },
+            new[] { "9384fe163c38c8f059921dc38d5fdd93c44e4884fd79831b22e6de203d54cdb7", "b2028e42b9aa9f677162cce600529afda2f8ec4990173d27d59eda99495b064c", "88e752f7b92d2517cfe91b2fe0cfe91c9b285f8c3e3cdf6f649a777aa5d0f160" },
+            new[] { "8f8ebdfc3abc9ac9702b3778d3016b7be9005865c0a7cfb7981d92c4cab5e408", "b5dad990e03ff2a3c773c708be643d5ba53ee06ad83c4b4b1fb36d75ae37f134", "65acbb73b5b29523e2a20fafebdf60d4ea24b517681b48079d2eb8bc96d66b02" },
+            new[] { "9ff2dc9b538775e52512e4a1a212216c075d96607dc1d240246e7a6cab361ed0", "49ad3dc2612532f1566d0a6108512f9ecbd5f14f2677efd508abaefbb2278857", "f5105221916172d5c7f0fcce4f46b3742c82c9261b44e2e43fb7e07570647662" },
+            new[] { "d1c1501ad07561e385128156da96f0ac31175bca24a48b19ecdd206673dc6da4", "f6887e69add564d7726f77705a20ce7a27fb4fb5635a3f74155293a186ca20b0", "9cf9e6709d03dffb391ccf52f0e4b1c3dc7bddfc26819f56ed79d5cee90b8a59" },
+            new[] { "a6b282a14fffe04dc3d3054322e46646b7f123126af173fe2b85db31c417d856", "b5a8670c72d44ecc56495ce127a5fa528ce0137b111c207ca4fbb095c501c492", "c2aa120f477de48b90455b39d571f9cd504260492e685faea5ae2b62d00bdc60" },
+            new[] { "72418091ed1b6c28376d97b84662be28842b5add2a778539a5046f4470833e27", "8bfafe3307fdb70a55ceca66a1246f5caf448ca2a8acca222c8d2cf615a550bb", "910192d2f5bb227d9cccc0650590191d6f151bccd7dfd710c8b106cea76cbc4b" },
+            new[] { "b5fe5dfc12377eaeb8e38fc7d34caa6f5f4e2f762dc6e81058296d80b0b91c97", "c019e85905929af498964671ff3c6a8f9d1b83cfa6f719c17d2266737a8ab0d3", "84fe17127c985701e38c63513386f3b76aa885a1a7da65e1c7f0012f2fedaa25" },
+            new[] { "0352e0c7ba84edd6e1f3e7b850e393ce60dba24c8c393357ef161d72c501c492", "d7f409afa66cf18aeac936ce2dfbcbb0df4d2fcd3a45c22b7df239f72e0b5702", "70aa6b8ec108247516cbc7b2bb5e9bb485e3c56f799d0f0be06e78a4a41d6b74" },
+            new[] { "35384bacde8e7aa8156d025b85e02d9e4e30aaa4a0e43562e87d5a035ee2e673", "b3340bfccfdff55da7801fdcd1317e49065b60908eabb0fe6f19dad610d69ace", "e5f6ec547fa88e631679f8e64aa9799e9bc37800ea3abb80135360095230bb5e" },
+            new[] { "b0c6a8b43283b23614c14796477dda98773210be89d8d1cc932d1484c5274fcc", "586693b0c2e0372c48626c1c84ae3d578b0ef4bce36d26434072749091376b40", "d6bda787efcbd4ff82623cf22659abee5b40c9f3b80112117a0b3408f88a2d59" },
+            new[] { "78b85c0b1ad3aabdfcb09aacef0215890b93e54be5cd0d248ccd31174db78378", "f917da0335383cd070ebfcd0c5fd69efcc8b1a426958865d5a97cb37f65cba6b", "0406acf0f3530e37f72ad1566ea4491fc7f982f5eb4cd4cffe70baaade67a91b" },
+            new[] { "2e82a019d856b823f2ad13f952a059c0e1244b44617305c93fa136a695817241", "bee595135da4caffd0eb71271cee785d95f78e5c18c6fff10c1fe6d27fd88bc9", "45583bec8bdf09cc7dcde478748ed824636ac39f1f408955fcc990bbc8aed650" },
+            new[] { "31c3fee7928cb59dce0fd24f7592542fd0493aa59af99224e777fb36c1c626f4", "3080094b560276667af5737a3a0188e7fc0add26f0931332439dec502f133663", "0568a1648ea43314205d93a4faa81a251f40d2c8a714d73a8e8ac13b12a83e10" },
+            new[] { "2ea6550fe2ef98c6787aeb57e424a7b0ab79c3575e80b677fb7bc515f6eca0f3", "4a03ee8f93f14ce54823fd16dbcca8b494df717e49b97014a6846c9962d16d24", "e02268fa77bc2af9b769b61a9841299f82347684c003fdc15ce735cacad0d359" },
+            new[] { "72614f274ee67b717068d5a9b1472599cbca39c6f3b55ba86a609c06b2b8b47d", "5ae5c95091a09646a9216c390f9abbd5535149bd8814f1dfdf6782bac41d81a6", "c2de4126e67bbd0d4b6ee73f670a1c445ac5e68270436604dd1538211fb8330b" },
+            new[] { "4ac4ec91410bed50a96b90179d5f7fa57662fff3c0483b7c48e77dfc67d122f3", "bcd936301511299046ba4db00653fc8b3c5cda3e963be25fafe0200b3de35b71", "64a4749e143ee6cbbe14e8057fe508660d08cdfe5278e007442e7cfb202f7514" },
+            new[] { "9a0c0b66f7d869b3ea0b66a31e63fc16aa4fd39e10687b7659edf5f297ca698a", "b50fe9c9c7b7ec491df486fc7e498a70c1be253664061ccea737b8af53796d8d", "79151b9ebf1451cad9a2ea978d78700ab95c6ff6a2a3f8b4987b1cb16575352d" },
+            new[] { "3a4a85517fef531ffee6504a7df85af06c67ff60ed128c67fdef175ee7865fa8", "b57d1d31f1f4fbf77fc2018c9c9e616ce8a77473e27b7055f40858bd56ed02c6", "bb997967990d8f7806e843d9449eb998d527afe411fdf19ecd54cea7c6c1c845" },
+            new[] { "6318d4b414f05b2e04969c83c3bccc8b4401a0d3a9d62c2c4693d3b44f7d4606", "effc959ca6bedb80edf918481c60b749ac718a5b6d804b7c3d5f07f9dab5f489", "49464a01f2f6c33945388d5ddd7af11dde82dd7c01c935e5eb2512474f94645b" },
+            new[] { "1a839955c8be9fe1a8438d8253996114efe8b9de63ac54eabf6447ba27e61bc2", "eec0809c91efb99133fab2966fc6e932f2a6488f989ee52ee6a6bb7434c0f94d", "c3b24c4aa52aeaf4b4f7dabe4a155dee00d66e69d73c928076c8abba95d04934" },
+            new[] { "a1f82654eb15af1b4946290513151d63df05b218bad773dbcd23cb81db8ace09", "70699625c0da4f669923aebc3b4d259b123a6ad63da94dfb69598dbb733c4e7d", "6f6e549d115a607b7b66c74ff0500f2de3024cebcdb902f848ec6432e1cd690d" },
+            new[] { "3aa8375851866e27bd7daec0b55998d2e4d697d54be6ae006748c687d8315345", "108c5e121084c1867bf456f07119f7f28f42116619a222db0496b8370c21a567", "6b50b920322a1cb17801039a409f1145167a1c7246e6661b1e4ad798d78d9660" },
+            new[] { "99eba2d6607fc1b80fbc56f8bed6503851002ed3aa459bf214b4a9286334dbfb", "c28a5bd6f61b67e0157bfe261bec4ca6be499bce911920846057bd6b407c4b93", "9cece984919c8e25fb8fec4c8086836b3dfda5309f86b4b29a1def62ed112612" },
+            new[] { "a2771dd61febf3b46d2211b577387cbcafeeaf7836e9a9a989deb09df48085f5", "6cc3899cdd6ac2912dd40b940cebd7103612d78d76618e963bb292d445e8701d", "15906d0070def87885cd7ea074771941fa13b3fb3fa5656d68e8bc1813022e01" },
+            new[] { "12b46454f57f3697bd2d01f59274113a24c334c4e5e1341e07dbf3d3b987da7c", "73c5543b816e8d1567543a447492db0ad2f033541309d5dfcda1beec5dab39c6", "6577e665884a404637dff6e7c4cbf45858e09d374ec9353c1e1f9db5a741b935" },
+            new[] { "fc3b9bbf916c7900409e58471d92abfc24d7c0cf48d139e3b28a5e4a87d299bc", "0c9f0ea79f1979ea6d4a4a4119c8c4178f6542f2608ddc313db7c36fd2ffda5c", "e3e0e0da2fead4bff4422b0c6bc65acffabd0f8484dd82007b8e278d6ae1e461" },
+            new[] { "c4d7d2a553ab4f5e7fea52ff72fbd688a39190c97e0e658f53e711458cbbb584", "10630075aab0e7c508a96f604921789030343558c70e03e51de0bba2caa3a09b", "c4dfc59d7708198fdd3dc4d3772a8b92f141812d934cc8feb3e2a5425c1eb108" },
+            new[] { "d5f6bab368256d5dcd593f4537e5ded0ef34870fe473f3ad086775dd2adc9ee2", "235418ac569a5814557e35d1f5ca3882502640ea9c16458770283290985eed76", "9a088d46b7f6f5a1970fa731ed0ed7ddd98180066ebbc5eb97cac8941ffdc951" },
+            new[] { "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "0900000000000000000000000000000000000000000000000000000000000000", "847c0d2c375234f365e660955187a3735a0f7613d1609d3a6a4d8c53aeaa5a22" },
+            new[] { "0000000000000000000000000000000000000000000000000000000000000000", "0900000000000000000000000000000000000000000000000000000000000000", "2fe57da347cd62431528daac5fbb290730fff684afc4cfc2ed90995f58cb3b74" },
+            new[] { "f800000000000000000000000000000000000000000000000000000000000040", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "aaa7433bd6d8f8b141eef9e5f264d6431f601cecf7d5da1cf90187e79cb74911" },
+            new[] { "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "96186d56afdbfeda62f0d07168fa8b142b3d8530e9705fd818cfd33591ea927f" },
+            new[] { "0100000000000000000000000000000000000000000000000000000000000000", "0700000000000000000000000000000000000000000000000000000000000000", "8a17e54ab25fe35ce53fd8a6bb59860fc722620f8570aeb0dabdd6dd9dc8ae68" },
+        };
+        [Test]
+        public void MatchesOpenSsl_OnRandomAndStructuredInputs()
+        {
+            foreach (string[] v in OpenSslVectors)
+            {
+                string expected = v[2];
+                byte[] actual = Curve25519.ScalarMult(H(v[0]), H(v[1]));
+                Assert.AreEqual(expected, X(actual), "scalar " + v[0] + " u " + v[1]);
+            }
+        }
+
+        private static readonly string[] LowOrderPoints =
+        {
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0100000000000000000000000000000000000000000000000000000000000000",
+            "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+            "5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157",
+            "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+            "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+            "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+        };
+
+        [Test]
+        public void LowOrderPoints_GiveNoSharedSecret()
+        {
+            byte[] priv = H("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4");
+            foreach (string u in LowOrderPoints)
+            {
+                Assert.IsFalse(Curve25519.TryAgree(priv, H(u), out byte[] shared), "low-order point " + u);
+                Assert.IsNull(shared);
+            }
+        }
+
+        [Test]
+        public void BadLengths_AreRefused()
+        {
+            byte[] ok = new byte[32];
+            ok[0] = 9;
+            Assert.Throws<ArgumentException>(() => Curve25519.ScalarMult(new byte[31], ok));
+            Assert.Throws<ArgumentException>(() => Curve25519.ScalarMult(ok, new byte[33]));
+            Assert.Throws<ArgumentException>(() => Curve25519.ScalarMult(null, ok));
+            Assert.IsFalse(Curve25519.TryAgree(new byte[16], ok, out _));
+            Assert.IsFalse(Curve25519.TryAgree(ok, null, out _));
+        }
+
+        [Test]
+        public void GeneratedKeyPairs_AgreeBothWays_AndDifferEveryTime()
+        {
+            var rng = new DeterministicRandom("curve25519-test");
+            KeyPair a = Curve25519.GenerateKeyPair(rng);
+            KeyPair b = Curve25519.GenerateKeyPair(rng);
+            Assert.AreNotEqual(X(a.Public), X(b.Public));
+            Assert.IsTrue(Curve25519.TryAgree(a.Private, b.Public, out byte[] s1));
+            Assert.IsTrue(Curve25519.TryAgree(b.Private, a.Public, out byte[] s2));
+            Assert.AreEqual(X(s1), X(s2));
+            KeyPair again = KeyPair.FromPrivate(a.Private);
+            Assert.AreEqual(X(a.Public), X(again.Public));
+            Assert.AreNotEqual(X(Curve25519.GenerateKeyPair().Public), X(Curve25519.GenerateKeyPair().Public), "the system generator never repeats");
+        }
+
+        [Test]
+        public void TheTopBitOfAPublicKey_IsIgnored_AsTheRfcSays()
+        {
+            byte[] priv = H("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+            byte[] pub = H("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");
+            byte[] flipped = (byte[])pub.Clone();
+            flipped[31] ^= 0x80;
+            Assert.AreEqual(X(Curve25519.ScalarMult(priv, pub)), X(Curve25519.ScalarMult(priv, flipped)));
+        }
+
+        [Test]
+        public void DeterministicRandom_RepeatsForTheSameSeed_AndDiffersForAnother()
+        {
+            var a = new DeterministicRandom("seed");
+            var b = new DeterministicRandom("seed");
+            var c = new DeterministicRandom("other");
+            byte[] x = new byte[77], y = new byte[77], z = new byte[77];
+            a.GetBytes(x);
+            b.GetBytes(y);
+            c.GetBytes(z);
+            Assert.AreEqual(X(x), X(y));
+            Assert.AreNotEqual(X(x), X(z));
+            a.GetBytes(x);
+            Assert.AreNotEqual(X(x), X(y), "the stream moves on");
+        }
+    }
+}
+#endif

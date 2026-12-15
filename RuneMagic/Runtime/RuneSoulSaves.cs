@@ -14,6 +14,8 @@ namespace RuneMagic
     /// <item>A player new to the world starts with a fresh soul (full Soul Integrity).</item>
     /// <item>Players that are not rune users get no record; a rune user who changed class keeps theirs, dormant.</item>
     /// <item>Each world keeps its own (single player never reaches the online world). A client keeps nothing.</item>
+    /// <item>With a character database running (<see cref="GameNet.PersistenceHooks.ServerManaged"/>) this world file is NOT used: the soul is the "runes" section of the character's own record
+    /// (<see cref="CaptureForRecord"/> / <see cref="RestoreFromRecord"/>), so it travels with the character and there is ONE source of truth.</item>
     /// </list>
     /// </summary>
     public static class RuneSoulSaves
@@ -63,8 +65,8 @@ namespace RuneMagic
         /// <summary>A rune user's soul started where the rules run: it comes back once its player is known.</summary>
         internal static void Track(RuneSoul soul)
         {
-            if (!Enabled || !Application.isPlaying || soul == null || tracked.ContainsKey(soul))
-                return;
+            if (!Enabled || GameNet.PersistenceHooks.ServerManaged || !Application.isPlaying || soul == null || tracked.ContainsKey(soul))
+                return; // (with a character database the record keeps the soul, not this store)
             if (runner == null)
             {
                 var go = new GameObject("[Rune Soul Saves]") { hideFlags = HideFlags.HideInHierarchy };
@@ -91,6 +93,11 @@ namespace RuneMagic
         /// <summary>The soul changed: the world is written in a moment.</summary>
         internal static void Changed(RuneSoul soul)
         {
+            if (GameNet.PersistenceHooks.ServerManaged)
+            {
+                if (soul != null) GameNet.PersistenceHooks.NotifyChanged(soul.Entity); // the character's record is stored in a moment
+                return;
+            }
             if (soul != null && tracked.TryGetValue(soul, out Tracked t) && t.restored)
                 WorldStore.MarkDirty();
         }
@@ -110,6 +117,56 @@ namespace RuneMagic
         {
             Dictionary<string, Record> all = Records();
             return all != null && !string.IsNullOrEmpty(key) && all.TryGetValue(key, out Record r) && r.soul != null ? r.soul.ToJson() : null;
+        }
+
+        // ---------------------------------------------------------------- the character record's part (a character database is running)
+        /// <summary>
+        /// The text of the "runes" section: the soul's state as JSON. Null when this player has no soul worth keeping (not a rune user, and nothing was ever restored into it): the stored section is left as it is. A rune user
+        /// who changed class keeps theirs, dormant (decision D15), exactly as the world file did.
+        /// </summary>
+        public static string CaptureForRecord(RuneSoul soul)
+        {
+            if (soul == null || !soul.IsAuthority || !soul.HasRecordState)
+                return null;
+            RuneSoulState state = soul.StateForSave;
+            if (state == null)
+                return null;
+            state.EnsureLists();
+            return state.ToJson();
+        }
+
+        /// <summary>
+        /// Puts a record's "runes" section into the soul. Empty or missing = a new character: a fresh soul (full Soul Integrity). A section that is not well-formed JSON within the limits the pure check sets (a damaged record, one written
+        /// by a node that should not have) is NOT parsed: the soul starts fresh and false is returned (the caller logs it). Either way the soul is marked "back from the record", which is what lets its grimoire be given (see
+        /// <see cref="RuneSoul"/>). Never throws.
+        /// </summary>
+        public static bool RestoreFromRecord(RuneSoul soul, string json)
+        {
+            if (soul == null)
+                return true;
+            bool ok = true;
+            RuneSoulState state = null;
+            try
+            {
+                if (!string.IsNullOrEmpty(json))
+                {
+                    if (GameNet.Persistence.SectionLimits.Accepts(GameNet.Persistence.GameSections.Runes, json, out string problem))
+                        state = RuneSoulState.FromJson(json);
+                    else
+                    {
+                        Debug.LogWarning($"[Rune Magic] The kept soul of this character is not usable ({problem}): it starts fresh.");
+                        ok = false;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[Rune Magic] The kept soul of this character failed to load ({e.Message}): it starts fresh.");
+                state = null;
+                ok = false;
+            }
+            soul.RestoreFromRecord(state);
+            return ok;
         }
 
         // ---------------------------------------------------------------- the world's part

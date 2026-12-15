@@ -5,6 +5,7 @@ using System.Text;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
+using GameNet.Security;
 using UnityEngine;
 
 namespace GameNet
@@ -36,6 +37,17 @@ namespace GameNet
 
         private const int MaxRequestLength = 16 * 1024;
         private const byte InnViewData = 0, RealtorViewData = 1, ReplyData = 2;
+        /// <summary>Clients whose limiter state is kept (the least recently used are forgotten; a client that left is forgotten at once besides).</summary>
+        private const int MaxTrackedClients = 256;
+        /// <summary>Clients whose last access summary is kept: a client that cannot be kept is simply sent its summary again at the next sweep (nothing ever clears itself).</summary>
+        private const int MaxSentAccess = 4096;
+
+        /// <summary>
+        /// A housing request (renting, an order, a renewal, a deposit, a claim, letting someone in, or just the window's view): the housing window sends ONE at a time and waits for the answer (HousingUI.cs:1242-1246,
+        /// 1372), refreshes by itself every 20 s (HousingUI.cs:1159, 1344) and after each answer - about two a second at the very most. The guard allows about three times that sustained and two to three seconds
+        /// of it as a burst; the finer per-client rule (Request Interval, below) still answers "Not so fast." to a client that is only slightly over. Requests are JSON of at most <see cref="MaxRequestLength"/> characters.
+        /// </summary>
+        private static readonly RpcId RequestRpc = NetRpcGuard.Define("housing.request", burst: 10, perSecond: 6, maxPayloadBytes: MaxRequestLength);
 
         [Tooltip("Seconds a client's requests must be apart on average (a few may come at once).")]
         [SerializeField, Range(0.02f, 2f)] private float requestInterval = 0.2f;
@@ -45,19 +57,21 @@ namespace GameNet
         /// <summary>Every lockable door's state, by id (doors under a NetInteractable replicate themselves too).</summary>
         private readonly SyncDictionary<string, bool> doors = new SyncDictionary<string, bool>();
 
-        // Server (by client id; forgotten when the client leaves)
-        private readonly Dictionary<int, (float tokens, float at)> tokens = new Dictionary<int, (float, float)>();
-        private readonly Dictionary<int, float> nextRefusal = new Dictionary<int, float>();
+        // Server (by client id; bounded, and forgotten when the client leaves)
+        /// <summary>Requests: a burst of 6, then one per Request Interval.</summary>
+        private KeyedRateLimiter<int> requestLimiter;
+        /// <summary>"Not so fast." is answered once a second at most.</summary>
+        private KeyedRateLimiter<int> refusalLimiter;
         /// <summary>What each client was last sent of its access (see <see cref="SendAccess"/>).</summary>
         private readonly Dictionary<int, SentAccess> sentAccess = new Dictionary<int, SentAccess>();
         private readonly AccessIndex accessIndex = new AccessIndex();
         private NetSession session;
         /// <summary>Clients with a housing window open: whether it shows their own housing, and (own) until when it counts as open.</summary>
-        private readonly Dictionary<int, (bool own, float until)> watching = new Dictionary<int, (bool, float)>();
+        private readonly Dictionary<int, (bool own, double until)> watching = new Dictionary<int, (bool, double)>();
         /// <summary>Real seconds an own-housing window counts as open after its last request (it asks every 20 s while open).</summary>
         private const float OwnWatchSeconds = 45f;
         private bool booksChanged;
-        private float nextAccessCheck, nextViews;
+        private double nextAccessCheck, nextViews;
         private int transfer;
 
         // Client
@@ -74,6 +88,7 @@ namespace GameNet
         {
             base.OnStartServer();
             Instance = this;
+            EnsureLimiters();
             HousingDirector.BooksChanged += OnBooksChanged;
             HousingDirector.AccessChanged += OnAccessChanged;
             LockableDoor.AnyStateChanged += OnDoor;
@@ -96,12 +111,19 @@ namespace GameNet
             session = null;
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
             UnityEngine.SceneManagement.SceneManager.sceneUnloaded -= OnSceneUnloaded;
-            tokens.Clear();
-            nextRefusal.Clear();
+            requestLimiter = refusalLimiter = null;
             sentAccess.Clear();
             watching.Clear();
             accessIndex.Clear();
             if (Instance == this) Instance = null;
+        }
+
+        /// <summary>The limiters, made once the Request Interval is known (the server started).</summary>
+        private void EnsureLimiters()
+        {
+            if (requestLimiter != null) return;
+            requestLimiter = new KeyedRateLimiter<int>(6, 1.0 / Mathf.Max(0.02f, requestInterval), MaxTrackedClients, MonotonicClock.Source);
+            refusalLimiter = new KeyedRateLimiter<int>(1, 1.0, MaxTrackedClients, MonotonicClock.Source);
         }
 
         public override void OnStartClient()
@@ -145,8 +167,8 @@ namespace GameNet
         {
             if (conn == null) return;
             int id = conn.ClientId;
-            tokens.Remove(id);
-            nextRefusal.Remove(id);
+            requestLimiter?.Remove(id);
+            refusalLimiter?.Remove(id);
             sentAccess.Remove(id);
             watching.Remove(id);
         }
@@ -220,54 +242,59 @@ namespace GameNet
         }
 
         // ------------------------------------------------------------------ server: requests
-        private bool TakeToken(NetworkConnection conn)
+        /// <summary>A request from its JSON (false when it is unreadable or empty).</summary>
+        private static bool TryRead(string json, out HousingRequest request)
         {
-            float now = Time.unscaledTime;
-            const float burst = 6f;
-            float rate = 1f / Mathf.Max(0.02f, requestInterval);
-            if (!tokens.TryGetValue(conn.ClientId, out (float tokens, float at) b))
-            {
-                if (tokens.Count > 512) tokens.Clear();
-                b = (burst, now);
-            }
-            b.tokens = Mathf.Min(burst, b.tokens + (now - b.at) * rate);
-            b.at = now;
-            bool ok = b.tokens >= 1f;
-            if (ok) b.tokens -= 1f;
-            tokens[conn.ClientId] = b;
-            return ok;
+            request = null;
+            try { request = JsonUtility.FromJson<HousingRequest>(json); }
+            catch (Exception) { request = null; }
+            return request != null;
         }
 
         [ServerRpc(RequireOwnership = false)]
         private void ServerRequest(string json, NetworkConnection conn = null)
         {
-            if (conn == null || !conn.IsActive || conn.IsLocalClient) return;
+            if (!NetRpcGuard.Enter(conn, RequestRpc, json != null ? json.Length : 0))
+                return;
+            if (conn.IsLocalClient) return;
             CombatEntity player = NetObjects.PlayerOf(conn);
             if (player == null) return;
             if (string.IsNullOrEmpty(json) || json.Length > MaxRequestLength) return;
-            HousingRequest r;
-            try { r = JsonUtility.FromJson<HousingRequest>(json); }
-            catch (Exception) { return; }
-            if (r == null) return;
-            if (!TakeToken(conn))
+            EnsureLimiters();
+            if (!requestLimiter.TryTake(conn.ClientId))
             {
-                // A window sends one request at a time: only a flood gets here. Answered once a second at most.
-                float now = Time.unscaledTime;
-                if (!nextRefusal.TryGetValue(conn.ClientId, out float at) || now >= at)
-                {
-                    nextRefusal[conn.ClientId] = now + 1f;
-                    SendReply(conn, new HousingReply { seq = r.seq, ok = false, message = "Not so fast." });
-                }
+                // A window sends one request at a time: only a flood gets here. Answered once a second at most, and only then is the request read (for its number); the rest is dropped unread.
+                if (refusalLimiter.TryTake(conn.ClientId) && TryRead(json, out HousingRequest flood))
+                    SendReply(conn, new HousingReply { seq = flood.seq, ok = false, message = "Not so fast." });
                 return;
             }
+            if (!TryRead(json, out HousingRequest r)) return;
             Clip(r);
             // Where the player stands is the server's own: their open session with an innkeeper or a realtor in range.
             HousingDesk desk = HousingDesks.Of(player);
             HousingReply reply = HousingService.Handle(player, r, desk);
             SendReply(conn, reply);
             SendView(conn, player, desk, r.own);
-            watching[conn.ClientId] = (r.own, Time.unscaledTime + OwnWatchSeconds);
+            watching[conn.ClientId] = (r.own, Time.unscaledTimeAsDouble + OwnWatchSeconds);
             SendAccess(conn, player); // what the request changed for them
+        }
+
+        /// <summary>
+        /// Is <paramref name="id"/> the network id of a spawned player (an object id plus one, as <c>PlayerIds</c> names them)? Integer compares only: an id a client invented costs no component lookups, and the
+        /// rules' own lookup of an id nobody has (which scans every player) is never reached with it. A player that is found is made known to <c>PlayerIds</c> (idempotent), so the rules find it by id at once.
+        /// </summary>
+        private static bool IsPlayerId(int id)
+        {
+            if (id <= 0 || id >= HubWorld.PlayerIds.LocalIdBase) return false;
+            IReadOnlyList<NetPlayer> all = NetPlayer.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                NetPlayer p = all[i];
+                if (p == null || p.NetworkObject == null || p.NetworkObject.ObjectId + 1 != id) continue;
+                if (p.Entity != null) HubWorld.PlayerIds.Of(p.Entity);
+                return true;
+            }
+            return false;
         }
 
         /// <summary>Bounds every text and list of a request (the rules check everything else).</summary>
@@ -283,6 +310,8 @@ namespace GameNet
             for (int i = 0; i < r.houses.Count; i++) r.houses[i] = Cut(r.houses[i], 64);
             if (float.IsNaN(r.protection) || float.IsInfinity(r.protection)) r.protection = 0f;
             r.nights = Mathf.Clamp(r.nights, 0, 10000);
+            // The player a request names (letting someone in) is named by network id: an id no spawned player has is 0 (nobody) before the rules see it, so they answer "They must stand next to you." at once.
+            if (!IsPlayerId(r.playerId)) r.playerId = 0;
         }
 
         private static string Cut(string s, int max) => string.IsNullOrEmpty(s) ? "" : s.Length > max ? s.Substring(0, max) : s;
@@ -298,10 +327,16 @@ namespace GameNet
             else SendText(conn, RealtorViewData, JsonUtility.ToJson(HousingService.RealtorViewFor(player, desk.realtor)));
         }
 
+        /// <summary>
+        /// Sends text in parts to one client. A connection over its output budget (<see cref="NetPayloadBudget"/>) gets nothing: the reply is dropped, never queued (a window that gets no answer asks again, and a request
+        /// it already made is remembered by its id, so asking again never does it twice).
+        /// </summary>
         private void SendText(NetworkConnection conn, byte kind, string text)
         {
             if (conn == null || !conn.IsActive) return;
-            List<byte[]> list = NetPayload.Split(NetPayload.Pack(text ?? ""));
+            byte[] packed = NetPayload.Pack(text ?? "");
+            if (!NetPayloadBudget.TrySpend(conn, packed.Length)) return;
+            List<byte[]> list = NetPayload.Split(packed);
             int id = ++transfer;
             for (int i = 0; i < list.Count; i++) TargetData(conn, kind, id, (short)i, (short)list.Count, list[i]);
         }
@@ -322,12 +357,12 @@ namespace GameNet
         private void Update()
         {
             if (!IsServerInitialized) return;
-            float now = Time.unscaledTime;
+            double now = Time.unscaledTimeAsDouble;
             bool sweep = now >= nextAccessCheck;
             if (booksChanged && now >= nextViews)
             {
                 booksChanged = false;
-                nextViews = now + 0.5f;
+                nextViews = now + 0.5;
                 RefreshWatchers();
                 sweep = true; // what the change did to everyone's access goes out with it
             }
@@ -347,12 +382,12 @@ namespace GameNet
         private void RefreshWatchers()
         {
             if (watching.Count == 0) return;
-            float now = Time.unscaledTime;
+            double now = Time.unscaledTimeAsDouble;
             var gone = new List<int>();
             var live = new HashSet<int>();
             foreach (NetworkConnection c in Connections())
             {
-                if (!watching.TryGetValue(c.ClientId, out (bool own, float until) w)) continue;
+                if (!watching.TryGetValue(c.ClientId, out (bool own, double until) w)) continue;
                 live.Add(c.ClientId);
                 CombatEntity p = NetObjects.PlayerOf(c);
                 HousingDesk desk = p != null && !w.own ? HousingDesks.Of(p) : default;
@@ -406,9 +441,12 @@ namespace GameNet
             var sig = new StringBuilder();
             foreach (KeyValuePair<string, int> kv in mine) sig.Append(kv.Key).Append('=').Append(kv.Value).Append(';');
             var sent = new SentAccess { build = accessIndex.Build, key = key, places = sig.ToString(), vacantBuild = accessIndex.VacantBuild };
-            if (sentAccess.Count > 4096) sentAccess.Clear(); // (clients that left are forgotten anyway)
-            sentAccess[conn.ClientId] = sent;
-            if (known && last.places == sent.places && last.vacantBuild == sent.vacantBuild) return;
+            bool unchanged = known && last.places == sent.places && last.vacantBuild == sent.vacantBuild;
+            // A summary is a few hundred bytes (the houses nobody rents in a big city are more): over its output budget it is not marked as sent, so it is tried again at the next sweep.
+            if (!unchanged && !NetPayloadBudget.TrySpend(conn, mine.Count * 40 + accessIndex.Vacant.Length * 32)) return;
+            // Clients that left are forgotten at once; one that cannot be kept (a table that is full is never cleared) is simply sent its summary again at the next sweep.
+            if (known || sentAccess.Count < MaxSentAccess) sentAccess[conn.ClientId] = sent;
+            if (unchanged) return;
             var places = new string[mine.Count];
             var access = new int[mine.Count];
             for (int i = 0; i < mine.Count; i++)

@@ -24,6 +24,7 @@ public static partial class CraftDefaults
         if (db == null)
             return;
         db.settings = new CraftSimulationSettings();
+        db.meals = new CraftMealSettings();
         db.content = Content();
     }
 

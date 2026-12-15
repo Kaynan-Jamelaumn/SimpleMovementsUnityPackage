@@ -186,6 +186,23 @@ public sealed class MerchantInventory
     }
 
     /// <summary>
+    /// Puts back units a purchase took from <paramref name="slot"/> (the purchase was not stored, see MerchantTransactions): into the same line when it is still listed, else as a bought-back line (a sold-back
+    /// line that was emptied has left the list).
+    /// </summary>
+    public void Return(MerchantStockSlot slot, int amount, int maxBuybackSlots)
+    {
+        if (slot == null || amount <= 0 || slot.Unlimited || slot.Item == null)
+            return;
+        if (slots.Contains(slot))
+        {
+            slot.Quantity += amount;
+            Changed?.Invoke();
+            return;
+        }
+        AddBought(slot.Item, amount, maxBuybackSlots);
+    }
+
+    /// <summary>
     /// Items the player sold: added to the slot of the same configured item when there is one (limited stock), else to a
     /// buy-back slot. <paramref name="maxBuybackSlots"/> limits how many different sold items are kept (oldest go first).
     /// </summary>

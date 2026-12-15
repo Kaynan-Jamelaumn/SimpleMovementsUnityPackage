@@ -44,8 +44,11 @@ public class DownedRules
     [Header("Giving up")]
     [Tooltip("The unconscious player may give up and die at once (button on the screen or the Give Up input).")]
     public bool allowGiveUp = true;
-    [Tooltip("Seconds the Give Up input must be held (avoids accidents).")]
-    [Min(0f)] public float giveUpHoldSeconds = 1.5f;
+    [Tooltip("Seconds the Give Up input must be held (avoids accidents). At least 0.25: the call goes to the server each time the hold completes, and the server's gate allows a few a second.")]
+    [Min(MinGiveUpHoldSeconds)] public float giveUpHoldSeconds = 1.5f;
+
+    /// <summary>The least the Give Up input is held, whatever is set: at 0 the request would go out every frame while the key is down.</summary>
+    public const float MinGiveUpHoldSeconds = 0.25f;
 
     public DownedRules Clone() => (DownedRules)MemberwiseClone();
 }
@@ -423,7 +426,7 @@ public class Unconsciousness : MonoBehaviour, IInteractable
                 if (giveUpInput != null && giveUpInput.Held)
                 {
                     giveUpHeld += Time.deltaTime;
-                    if (giveUpHeld >= Rules.giveUpHoldSeconds)
+                    if (giveUpHeld >= Mathf.Max(DownedRules.MinGiveUpHoldSeconds, Rules.giveUpHoldSeconds))
                     {
                         giveUpHeld = 0f;
                         GiveUp();
@@ -441,7 +444,7 @@ public class Unconsciousness : MonoBehaviour, IInteractable
     }
 
     /// <summary>Fraction (0-1) of the Give Up hold done (the screen shows it).</summary>
-    public float GiveUpProgress => Rules.giveUpHoldSeconds > 0f ? Mathf.Clamp01(giveUpHeld / Rules.giveUpHoldSeconds) : 0f;
+    public float GiveUpProgress => Mathf.Clamp01(giveUpHeld / Mathf.Max(DownedRules.MinGiveUpHoldSeconds, Rules.giveUpHoldSeconds));
 
     /// <summary>The key of the Give Up input ("X").</summary>
     /// <summary>

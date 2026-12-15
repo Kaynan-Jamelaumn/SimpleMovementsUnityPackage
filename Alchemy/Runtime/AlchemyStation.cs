@@ -493,6 +493,13 @@ public class AlchemyStation : MonoBehaviour, IInteractable
             reason = "This station is not set up for multiplayer (it needs a NetAlchemyStation): only the host can brew here.";
             return false;
         }
+        // With a character database the brew's own file and the character record cannot be put in order yet (a crash between the two writes could double or lose an item): refused unless the operator accepted that.
+        string unordered = GameNet.PersistenceHooks.UnorderedFlow(player);
+        if (unordered != null)
+        {
+            reason = unordered;
+            return false;
+        }
         switch (request.kind)
         {
             case AlchemyRequestKind.AddItem:

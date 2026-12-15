@@ -409,6 +409,22 @@ namespace SimpleMovements.Validation
                     if (t != null && nob.GetComponent(t) == null)
                         missing.Add(t.Name);
                 }
+                GameObject world = nob.gameObject;
+                Type loginType = GameNet.EditorTools.NetworkSetupMenu.FindType("GameNet.NetLogin");
+                FishNet.Observing.NetworkObserver observer = world.GetComponent<FishNet.Observing.NetworkObserver>();
+                bool loginHere = loginType != null && world.GetComponent(loginType) != null;
+                bool observedByAll = observer != null && GameNet.EditorTools.NetworkSetupMenu.WorldObserverIgnoresManager(observer);
+                if (loginHere || observedByAll)
+                {
+                    issues.Add(new ValidationIssue(IssueSeverity.Error, "Network",
+                        "The Network World is observed by connections that have not logged in" + (loginHere ? " (the login relay is on it)" : " (its observer ignores the realm rule)") +
+                        ": a stranger holding a socket open would receive every party, duel and door lock. The login relay belongs on its own 'Network Login' object.", world, Where(nob))
+                        .WithFix("Give the login relay its own object", () =>
+                        {
+                            var done = GameNet.EditorTools.NetworkSetupMenu.EnsureRelayLayout(world.scene, world);
+                            return done.Count > 0;
+                        }));
+                }
                 if (missing.Count == 0)
                     continue;
                 GameObject go = nob.gameObject;

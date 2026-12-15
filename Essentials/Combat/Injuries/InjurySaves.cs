@@ -18,6 +18,8 @@ using UnityEngine;
 /// <item>A character that leaves dead, when a respawn starts healthy (Clear On Respawn), keeps nothing.</item>
 /// </list>
 /// A client keeps nothing: the server's state is the truth. Each world keeps its own.
+/// <para>When a character database is running (<see cref="GameNet.PersistenceHooks.ServerManaged"/>) this world file is NOT used at all: the injuries are a section of the character's own record
+/// ("injuries", see <see cref="CaptureForRecord"/> / <see cref="RestoreFromRecord"/>), so they travel with the character between servers and there is ONE source of truth.</para>
 /// </summary>
 public static class InjurySaves
 {
@@ -77,8 +79,8 @@ public static class InjurySaves
     /// <summary>A controller started (called by <see cref="InjuryController"/>): its kept state comes back once its player is known.</summary>
     internal static void Track(InjuryController controller)
     {
-        if (!Enabled || !Application.isPlaying || controller == null || tracked.ContainsKey(controller))
-            return;
+        if (!Enabled || GameNet.PersistenceHooks.ServerManaged || !Application.isPlaying || controller == null || tracked.ContainsKey(controller))
+            return; // (with a character database the record keeps the injuries, not this store)
         if (runner == null)
         {
             var go = new GameObject("[Injury Saves]") { hideFlags = HideFlags.HideInHierarchy };
@@ -106,6 +108,13 @@ public static class InjurySaves
     /// </summary>
     internal static void Touch(InjuryController controller, bool now)
     {
+        if (GameNet.PersistenceHooks.ServerManaged)
+        {
+            // the character's record keeps them: something that matters is stored in a moment, healing is stored by the autosave
+            if (now && controller != null && controller.RulesHere)
+                GameNet.PersistenceHooks.NotifyChanged(controller.Entity);
+            return;
+        }
         if (tracked.Count == 0 || controller == null || !tracked.TryGetValue(controller, out Tracked t) || !t.restored)
             return;
         t.dirty = true;
@@ -131,6 +140,62 @@ public static class InjurySaves
     /// <summary>Is this controller's state kept (its player has a key and the kept state came back)?</summary>
     public static bool IsKept(InjuryController controller) =>
         controller != null && tracked.TryGetValue(controller, out Tracked t) && t.restored;
+
+    // ---------------------------------------------------------------- the character record's part (a character database is running)
+    /// <summary>The largest injury state the record keeps (the pure shape check refuses more).</summary>
+    public const int MaxRecordBytes = GameNet.Persistence.SectionLimits.MaxInjuryBytes;
+
+    /// <summary>
+    /// The text of the "injuries" section for this controller: base64 of <see cref="InjuryController.CaptureSave"/>; <c>""</c> when there is nothing to keep (healthy, or dead where a respawn starts healthy: the stored state is then
+    /// cleared too); null when the settings keep nothing between sessions or the state is too big to store (the stored state is left as it is).
+    /// </summary>
+    public static string CaptureForRecord(InjuryController controller)
+    {
+        if (controller == null || !controller.RulesHere)
+            return null;
+        InjurySettings s = controller.Settings;
+        if (!s.enabled || !s.keepBetweenSessions)
+            return null;
+        CombatEntity player = controller.Entity;
+        if (!controller.HasLastingState || (player != null && player.IsDead && s.clearOnRespawn))
+            return "";
+        return GameNet.Persistence.SectionBytes.Encode(controller.CaptureSave(), MaxRecordBytes);
+    }
+
+    /// <summary>
+    /// Puts a record's "injuries" section back. Empty = nothing to restore (a new or healthy character). A section that is not the shape the game writes (a damaged record, one written by a node that should not have) is NOT parsed: the
+    /// character starts healthy and false is returned (the caller logs it). Never throws.
+    /// </summary>
+    public static bool RestoreFromRecord(InjuryController controller, string text)
+    {
+        if (controller == null || !controller.RulesHere)
+            return true;
+        if (string.IsNullOrEmpty(text))
+            return true;
+        try
+        {
+            if (!GameNet.Persistence.SectionLimits.Accepts(GameNet.Persistence.GameSections.Injuries, text, out string problem))
+            {
+                Debug.LogWarning($"[Injuries] The kept injuries of this character are not usable ({problem}): it starts healthy.");
+                controller.HealAll(true);
+                return false;
+            }
+            byte[] bytes = Convert.FromBase64String(text);
+            if (!controller.RestoreSave(bytes))
+            {
+                Debug.LogWarning("[Injuries] The kept injuries of this character could not be read: it starts healthy.");
+                controller.HealAll(true);
+                return false;
+            }
+            return true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[Injuries] The kept injuries of this character failed to load ({e.Message}): it starts healthy.");
+            try { controller.HealAll(true); } catch (Exception) { }
+            return false;
+        }
+    }
 
     // ---------------------------------------------------------------- the world's part
     private static Dictionary<string, Record> Records()

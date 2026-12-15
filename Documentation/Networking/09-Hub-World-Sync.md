@@ -150,7 +150,7 @@ equivalent call) while a session runs. Until then a dedicated server streams aro
 
 | Object | Components |
 |---|---|
-| "Network World" (Bootstrap scene, NetworkObject observed by everyone) | `NetHubWorld`, `NetDuels` |
+| "Network World" (Bootstrap scene, NetworkObject observed by every client that has logged in) | `NetHubWorld`, `NetDuels` |
 | Player prefab root (next to `NetworkObject`, `NetPlayer`) | `NetPlayerRealm` |
 | City scene | `HubWorldDirector` as before (no NetworkObject). It is DontDestroyOnLoad on every machine. |
 

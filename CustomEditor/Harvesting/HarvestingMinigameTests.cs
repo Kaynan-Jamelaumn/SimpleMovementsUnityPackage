@@ -76,6 +76,9 @@ namespace HarvestingSystem.Tests
                     // What must come out first (a turtle's plastron before its meat) is taken.
                     foreach (string req in a.materials[m].requires)
                     {
+                        // What the body must be in first (opened up, gutted) is made so.
+                        if (string.Equals(req, HarvestMethods.Cavity, StringComparison.OrdinalIgnoreCase)) c.cavityOpen = true;
+                        else if (string.Equals(req, HarvestMethods.Gutted, StringComparison.OrdinalIgnoreCase)) c.gutted = true;
                         int ri = a.MaterialIndex(req);
                         if (ri < 0) continue;
                         foreach (HarvestUnit u in c.condition.units)
@@ -122,7 +125,9 @@ namespace HarvestingSystem.Tests
                                 break;
                             case HarvestStageKind.Steady:
                                 Assert.IsNotEmpty(st.targets, where);
-                                Assert.IsTrue(st.hazards.Any(z => z.self), $"{where}: the piece itself must not be cut");
+                                // Cutting something free must not cut the piece itself; filling a vial cuts nothing.
+                                if (string.IsNullOrEmpty(a.materials[m].container))
+                                    Assert.IsTrue(st.hazards.Any(z => z.self), $"{where}: the piece itself must not be cut");
                                 break;
                             case HarvestStageKind.Pull:
                                 Assert.Greater((st.pullTo - st.pullFrom).magnitude, 50f, where);

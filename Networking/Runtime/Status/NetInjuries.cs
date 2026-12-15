@@ -1,6 +1,7 @@
 #if FISHNET
 using FishNet.Connection;
 using FishNet.Object;
+using GameNet.Security;
 using UnityEngine;
 
 namespace GameNet
@@ -33,11 +34,25 @@ namespace GameNet
                  "others get the missing limbs and how impaired each part is.")]
         [SerializeField] private bool shareInjuriesWithEveryone = false;
 
+        // The gate in front of every client call (per connection). The numbers follow how often an honest client really sends each call:
+        // - state: AskForState runs once when the client starts and once when it becomes the owner (OnStartClient, OnOwnershipClient), so two calls
+        //   close together at the very most. It makes the server capture and send a whole injury snapshot (up to 64 KiB), so it has a small bucket
+        //   of its own: a burst of 3, then one call every 2 seconds.
+        // - treat: a click on a treatment of the Health tab, a medical item of the quick slots or "Stop All Bleeding" (InjuryController.Treatment.cs
+        //   RequestTreatment, RequestQuick, TreatAllBleeding): about 2 a second when clicking about, rate 6 is 3 times that.
+        //   Strings: a part id is at most StatusReplication.MaxNameLength characters, an item id at most MaxItemIdLength.
+        private const int MaxItemIdLength = 128;
+        private static readonly RpcId StateRpc = NetRpcGuard.Define("injuries.state", burst: 3, perSecond: 0.5, strikeOnDeny: 0.5);
+        private static readonly RpcId TreatRpc = NetRpcGuard.Define("injuries.treat", burst: 8, perSecond: 6, maxPayloadBytes: MaxItemIdLength);
+
         private InjuryController injuries;
         private int sentVersion = int.MinValue;
-        private float nextSend;
-        private float lastRequest = float.NegativeInfinity;
-        private float lastStateRequest = float.NegativeInfinity;
+        private long nextSendMs;
+        // The size of the last snapshot sent to the owner (up to 64 KiB): asked of the output budget BEFORE the next one is captured.
+        private int ownerSnapshotBytes;
+        // The last accepted request of each kind (monotonic milliseconds, 0 = never): two longs, nothing grows.
+        private long lastRequestMs;
+        private long lastStateRequestMs;
         private bool requestHooked;
         private bool soundsHooked;
         private byte[] lastPublic;
@@ -107,17 +122,33 @@ namespace GameNet
             InjuryController c = Injuries;
             if (c != null && !soundsHooked)
                 HookSounds(true); // the controller can appear after the spawn
-            if (c == null || c.Version == sentVersion || Time.unscaledTime < nextSend)
+            long now = MonotonicClock.NowMs();
+            if (c == null || c.Version == sentVersion || now < nextSendMs)
                 return;
+            int previousVersion = sentVersion;
             sentVersion = c.Version;
-            nextSend = Time.unscaledTime + sendInterval;
+            nextSendMs = now + (long)(sendInterval * 1000f);
             if (shareInjuriesWithEveryone)
             {
                 ObserversInjuries(c.CaptureSnapshot());
                 return;
             }
-            if (Owner != null && Owner.IsActive)
-                TargetInjuries(Owner, c.CaptureSnapshot());
+            NetworkConnection owner = Owner;
+            if (owner != null && owner.IsActive)
+            {
+                // The owner's snapshot is up to 64 KiB, so it is charged to the connection's output budget like every other reply a request can make due (a flood of treatments changes the injuries each time). Over
+                // budget - by the size of the last one, before anything is captured - nothing is sent and nothing counts as sent: the same pass is tried again a second later.
+                byte[] own = ownerSnapshotBytes > 0 && !NetPayloadBudget.CanSpend(owner, ownerSnapshotBytes) ? null : c.CaptureSnapshot();
+                if (own != null)
+                    ownerSnapshotBytes = own.Length;
+                if (own == null || !NetPayloadBudget.TrySpend(owner, own.Length))
+                {
+                    sentVersion = previousVersion;
+                    nextSendMs = now + (long)(NetPayloadBudget.BackoffSeconds * 1000.0);
+                    return;
+                }
+                TargetInjuries(owner, own);
+            }
             // What the others may know changes far less often than the injuries heal: sent only when it did.
             byte[] visible = c.CapturePublicSnapshot();
             if (!Same(visible, lastPublic))
@@ -161,12 +192,24 @@ namespace GameNet
         /// it the way the observers' last state is.
         /// </summary>
         [ServerRpc]
-        private void ServerRequestState()
+        private void ServerRequestState(NetworkConnection conn = null)
         {
-            if (!StatusReplication.Allow(ref lastStateRequest, Time.unscaledTime, 1f))
+            if (!NetRpcGuard.Enter(conn, StateRpc))
+                return;
+            if (!AllowAfter(ref lastStateRequestMs, 1000))
                 return;
             sentVersion = int.MinValue;
-            nextSend = 0f;
+            nextSendMs = 0;
+        }
+
+        // Per object: at least gapMs between two accepted requests of one kind (true, and the clock moves on, when it is accepted).
+        private static bool AllowAfter(ref long lastMs, long gapMs)
+        {
+            long now = MonotonicClock.NowMs();
+            if (lastMs != 0 && now - lastMs < gapMs)
+                return false;
+            lastMs = now;
+            return true;
         }
 
         // ------------------------------------------------------------------ owner requests
@@ -218,18 +261,24 @@ namespace GameNet
 
         /// <summary>The owner asks for a treatment with a medical item; the server checks everything as for a local player.</summary>
         [ServerRpc]
-        private void ServerTreat(string partId, int injuryUid, string itemId, int treatmentIndex)
+        private void ServerTreat(string partId, int injuryUid, string itemId, int treatmentIndex, NetworkConnection conn = null)
         {
+            if (!NetRpcGuard.Enter(conn, TreatRpc, Mathf.Max(partId != null ? partId.Length : 0, itemId != null ? itemId.Length : 0)))
+                return;
             InjuryController c = Injuries;
             if (c == null || !c.Settings.enabled)
                 return;
-            if (!StatusReplication.Allow(ref lastRequest, Time.unscaledTime, requestInterval))
+            if (!AllowAfter(ref lastRequestMs, (long)(Mathf.Max(0f, requestInterval) * 1000f)))
                 return;
             if (partId != null && partId.Length > StatusReplication.MaxNameLength)
                 return;
+            // The numbers: an injury id is 0 (the part's missing limb) or positive; the index is a position in the item's treatments, or one
+            // of the two negative codes (Quick, AllBleeding). Anything else is not something an unmodified client sends.
+            if (injuryUid < 0 || treatmentIndex < InjuryTreatmentRequest.AllBleeding)
+                return;
             // Treating every bleeding wound names no item; every other request must.
             bool allBleeding = treatmentIndex == InjuryTreatmentRequest.AllBleeding;
-            if (!allBleeding && (string.IsNullOrEmpty(itemId) || itemId.Length > 128))
+            if (!allBleeding && (string.IsNullOrEmpty(itemId) || itemId.Length > MaxItemIdLength))
                 return;
             c.ServerHandleRequest(new InjuryTreatmentRequest { partId = partId, injuryUid = injuryUid, itemId = allBleeding ? "" : itemId, treatmentIndex = treatmentIndex });
         }

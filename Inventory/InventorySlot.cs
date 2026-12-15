@@ -17,7 +17,9 @@ public enum SlotType
     Cloak,
     Amulet,    // Necklace/Trinket alternative
     Shoulders,
-    Leggings
+    Leggings,
+    /// <summary>A backpack or a quiver worn on the back (<see cref="ContainerSO"/>): it holds what is packed in it, takes no room in the bag and gives no stats.</summary>
+    Back
 }
 
 public class InventorySlot : MonoBehaviour

@@ -239,7 +239,7 @@ public class OxygenManager : StatusManager
 
     // Effect methods
     public void AddOxygenEffect(string effectName, float oxygenAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(OxygenEffectRoutines, effectName, oxygenAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyOxygenEffectRoutine);
+        => AddEffect(OxygenEffectRoutines, effectName, oxygenAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyOxygenEffectRoutine, nameof(ApplyOxygenEffectRoutine));
 
     public void RemoveOxygenEffect(string effectName = null, Coroutine effectRoutine = null)
         => RemoveEffect(OxygenEffectRoutines, effectName, effectRoutine);

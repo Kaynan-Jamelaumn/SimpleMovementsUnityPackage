@@ -92,7 +92,8 @@ public static class HarvestPlanner
                 foreach (HarvestUnit u in work) Bone(x, plan, u);
                 break;
             case HarvestMethod.Organs:
-                Organs(x, plan, work);
+                if (m.kind == HarvestMaterialKind.Blood) Bleed(x, plan, work);
+                else Organs(x, plan, work);
                 break;
             default:
                 Trophies(x, plan, work);
@@ -684,6 +685,85 @@ public static class HarvestPlanner
         }
     }
 
+    // ------------------------------------------------------------------ blood
+    /// <summary>
+    /// Blood: the throat is opened across the neck (across the region the blood comes from, in a body with no neck), then each
+    /// vial is held under the flow until it is full. The body stays shut, so nothing inside it is touched. Once the first vial
+    /// is filled the throat is open: the later ones skip the cut.
+    /// </summary>
+    private static void Bleed(Ctx x, HarvestPlan plan, List<HarvestUnit> work)
+    {
+        Rect r = Fit(HarvestDiagram.Aspect(x.a.plan), WorkArea);
+        int neck = x.a.RegionIndex("neck");
+        int ri = neck >= 0 ? neck : MainRegions(x)[0];
+        Vector2[] shape = Largest(HarvestDiagram.RegionShape(x.a, x.a.regions[ri]));
+        Vector2[] poly = shape != null ? Map(shape, r).ToArray() : null;
+        Vector2 centre = poly != null ? HarvestDiagram.Middle(poly) : r.center;
+
+        // Across the neck: level on an upright body and on a neck that stands up; top to bottom across a long level neck.
+        bool vertical = false;
+        if (poly != null && HarvestDiagram.Aspect(x.a.plan) > 1f)
+        {
+            Rect nb = HarvestDiagram.Bounds(new[] { poly });
+            vertical = nb.width > nb.height * 1.3f;
+        }
+        Vector2 dir = vertical ? new Vector2(0f, 1f) : new Vector2(1f, 0f);
+        Vector2 from = centre - dir * 30f, to = centre + dir * 30f;
+        if (poly != null)
+        {
+            Vector2 lo = EdgePoint(poly, centre, -dir) - dir * 4f, hi = EdgePoint(poly, centre, dir) + dir * 4f;
+            if ((hi - lo).magnitude >= 60f) { from = lo; to = hi; }
+        }
+        from = Inside(from);
+        to = Inside(to);
+        Vector2 mid = (from + to) * 0.5f;
+
+        bool open = false;
+        foreach (HarvestUnit u in x.c.condition.units)
+            if (u.material == x.mi && u.taken) { open = true; break; }
+        if (!open)
+        {
+            HarvestStageSpec cut = Stage(x, HarvestStageKind.Trace, "Cut the throat",
+                "Draw the knife across the neck along the dashed line in one steady stroke: the blood runs the moment it is open. Slow down over the " +
+                "great vessels (amber) - a ragged cut spills what you came for.",
+                HarvestToolKind.Fine | HarvestToolKind.Skinning | HarvestToolKind.Butchering);
+            BodyScene(x, cut, r, x.c.hideOff, ri);
+            var path = new HarvestPath { name = "the throat", points = new List<Vector2> { from, to } };
+            path.zones.Add(new HarvestZone(0.35f, 0.65f, HarvestZoneKind.Fiddly));
+            cut.paths.Add(path);
+            cut.guides = true;
+            Trace(x, cut);
+            plan.stages.Add(cut);
+        }
+
+        int n = 0;
+        foreach (HarvestUnit u in work)
+        {
+            n++;
+            string name = work.Count > 1 ? $"vial {n} of {work.Count}" : "the vial";
+            HarvestStageSpec fill = Stage(x, HarvestStageKind.Steady, work.Count > 1 ? $"Fill {name}" : "Fill the vial",
+                "Press on the yellow mark - the mouth of the vial, under the flow - and hold it there until it is full. Your hand wanders: keep the " +
+                "vial under the stream, or the blood runs to waste. Blood clots within minutes, so don't dawdle.",
+                HarvestToolKind.None, 1f, u.index);
+            BodyScene(x, fill, r, x.c.hideOff, ri);
+            Vector2 mouth = Inside(mid + new Vector2(0f, -4f));
+            fill.scene.Add(new HarvestSceneShape(new[]
+            {
+                mouth + new Vector2(-7f, -34f), mouth + new Vector2(7f, -34f), mouth + new Vector2(7f, -6f), mouth + new Vector2(-7f, -6f),
+            }, x.m.color, Line, 1.5f));
+            float radius = 12f * Margin(x, fill.toolFitness);
+            fill.targets.Add(new HarvestTarget { at = mouth, radius = radius, need = Need(x, fill) });
+            fill.tolerance = radius;
+            fill.strain = 0.5f;
+            fill.minSeconds = fill.targets[0].need / fill.toolSpeed * 0.8f;
+            plan.stages.Add(fill);
+        }
+    }
+
+    /// <summary>A point kept inside the work area (a little in from its edges).</summary>
+    private static Vector2 Inside(Vector2 p) =>
+        new Vector2(Math.Max(WorkArea.xMin + 2f, Math.Min(WorkArea.xMax - 2f, p.x)), Math.Max(WorkArea.yMin + 36f, Math.Min(WorkArea.yMax - 2f, p.y)));
+
     /// <summary>
     /// Where to put <paramref name="count"/> cutting marks round an organ (<paramref name="main"/>): evenly spaced from
     /// <paramref name="turn"/>, turned until every mark is <paramref name="want"/> clear of the <paramref name="guts"/>; when
@@ -801,7 +881,8 @@ public static class HarvestPlanner
         foreach (HarvestUnit u in x.c.condition.units)
         {
             HarvestMaterial m = x.a.materials[u.material];
-            if (u.taken || m.method != HarvestMethod.Organs || !HarvestSkills.Notices(x.s, x.w.skills, x.a.id, m)) continue;
+            // Blood is not in the cavity: it is drawn at the throat (see Bleed), so it takes no room among the organs.
+            if (u.taken || m.method != HarvestMethod.Organs || m.kind == HarvestMaterialKind.Blood || !HarvestSkills.Notices(x.s, x.w.skills, x.a.id, m)) continue;
             string shape = m.Shape == "organ" ? "liver" : m.Shape;
             seen.TryGetValue(shape, out int n);
             seen[shape] = n + 1;

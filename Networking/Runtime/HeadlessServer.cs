@@ -37,6 +37,7 @@ namespace GameNet
         private int savedFrameRate, savedVSync;
         private float savedVolume;
         private bool savedPause;
+        private StackTraceLogType savedLogStack, savedWarningStack, savedErrorStack;
 
         private void OnModeChanged(NetMode mode)
         {
@@ -58,6 +59,13 @@ namespace GameNet
             AudioListener.volume = 0f;
             AudioListener.pause = true;
             Application.runInBackground = true;
+            // Every Debug.Log of a headless server carries a stack trace by default: a flood of refused connections would cost a stack walk per line (CPU, and a log file that fills the disk). Messages stay, traces go.
+            savedLogStack = Application.GetStackTraceLogType(LogType.Log);
+            savedWarningStack = Application.GetStackTraceLogType(LogType.Warning);
+            savedErrorStack = Application.GetStackTraceLogType(LogType.Error);
+            Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
+            Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None);
+            Application.SetStackTraceLogType(LogType.Error, StackTraceLogType.ScriptOnly);
             Debug.Log($"[Net] Dedicated server running at {Application.targetFrameRate} fps" + (NetAuthority.IsHeadless ? " (headless)." : "."));
             nextStatus = Time.unscaledTime + statusInterval;
         }
@@ -70,6 +78,9 @@ namespace GameNet
             QualitySettings.vSyncCount = savedVSync;
             AudioListener.volume = savedVolume;
             AudioListener.pause = savedPause;
+            Application.SetStackTraceLogType(LogType.Log, savedLogStack);
+            Application.SetStackTraceLogType(LogType.Warning, savedWarningStack);
+            Application.SetStackTraceLogType(LogType.Error, savedErrorStack);
             Debug.Log("[Net] Not a dedicated server (host or client): frame rate and audio restored.");
         }
 
@@ -79,6 +90,16 @@ namespace GameNet
                 return;
             nextStatus = Time.unscaledTime + statusInterval;
             Debug.Log($"[Net] {manager.ServerManager.Clients.Count} client(s) connected, {CombatEntity.Players.Count} player(s), tick {manager.TimeManager.Tick}.");
+            string database = PersistenceHooks.StatusLine != null ? PersistenceHooks.StatusLine() : null;
+            if (!string.IsNullOrEmpty(database))
+                Debug.Log(database);
+            // what the guards did since the last look: calls dropped, connections kicked, replies the output budget refused (or, in Report Only, would have): the numbers to calibrate them with
+            string guard = NetRpcGuard.StatusLine();
+            if (!string.IsNullOrEmpty(guard))
+                Debug.Log(guard);
+            string budget = NetPayloadBudget.StatusLine();
+            if (!string.IsNullOrEmpty(budget))
+                Debug.Log(budget);
         }
     }
 }

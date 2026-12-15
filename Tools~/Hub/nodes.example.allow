@@ -1,0 +1,7 @@
+# The nodes this hub accepts. One line per node:
+#   node <id> role=<city|dungeon> serial=<n> cidr=<network>[,<network>...] advertise=<host:port> kid=<key id of the cluster secret> [revoked]
+# serial: raise it to void the credentials of a node (credentials are made for one serial); revoked: the node is refused for good.
+# cidr: the source networks the node may connect from (the hub drops anything else before it reads a byte).
+# advertise: where PLAYERS reach that node (the hub puts it in a redirect).
+node city-1 role=city serial=1 cidr=10.0.0.0/24 advertise=play.example.com:7777 kid=k1
+node dungeon-1 role=dungeon serial=1 cidr=10.0.1.7/32 advertise=10.0.1.7:7778 kid=k1

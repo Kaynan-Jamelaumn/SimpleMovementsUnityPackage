@@ -14,7 +14,7 @@ using UnityEngine;
 ///   Abilities/     ability definitions made from presets and conversions
 ///   Mobs/          one folder per mob type (profile, basic attack, abilities)
 ///   Combat/        Body Parts/
-///   Items/         Weapons/, Armor/, Consumables/, Ammo/, Medical/, Limbs/, Drops/ (Item Drop Manager + Tables/),
+///   Items/         Weapons/, Armor/, Consumables/, Ammo/, Medical/, Limbs/, Containers/, Drops/ (Item Drop Manager + Tables/),
 ///                  Alchemy/ (Ingredients/, Potions/, Icons/, Models/), Harvesting/ (Tools/, Icons/, one folder per creature),
 ///                  Agriculture/ (Seeds/, Produce/, Soil Materials/, Equipment/, Icons/, Models/)
 ///   Harvesting/    Anatomies/ (creature anatomies)
@@ -55,6 +55,7 @@ public static class SMAssets
     public const string Ammo = "Items/Ammo";
     public const string Medical = "Items/Medical";
     public const string Limbs = "Items/Limbs";
+    public const string Containers = "Items/Containers";
     public const string ItemDrops = "Items/Drops";
     public const string DropTables = "Items/Drops/Tables";
     public const string AlchemyItems = "Items/Alchemy";

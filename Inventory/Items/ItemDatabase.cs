@@ -34,6 +34,41 @@ public interface IRuntimeItemSource
 }
 
 /// <summary>
+/// A source whose items name other runtime items in their definition (a bag names what is packed in it, a set gem names the
+/// armour it is set in): what is saved with such an item must carry those definitions too (see
+/// <see cref="ItemDatabase.RuntimeClosure"/>).
+/// </summary>
+public interface IRuntimeItemReferences
+{
+    /// <summary>Adds the ids of the items the definition of <paramref name="id"/> names (those this machine knows of).</summary>
+    void References(string id, ICollection<string> into);
+}
+
+/// <summary>
+/// A source whose items can arrive before what they are made of (set gear whose crafted gear a client has not been sent yet):
+/// such an item is kept waiting and made as soon as its parts are known, so its definition is not "unusable" meanwhile.
+/// </summary>
+public interface IRuntimeItemWaiting
+{
+    /// <summary>Is <paramref name="id"/> waiting here for the definitions of what it is made of?</summary>
+    bool Waiting(string id);
+}
+
+/// <summary>
+/// A source whose items keep things that change with time in a definition of their own (food packed in a bag): when a saved
+/// character comes back after being away, each such item is brought up to date - which, its definition being its id, gives
+/// it a new id (see <see cref="ItemDatabase.AfterAway"/>).
+/// </summary>
+public interface IRuntimeItemAway
+{
+    /// <summary>
+    /// The id of <paramref name="id"/> brought up to now after <paramref name="awaySeconds"/> away (what it held aged as the rules
+    /// age a character's things while away); the same id when nothing changed or it is unknown.
+    /// </summary>
+    string AfterAway(string id, double awaySeconds);
+}
+
+/// <summary>
 /// Every item of the game with a stable id, so items can be named over the network (and in saves) instead of by asset
 /// reference. Network sessions need it: put one in a Resources folder named exactly "ItemDatabase" and fill it with
 /// Tools ▸ SimpleMovements ▸ Project Setup ▸ Build Item Database (ids are the assets' GUIDs, identical in every build).
@@ -200,6 +235,62 @@ public class ItemDatabase : ScriptableObject
             RuntimeItemDefined?.Invoke(id);
         return item;
     }
+
+    /// <summary>Is the runtime item <paramref name="id"/> waiting for the definitions of what it is made of (see <see cref="IRuntimeItemWaiting"/>)?</summary>
+    public static bool WaitingForParts(string id) => SourceOf(id) is IRuntimeItemWaiting w && w.Waiting(id);
+
+    /// <summary>Adds the runtime items the definition of <paramref name="id"/> names (see <see cref="IRuntimeItemReferences"/>).</summary>
+    public static void RuntimeReferences(string id, ICollection<string> into)
+    {
+        if (into != null && SourceOf(id) is IRuntimeItemReferences r)
+            r.References(id, into);
+    }
+
+    /// <summary>
+    /// The runtime items among <paramref name="ids"/> and every runtime item their definitions name, in turn, each once - the ones
+    /// named first, so importing them in this order never meets a definition whose parts are still unknown. At most
+    /// <paramref name="max"/> ids (a bound against a damaged definition, never reached by real items).
+    /// </summary>
+    public static List<string> RuntimeClosure(IEnumerable<string> ids, int max = 4096)
+    {
+        var order = new List<string>();
+        if (ids == null)
+            return order;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var named = new List<string>();
+        foreach (string root in ids)
+        {
+            if (string.IsNullOrEmpty(root) || seen.Contains(root) || SourceOf(root) == null)
+                continue;
+            // depth-first, the parts before the item that names them; an explicit stack (no recursion on data)
+            var stack = new Stack<KeyValuePair<string, bool>>();
+            stack.Push(new KeyValuePair<string, bool>(root, false));
+            while (stack.Count > 0 && order.Count < max)
+            {
+                KeyValuePair<string, bool> top = stack.Pop();
+                if (top.Value)
+                {
+                    order.Add(top.Key);
+                    continue;
+                }
+                if (!seen.Add(top.Key))
+                    continue;
+                stack.Push(new KeyValuePair<string, bool>(top.Key, true));
+                named.Clear();
+                RuntimeReferences(top.Key, named);
+                for (int i = named.Count - 1; i >= 0; i--)
+                    if (!string.IsNullOrEmpty(named[i]) && !seen.Contains(named[i]) && SourceOf(named[i]) != null)
+                        stack.Push(new KeyValuePair<string, bool>(named[i], false));
+            }
+            if (order.Count >= max)
+                break;
+        }
+        return order;
+    }
+
+    /// <summary>The id of a runtime item brought up to now after a saved character's time away (see <see cref="IRuntimeItemAway"/>).</summary>
+    public static string AfterAway(string id, double awaySeconds) =>
+        awaySeconds > 0.0 && SourceOf(id) is IRuntimeItemAway a ? a.AfterAway(id, awaySeconds) ?? id : id;
 
     /// <summary>Tells the clients' copies that a runtime item changed (see <see cref="RuntimeItemChanged"/>).</summary>
     public static void NotifyRuntimeItemChanged(string id)

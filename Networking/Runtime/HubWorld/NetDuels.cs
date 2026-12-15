@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
+using GameNet.Security;
 using HubWorld;
 using UnityEngine;
 
@@ -22,8 +23,11 @@ namespace GameNet
     /// every client that sees them.</para>
     /// <para><b>Requests.</b> A client's duel system checks a request locally for a quick answer and sends it here
     /// (<see cref="DuelSystem.ClientRequest"/>); the server finds the asking player from the connection (a client can only
-    /// act for its own player), rate-limits it and runs the same rules as single player - range and realm measured on the
-    /// server, both players alive, nobody already in a duel. The "Challenge to a duel" interaction relayed by the economy
+    /// act for its own player), passes the call through the shared gate (<see cref="NetRpcGuard"/>) and a minimum spacing, and runs
+    /// the same rules as single player - range and realm measured on the
+    /// server, both players alive, nobody already in a duel. A challenge names its target by network id: an id that is no player of
+    /// the server is answered with nothing, and a player in another realm or out of range with one generic refusal (the server says
+    /// nothing about a player the caller cannot reach). The "Challenge to a duel" interaction relayed by the economy
     /// module's interactor reaches <see cref="DuelChallengeTarget.Interact"/> on the server directly; a second, identical
     /// challenge arriving through this relay is ignored silently.</para>
     /// <para>Messages ("X challenges you to a duel!", "Fight!") are sent by the server's duel system through
@@ -73,15 +77,32 @@ namespace GameNet
         [Tooltip("Seconds between two duel requests of the same client (extra requests are dropped).")]
         [SerializeField, Min(0.05f)] private float requestInterval = 0.25f;
 
+        // The gate in front of the call (per connection). Every request is one click: the Interact key on a player (DuelChallengeTarget.Interact,
+        // PlayerActions), Accept or Decline of the prompt (HubWorldHud.AcceptDuel / DeclineDuel) or Forfeit (TargetFrame), so a player makes about
+        // 1 or 2 a second at the very most; rate 6 is 3 times that, the burst of 6 is three seconds of 2. The finer rule, at least requestInterval
+        // (0.25 s) between two requests of one client, stays in the handler.
+        private static readonly RpcId DuelRpc = NetRpcGuard.Define("duels.request", burst: 6, perSecond: 6);
+
+        /// <summary>Clients whose request spacing is remembered at once (the least recently used are forgotten): the table cannot grow with the connections that ever came.</summary>
+        private const int MaxSpacedClients = 2048;
+
+        /// <summary>The server's list of players by network id is rebuilt at most this often (see <see cref="FindPlayer"/>).</summary>
+        private const long PlayerListRefreshMs = 500;
+
         private readonly List<DuelSnapshot> snapshots = new List<DuelSnapshot>();
         private readonly List<DuelView> views = new List<DuelView>();
         private readonly Dictionary<int, (DuelState state, double deadline)> sentDeadlines = new Dictionary<int, (DuelState, double)>();
-        private readonly Dictionary<int, float> nextRequest = new Dictionary<int, float>();
+        private readonly Dictionary<int, CombatEntity> playersById = new Dictionary<int, CombatEntity>();
+        private KeyedRateLimiter<int> requestSpacing; // per client (ClientId): a bucket of one, so at least requestInterval seconds between two requests
+        private long playersBuiltMs;
         private DuelSystem boundSystem;   // server: the duel system whose changes are sent
         private DuelSystem appliedSystem; // client: the duel system the list was last written to
         private bool serverDirty = true;
         private bool clientDirty = true;
-        private float nextClientRefresh;
+        private long nextClientRefreshMs;
+
+        private KeyedRateLimiter<int> RequestSpacing =>
+            requestSpacing ?? (requestSpacing = new KeyedRateLimiter<int>(1, 1.0 / Mathf.Max(0.05f, requestInterval), MaxSpacedClients, MonotonicClock.Source));
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => Instance = null;
@@ -129,7 +150,9 @@ namespace GameNet
         {
             base.OnStopServer();
             Unbind();
-            nextRequest.Clear();
+            requestSpacing = null;
+            playersById.Clear();
+            playersBuiltMs = 0;
             sentDeadlines.Clear();
         }
 
@@ -262,16 +285,38 @@ namespace GameNet
                 Duels.RemoveAt(Duels.Count - 1);
         }
 
+        /// <summary>
+        /// The player a network id names, among the players this server has: null at once for any other number. <see cref="PlayerIds.Find"/> answers an
+        /// id it has not seen by walking every player and running the network id resolver on each, for any integer a stranger sends; here the players are
+        /// listed by id (at most every <see cref="PlayerListRefreshMs"/>), so such a number costs one dictionary lookup, and the list is rebuilt a few times a
+        /// second at most however many numbers arrive.
+        /// </summary>
+        private CombatEntity FindPlayer(int id)
+        {
+            if (id <= 0)
+                return null;
+            if (playersById.TryGetValue(id, out CombatEntity known) && known != null && PlayerIds.Of(known) == id)
+                return known;
+            long now = MonotonicClock.NowMs();
+            if (playersBuiltMs != 0 && now - playersBuiltMs < PlayerListRefreshMs)
+                return null;
+            playersBuiltMs = now;
+            playersById.Clear();
+            IReadOnlyList<CombatEntity> all = CombatEntity.Players;
+            for (int i = 0; i < all.Count; i++)
+                if (all[i] != null)
+                    playersById[PlayerIds.Of(all[i])] = all[i];
+            return playersById.TryGetValue(id, out known) && known != null ? known : null;
+        }
+
         /// <summary>A client's duel request: the asking player is the caller's own player, never a value it sent.</summary>
         [ServerRpc(RequireOwnership = false)]
         private void ServerDuelRequest(DuelSystem.DuelRequest request, int targetId, NetworkConnection conn = null)
         {
-            if (conn == null || !conn.IsActive)
+            if (!NetRpcGuard.Enter(conn, DuelRpc))
                 return;
-            float now = Time.unscaledTime;
-            if (nextRequest.TryGetValue(conn.ClientId, out float allowedAt) && now < allowedAt)
+            if (conn == null || !conn.IsActive || !RequestSpacing.TryTake(conn.ClientId))
                 return;
-            nextRequest[conn.ClientId] = now + requestInterval;
 
             DuelSystem duels = DuelSystem.Instance;
             CombatEntity me = NetObjects.PlayerOf(conn);
@@ -282,9 +327,18 @@ namespace GameNet
             {
                 case DuelSystem.DuelRequest.Challenge:
                 {
-                    CombatEntity target = PlayerIds.Find(targetId);
+                    CombatEntity target = FindPlayer(targetId);
                     if (target == null || target == me)
                         return;
+                    // Whatever is said about another player is for a player the caller can reach: one in another realm, or out of range, gets this
+                    // one refusal (no name, nothing of its state) and the duel rules are not even asked about it.
+                    HubWorldDirector director = HubWorldDirector.Instance;
+                    float range = (director != null ? director.Settings : HubWorldSettings.Instance).duels.challengeRange; // as DuelSystem reads it
+                    if (CombatRules.AreSeparated(me, target) || (me.Position - target.Position).sqrMagnitude > range * range)
+                    {
+                        HubWorldMessages.Send(me, "They are too far away.", HubMessageKind.Warning);
+                        return;
+                    }
                     // The same challenge may arrive twice (the relayed interaction and this request): keep the first.
                     Duel open = duels.DuelOf(me);
                     if (open != null && open.State == DuelState.Challenged && open.Challenger == PlayerIds.Of(me) && open.Challenged == PlayerIds.Of(target))
@@ -322,10 +376,11 @@ namespace GameNet
                 clientDirty = true;
             }
             // Also once a second: a fighter who only now came into view gets the arena ring (unchanged duels raise nothing).
-            if (!clientDirty && (Duels.Count == 0 || Time.unscaledTime < nextClientRefresh))
+            long now = MonotonicClock.NowMs();
+            if (!clientDirty && (Duels.Count == 0 || now < nextClientRefreshMs))
                 return;
             clientDirty = false;
-            nextClientRefresh = Time.unscaledTime + 1f;
+            nextClientRefreshMs = now + 1000;
             HubWorldDirector director = HubWorldDirector.Instance;
             double localNow = director != null ? director.Now : Time.timeAsDouble;
             double netNow = Now;

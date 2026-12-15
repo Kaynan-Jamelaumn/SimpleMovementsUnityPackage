@@ -60,14 +60,14 @@ public class HealthManager : StatusManager
     protected override float RemoveFactor(float amount) => ApplyFactor(amount, decrementFactor);
 
     public void AddHpEffect(string effectName, float hpAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false) 
-        => AddEffect(HpEffectRoutines, effectName, hpAmount,timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyHpEffectRoutine);
+        => AddEffect(HpEffectRoutines, effectName, hpAmount,timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyHpEffectRoutine, nameof(ApplyHpEffectRoutine));
 
     public void AddHpHealFactorEffect(string effectName, float hpHealFactorAmount, float timeBuffEffect,float tickCooldown, bool isProcedural = false,  bool isStackable = false)
-        => AddEffect(HpEffectRoutines, effectName, hpHealFactorAmount, timeBuffEffect,tickCooldown, isProcedural, isStackable, ApplyHpHealFactorEffectRoutine);
+        => AddEffect(HpEffectRoutines, effectName, hpHealFactorAmount, timeBuffEffect,tickCooldown, isProcedural, isStackable, ApplyHpHealFactorEffectRoutine, nameof(ApplyHpHealFactorEffectRoutine));
     public void AddHpDamageFactorEffect(string effectName, float hpDamageFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
-        => AddEffect(HpEffectRoutines, effectName, hpDamageFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyHpDamageFactorEffectRoutine);
+        => AddEffect(HpEffectRoutines, effectName, hpDamageFactorAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyHpDamageFactorEffectRoutine, nameof(ApplyHpDamageFactorEffectRoutine));
     public void AddHpRegenEffect(string effectName, float hpRegenAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false) 
-        => AddEffect(HpEffectRoutines, effectName, hpRegenAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyHpRegenEffectRoutine);
+        => AddEffect(HpEffectRoutines, effectName, hpRegenAmount, timeBuffEffect, tickCooldown, isProcedural, isStackable, ApplyHpRegenEffectRoutine, nameof(ApplyHpRegenEffectRoutine));
 
     public void RemoveHpEffect(string effectName = null, Coroutine effectRoutine = null)
      => RemoveEffect(HpEffectRoutines, effectName, effectRoutine);

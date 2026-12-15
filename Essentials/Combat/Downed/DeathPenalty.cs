@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
+using GameNet;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
@@ -251,6 +252,11 @@ public class DeathPenalty : MonoBehaviour
         if (itemLoss.equipped && inv.EquipmentSlots != null)
             slots.AddRange(inv.EquipmentSlots);
 
+        // A character kept in the database: everything that is dropped leaves the inventory in memory, the character is stored in ONE commit, and the items appear on the ground only after that is acknowledged. A
+        // death cannot be refused (a busy database must not dodge the penalty): when the character cannot be committed the loss STANDS and nothing is created on the ground (never a duplicate).
+        if (ValueMoves.Active && inv.IsStorageOpened)
+            inv.CloseStorage(inv.OpenedStorage); // an open chest window would refuse the commit ("close the chest first"): its changes are settled first
+        GroundDropBatch batch = itemLoss.dropWhereDied ? GroundDropBatch.Begin(inv.Player, "death", true, out _) : null;
         int lost = 0;
         foreach (InventorySlot slot in slots)
         {
@@ -263,7 +269,9 @@ public class DeathPenalty : MonoBehaviour
             if (itemLoss.dropWhereDied && item.itemScriptableObject.Prefab != null)
             {
                 Vector2 r = UnityEngine.Random.insideUnitCircle * 0.8f;
-                ItemHandler.DropItemAt(item.gameObject, slot.gameObject, inv.PlayerStatus, at + new Vector3(r.x, 0f, r.y), inv.Player);
+                Vector3 where = at + new Vector3(r.x, 0f, r.y);
+                if (batch == null || !batch.Add(item, slot, where))
+                    ItemHandler.DropItemAt(item.gameObject, slot.gameObject, inv.PlayerStatus, where, inv.Player);
             }
             else
             {
@@ -273,6 +281,7 @@ public class DeathPenalty : MonoBehaviour
             }
         }
         if (lost > 0) ArmorEquipmentHandler.NotifyEquipmentChanged(inv.PlayerStatus);
+        batch?.Commit();
         return lost > 0 ? $"Lost {lost} item stack{(lost == 1 ? "" : "s")}{(itemLoss.dropWhereDied ? " (dropped where you died)" : "")}." : "";
     }
 

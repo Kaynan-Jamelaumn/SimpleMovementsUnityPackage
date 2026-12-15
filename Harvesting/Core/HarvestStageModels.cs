@@ -676,7 +676,7 @@ public sealed class HarvestSteadyModel : HarvestStageModel
                 }
                 if (best < 0 || bestD > Math.Max(Spec.targets[best].radius * 2.5f, 22f))
                 {
-                    Say("Press on one of the yellow marks and hold the knife there.");
+                    Say("Press on one of the yellow marks and hold it there.");
                     return;
                 }
                 active = best;
