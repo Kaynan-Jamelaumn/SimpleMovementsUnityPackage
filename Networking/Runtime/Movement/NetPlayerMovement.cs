@@ -256,6 +256,12 @@ namespace GameNet
             string problem = null;
             if (model.Controller != null && model.Controller.transform != transform)
                 problem = $"its CharacterController is on '{model.Controller.name}', not on the NetworkObject root - the predicted (reconciled) object must be the one the controller moves";
+            else if (tickSmoother != null && tickSmoother.transform != transform && !SmootherMovesModel(tickSmoother))
+                problem = $"its NetworkTickSmoother is on '{tickSmoother.name}', but what that object shows is moved by bones outside it (a skinned mesh is drawn " +
+                          "where its skeleton is, not where its own object is), so it smoothed nothing you can see: the body walked in tick steps while the camera glided" +
+                          (bodySmoothing
+                              ? $" - NetPlayerMovement smooths '{body.name}' (meshes and skeleton) instead for now. Remove the NetworkTickSmoother component from '{tickSmoother.name}' (or run Tools ▸ SimpleMovements ▸ Network ▸ Make Selected Prefab Networked ▸ Player again)"
+                              : $" - remove the NetworkTickSmoother component from '{tickSmoother.name}' and turn on Smooth Body, or put it on an object that holds both the meshes and their skeleton");
             else if (!bodySmoothing && gfx != null && model.PlayerTransform != null && (model.PlayerTransform == gfx || model.PlayerTransform.IsChildOf(gfx)))
                 problem = $"PlayerMovementModel ▸ Player Transform ('{model.PlayerTransform.name}') is inside the NetworkObject's Graphical Object ('{gfx.name}') - set Player Transform to the root, or the Graphical Object to a child that only holds the visuals";
             else if (gfx == null)
@@ -535,7 +541,8 @@ namespace GameNet
             body = null;
             if (!smoothBody || machine == null || NetAuthority.IsHeadless)
                 return;
-            if (GetComponentInChildren<NetworkTickSmoother>(true) != null || (NetworkObject != null && NetworkObject.GetGraphicalObject() != null))
+            NetworkTickSmoother tickSmoother = GetComponentInChildren<NetworkTickSmoother>(true);
+            if ((tickSmoother != null && SmootherMovesModel(tickSmoother)) || (NetworkObject != null && NetworkObject.GetGraphicalObject() != null))
                 return; // Fish-Net smooths a visual child already
             PlayerMovementModel model = GetComponentInChildren<PlayerMovementModel>(true);
             Transform t = model != null ? model.PlayerTransform : null;
@@ -601,13 +608,68 @@ namespace GameNet
             bodyShowsVisual = true;
         }
 
+        // A NetworkTickSmoother smooths the object it sits on; that only shows if everything drawn under it moves with it.
+        private bool SmootherMovesModel(NetworkTickSmoother tickSmoother) =>
+            tickSmoother != null && tickSmoother.transform != transform && MovesWhatItDraws(tickSmoother.transform);
+
+        /// <summary>
+        /// The transform that has to move for what <paramref name="r"/> draws to move. A skinned mesh is drawn where its
+        /// bones are, not where its own object is, so its skeleton counts too: a model is often imported as a mesh object
+        /// next to its root bone ("Hips"), and moving only the mesh object moves nothing on screen. Null when the mesh and
+        /// its bones share no parent.
+        /// </summary>
+        internal static Transform DrawnBy(Renderer r)
+        {
+            if (r == null)
+                return null;
+            Transform t = r.transform;
+            if (r is SkinnedMeshRenderer smr)
+            {
+                t = CommonParent(t, smr.rootBone);
+                foreach (Transform bone in smr.bones)
+                    if (t != null && bone != null)
+                        t = CommonParent(t, bone);
+            }
+            return t;
+        }
+
+        /// <summary>True when moving <paramref name="t"/> moves everything its meshes draw (and it draws something).</summary>
+        internal static bool MovesWhatItDraws(Transform t)
+        {
+            if (t == null)
+                return false;
+            bool draws = false;
+            foreach (Renderer r in t.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!(r is SkinnedMeshRenderer || r is MeshRenderer))
+                    continue;
+                Transform drawn = DrawnBy(r);
+                if (drawn == null || (drawn != t && !drawn.IsChildOf(t)))
+                    return false;
+                draws = true;
+            }
+            return draws;
+        }
+
+        private static Transform CommonParent(Transform a, Transform b)
+        {
+            if (a == null)
+                return b;
+            if (b == null)
+                return a;
+            for (Transform p = a; p != null; p = p.parent)
+                if (b == p || b.IsChildOf(p))
+                    return p;
+            return null;
+        }
+
         /// <summary>The transform that shows the player smoothed between ticks: the NetworkTickSmoother's, or the NetworkObject's Graphical Object.</summary>
         private Transform SmoothedModel()
         {
             if (bodySmoothing && body != null)
                 return body;
             NetworkTickSmoother tickSmoother = GetComponentInChildren<NetworkTickSmoother>(true);
-            if (tickSmoother != null && tickSmoother.transform != transform)
+            if (tickSmoother != null && SmootherMovesModel(tickSmoother))
                 return tickSmoother.transform;
             return NetworkObject != null ? NetworkObject.GetGraphicalObject() : null;
         }

@@ -750,7 +750,11 @@ namespace GameNet.EditorTools
             {
                 if (!(r is SkinnedMeshRenderer || r is MeshRenderer) || r.GetComponentInParent<Camera>(true) != null)
                     continue;
-                common = common == null ? r.transform : CommonAncestor(common, r.transform);
+                // A skinned mesh is drawn where its bones are: the smoothed object must hold its skeleton too.
+                Transform drawn = GameNet.NetPlayerMovement.DrawnBy(r);
+                if (drawn == null)
+                    continue;
+                common = common == null ? drawn : CommonAncestor(common, drawn);
             }
             if (Usable(common))
                 return common;
@@ -777,7 +781,11 @@ namespace GameNet.EditorTools
             Transform meshes = null;
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
                 if ((r is SkinnedMeshRenderer || r is MeshRenderer) && r.GetComponentInParent<Camera>(true) == null)
-                    meshes = meshes == null ? r.transform : CommonAncestor(meshes, r.transform);
+                {
+                    Transform drawn = GameNet.NetPlayerMovement.DrawnBy(r); // a skinned mesh counts with its skeleton
+                    if (drawn != null)
+                        meshes = meshes == null ? drawn : CommonAncestor(meshes, drawn);
+                }
             if (meshes == null || meshes == root || !meshes.IsChildOf(root))
                 return false;
             Transform body = model.PlayerTransform;

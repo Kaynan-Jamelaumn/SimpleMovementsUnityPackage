@@ -569,8 +569,9 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         InventoryUIFactory.Size(hint, -1f, 30f, 1f);
         TwoLines(hint, 13f);
         BuildArm(hintRow);
-        controls = UITheme.Column("Controls", mid, 0, 6f);
-        InventoryUIFactory.Size(controls, -1f, 0f).flexibleHeight = 1f;
+        // The work area's own controls take the rest of the column and scroll when an area has more than fits under the
+        // surface (a plain stack ran out of the bottom of the panel, over the window's edge).
+        controls = UITheme.ScrollList("Controls", mid, 0f, out _, new Color(0f, 0f, 0f, 0f), 0, 6f);
 
         // Right: what is seen.
         RectTransform right = Column(w, "Look", 404f + SurfaceWidth + 2f * SurfaceInset + 44f, 1596f);

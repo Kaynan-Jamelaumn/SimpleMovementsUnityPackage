@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
 /// The storage window (a chest's slots next to the inventory). Opening a <see cref="Storage"/> fills the window's slots
@@ -106,11 +107,69 @@ public class StorageManager
         isStorageOpened = false;
     }
 
+    /// <summary>Most slots the window grows to (a storage bigger than that shows its first slots only).</summary>
+    public const int MaxSlots = 256;
+
+    // The window's layout as it was made, kept the first time it is set up: every opening sizes the slot grid and its
+    // background from it, for the slots that storage has.
+    private bool layoutKept;
+    private Vector2 slotsPos0, slotsSize0, bgPos0, bgSize0;
+    private Vector3 bgScale0 = Vector3.one;
+    private int columns0;
+
     private void ConfigureStorageUI(int size)
     {
         ViewSize = Mathf.Max(0, size);
+        EnsureSlots(ViewSize);
         SetupStorageSlots(ViewSize);
-        SetupStorageBackground(ViewSize);
+        LayoutStorageWindow(ViewSize);
+    }
+
+    // A storage with more slots than the window was made with gets more slots (copies of an empty one). Before, the
+    // slots past the window's last one were never shown, and closing the window dropped what was in them.
+    private void EnsureSlots(int size)
+    {
+        Transform slotsParent = SlotsParent;
+        if (slotsParent == null || slotsParent.childCount == 0)
+            return;
+        int want = Mathf.Min(size, MaxSlots);
+        if (slotsParent.childCount >= want)
+            return;
+        Transform template = slotsParent.GetChild(0);
+        for (int i = 0; i < slotsParent.childCount; i++)
+        {
+            var s = slotsParent.GetChild(i).GetComponent<InventorySlot>();
+            if (s != null && s.heldItem == null)
+            {
+                template = s.transform;
+                break;
+            }
+        }
+        // copied while the template is inactive, so nothing in the copy wakes up before what it held is taken out
+        bool wasActive = template.gameObject.activeSelf;
+        template.gameObject.SetActive(false);
+        try
+        {
+            for (int i = slotsParent.childCount; i < want; i++)
+            {
+                GameObject copy = Object.Instantiate(template.gameObject, slotsParent, false);
+                copy.name = "StorageSlot_" + i;
+                var slot = copy.GetComponent<InventorySlot>();
+                if (slot != null)
+                    slot.heldItem = null;
+                foreach (InventoryItem held in copy.GetComponentsInChildren<InventoryItem>(true))
+                {
+                    if (held == null || held.gameObject == copy)
+                        continue;
+                    held.transform.SetParent(null, false);
+                    Object.Destroy(held.gameObject);
+                }
+            }
+        }
+        finally
+        {
+            template.gameObject.SetActive(wasActive);
+        }
     }
 
     private void SetupStorageSlots(int size)
@@ -128,16 +187,99 @@ public class StorageManager
             slotsParent.GetChild(i).gameObject.SetActive(true);
     }
 
-    private void SetupStorageBackground(int size)
+    // Sizes the slot grid to the rows the storage fills and the background (child 0) with it, both keeping the top-left
+    // corner where the window was made. Before, the background was scaled and moved by fixed numbers (4 columns, a
+    // window at -615, 130) while the grid kept its size and centred its slots, so for any storage that was not 16 slots
+    // the slots sat outside the background.
+    private void LayoutStorageWindow(int size)
     {
         if (storageParent == null || storageParent.transform.childCount == 0)
             return;
-        var backgroundTransform = storageParent.transform.GetChild(0);
-        float sizeY = (float)Mathf.CeilToInt(size / 4f) / 4;
-        float posY = (1 - sizeY) * 230;
+        var bg = storageParent.transform.GetChild(0) as RectTransform;
+        var slots = SlotsParent as RectTransform;
+        GridLayoutGroup grid = slots != null ? slots.GetComponent<GridLayoutGroup>() : null;
+        if (!layoutKept)
+        {
+            layoutKept = true;
+            if (bg != null)
+            {
+                bgPos0 = bg.anchoredPosition;
+                bgSize0 = bg.rect.size;
+                bgScale0 = bg.localScale;
+            }
+            if (slots != null)
+            {
+                slotsPos0 = slots.anchoredPosition;
+                slotsSize0 = slots.rect.size;
+            }
+            columns0 = grid != null ? grid.constraintCount : 0;
+        }
 
-        backgroundTransform.localScale = new Vector2(1, sizeY);
-        backgroundTransform.localPosition = new Vector2(-615, 130 + posY);
+        // back to the window as it was made
+        if (bg != null)
+        {
+            bg.localScale = bgScale0;
+            Place(bg, bgPos0, bgSize0, Vector2.zero);
+        }
+        if (slots == null || grid == null || grid.constraint == GridLayoutGroup.Constraint.FixedRowCount)
+            return; // a layout of the user's own: kept as it was made
+        Place(slots, slotsPos0, slotsSize0, Vector2.zero);
+        bool fixedColumns = grid.constraint == GridLayoutGroup.Constraint.FixedColumnCount;
+        if (fixedColumns)
+            grid.constraintCount = Mathf.Max(1, columns0);
+
+        Vector2 cell = grid.cellSize, gap = grid.spacing;
+        int shown = Mathf.Min(size, slots.childCount);
+        int columns = fixedColumns
+            ? Mathf.Max(1, columns0)
+            : Mathf.Max(1, Mathf.FloorToInt((slotsSize0.x - grid.padding.horizontal + gap.x) / Mathf.Max(1f, cell.x + gap.x)));
+        int rows = Mathf.Max(1, Mathf.CeilToInt(shown / (float)columns));
+
+        // more rows than fit between the window's top and the bottom of the screen: more columns instead
+        float room = RoomBelowTop(slots);
+        if (fixedColumns && room > 0f)
+        {
+            int fit = Mathf.Max(1, Mathf.FloorToInt((room - grid.padding.vertical + gap.y) / Mathf.Max(1f, cell.y + gap.y)));
+            if (rows > fit)
+            {
+                columns = Mathf.Max(columns, Mathf.CeilToInt(shown / (float)fit));
+                rows = Mathf.Max(1, Mathf.CeilToInt(shown / (float)columns));
+                grid.constraintCount = columns;
+            }
+        }
+
+        float width = Mathf.Max(slotsSize0.x, grid.padding.horizontal + columns * cell.x + (columns - 1) * gap.x);
+        float height = grid.padding.vertical + rows * cell.y + (rows - 1) * gap.y;
+        Vector2 grow = new Vector2(width - slotsSize0.x, height - slotsSize0.y);
+        Place(slots, slotsPos0, slotsSize0, grow);
+        if (bg != null)
+            Place(bg, bgPos0, bgSize0, grow, bgScale0);
+    }
+
+    // Sets a rect to its made size plus grow (in its parent's units), keeping its top-left corner where it was made.
+    private static void Place(RectTransform rt, Vector2 pos0, Vector2 size0, Vector2 grow, Vector3 scale = default)
+    {
+        float sx = scale == default || Mathf.Approximately(scale.x, 0f) ? 1f : Mathf.Abs(scale.x);
+        float sy = scale == default || Mathf.Approximately(scale.y, 0f) ? 1f : Mathf.Abs(scale.y);
+        rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Max(0f, size0.x + grow.x / sx));
+        rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(0f, size0.y + grow.y / sy));
+        rt.anchoredPosition = pos0 + new Vector2(grow.x * rt.pivot.x, -grow.y * (1f - rt.pivot.y));
+    }
+
+    // Room from the slots' top edge down to the bottom of the screen, in the slots' parent's units (0: not known).
+    private static float RoomBelowTop(RectTransform slots)
+    {
+        Canvas canvas = slots.GetComponentInParent<Canvas>(true);
+        var area = canvas != null ? canvas.rootCanvas.transform as RectTransform : null;
+        Transform parent = slots.parent;
+        if (area == null || parent == null || area.rect.height < 1f)
+            return 0f;
+        var corners = new Vector3[4];
+        area.GetWorldCorners(corners);
+        float bottom = parent.InverseTransformPoint(corners[0]).y;
+        slots.GetWorldCorners(corners);
+        float top = parent.InverseTransformPoint(corners[1]).y;
+        return top - bottom - 12f;
     }
 
     private void PopulateStorageItems(Storage storage)

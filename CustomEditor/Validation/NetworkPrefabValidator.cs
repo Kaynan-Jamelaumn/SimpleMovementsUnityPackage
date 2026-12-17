@@ -152,6 +152,8 @@ namespace SimpleMovements.Validation
                 issues.Add(FixWithMake(Issue(IssueSeverity.Error, $"\"{go.name}\" is smoothed twice (NetworkTickSmoother and the NetworkObject's Graphical Object): they fight", go, prefabPath), prefabPath, "Player"));
             else if (tickSmoother == null && legacy != null && tickSmootherType != null)
                 issues.Add(FixWithMake(Issue(IssueSeverity.Warning, $"\"{go.name}\" uses the NetworkObject's obsolete Graphical Object (jitters for the host): move it to a NetworkTickSmoother", go, prefabPath), prefabPath, "Player"));
+            if (tickSmoother != null && tickSmoother.transform != go.transform && !GameNet.NetPlayerMovement.MovesWhatItDraws(tickSmoother.transform))
+                issues.Add(FixWithMake(Issue(IssueSeverity.Warning, $"The NetworkTickSmoother of \"{go.name}\" is on '{tickSmoother.name}', whose mesh is drawn by bones outside it (a skinned mesh follows its skeleton): it smooths nothing visible and the body walks in steps - remove it (NetPlayerMovement ▸ Smooth Body smooths '{(body != null ? body.name : "the body")}' instead)", go, prefabPath), prefabPath, "Player"));
             if (legacy != null && legacy == nob.transform)
                 issues.Add(Issue(IssueSeverity.Error, $"The Graphical Object of \"{go.name}\" is the root itself: it must be the visual child (model)", go, prefabPath));
             Type networkTransform = NetworkSetupMenu.FindType(NetworkTransformType);

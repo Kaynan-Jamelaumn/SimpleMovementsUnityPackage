@@ -424,7 +424,9 @@ public static class MerchantUIBuilder
         InventoryUIFactory.Vertical(infoContent.gameObject, 2, 6f, true);
         TextMeshProUGUI description = Text("Description", infoContent, "", 14f, skin.mutedTextColor, skin, TextAlignmentOptions.Left, FontStyles.Italic);
         TextMeshProUGUI stats = Text("Stats", infoContent, "", 14f, new Color(0.75f, 0.9f, 1f), skin);
-        TextMeshProUGUI info = Text("Info", content, "", 15f, skin.textColor, skin);
+        // Price, stock, durability and weight scroll with the description: outside the scroll they pushed the quantity row
+        // and the Buy button out of the bottom of a short panel.
+        TextMeshProUGUI info = Text("Info", infoContent, "", 15f, skin.textColor, skin);
 
         RectTransform qty = Row("Quantity", content, 34f, 6f);
         Button minus = Button("Minus", qty, "−", skin, 34f, null);
