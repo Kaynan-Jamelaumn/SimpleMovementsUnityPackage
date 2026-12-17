@@ -81,7 +81,7 @@ public static class AudioTools
     private static void CheckSoundSetup()
     {
         var report = new StringBuilder();
-        SoundManager[] managers = Object.FindObjectsByType<SoundManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        SoundManager[] managers = UnityVersionCompat.FindObjectsByType<SoundManager>(FindObjectsInactive.Include);
         if (managers.Length == 0)
         {
             report.AppendLine("No Sound Manager in the open scenes.");
@@ -123,7 +123,7 @@ public static class AudioTools
                 Group(report, "Voice", m.voiceMixerGroup);
             }
         }
-        int listeners = Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length;
+        int listeners = UnityVersionCompat.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude).Length;
         if (listeners == 0)
             report.AppendLine("No Audio Listener in the open scenes (the player's camera usually has one once it is spawned).");
         else if (listeners > 1)

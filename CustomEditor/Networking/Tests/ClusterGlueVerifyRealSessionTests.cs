@@ -23,12 +23,12 @@ namespace GameNet.Tests
         [Test]
         public void Verify_UnknownBegin_ThenTheDeadline_DoesNotResumeAPlayerWhoseHandOffIsStored()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 rig.SrcDb.Script("BeginTransfer", VFault.ThrowUnknownAfter);
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 Assert.AreEqual(SagaState.Parked, saga.State, "an unanswered begin parks (the safe direction)");
                 Assert.IsFalse(saga.TransferIdKnown);
                 Assert.IsTrue(rig.DbInTransit(), "precondition: the answer was lost but the hand-off IS committed");
@@ -47,15 +47,15 @@ namespace GameNet.Tests
         [Test]
         public void Verify_UnknownBegin_ThenAccepted_ForgetsTheSourceSession()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 rig.SrcDb.Script("BeginTransfer", VFault.ThrowUnknownAfter);
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 Assert.IsFalse(saga.TransferIdKnown);
                 string tid = rig.Row().Transfer.Id;
-                OpenResult accepted = rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(VRig.RunId));
+                OpenResult accepted = rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(GlueRig.RunId));
                 Assert.IsTrue(accepted.IsOk, accepted.Message);
 
                 saga.OnTransferResolved(tid, TransferResolution.Accepted);
@@ -73,13 +73,13 @@ namespace GameNet.Tests
         [Test]
         public void Verify_AcceptedHandedOnlyToTheSessionManager_SagaDoesNotResumeThePlayerAtTheDeadline()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 string tid = saga.TransferId;
-                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(VRig.RunId)).IsOk);
+                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(GlueRig.RunId)).IsOk);
                 Assert.IsTrue(rig.Src.TransferResolved(tid, TransferResolution.Accepted).IsOk);
 
                 rig.Clock.Advance(saga.DeadlineMs - rig.Clock.NowMs + 1);
@@ -96,16 +96,16 @@ namespace GameNet.Tests
         [Test]
         public void Verify_AcceptedLost_ManagerGivesUpFirst_SagaVerdictIsNotExpired()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 string tid = saga.TransferId;
                 rig.Host.Connected.Remove(5);
                 saga.OnClientGone();
                 Assert.AreEqual(SessionState.Parked, s.State);
-                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(VRig.RunId)).IsOk);
+                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(GlueRig.RunId)).IsOk);
 
                 rig.Clock.Advance(saga.DeadlineMs - rig.Clock.NowMs + 1);
                 rig.Src.Pump();                  // the manager's maintenance runs before the saga's tick (either order happens)
@@ -123,20 +123,20 @@ namespace GameNet.Tests
         [Test]
         public void Verify_AcceptedOvertakingTheBeginAnswer_IsAppliedWhenTheAnswerArrives()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 rig.S.Async = true;
                 rig.S.DelayAnswers = true;
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 Assert.IsTrue(rig.S.RunOne(), "settle executes");
                 Assert.IsTrue(rig.S.DeliverOneAnswer(), "settle answers");
                 Assert.AreEqual(SagaState.Committing, saga.State);
                 Assert.IsTrue(rig.S.RunOne(), "the begin executes at the database; its ANSWER is still on the way");
                 CharacterRecord row = rig.Row();
                 string tid = row.Transfer.Id;
-                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(VRig.RunId)).IsOk);
+                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(GlueRig.RunId)).IsOk);
                 saga.OnTransferResolved(tid, TransferResolution.Accepted);     // the hub's resolution overtakes the answer
                 Assert.AreEqual(SagaState.Committing, saga.State);
 
@@ -155,14 +155,14 @@ namespace GameNet.Tests
         [Test]
         public void Verify_TwoSagasForOneCharacter_AsyncExecutor_AreNotBothAccepted_OrAtLeastDoNoHarm()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 rig.S.Async = true;
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga1 = rig.NewSaga();
                 RedirectSaga saga2 = rig.NewSaga();
-                Assert.IsTrue(saga1.Begin(s, 5, VRig.ToDungeon(), out string why1), why1);
-                bool second = saga2.Begin(s, 5, VRig.ToDungeon(), out string why2);
+                Assert.IsTrue(saga1.Begin(s, 5, GlueRig.ToDungeon(), out string why1), why1);
+                bool second = saga2.Begin(s, 5, GlueRig.ToDungeon(), out string why2);
                 rig.S.RunAll();
                 rig.Src.Pump();
 
@@ -184,13 +184,13 @@ namespace GameNet.Tests
         [Test]
         public void Verify_BeginRefusedForCertain_WhilePlayerLeaves_StoresTheCaptureLikeANormalLogout()
         {
-            using (var rig = new VRig(storedInv: 10))
+            using (var rig = new GlueRig(storedInv: 10))
             {
                 rig.S.Async = true;
                 rig.SrcDb.Script("BeginTransfer", VFault.ThrowKnown);
                 LiveCharacter s = rig.OpenOnSource(5, live: 7);          // the player used 3 items since the last save
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 Assert.IsTrue(rig.S.RunOne(), "settle");                    // -> capture (7) -> begin posted
                 Assert.IsTrue(saga.CaptureForbidden);
 
@@ -210,17 +210,17 @@ namespace GameNet.Tests
         [Test]
         public void Positive_Accepted_ManagerResolvesFirst_ThenTheSaga_NoSecondWrite()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 Assert.IsTrue(saga.TransferIdKnown);
                 string tid = saga.TransferId;
                 rig.Host.Connected.Remove(5);
                 saga.OnClientGone();
                 Assert.AreEqual(SessionState.Parked, s.State);
-                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(VRig.RunId)).IsOk);
+                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(GlueRig.RunId)).IsOk);
 
                 Assert.IsTrue(rig.Src.TransferResolved(tid, TransferResolution.Accepted).IsOk);   // the node agent's wiring
                 saga.OnTransferResolved(tid, TransferResolution.Accepted);                          // and the saga's
@@ -237,13 +237,13 @@ namespace GameNet.Tests
         [Test]
         public void Positive_Accepted_SagaResolvesFirst_ThenTheManager_IsHarmless()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 string tid = saga.TransferId;
-                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(VRig.RunId)).IsOk);
+                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(GlueRig.RunId)).IsOk);
                 saga.OnTransferResolved(tid, TransferResolution.Accepted);                          // the client was still connected: kicked
                 TransferResolveResult r = rig.Src.TransferResolved(tid, TransferResolution.Accepted);
                 Assert.IsFalse(r.Found, "nothing left to resolve");
@@ -257,11 +257,11 @@ namespace GameNet.Tests
         [Test]
         public void Positive_Aborted_PlayerStillHere_ManagerFirst_ResumesTheCharacterAtTheSource()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 string tid = saga.TransferId;
                 Assert.IsTrue(rig.Src.TransferResolved(tid, TransferResolution.Aborted).IsOk);
                 saga.OnTransferResolved(tid, TransferResolution.Aborted);
@@ -276,12 +276,12 @@ namespace GameNet.Tests
         [Test]
         public void Positive_UnknownBegin_ClientGone_NoResolution_TheDeadlineReleasesTheCharacter()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 rig.SrcDb.Script("BeginTransfer", VFault.ThrowUnknownAfter);
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 rig.Host.Connected.Remove(5);
                 saga.OnClientGone();                      // Close(null): the manager reconciles, finds the hand-off stored and parks
                 Assert.AreEqual(SessionState.Parked, s.State, "the manager adopted the stored hand-off while closing");
@@ -297,11 +297,11 @@ namespace GameNet.Tests
         [Test]
         public void Positive_HubRestart_ResolutionLost_ConnectedPlayer_DeadlineAbortResumesAtTheSource()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 Assert.AreEqual(SagaState.Parked, saga.State);
                 rig.Clock.Advance(rig.Options.RedirectTtlMs + 6_000);
                 saga.Tick();
@@ -315,14 +315,14 @@ namespace GameNet.Tests
         [Test]
         public void Positive_DestinationAcceptsAtTheLastMoment_ThenTheSourceDeadlineAbort_IsRefusedByTheDatabase_NoDuplicate()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 string tid = saga.TransferId;
                 rig.Clock.Advance(rig.Options.RedirectTtlMs - 100);
-                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(VRig.RunId)).IsOk);
+                Assert.IsTrue(rig.Dst.Accept(rig.Account.Id, rig.Char.Id, tid, RealmIds.Dungeon(GlueRig.RunId)).IsOk);
                 // the hub's "Accepted" is lost (a hub restart): only the deadline remains
                 rig.Clock.Advance(rig.Options.RedirectTtlMs);
                 saga.Tick();
@@ -338,17 +338,17 @@ namespace GameNet.Tests
         [Test]
         public void Positive_SettleFailing_IsRetryable_AndExitsInert()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 rig.S.SettleFailures = 1;
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 Assert.AreEqual(SagaState.Failed, saga.State);
                 Assert.IsTrue(saga.Retryable);
                 Assert.IsFalse(rig.Host.Inert.Contains(rig.Char.Id));
                 RedirectSaga again = rig.NewSaga();
-                Assert.IsTrue(again.Begin(s, 5, VRig.ToDungeon(), out why), why);
+                Assert.IsTrue(again.Begin(s, 5, GlueRig.ToDungeon(), out why), why);
                 Assert.AreEqual(SagaState.Parked, again.State, "a new attempt after the unavailable settle succeeds");
             }
         }

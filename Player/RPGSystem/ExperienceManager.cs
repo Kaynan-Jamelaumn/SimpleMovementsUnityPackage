@@ -232,6 +232,35 @@ public class ExperienceManager : MonoBehaviour
             OnStatUpgradePointsGained?.Invoke(statUpgrade - previousStatPoints);
     }
 
+    /// <summary>
+    /// Where the rules run (the server): puts back a saved progression - level, experience, the points - and applies again every stat
+    /// point that was spent (max health, stamina... go back up, each by what it gave), so a character that comes back has exactly what it
+    /// left with. Does not raise <see cref="OnLevelUp"/>: nothing is gained, it is only restored. The stat points <paramref name="spent"/>
+    /// are kept as the history that death penalties undo.
+    /// </summary>
+    public void RestoreProgression(int level, int experience, int skill, int attribute, int statUpgrade, IList<StatUpgradeRecord> spent)
+    {
+        if (!GameNet.NetAuthority.RunsRules(gameObject))
+            return;
+        currentLevel = Mathf.Max(1, level);
+        experienceToNextLevel = CalculateExperienceForLevel(currentLevel + 1);
+        currentExperience = Mathf.Clamp(experience, 0, Mathf.Max(0, experienceToNextLevel - 1));
+        skillPoints = Mathf.Max(0, skill);
+        attributePoints = Mathf.Max(0, attribute);
+        statUpgradePoints = Mathf.Max(0, statUpgrade);
+        upgradeHistory.Clear();
+        levelGains.Clear();
+        var controller = GetComponent<PlayerStatusController>();
+        if (spent == null || controller == null)
+            return;
+        for (int i = 0; i < spent.Count; i++)
+        {
+            StatUpgradeRecord r = spent[i];
+            if (!string.IsNullOrEmpty(r.stat) && ApplyStatUpgrade(r.stat, r.amount, controller))
+                upgradeHistory.Add(r);
+        }
+    }
+
     // Get the amount a stat will be upgraded by
     public float GetStatUpgradeAmount(string statType)
     {

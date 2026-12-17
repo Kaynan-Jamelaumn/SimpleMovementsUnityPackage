@@ -58,6 +58,8 @@ namespace GameNet.Tests
         }
     }
 
+    // These tests also cover the obsolete one-shot LiveGuard.Evaluate(verdicts) on purpose.
+#pragma warning disable CS0618
     public class CapacityLiveGuardTests
     {
         private static LoadSloVerdict V(string id, LoadVerdictOutcome o) => new LoadSloVerdict(id, o, 1);
@@ -171,6 +173,8 @@ namespace GameNet.Tests
             Assert.AreEqual(0, LiveGuard.FromSloReport(null).Count);
         }
     }
+
+#pragma warning restore CS0618
 
     public class CapacityMetricsAndDoctorTests
     {

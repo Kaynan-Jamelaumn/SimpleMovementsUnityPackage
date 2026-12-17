@@ -9,9 +9,9 @@ namespace ProceduralCaves.EditorTools
     /// <summary>What a cave holds at each depth: the most likely deposits of an ordinary chamber, per band (inspectors).</summary>
     internal static class CaveDepthPreview
     {
-        private static readonly Dictionary<int, bool> open = new Dictionary<int, bool>();
+        private static readonly Dictionary<long, bool> open = new Dictionary<long, bool>();
 
-        public static void Draw(CaveRules rules, int key)
+        public static void Draw(CaveRules rules, long key)
         {
             if (rules == null)
                 return;
@@ -67,7 +67,7 @@ namespace ProceduralCaves.EditorTools
                 EditorGUILayout.HelpBox("No Resource Table: the built-in resources are used (every mineable material of the Crafting Database).", MessageType.Info);
             DrawDefaultInspector();
             EditorGUILayout.Space();
-            CaveDepthPreview.Draw(stage.MakeRules(), stage.GetInstanceID());
+            CaveDepthPreview.Draw(stage.MakeRules(), UnityVersionCompat.IdNumber(stage));
             List<string> problems = CaveSetupMenu.CheckRules(stage.name, stage.MakeRules());
             foreach (string p in problems)
                 EditorGUILayout.HelpBox(p, MessageType.Warning);
@@ -112,7 +112,7 @@ namespace ProceduralCaves.EditorTools
             DrawDefaultInspector();
             EditorGUILayout.Space();
             CaveRules rules = CaveRules.Create(table.entries);
-            CaveDepthPreview.Draw(rules, table.GetInstanceID());
+            CaveDepthPreview.Draw(rules, UnityVersionCompat.IdNumber(table));
             foreach (string p in CaveSetupMenu.CheckRules(table.name, rules))
                 EditorGUILayout.HelpBox(p, MessageType.Warning);
         }

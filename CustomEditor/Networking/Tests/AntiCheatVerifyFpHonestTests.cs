@@ -12,7 +12,6 @@ namespace GameNet.Tests
     /// The only setting that differs from the defaults is the table size (MaxSubjects, MaxMuleNodes): it is a resource limit that must be sized for the player count (see AntiCheatVerifyAttackTests for what the default 4096 does to 20000).
     /// Every number in the model is an assumption about honest players, not a measurement; a failing test says "under THIS model", and each test names the assumption it rests on.
     /// </summary>
-    [NonParallelizable]
     public class AntiCheatVerifyFpHonestTests
     {
         private static int N(int full) => Math.Max(200, (int)(full * FpKit.Scale));

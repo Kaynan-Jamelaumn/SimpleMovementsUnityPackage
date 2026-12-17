@@ -14,7 +14,6 @@ namespace GameNet.Tests
     /// Shadow really never acts and Off really costs nothing. A test that FAILS documents a defect (the assertion states what a correct engine does); a test that passes is an attack that was tried and held.
     /// Self-contained apart from AntiCheatVerifyFpKitTests.cs. Names start with Verify_. Nothing here edits the module under test.
     /// </summary>
-    [NonParallelizable]
     public class AntiCheatVerifyFpAttackTests
     {
         private AntiCheatClock clock;

@@ -27,7 +27,7 @@ namespace GameNet.Tests
         {
             public readonly int Seed;
             public readonly Random Rnd;
-            public readonly VRig Rig = new VRig(10);
+            public readonly GlueRig Rig = new GlueRig(10);
             public readonly bool AllowUnknown, AllowSecond, AllowBogus, ShortTime;
             public GlueMutations Mutation;
             public bool Verbose;
@@ -103,7 +103,7 @@ namespace GameNet.Tests
                 Finished.Add(0);
                 Started.Add(false);
                 s.Finished += x => Finished[index]++;
-                bool started = s.Begin(Source, Conn, VRig.ToDungeon(), out _);
+                bool started = s.Begin(Source, Conn, GlueRig.ToDungeon(), out _);
                 Started[index] = started;
                 return started;
             }
@@ -548,7 +548,7 @@ namespace GameNet.Tests
             long now = 1_000;
             var saga = new RedirectSaga(sagaSessions, hostB, () => now);
             var sB = new LiveCharacter { CharacterId = charB, AccountId = "ps-b", Name = "B", State = SessionState.Active };
-            Assert.IsTrue(saga.Begin(sB, 7, VRig.ToDungeon(), out string why), why);
+            Assert.IsTrue(saga.Begin(sB, 7, GlueRig.ToDungeon(), out string why), why);
             Assert.AreEqual(SagaState.Parked, saga.State);
             Assert.IsFalse(saga.TransferIdKnown);
             string transferOfA = Ids.New();                        // the hub's resolution for ANOTHER character's transfer, broadcast to every saga of the node
@@ -580,7 +580,7 @@ namespace GameNet.Tests
             long now = 1_000;
             var saga = new RedirectSaga(sessions, host, () => now);
             var live = new LiveCharacter { CharacterId = id, AccountId = "ps-1", Name = "A", State = SessionState.Active };
-            Assert.IsTrue(saga.Begin(live, 5, VRig.ToDungeon(), out string why), why);
+            Assert.IsTrue(saga.Begin(live, 5, GlueRig.ToDungeon(), out string why), why);
             Assert.AreEqual(SagaState.Committing, saga.State);
             now += 10 * 60_000;
             saga.Tick();
@@ -597,7 +597,7 @@ namespace GameNet.Tests
             long now = 1_000;
             var saga = new RedirectSaga(sessions, host, () => now);
             var live = new LiveCharacter { CharacterId = id, AccountId = "ps-1", Name = "A", State = SessionState.Active };
-            Assert.IsTrue(saga.Begin(live, 5, VRig.ToDungeon(), out string why), why);
+            Assert.IsTrue(saga.Begin(live, 5, GlueRig.ToDungeon(), out string why), why);
             Assert.AreEqual(SagaState.Parked, saga.State);
             now += 60_000;
             saga.Tick();                       // the deadline: the abort is asked for and never answers
@@ -633,7 +633,7 @@ namespace GameNet.Tests
             long now = 1_000;
             var saga = new RedirectSaga(sessions, host, () => now);
             var live = new LiveCharacter { CharacterId = id, AccountId = "ps-1", Name = "A", State = SessionState.Active };
-            Assert.IsTrue(saga.Begin(live, 5, VRig.ToDungeon(), out string why), why);
+            Assert.IsTrue(saga.Begin(live, 5, GlueRig.ToDungeon(), out string why), why);
             Assert.AreEqual(SagaState.Committing, saga.State);
             string mine = Ids.New();
             saga.OnTransferResolved(mine, GameNet.Persistence.TransferResolution.Accepted);                    // the genuine one, early

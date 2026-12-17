@@ -1,5 +1,5 @@
-﻿// Shared texturing for the "SimpleMovements/Terrain" shader (SimpleMovementsTerrain.shader), used by both its URP
-// and its Built-in pipeline versions. Pipeline independent: no lighting here, only the ground's colour and gloss.
+﻿// Shared texturing for the "SimpleMovements/Terrain" shader (SimpleMovementsTerrain.shader), included by every one of
+// its URP passes. No lighting here, only the ground's colour and gloss.
 //
 // Biome textures: _TextureArray, one layer per biome (TerrainGenerator.BiomeDefinitions order).
 // Splat maps: _SplatMaps, one layer per 4 biomes (weights in RGBA), sampled with the mesh's second UV (0-1 per chunk).
@@ -10,8 +10,8 @@
 #define SIMPLEMOVEMENTS_TERRAIN_INCLUDED
 
 // The material's values go in the UnityPerMaterial buffer (URP's SRP Batcher needs that). Where the buffer macros
-// aren't defined (the Built-in pipeline's surface shader analysis, or an editor's HLSL checker) they're plain values.
-#if defined(CBUFFER_START) && !defined(SHADER_TARGET_SURFACE_ANALYSIS)
+// aren't defined (an editor's HLSL checker, which doesn't include URP's Core.hlsl) they're plain values.
+#if defined(CBUFFER_START)
 #define SM_MATERIAL_BUFFER_START CBUFFER_START(UnityPerMaterial)
 #define SM_MATERIAL_BUFFER_END CBUFFER_END
 #else
@@ -49,20 +49,11 @@ float _SMWeatherSnow;
 float _SMSnowCaps;
 float _SMSnowLine;
 
-#if defined(SHADER_TARGET_SURFACE_ANALYSIS)
-    // The Built-in pipeline's surface shader analysis only needs code it can parse.
-#define TERRAIN_DECLARE_ARRAY(name) UNITY_DECLARE_TEX2DARRAY(name)
-#define TERRAIN_SAMPLE_ARRAY_GRAD(name, coord, dx, dy) UNITY_SAMPLE_TEX2DARRAY(name, coord)
-#define TERRAIN_SAMPLE_ARRAY_LOD(name, coord, lod) UNITY_SAMPLE_TEX2DARRAY_LOD(name, coord, lod)
-#define TERRAIN_DECLARE_TEX(name) sampler2D name
-#define TERRAIN_SAMPLE_TEX_LOD(name, uv, lod) tex2Dlod(name, float4(uv, 0, lod))
-#else
 #define TERRAIN_DECLARE_ARRAY(name) Texture2DArray name; SamplerState sampler##name
 #define TERRAIN_SAMPLE_ARRAY_GRAD(name, coord, dx, dy) name.SampleGrad(sampler##name, coord, dx, dy)
 #define TERRAIN_SAMPLE_ARRAY_LOD(name, coord, lod) name.SampleLevel(sampler##name, coord, lod)
 #define TERRAIN_DECLARE_TEX(name) Texture2D name; SamplerState sampler##name
 #define TERRAIN_SAMPLE_TEX_LOD(name, uv, lod) name.SampleLevel(sampler##name, uv, lod)
-#endif
 
 TERRAIN_DECLARE_ARRAY(_TextureArray);
 TERRAIN_DECLARE_ARRAY(_SplatMaps);

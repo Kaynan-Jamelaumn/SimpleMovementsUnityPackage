@@ -241,7 +241,13 @@ public static class GenerationStatsReport
         string[] names = QualitySettings.names;
         text.AppendLine($"Quality level: {(level >= 0 && level < names.Length ? names[level] : level.ToString())}");
         text.AppendLine($"VSync count: {QualitySettings.vSyncCount}, target frame rate: {Application.targetFrameRate}");
+#if UNITY_7000_0_OR_NEWER
+        // QualitySettings.shadows / shadowDistance are Built-in pipeline settings (deprecated in 7000): the pipeline asset's own value is shown.
+        object urpShadowDistance = pipeline != null ? pipeline.GetType().GetProperty("shadowDistance")?.GetValue(pipeline) : null;
+        text.AppendLine($"Shadow distance (render pipeline asset): {(urpShadowDistance != null ? urpShadowDistance.ToString() : "n/a")}; anti-aliasing {QualitySettings.antiAliasing}x; LOD bias {QualitySettings.lodBias}");
+#else
         text.AppendLine($"Shadows: {QualitySettings.shadows}, distance {QualitySettings.shadowDistance}; anti-aliasing {QualitySettings.antiAliasing}x; LOD bias {QualitySettings.lodBias}");
+#endif
         text.AppendLine($"Fixed timestep: {Time.fixedDeltaTime} s");
         // (Read by reflection: newer Unity versions retire the on/off switch and only keep the options.)
         var enabledProperty = typeof(EditorSettings).GetProperty("enterPlayModeOptionsEnabled");

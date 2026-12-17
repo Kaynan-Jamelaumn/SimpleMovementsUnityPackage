@@ -1,8 +1,8 @@
 #if UNITY_INCLUDE_TESTS && UNITY_EDITOR
 using System.Collections.Generic;
 using NUnit.Framework;
+using TestCompat = SimpleMovements.TestSupport.TestCompat;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RuneMagic.Tests
 {
@@ -144,14 +144,14 @@ namespace RuneMagic.Tests
         public void AMissingPresetWarnsOnceAndFallsBackToAnEmptyCast()
         {
             NewDatabase(d => d.spellForms.Find(f => f.id == "bolt").preset = "No Such Preset");
-            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("No Such Preset"));
+            TestCompat.ExpectLog(LogType.Warning, new System.Text.RegularExpressions.Regex("No Such Preset"));
             AbilityDefinition def = RuneSpellAbilities.Resolve(SpellCompiler.AbilityId("bolt", "syn_one"));
             Assert.IsNotNull(def);
             made.Add(def);
             Assert.AreEqual(0, def.actions.Count);
             AbilityDefinition other = RuneSpellAbilities.Resolve(SpellCompiler.AbilityId("bolt", "syn_two"));
             made.Add(other);
-            LogAssert.NoUnexpectedReceived(); // the second one does not warn again
+            TestCompat.NoUnexpectedLogs(); // the second one does not warn again
         }
 
         [Test]

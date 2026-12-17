@@ -415,7 +415,6 @@ namespace CraftingSystem.Tests
             shop.Must(new CraftRequest(CraftRequestKind.SetIntent, stave) { id = "hunting_bow", other = "stave" });
             // Saw to length at 1450 mm (the saw strokes are the window's own; the cut goes at the end)
             shop.Wait(8);
-            string offcut = null;
             {
                 var r = new CraftRequest(CraftRequestKind.SawCut, stave) { a = (float)(1450 / p.Length), b = 0.05f, c = 0.95f };
                 shop.Must(r, "saw to length");

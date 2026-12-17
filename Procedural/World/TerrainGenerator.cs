@@ -763,7 +763,7 @@ public partial class TerrainGenerator : MonoBehaviour
     [SerializeField] private FarObjectParts farObjectParts = FarObjectParts.Colliders | FarObjectParts.Scripts | FarObjectParts.Animators | FarObjectParts.Audio;
 
     [Header("Terrain Material")]
-    [Tooltip("Which shader draws the terrain.\n\nPackage (Tri-Planar): the package's own terrain shader (URP and Built-in). Biome textures blended by the splat maps, projected from the sides on steep ground - cliffs, mountains, abrupt rises and drops - so they don't stretch; wet ground near water darker and glossier.\nProject Shader: your project's 'Custom/TerrainSplatMapShaderURP' (or HDRP) shader, as before.\nCustom Material: a copy of Custom Terrain Material, whose shader reads the same properties (_TextureArray, _SplatMaps, _SplatMapCount...).\n\nUnder HDRP the package shader isn't available, so the project shader is used.")]
+    [Tooltip("Which shader draws the terrain.\n\nPackage (Tri-Planar): the package's own terrain shader (URP). Biome textures blended by the splat maps, projected from the sides on steep ground - cliffs, mountains, abrupt rises and drops - so they don't stretch; wet ground near water darker and glossier.\nProject Shader: your project's 'Custom/TerrainSplatMapShaderURP' (or HDRP) shader, as before.\nCustom Material: a copy of Custom Terrain Material, whose shader reads the same properties (_TextureArray, _SplatMaps, _SplatMapCount...).\n\nUnder HDRP the package shader isn't available, so the project shader is used.")]
     [SerializeField] private TerrainShaderMode terrainShader = TerrainShaderMode.PackageTriplanar;
     [Tooltip("Custom Material mode: the material each chunk's material is copied from.")]
     [SerializeField] private Material customTerrainMaterial;

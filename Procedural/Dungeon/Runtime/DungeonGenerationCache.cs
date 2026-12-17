@@ -17,7 +17,7 @@ namespace ProceduralDungeon
         private sealed class Entry
         {
             public string Key;
-            public int ProfileId;
+            public long ProfileId;
             public DungeonLayout Layout;
             public List<FloorMeshData> Meshes;
             public long LastUsed;
@@ -45,7 +45,7 @@ namespace ProceduralDungeon
         {
             if (request == null)
                 return null;
-            int id = profile != null ? profile.GetInstanceID() : 0;
+            long id = profile != null ? UnityVersionCompat.IdNumber(profile) : 0;
             return string.Join("|", id.ToString(), DungeonProfile.Revision.ToString(), request.seed.ToString(), ((int)request.size).ToString(),
                 Mathf.RoundToInt(request.difficulty * 1000f).ToString(), request.floorCount.ToString(), request.overrideStyle ? ((int)request.style).ToString() : "-",
                 request.depth.ToString(), networkSeeds ? "net" : "local");
@@ -76,7 +76,7 @@ namespace ProceduralDungeon
         {
             if (string.IsNullOrEmpty(key) || layout == null || meshes == null || perProfile <= 0)
                 return;
-            int id = profile != null ? profile.GetInstanceID() : 0;
+            long id = profile != null ? UnityVersionCompat.IdNumber(profile) : 0;
             entries.RemoveAll(e => e.Key == key);
             entries.Add(new Entry { Key = key, ProfileId = id, Layout = layout, Meshes = meshes, LastUsed = ++clock });
             int count = 0;
@@ -104,7 +104,7 @@ namespace ProceduralDungeon
                 entries.Clear();
                 return;
             }
-            int id = profile.GetInstanceID();
+            long id = UnityVersionCompat.IdNumber(profile);
             entries.RemoveAll(e => e.ProfileId == id);
         }
     }

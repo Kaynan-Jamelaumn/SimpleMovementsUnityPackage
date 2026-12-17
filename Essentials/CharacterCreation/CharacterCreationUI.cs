@@ -110,7 +110,7 @@ public class CharacterCreationUI : MonoBehaviour
     private Dictionary<GameObject, Trait> selectedTraitButtons = new Dictionary<GameObject, Trait>();
 
     // Events
-    public System.Action<GameObject> OnPlayerCreated;
+    [System.NonSerialized] public System.Action<GameObject> OnPlayerCreated;
 
     // Properties for component access
     public PlayerClass SelectedClass => selectedClass;

@@ -28,7 +28,7 @@ public class Innkeeper : NPCBehaviour
             // Playing: the inns that woke up; in the editor (validation), the inns of the scene.
             IEnumerable<Inn> inns = Application.isPlaying
                 ? (IEnumerable<Inn>)HousingDirector.Inns
-                : FindObjectsByType<Inn>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                : UnityVersionCompat.FindObjectsByType<Inn>(FindObjectsInactive.Include);
             foreach (Inn i in inns)
             {
                 if (i == null || i.gameObject.scene != gameObject.scene) continue;

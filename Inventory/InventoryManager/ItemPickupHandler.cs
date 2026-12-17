@@ -70,7 +70,7 @@ public static class ItemPickUpHandler
     private static bool PickUpWithCommit(InventoryManager inventoryManager, ItemPickable pickable, GameObject pickedItem, GameObject player, out bool pickedUp)
     {
         pickedUp = false;
-        ValueMoves.Move move = ValueMoves.Begin(player, "pickup:" + pickable.GetInstanceID(), false, out string refusal);
+        ValueMoves.Move move = ValueMoves.Begin(player, "pickup:" + UnityVersionCompat.IdKey(pickable), false, out string refusal);
         if (refusal != null)
         {
             inventoryManager.ShowMessage(refusal, InventoryFeedback.Kind.Info);
@@ -131,7 +131,7 @@ public static class ItemPickUpHandler
         ItemSO item = pickable.itemScriptableObject;
         int onGround = Mathf.Max(1, pickable.quantity);
         var durabilities = pickable.DurabilityList != null ? new List<int>(pickable.DurabilityList) : new List<int>();
-        PickupTicket ticket = ValueMoves.Reserve("world:" + pickable.GetInstanceID(), onGround, player, onGround, units => ApplyTaken(pickable, pickedItem, player, onGround, units));
+        PickupTicket ticket = ValueMoves.Reserve("world:" + UnityVersionCompat.IdKey(pickable), onGround, player, onGround, units => ApplyTaken(pickable, pickedItem, player, onGround, units));
         state.Ticket = ticket;
         if (ticket != null && ticket.Amount < onGround)
         {

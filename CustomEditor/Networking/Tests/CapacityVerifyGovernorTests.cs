@@ -297,7 +297,9 @@ namespace GameNet.Tests
                 }
             }
             // the capacity objective is never fed back
+#pragma warning disable CS0618 // the obsolete one-shot overload, checked on purpose
             LiveGuardResult ignored = LiveGuard.Evaluate(new[] { new LoadSloVerdict("capacity_validated", LoadVerdictOutcome.Fail) });
+#pragma warning restore CS0618
             Assert.IsFalse(ignored.Breached);
         }
     }

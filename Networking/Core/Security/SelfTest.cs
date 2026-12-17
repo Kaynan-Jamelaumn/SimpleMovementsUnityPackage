@@ -179,8 +179,16 @@ namespace GameNet.Security
 
         private static byte[] Pbkdf2(string password, string salt, int iterations, int length)
         {
+            // The same bytes either way. .NET 10 (newer Unity) obsoletes the constructor in favour of the one-shot
+            // Rfc2898DeriveBytes.Pbkdf2, which older Unity versions' .NET profile doesn't have.
+#if NET6_0_OR_GREATER
+            return Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password), Encoding.UTF8.GetBytes(salt), iterations, HashAlgorithmName.SHA256, length);
+#else
+#pragma warning disable SYSLIB0060
             using (var kdf = new Rfc2898DeriveBytes(Encoding.UTF8.GetBytes(password), Encoding.UTF8.GetBytes(salt), iterations, HashAlgorithmName.SHA256))
                 return kdf.GetBytes(length);
+#pragma warning restore SYSLIB0060
+#endif
         }
 
         private static byte[] Fill(byte value, int count)

@@ -1058,7 +1058,7 @@ namespace GameNet.Tests
         {
             public readonly int Seed;
             public readonly Random Rnd;
-            public readonly VRig Rig = new VRig(10);
+            public readonly GlueRig Rig = new GlueRig(10);
             public RedirectSaga Saga;
             public LiveCharacter Source, DestSession;
             public bool Departed, DestAccepted, TicketDead;
@@ -1096,7 +1096,7 @@ namespace GameNet.Tests
                     Rig.SrcDb.Script("GetCharacter", faults[Rnd.Next(3)]);
                 Saga = Rig.NewSaga();
                 Saga.Finished += x => Finished++;
-                Saga.Begin(Source, Conn, VRig.ToDungeon(), out _);
+                Saga.Begin(Source, Conn, GlueRig.ToDungeon(), out _);
             }
 
             private bool Present => Rig.Host.Players.ContainsKey(Id) && Rig.Host.Connected.Contains(Conn);

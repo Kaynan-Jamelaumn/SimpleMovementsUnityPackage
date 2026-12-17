@@ -16,7 +16,7 @@ namespace GameNet.Tests
     /// <summary>A database whose lookup of a "hostile-" name blocks until released (a slow database, or a slow hash: the same thing for the queue), and whose character list can be told to fail once.</summary>
     internal sealed class P3vSlowDb : DelegatingDatabase
     {
-        public readonly ManualResetEventSlim Release = new ManualResetEventSlim(false);
+        public new readonly ManualResetEventSlim Release = new ManualResetEventSlim(false); // 'new': the gate, not the database's Release
         public int Blocked;
         public volatile bool FailListOnce;
         public int Lists;

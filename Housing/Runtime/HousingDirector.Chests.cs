@@ -60,7 +60,7 @@ public partial class HousingDirector
         if (it == null || it.itemScriptableObject == null || it.currentStack <= 0) return "";
         string id = ItemDatabase.Id(it.itemScriptableObject);
         var sb = new StringBuilder(48);
-        sb.Append(string.IsNullOrEmpty(id) ? "#" + it.itemScriptableObject.GetInstanceID().ToString(CultureInfo.InvariantCulture) : id)
+        sb.Append(string.IsNullOrEmpty(id) ? "#" + UnityVersionCompat.IdKey(it.itemScriptableObject) : id)
           .Append('|').Append(it.currentStack.ToString(CultureInfo.InvariantCulture))
           .Append('|').Append(it.durability.ToString("R", CultureInfo.InvariantCulture))
           .Append('|').Append(it.loadedRounds.ToString(CultureInfo.InvariantCulture));
@@ -73,7 +73,7 @@ public partial class HousingDirector
     {
         if (item == null) return "";
         string id = ItemDatabase.Id(item);
-        return string.IsNullOrEmpty(id) ? "#" + item.GetInstanceID().ToString(CultureInfo.InvariantCulture) : id;
+        return string.IsNullOrEmpty(id) ? "#" + UnityVersionCompat.IdKey(item) : id;
     }
 
     /// <summary>Units per item of the stacks of a chest.</summary>
@@ -315,7 +315,7 @@ public partial class HousingDirector
         {
             CombatEntity who = Window.Who;
             ValueMoves.Move move = who != null
-                ? ValueMoves.BeginWithSnapshot(who.gameObject, "chest:" + Chest.GetInstanceID(), Window.Snapshot, out string refusal)
+                ? ValueMoves.BeginWithSnapshot(who.gameObject, "chest:" + UnityVersionCompat.IdKey(Chest), Window.Snapshot, out string refusal)
                 : null;
             if (move == null)
             {

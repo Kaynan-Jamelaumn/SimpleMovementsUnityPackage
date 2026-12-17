@@ -385,7 +385,7 @@ namespace GameNet.Tests
     }
 
     /// <summary>One node pair over one in-memory database: the source ("city-1") with the glue, the destination ("dungeon-1"), a manual clock shared by both managers and the sagas.</summary>
-    internal sealed class VRig : IDisposable
+    internal sealed class GlueRig : IDisposable
     {
         public readonly ManualClock Clock = new ManualClock();
         public readonly ICharacterDatabase Inner = LocalFileDatabase.OpenInMemory();
@@ -399,7 +399,7 @@ namespace GameNet.Tests
         public readonly VHost Host = new VHost();
         public const string RunId = "run:abc";
 
-        public VRig(int storedInv = 10)
+        public GlueRig(int storedInv = 10)
         {
             Account = Inner.CreateAccount("rig", "hash", Clock.NowMs).Value;
             Char = Inner.CreateCharacter(Account.Id, "Hero", new Dictionary<string, string> { { "inv", storedInv.ToString(CultureInfo.InvariantCulture) }, { "card", "Hero" } }, 0, Clock.NowMs).Value;
@@ -455,11 +455,11 @@ namespace GameNet.Tests
         [Test]
         public void TheKit_BuildsARig_AndAHappyTravelWorks()
         {
-            using (var rig = new VRig())
+            using (var rig = new GlueRig())
             {
                 LiveCharacter s = rig.OpenOnSource();
                 RedirectSaga saga = rig.NewSaga();
-                Assert.IsTrue(saga.Begin(s, 5, VRig.ToDungeon(), out string why), why);
+                Assert.IsTrue(saga.Begin(s, 5, GlueRig.ToDungeon(), out string why), why);
                 Assert.AreEqual(SagaState.Parked, saga.State);
                 Assert.IsTrue(rig.DbInTransit());
                 Assert.IsTrue(rig.Host.Inert.Contains(rig.Char.Id));

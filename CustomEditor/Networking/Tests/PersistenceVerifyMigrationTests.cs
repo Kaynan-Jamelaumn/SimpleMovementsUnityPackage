@@ -1034,8 +1034,10 @@ namespace GameNet.Tests
             foreach (int length in new[] { 16, 20, 24, 32, 48, 64 })
             {
                 byte[] dk;
+#pragma warning disable SYSLIB0060 // the constructor Stage 1 used (obsolete from .NET 10; the same bytes as Rfc2898DeriveBytes.Pbkdf2)
                 using (var kdf = new System.Security.Cryptography.Rfc2898DeriveBytes(Encoding.UTF8.GetBytes("correct horse battery"), salt, 120_000, System.Security.Cryptography.HashAlgorithmName.SHA256))
                     dk = kdf.GetBytes(length);
+#pragma warning restore SYSLIB0060
                 string stored = "pbkdf2-sha256$120000$" + Convert.ToBase64String(salt) + "$" + Convert.ToBase64String(dk);
                 Assert.IsTrue(PasswordHasher.Verify("correct horse battery", stored), "a Stage 1 hash with a " + length + "-byte key verified in Stage 1 (it derives as many bytes as are stored)");
                 Assert.IsFalse(PasswordHasher.Verify("correct horse batterz", stored));

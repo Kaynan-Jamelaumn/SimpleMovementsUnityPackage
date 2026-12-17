@@ -9,7 +9,7 @@ public class PlayerNameComponent : MonoBehaviour
     [SerializeField] private string playerName = "";
 
     // Events
-    public System.Action<string> OnNameChanged;
+    [System.NonSerialized] public System.Action<string> OnNameChanged;
 
     // Properties
     public string PlayerName => playerName;

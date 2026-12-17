@@ -2233,7 +2233,7 @@ public sealed class CraftCuttingMode : CraftMode
         placing = cutting = false;
     }
 
-    private void Mark(CraftPiece p, CraftPattern pat, int gx, int gy)
+    private new void Mark(CraftPiece p, CraftPattern pat, int gx, int gy) // 'new': CraftMode.Mark is the marking colour, not used here
     {
         var m = new Marking { piece = p.id, pattern = pat.id, x = gx, y = gy, rotation = rotation };
         m.outline = CraftArt.PatternOutline(p.hide, area, pat, gx, gy, rotation);

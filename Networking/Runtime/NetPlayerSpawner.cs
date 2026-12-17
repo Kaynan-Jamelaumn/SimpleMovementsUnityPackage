@@ -29,7 +29,7 @@ namespace GameNet
         /// Set by the persistence layer (<see cref="NetLogin"/>): may this connection have its player now - has it logged in and chosen a
         /// character? Null = always (no accounts). While the server keeps accounts and nothing answers, nobody is spawned.
         /// </summary>
-        public Func<NetworkConnection, bool> SpawnGate;
+        [System.NonSerialized] public Func<NetworkConnection, bool> SpawnGate;
 
         private NetworkManager manager;
         private NetRealmScenes realmScenes;

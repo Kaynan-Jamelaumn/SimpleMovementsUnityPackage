@@ -142,7 +142,7 @@ public class HarvestFreshnessService : MonoBehaviour
         inWindows.Clear();
 
         // Pieces lying on the ground.
-        ItemPickable[] lying = FindObjectsByType<ItemPickable>(FindObjectsSortMode.None);
+        ItemPickable[] lying = UnityVersionCompat.FindObjectsByType<ItemPickable>(FindObjectsInactive.Exclude);
         for (int i = 0; i < lying.Length; i++)
         {
             ItemPickable p = lying[i];

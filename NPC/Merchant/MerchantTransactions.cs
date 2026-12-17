@@ -156,7 +156,7 @@ public static class MerchantTransactions
         GameObject buyer = request.Player; // (the request is an 'in' parameter: a lambda cannot use it)
         if (ValueMoves.Active && request.Player != null)
         {
-            move = ValueMoves.Begin(request.Player, "merchant:" + (request.Merchant != null ? request.Merchant.GetInstanceID() : 0), true, out string refusal);
+            move = ValueMoves.Begin(request.Player, "merchant:" + (request.Merchant != null ? UnityVersionCompat.IdKey(request.Merchant) : "0"), true, out string refusal);
             if (refusal != null)
                 return MerchantTransactionResult.Fail(MerchantTransactionStatus.Failed, request, refusal);
             if (move != null)

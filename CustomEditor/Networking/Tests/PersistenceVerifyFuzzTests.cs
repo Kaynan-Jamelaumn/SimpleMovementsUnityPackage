@@ -894,7 +894,7 @@ namespace GameNet.Tests
             long gen = gens[si];
             if (rng.Next(10) == 0) gen = Math.Max(1, gen - 1);
             // (a generation AHEAD of the registry is accepted by every provider: that defect has its own tests, VerifyHostGenerationTests, and would hide everything else here)
-            else if (rng.Next(25) == 0) gen = gen;
+            else if (rng.Next(25) == 0) { /* the registry's own generation: the draw stays so recorded seeds replay the same */ }
             string realm = rng.Next(14) == 0 ? "other" : x.DestRealm;
             int hm = rng.Next(12);
             string hash = x.Protected ? x.Hash : "";

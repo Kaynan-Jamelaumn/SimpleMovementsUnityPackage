@@ -272,7 +272,7 @@ namespace GameNet
     [AddComponentMenu("")]
     internal sealed class CameraStandInDriver : MonoBehaviour
     {
-        public System.Action Step;
+        [System.NonSerialized] public System.Action Step;
 
         private void LateUpdate() => Step?.Invoke();
     }

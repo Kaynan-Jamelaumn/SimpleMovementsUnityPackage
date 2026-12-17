@@ -604,8 +604,8 @@ public static class CraftModels
         strength = Mathf.Clamp01(strength);
         if (strength < 0.02f)
             return MaterialFor(c, metal, smooth);
-        long key = Mathf.RoundToInt(c.r * 15) | Mathf.RoundToInt(c.g * 15) << 4 | Mathf.RoundToInt(c.b * 15) << 8 | Mathf.RoundToInt(glow.r * 15) << 12
-                   | Mathf.RoundToInt(glow.g * 15) << 16 | Mathf.RoundToInt(glow.b * 15) << 20 | Mathf.RoundToInt(strength * 15) << 24
+        long key = (long)(Mathf.RoundToInt(c.r * 15) | Mathf.RoundToInt(c.g * 15) << 4 | Mathf.RoundToInt(c.b * 15) << 8 | Mathf.RoundToInt(glow.r * 15) << 12
+                   | Mathf.RoundToInt(glow.g * 15) << 16 | Mathf.RoundToInt(glow.b * 15) << 20 | Mathf.RoundToInt(strength * 15) << 24)
                    | (long)Mathf.RoundToInt(Mathf.Clamp01(smooth) * 7) << 28 | (metal ? 1L << 31 : 0L) | 1L << 32;
         if (materials.TryGetValue(key, out Material m) && m != null)
             return m;

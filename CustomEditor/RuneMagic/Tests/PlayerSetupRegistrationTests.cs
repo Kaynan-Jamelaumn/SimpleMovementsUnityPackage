@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using TestCompat = SimpleMovements.TestSupport.TestCompat;
 using RuneMagic.EditorTools;
 using Check = PlayerSetupValidator.Check;
 using Importance = PlayerSetupValidator.Importance;
@@ -78,9 +79,9 @@ namespace RuneMagic.Tests
         public void AFailingPredicateDoesNotHideAScript()
         {
             var boom = new Check { type = typeof(Marker), importance = Importance.Recommended, applies = _ => throw new InvalidOperationException("boom") };
-            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            TestCompat.IgnoreFailingMessages = true;
             try { Assert.IsTrue(PlayerSetupValidator.Applies(null, boom)); }
-            finally { UnityEngine.TestTools.LogAssert.ignoreFailingMessages = false; }
+            finally { TestCompat.IgnoreFailingMessages = false; }
         }
 
         [Test]

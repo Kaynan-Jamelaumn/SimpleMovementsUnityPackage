@@ -12,19 +12,19 @@ public class InjuryUITrigger : MonoBehaviour, IPointerEnterHandler, IPointerExit
     ISelectHandler, IDeselectHandler, ISubmitHandler
 {
     /// <summary>The hover text (asked each time it is shown, so it is always current).</summary>
-    public Func<string> hover;
+    [System.NonSerialized] public Func<string> hover;
     /// <summary>Clicked (the event says which button), or Submit pressed on it (null: keyboard or gamepad).</summary>
-    public Action<PointerEventData> click;
+    [System.NonSerialized] public Action<PointerEventData> click;
     /// <summary>The pointer is over it or the selection is on it (true), or neither any more (false).</summary>
-    public Action<bool> focus;
+    [System.NonSerialized] public Action<bool> focus;
     /// <summary>The selection moved onto it with a keyboard or a gamepad (a list scrolls it into view).</summary>
-    public Action navigatedTo;
+    [System.NonSerialized] public Action navigatedTo;
     /// <summary>The page showing the hover text.</summary>
     public InjuryHealthPanel panel;
     /// <summary>The body part it stands for (a dropped medical item treats it).</summary>
-    public InjuryPartState part;
+    [System.NonSerialized] public InjuryPartState part;
     /// <summary>The injury it stands for (rows), or null (a part, a missing limb's row).</summary>
-    public Injury injury;
+    [System.NonSerialized] public Injury injury;
 
     private bool pointerOver, selected;
 

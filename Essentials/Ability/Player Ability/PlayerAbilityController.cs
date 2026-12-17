@@ -71,7 +71,7 @@ public class PlayerAbilityController : AbilityCaster
     /// to take the input (the cast does not start now: the owner of the hook starts it later with <see cref="TryCastFromInput"/>),
     /// false to let the cast go on as usual. Null = nothing between the input and the cast.
     /// </summary>
-    public Func<int, bool> PreCast;
+    [System.NonSerialized] public Func<int, bool> PreCast;
 
     /// <summary>Supplies the current aim of a cast from somewhere other than this machine's camera.</summary>
     public delegate bool AimProvider(AbilityCastInstance cast, out CastRequest request);

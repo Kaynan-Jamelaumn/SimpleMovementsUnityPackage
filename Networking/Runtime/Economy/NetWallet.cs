@@ -121,7 +121,7 @@ namespace GameNet
 
         private void StopListening()
         {
-            if (listening) SceneManager.sceneLoaded -= OnSceneLoaded;
+            if (listening) UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
             listening = false;
         }
 
@@ -160,7 +160,7 @@ namespace GameNet
                 // Not loaded here yet (the server loaded its scene first): kept, and shown as soon as it loads.
                 if (!string.IsNullOrEmpty(key) && notLoaded.Add(key) && !listening)
                 {
-                    SceneManager.sceneLoaded += OnSceneLoaded;
+                    UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
                     listening = true;
                 }
                 if (warnedUnknown.Add(key ?? ""))

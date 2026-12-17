@@ -451,8 +451,10 @@ namespace GameNet.Tests
             var salt = new byte[16];
             new Random(5).NextBytes(salt);
             byte[] dk;
+#pragma warning disable SYSLIB0060 // the constructor an older build used (obsolete from .NET 10; the same bytes as Rfc2898DeriveBytes.Pbkdf2)
             using (var kdf = new Rfc2898DeriveBytes(Encoding.UTF8.GetBytes(typed), salt, PasswordHasher.MinIterations, HashAlgorithmName.SHA256))
                 dk = kdf.GetBytes(32);
+#pragma warning restore SYSLIB0060
             string legacyHash = "pbkdf2-sha256$" + PasswordHasher.MinIterations + "$" + Convert.ToBase64String(salt) + "$" + Convert.ToBase64String(dk);
             Assert.IsTrue(PasswordHasher.Verify(typed, legacyHash, null, out bool legacy));
             Assert.IsTrue(legacy, "it matched only as typed");

@@ -688,7 +688,7 @@ namespace GameNet.Tests
         private sealed class StallingDatabase : DelegatingDatabase
         {
             public ManualResetEventSlim Reading;
-            public ManualResetEventSlim Release;
+            public new ManualResetEventSlim Release; // 'new': the gate the stalled read waits on, not the database's Release
             public volatile string StallFor;
 
             public StallingDatabase(ICharacterDatabase inner) : base(inner)

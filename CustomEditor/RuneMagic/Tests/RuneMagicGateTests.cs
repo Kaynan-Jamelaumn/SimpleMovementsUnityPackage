@@ -3,8 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using TestCompat = SimpleMovements.TestSupport.TestCompat;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RuneMagic.Tests
 {
@@ -115,9 +115,9 @@ namespace RuneMagic.Tests
             {
                 AbsorptionGate.AddBlockRule(broken);
                 AbsorptionGate.AddSuppressRule(brokenSuppress);
-                LogAssert.Expect(LogType.Exception, new Regex("broken rule"));
+                TestCompat.ExpectLog(LogType.Exception, new Regex("broken rule"));
                 Assert.IsFalse(AbsorptionGate.Blocks(null, new AbilityGrant()));
-                LogAssert.Expect(LogType.Exception, new Regex("broken suppress rule"));
+                TestCompat.ExpectLog(LogType.Exception, new Regex("broken suppress rule"));
                 Assert.IsFalse(AbsorptionGate.SuppressesRolls(null));
             }
             finally

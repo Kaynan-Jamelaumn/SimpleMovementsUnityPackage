@@ -51,7 +51,7 @@ public class SoilFieldEditor : Editor
         "molybdenum", "organicMatter", "salinity", "waterRetention", "drainage", "compaction", "moisture", "magicEssence", "pathogens", "stones", "tilth",
     };
 
-    private SoilField field;
+    private SoilField soilField;
     private SoilGrid grid;
     private int gridHash = int.MinValue, texHash = int.MinValue, texMode = -1;
     private Texture2D texture;
@@ -65,7 +65,7 @@ public class SoilFieldEditor : Editor
 
     private void OnEnable()
     {
-        field = (SoilField)target;
+        soilField = (SoilField)target;
         liveEditors++;
         Undo.undoRedoPerformed += OnUndo;
         Selection.selectionChanged += RefreshTransformTool;
@@ -102,25 +102,25 @@ public class SoilFieldEditor : Editor
     private void Changed()
     {
         version++;
-        EditorUtility.SetDirty(field);
+        EditorUtility.SetDirty(soilField);
         SceneView.RepaintAll();
     }
 
-    private void Record(string what) => Undo.RecordObject(field, what);
+    private void Record(string what) => Undo.RecordObject(soilField, what);
 
     private int UidAt(int index)
     {
-        List<SoilSection> list = field != null && field.layout != null ? field.layout.sections : null;
+        List<SoilSection> list = soilField != null && soilField.layout != null ? soilField.layout.sections : null;
         return list != null && index >= 0 && index < list.Count && list[index] != null ? list[index].uid : 0;
     }
 
     /// <summary>The selected section's index (-1 = none, or a selection made on another field).</summary>
     private int selected
     {
-        get => field != null && field == selectionField && field.layout != null ? field.layout.IndexOfUid(selectedUid) : -1;
+        get => soilField != null && soilField == selectionField && soilField.layout != null ? soilField.layout.IndexOfUid(selectedUid) : -1;
         set
         {
-            selectionField = field;
+            selectionField = soilField;
             selectedUid = UidAt(value);
         }
     }
@@ -131,14 +131,14 @@ public class SoilFieldEditor : Editor
         get
         {
             // A brush chosen on another field erases here.
-            if (field == null || field != brushField || brushKind == 0) return 0;
+            if (soilField == null || soilField != brushField || brushKind == 0) return 0;
             if (brushKind == 2) return SoilLayout.PaintBase;
-            int i = field.layout != null ? field.layout.IndexOfUid(brushUid) : -1;
+            int i = soilField.layout != null ? soilField.layout.IndexOfUid(brushUid) : -1;
             return i >= 0 ? i + 1 : 0;
         }
         set
         {
-            brushField = field;
+            brushField = soilField;
             if (value == SoilLayout.PaintBase)
             {
                 brushKind = 2;
@@ -155,7 +155,7 @@ public class SoilFieldEditor : Editor
     /// <summary>Sections made by code or copied get their ids (the brush and the selection need them).</summary>
     private void EnsureUids()
     {
-        if (field != null && field.layout != null && field.layout.EnsureSectionUids()) EditorUtility.SetDirty(field);
+        if (soilField != null && soilField.layout != null && soilField.layout.EnsureSectionUids()) EditorUtility.SetDirty(soilField);
     }
 
     /// <summary>The Scene view's hand: panning and orbiting are never the field's.</summary>
@@ -165,7 +165,7 @@ public class SoilFieldEditor : Editor
     public override void OnInspectorGUI()
     {
         serializedObject.Update();
-        SoilLayout l = field.layout ??= new SoilLayout();
+        SoilLayout l = soilField.layout ??= new SoilLayout();
         EnsureUids();
         RefreshTransformTool();
         Summary(l);
@@ -215,7 +215,7 @@ public class SoilFieldEditor : Editor
         l.Geometry(out int w, out int h, out float cell, out _);
         SoilGrid g = Grid();
         EditorGUILayout.LabelField($"{l.Area():0.#} m² · {w}×{h} cells of {cell:0.##} m · {(g != null ? g.InsideCount : 0)} cells of soil · {l.sections?.Count ?? 0} section(s)", EditorStyles.miniLabel);
-        if (Math.Abs(field.transform.lossyScale.x - 1f) > 0.001f || Math.Abs(field.transform.lossyScale.z - 1f) > 0.001f)
+        if (Math.Abs(soilField.transform.lossyScale.x - 1f) > 0.001f || Math.Abs(soilField.transform.lossyScale.z - 1f) > 0.001f)
             EditorGUILayout.HelpBox("Keep the field's scale at 1: its outline is in metres.", MessageType.Warning);
         if (Event.current.type == EventType.Layout && EditorApplication.timeSinceStartup > nextCheck)
         {
@@ -223,13 +223,13 @@ public class SoilFieldEditor : Editor
             errors.Clear();
             warnings.Clear();
             l.Validate(errors, warnings);
-            SoilField twin = AgricultureEditors.SameId(field);
+            SoilField twin = AgricultureEditors.SameId(soilField);
             if (twin != null) errors.Add($"'{twin.name}' has the same Field Id (a duplicated object?): they would share one save. Press New Id.");
         }
         foreach (string e in errors) EditorGUILayout.HelpBox(e, MessageType.Error);
         foreach (string x in warnings) EditorGUILayout.HelpBox(x, MessageType.Warning);
         string city = AgricultureEditors.CitySceneName();
-        if (!string.IsNullOrEmpty(city) && field.gameObject.scene.IsValid() && field.gameObject.scene.name != city)
+        if (!string.IsNullOrEmpty(city) && soilField.gameObject.scene.IsValid() && soilField.gameObject.scene.name != city)
             EditorGUILayout.HelpBox($"This is not the City scene ('{city}'): fields outside the permanent city are rebuilt with their scene (the world is regenerated every cycle).", MessageType.Info);
     }
 
@@ -282,9 +282,9 @@ public class SoilFieldEditor : Editor
                 {
                     // By whole cells: the soil, its sections, its paint and its patchiness stay exactly where they are.
                     Vector2 c = l.CentreOffset();
-                    Undo.RecordObject(field.transform, "Centre Soil Field");
+                    Undo.RecordObject(soilField.transform, "Centre Soil Field");
                     Record("Centre Soil Field");
-                    field.transform.position += field.transform.rotation * new Vector3(c.x, 0f, c.y);
+                    soilField.transform.position += soilField.transform.rotation * new Vector3(c.x, 0f, c.y);
                     l.Shift(c);
                     Changed();
                 }
@@ -331,7 +331,7 @@ public class SoilFieldEditor : Editor
                 {
                     serializedObject.ApplyModifiedProperties();
                     Record("Base Soil Preset");
-                    field.layout.baseSoil = SoilProfile.Preset(field.layout.baseSoil.type);
+                    soilField.layout.baseSoil = SoilProfile.Preset(soilField.layout.baseSoil.type);
                     Changed();
                     serializedObject.Update();
                     p = serializedObject.FindProperty("layout.baseSoil");
@@ -388,7 +388,7 @@ public class SoilFieldEditor : Editor
             float r = Mathf.Min(b.width, b.height) * 0.2f;
             s.points = new List<Vector2> { c + new Vector2(-r, -r), c + new Vector2(r, -r * 0.7f), c + new Vector2(r * 0.8f, r), c + new Vector2(-r * 0.9f, r * 0.8f) };
         }
-        s.soil.values = field.layout.baseSoil.Clone();
+        s.soil.values = soilField.layout.baseSoil.Clone();
         s.uid = l.NewSectionUid();
         l.sections.Add(s);
         selected = l.sections.Count - 1;
@@ -622,25 +622,25 @@ public class SoilFieldEditor : Editor
         runtimeFold = EditorGUILayout.BeginFoldoutHeaderGroup(runtimeFold, "Play mode");
         if (runtimeFold)
         {
-            string sleep = field.Asleep
-                ? (field.Waking ? "waking up: catching up" : field.CatchingUp ? "asleep, catching up in the background" : field.Loaded ? "asleep (in memory)" : "asleep (saved, not in memory)")
-                : field.CatchingUp ? "catching up after a jump of the clock" : field.Loaded || field.RulesHere ? "awake" : "not watched here (nobody of this machine is near)";
-            if (field.Unreadable) sleep += " · its save cannot be read (it is not written over)";
-            double lag = field.LivedTo >= 0.0 ? FarmClock.Now - field.LivedTo : 0.0;
-            EditorGUILayout.LabelField($"{sleep} · lived to {(field.LivedTo >= 0.0 ? $"{lag:0.#} h ago" : "now")}", EditorStyles.miniLabel);
+            string sleep = soilField.Asleep
+                ? (soilField.Waking ? "waking up: catching up" : soilField.CatchingUp ? "asleep, catching up in the background" : soilField.Loaded ? "asleep (in memory)" : "asleep (saved, not in memory)")
+                : soilField.CatchingUp ? "catching up after a jump of the clock" : soilField.Loaded || soilField.RulesHere ? "awake" : "not watched here (nobody of this machine is near)";
+            if (soilField.Unreadable) sleep += " · its save cannot be read (it is not written over)";
+            double lag = soilField.LivedTo >= 0.0 ? FarmClock.Now - soilField.LivedTo : 0.0;
+            EditorGUILayout.LabelField($"{sleep} · lived to {(soilField.LivedTo >= 0.0 ? $"{lag:0.#} h ago" : "now")}", EditorStyles.miniLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
-                using (new EditorGUI.DisabledScope(!field.RulesHere || field.Asleep))
-                    if (GUILayout.Button(new GUIContent("Sleep now", "Saved, no longer simulated or drawn (as when nobody is near). It wakes again within a second while a player is within Wake Radius."))) field.FallAsleep();
-                using (new EditorGUI.DisabledScope(!field.RulesHere || (!field.Asleep && !field.CatchingUp)))
-                    if (GUILayout.Button(new GUIContent("Wake now", "Loaded and brought up to date (as when a player comes near)."))) field.WakeUp();
+                using (new EditorGUI.DisabledScope(!soilField.RulesHere || soilField.Asleep))
+                    if (GUILayout.Button(new GUIContent("Sleep now", "Saved, no longer simulated or drawn (as when nobody is near). It wakes again within a second while a player is within Wake Radius."))) soilField.FallAsleep();
+                using (new EditorGUI.DisabledScope(!soilField.RulesHere || (!soilField.Asleep && !soilField.CatchingUp)))
+                    if (GUILayout.Button(new GUIContent("Wake now", "Loaded and brought up to date (as when a player comes near)."))) soilField.WakeUp();
             }
-            if (!field.Loaded)
+            if (!soilField.Loaded)
             {
                 EditorGUILayout.EndFoldoutHeaderGroup();
                 return; // nothing in memory to show (reading it would load it, or make a client's copy)
             }
-            FieldState st = field.State;
+            FieldState st = soilField.State;
             int alive = 0, seeds = 0;
             foreach (PlantState p in st.Plants)
             {
@@ -649,10 +649,10 @@ public class SoilFieldEditor : Editor
                 else alive++;
             }
             EditorGUILayout.LabelField(FarmClock.Date.Full());
-            EditorGUILayout.LabelField($"{alive} plants growing, {seeds} seeds in the ground · {st.Weather.temperature:0.0} °C, rain {st.Weather.rain:0.0} mm/h · rules {(field.RulesHere ? "here" : "on the server")}");
+            EditorGUILayout.LabelField($"{alive} plants growing, {seeds} seeds in the ground · {st.Weather.temperature:0.0} °C, rain {st.Weather.rain:0.0} mm/h · rules {(soilField.RulesHere ? "here" : "on the server")}");
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Starter kit")) AgricultureEditors.InvokeContext(field, "GiveStarterKit");
+                if (GUILayout.Button("Starter kit")) AgricultureEditors.InvokeContext(soilField, "GiveStarterKit");
                 if (GUILayout.Button("+6 h")) FarmClock.Skip(6.0);
                 if (GUILayout.Button("+1 day")) FarmClock.Skip(24.0);
                 if (GUILayout.Button("+1 week")) FarmClock.Skip(24.0 * 7.0);
@@ -660,9 +660,9 @@ public class SoilFieldEditor : Editor
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button(new GUIContent("Rebuild from layout", "Starts the field afresh from the layout (plants are lost).")))
-                    field.Rebuild();
+                    soilField.Rebuild();
                 if (GUILayout.Button(new GUIContent("Forget its save", "Deletes the saved field and starts afresh.")))
-                    AgricultureEditors.InvokeContext(field, "ForgetSave");
+                    AgricultureEditors.InvokeContext(soilField, "ForgetSave");
             }
             Repaint();
         }
@@ -672,7 +672,7 @@ public class SoilFieldEditor : Editor
     // ================================================================== the baked preview
     private int Hash()
     {
-        unchecked { return field.layout.Hash() * 31 + version; }
+        unchecked { return soilField.layout.Hash() * 31 + version; }
     }
 
     private double lastBake;
@@ -680,7 +680,7 @@ public class SoilFieldEditor : Editor
 
     private SoilGrid Grid()
     {
-        if (field == null || field.layout == null) return null;
+        if (soilField == null || soilField.layout == null) return null;
         int h = Hash();
         if (grid != null && h == gridHash) return grid;
         // While a handle is dragged over a big field, bake at most a dozen times a second.
@@ -694,9 +694,9 @@ public class SoilFieldEditor : Editor
         try
         {
             // Baked as the game bakes it; the stored paint is only read (painting alone reshapes it).
-            grid = field.layout.CreateGrid();
-            field.layout.Bake(grid, 0.0);
-            previewPaint = field.layout.PaintFor(grid);
+            grid = soilField.layout.CreateGrid();
+            soilField.layout.Bake(grid, 0.0);
+            previewPaint = soilField.layout.PaintFor(grid);
             gridHash = h;
         }
         catch (Exception e)
@@ -737,7 +737,7 @@ public class SoilFieldEditor : Editor
             case 2:
             {
                 int s = SectionAt(g, i, out float w);
-                return s < 0 ? new Color(0.45f, 0.45f, 0.45f) : Color.Lerp(new Color(0.45f, 0.45f, 0.45f), field.layout.sections[s].color, Mathf.Max(0.35f, w));
+                return s < 0 ? new Color(0.45f, 0.45f, 0.45f) : Color.Lerp(new Color(0.45f, 0.45f, 0.45f), soilField.layout.sections[s].color, Mathf.Max(0.35f, w));
             }
             case 26: return Gradient(g.Fertility(i));
             case 27: return g.IrrigationTarget[i] > 0 ? Color.Lerp(new Color(0.2f, 0.4f, 0.9f), new Color(0.4f, 0.9f, 1f), g.IrrigationTarget[i] / 255f) : new Color(0.3f, 0.3f, 0.3f);
@@ -753,7 +753,7 @@ public class SoilFieldEditor : Editor
     /// <summary>The section that decides a cell (the last one with the most weight), and its weight.</summary>
     private int SectionAt(SoilGrid g, int i, out float weight)
     {
-        SoilLayout l = field.layout;
+        SoilLayout l = soilField.layout;
         weight = 0f;
         int best = -1;
         byte paint = previewPaint != null && i < previewPaint.Length ? previewPaint[i] : (byte)0;
@@ -808,7 +808,7 @@ public class SoilFieldEditor : Editor
             case 2:
             {
                 int s = SectionAt(g, i, out float w);
-                return s < 0 ? "Base soil" : $"{field.layout.sections[s].name}{(w < 0.99f ? $" ({w * 100f:0}%)" : "")}";
+                return s < 0 ? "Base soil" : $"{soilField.layout.sections[s].name}{(w < 0.99f ? $" ({w * 100f:0}%)" : "")}";
             }
             case 26: return $"Fertility {g.Fertility(i) * 100f:0}%";
             case 27: return g.IrrigationTarget[i] > 0 ? $"Irrigated, kept at {g.IrrigationTarget[i] / 2.55f:0}% moisture with {AgriText.Water((WaterSourceKind)g.IrrigationWater[i]).ToLowerInvariant()}" : "Not irrigated";
@@ -828,9 +828,9 @@ public class SoilFieldEditor : Editor
 
     private void OnSceneGUI()
     {
-        if (field == null || field.layout == null) return;
-        SoilLayout l = field.layout;
-        Transform t = field.transform;
+        if (soilField == null || soilField.layout == null) return;
+        SoilLayout l = soilField.layout;
+        Transform t = soilField.transform;
         Matrix4x4 m = Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
         Event e = Event.current;
 
@@ -1115,10 +1115,10 @@ public class SoilFieldEditor : Editor
     private bool Plane(Event e, out Vector2 local)
     {
         Ray ray = HandleUtility.GUIPointToWorldRay(e.mousePosition);
-        var plane = new Plane(field.transform.up, field.transform.position);
+        var plane = new Plane(soilField.transform.up, soilField.transform.position);
         if (plane.Raycast(ray, out float d))
         {
-            local = field.Local(ray.GetPoint(d));
+            local = soilField.Local(ray.GetPoint(d));
             return true;
         }
         local = default;
@@ -1130,7 +1130,7 @@ public class SoilFieldEditor : Editor
         if (g == null || preview <= 0) return;
         if (!Plane(e, out Vector2 at) || !g.TryIndex(at, out int i)) return;
         string text = ValueText(g, i);
-        string extra = preview != 2 ? SectionAt(g, i, out _) is int s && s >= 0 ? $" · {field.layout.sections[s].name}" : " · base soil" : "";
+        string extra = preview != 2 ? SectionAt(g, i, out _) is int s && s >= 0 ? $" · {soilField.layout.sections[s].name}" : " · base soil" : "";
         Handles.BeginGUI();
         Vector2 mp = e.mousePosition + new Vector2(16f, 8f);
         var content = new GUIContent($"{text}{extra}  ({at.x:0.0}, {at.y:0.0})");

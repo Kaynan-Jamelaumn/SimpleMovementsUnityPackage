@@ -106,7 +106,7 @@ namespace GameNet
             }
         }
 
-        private static long OwnerOf(CombatEntity who) => who != null ? who.GetInstanceID() : 0;
+        private static long OwnerOf(CombatEntity who) => who != null ? UnityVersionCompat.IdNumber(who) : 0;
 
         /// <summary>
         /// A character may cause only a few DURABLE WORLD WRITES a second (a chest window that changed something closes with up to two whole-world writes, an animal collection writes the animals' book): these write

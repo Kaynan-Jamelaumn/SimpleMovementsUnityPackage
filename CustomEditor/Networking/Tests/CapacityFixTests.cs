@@ -8,6 +8,7 @@ using GameNet.Capacity;
 using GameNet.LoadTest;
 using GameNet.Telemetry;
 using NUnit.Framework;
+using TestCompat = SimpleMovements.TestSupport.TestCompat;
 
 namespace GameNet.Tests
 {
@@ -135,7 +136,7 @@ namespace GameNet.Tests
         [Test]
         public void TheValidatorBoundariesOfTheFixesAreWhereTheyAreDocumented()
         {
-            Assert.Multiple(() =>
+            TestCompat.Multiple(() =>
             {
                 // build id
                 LoadReport unversioned = KitReport(f => f.BuildId = LoadReportValidator.UnversionedBuildId);

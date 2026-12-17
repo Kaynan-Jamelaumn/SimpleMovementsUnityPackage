@@ -1932,7 +1932,6 @@ namespace CraftingSystem.Tests
             foreach (int k in new[] { 0, 1 })
             {
                 string bar = armourer.Put(StockBar(rules, "Mild steel"));
-                double L = 195;
                 double keep = 195 * 65 * 1.8 / (200 * 30 * 6.0);
                 string off = Chisel(sm, bar, keep);   // what a plate takes of the bar
                 ForgeTo(sm, bar, pt, LengthFor(armourer.W.Piece(bar), pt), 30, 0.9);

@@ -35,7 +35,7 @@ namespace ProceduralCaves
             }
             // Not DontSave: a scene saved with something using it keeps it, and once the cache lets go of it (a new
             // session) an unused one is unloaded like any other.
-            m = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+            m = template != null ? new Material(template) : new Material(UnityVersionCompat.DefaultLitShader);
             m.name = emission > 0f ? "Cave Glow" : "Cave Rock";
             m.color = color;
             if (m.HasProperty("_BaseColor"))
@@ -47,7 +47,7 @@ namespace ProceduralCaves
             if (emission > 0f)
             {
                 m.EnableKeyword("_EMISSION");
-                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                m.globalIlluminationFlags = UnityVersionCompat.RealtimeEmissionGI;
                 m.SetColor("_EmissionColor", color * emission);
             }
             cache[key] = m;

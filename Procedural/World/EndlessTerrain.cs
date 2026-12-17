@@ -100,7 +100,7 @@ public partial class EndlessTerrain : MonoBehaviour
     [Min(0f)] public float navMeshDistance = 250f;
 
     [Header("Rendering")]
-    [Tooltip("Use the HDRP versions of the terrain shaders. Off = URP / Built-in shaders (lighter). Must match the project's render pipeline.")]
+    [Tooltip("Use the HDRP versions of the terrain shaders. Off = URP shaders (lighter). Must match the project's render pipeline.")]
     public bool shouldUseHDRPShaders = false;
 
     [Header("Portals")]

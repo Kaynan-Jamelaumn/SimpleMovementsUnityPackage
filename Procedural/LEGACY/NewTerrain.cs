@@ -27,7 +27,7 @@ public class NewTerrain : MonoBehaviour
     private float[,] heightMap; // Declare heightMap as a member variable
 
     [System.Serializable]
-    public class biome
+    public class HeightBiome
     {
         public string name;
         public float minHeight;
@@ -35,7 +35,7 @@ public class NewTerrain : MonoBehaviour
         //public color color;
         public Texture2D texture;
     }
-    [SerializeField] private biome[] biomes;
+    [SerializeField] private HeightBiome[] biomes;
 
 
     [SerializeField] private ComputeShader splatMapShader;

@@ -264,7 +264,6 @@ namespace GameNet.Tests
         public void Verify_SourceTableConcurrentUseKeepsItsInvariants()
         {
             var table = new SourceRateTable(4, 1, 64);
-            int stop = 0;
             var errors = new List<string>();
             var threads = new List<Thread>();
             for (int t = 0; t < 8; t++)

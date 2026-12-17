@@ -276,13 +276,13 @@ namespace ProceduralCaves.EditorTools
                 problems.AddRange(CheckRules(p.name, stage.MakeRules()));
             }
             entranceCount = 0;
-            foreach (CaveEntrance e in Object.FindObjectsByType<CaveEntrance>(FindObjectsSortMode.None))
+            foreach (CaveEntrance e in UnityVersionCompat.FindObjectsByType<CaveEntrance>(FindObjectsInactive.Exclude))
             {
                 entranceCount++;
                 foreach (string s in e.GetSetupProblems())
                     problems.Add($"Cave Entrance '{e.name}': {s}");
             }
-            foreach (EndlessTerrain t in Object.FindObjectsByType<EndlessTerrain>(FindObjectsSortMode.None))
+            foreach (EndlessTerrain t in UnityVersionCompat.FindObjectsByType<EndlessTerrain>(FindObjectsInactive.Exclude))
                 if (t.Caves != null)
                     foreach (string s in t.Caves.GetProblems())
                         problems.Add($"EndlessTerrain '{t.name}' > Cave Entrances: {s}");

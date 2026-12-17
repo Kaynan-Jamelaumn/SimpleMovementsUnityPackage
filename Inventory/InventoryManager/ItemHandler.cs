@@ -119,7 +119,7 @@ public static class ItemHandler
         }
 
         // A character kept in the database: the item leaves the inventory, the character is stored, and only after that is acknowledged does the item appear in the world (see GroundDropBatch).
-        GroundDropBatch batch = GroundDropBatch.Begin(player, "drop:" + (lastSlot != null ? lastSlot.GetInstanceID() : draggedObject.GetInstanceID()), false, out string refusal);
+        GroundDropBatch batch = GroundDropBatch.Begin(player, "drop:" + (lastSlot != null ? UnityVersionCompat.IdKey(lastSlot) : UnityVersionCompat.IdKey(draggedObject)), false, out string refusal);
         if (refusal != null)
         {
             ReturnItemToLastSlot(lastItemSlotObject, draggedObject);

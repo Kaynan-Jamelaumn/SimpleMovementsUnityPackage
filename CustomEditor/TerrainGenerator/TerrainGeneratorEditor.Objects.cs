@@ -192,11 +192,13 @@ public partial class TerrainGeneratorEditor
         var info = new StringBuilder();
         info.Append("Package (Tri-Planar) projects the biome textures in world space: from above on gentle ground, and from the sides as well " +
                     "on slopes steeper than From Slope - fully from Full At Slope - so cliffs, mountain faces and abrupt rises and drops don't " +
-                    "stretch them. World-space projection also hides the seams between chunks. It supports URP and the Built-in pipeline.");
+                    "stretch them. World-space projection also hides the seams between chunks. It is a URP shader (newer Unity versions have no Built-in pipeline).");
         var pipeline = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
         bool hdrp = pipeline != null && !pipeline.GetType().Name.Contains("Universal");
         if (hdrp && shaderMode == TerrainShaderMode.PackageTriplanar)
             info.Append("\n\nThis project uses HDRP, which the package shader doesn't support: the project's HDRP terrain shader is used.");
+        if (pipeline == null && shaderMode == TerrainShaderMode.PackageTriplanar)
+            info.Append("\n\nNo render pipeline asset is set (Graphics settings), and the package shader is URP only: the project's terrain shader is used if there is one.");
         if (shaderMode == TerrainShaderMode.ProjectShader && Shader.Find("Custom/TerrainSplatMapShaderURP") == null && Shader.Find("Custom/TerrainSplatMapShaderHDRP") == null)
             info.Append("\n\nNo 'Custom/TerrainSplatMapShader...' shader was found in this project: the package shader is used instead.");
         if (!generator.TerrainTextureBasedOnVoronoiPoints)

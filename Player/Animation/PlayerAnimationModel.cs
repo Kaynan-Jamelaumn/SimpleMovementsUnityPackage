@@ -52,14 +52,14 @@ public class PlayerAnimationModel : MonoBehaviour
     private bool isInputLocked = false;
 
     // Animation events
-    public System.Action OnAttackStart;
-    public System.Action OnAttackEnd;
-    public System.Action OnDashStart;
-    public System.Action OnDashEnd;
-    public System.Action OnRollStart;
-    public System.Action OnRollEnd;
-    public System.Action OnJumpStart;
-    public System.Action OnLandStart;
+    [System.NonSerialized] public System.Action OnAttackStart;
+    [System.NonSerialized] public System.Action OnAttackEnd;
+    [System.NonSerialized] public System.Action OnDashStart;
+    [System.NonSerialized] public System.Action OnDashEnd;
+    [System.NonSerialized] public System.Action OnRollStart;
+    [System.NonSerialized] public System.Action OnRollEnd;
+    [System.NonSerialized] public System.Action OnJumpStart;
+    [System.NonSerialized] public System.Action OnLandStart;
 
     private void Awake()
     {

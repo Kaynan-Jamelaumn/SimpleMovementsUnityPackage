@@ -251,6 +251,7 @@ namespace GameNet.Tests
                 byte[] pt = plaintext ?? new byte[0];
                 var ct = new byte[pt.Length];
                 var tag = new byte[16];
+#pragma warning disable SYSLIB0053 // AesGcm(byte[]): newer .NET wants the tag size; the older profile lacks that constructor
                 using (var aes = new AesGcm(key)) // lint-ok
                     aes.Encrypt(Nonce(counter), pt, ct, tag, ad);
                 var result = new byte[ct.Length + 16];
@@ -273,6 +274,7 @@ namespace GameNet.Tests
                 {
                     using (var aes = new AesGcm(key)) // lint-ok
                         aes.Decrypt(Nonce(counter), ct, tag, pt, ad);
+#pragma warning restore SYSLIB0053
                 }
                 catch (CryptographicException)
                 {

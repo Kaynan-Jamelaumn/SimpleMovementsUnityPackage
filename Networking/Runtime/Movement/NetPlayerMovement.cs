@@ -618,7 +618,7 @@ namespace GameNet
     [AddComponentMenu("")]
     internal sealed class BodyVisualDriver : MonoBehaviour
     {
-        public System.Action Step;
+        [System.NonSerialized] public System.Action Step;
 
         private void LateUpdate() => Step?.Invoke();
     }

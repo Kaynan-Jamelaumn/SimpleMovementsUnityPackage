@@ -62,9 +62,9 @@ public class ArmorSetUIManager : MonoBehaviour
     private Dictionary<ArmorSlotType, GameObject> equipmentSlots = new Dictionary<ArmorSlotType, GameObject>();
 
     // Events
-    public System.Action<ArmorSet> OnSetSelected;
-    public System.Action OnUIOpened;
-    public System.Action OnUIClosed;
+    [System.NonSerialized] public System.Action<ArmorSet> OnSetSelected;
+    [System.NonSerialized] public System.Action OnUIOpened;
+    [System.NonSerialized] public System.Action OnUIClosed;
 
     private void Awake()
     {

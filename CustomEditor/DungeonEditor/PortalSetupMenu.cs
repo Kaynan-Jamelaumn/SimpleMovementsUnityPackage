@@ -100,13 +100,13 @@ namespace ProceduralDungeon.EditorTools
 
         private static Material CreateMaterial(Material template, string folder, string name, Color color, float emission)
         {
-            var m = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+            var m = template != null ? new Material(template) : new Material(UnityVersionCompat.DefaultLitShader);
             m.name = name;
             m.color = color;
             if (emission > 0f)
             {
                 m.EnableKeyword("_EMISSION");
-                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                m.globalIlluminationFlags = UnityVersionCompat.RealtimeEmissionGI;
                 m.SetColor("_EmissionColor", color * emission);
             }
             AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{name}.mat"));

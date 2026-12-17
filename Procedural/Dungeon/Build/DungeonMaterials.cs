@@ -41,7 +41,7 @@ namespace ProceduralDungeon
         /// <summary>A glossy water material from the pipeline's default material (opaque, so it works everywhere).</summary>
         private Material Water(Color color)
         {
-            Material m = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+            Material m = template != null ? new Material(template) : new Material(UnityVersionCompat.DefaultLitShader);
             m.name = "Dungeon Water";
             m.color = color;
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.92f);
@@ -58,13 +58,13 @@ namespace ProceduralDungeon
                        ((long)Mathf.RoundToInt(color.b * 255f) << 8) | (long)Mathf.RoundToInt(Mathf.Clamp01(emission / 8f) * 255f);
             if (byColor.TryGetValue(key, out Material m) && m != null)
                 return m;
-            m = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+            m = template != null ? new Material(template) : new Material(UnityVersionCompat.DefaultLitShader);
             m.name = emission > 0f ? "Dungeon Glow" : "Dungeon Flat";
             m.color = color;
             if (emission > 0f)
             {
                 m.EnableKeyword("_EMISSION");
-                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                m.globalIlluminationFlags = UnityVersionCompat.RealtimeEmissionGI;
                 m.SetColor("_EmissionColor", color * emission);
             }
             byColor[key] = m;
@@ -78,7 +78,7 @@ namespace ProceduralDungeon
         /// </summary>
         public Material Fog(Color color, float alpha)
         {
-            Material m = template != null ? new Material(template) : new Material(Shader.Find("Standard"));
+            Material m = template != null ? new Material(template) : new Material(UnityVersionCompat.DefaultLitShader);
             m.name = "Dungeon Fog";
             color.a = alpha;
             m.color = color;

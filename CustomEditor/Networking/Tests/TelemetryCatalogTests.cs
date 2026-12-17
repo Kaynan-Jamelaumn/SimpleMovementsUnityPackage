@@ -9,6 +9,7 @@ using System.Threading;
 using GameNet.Diagnostics;
 using GameNet.Telemetry;
 using NUnit.Framework;
+using TestCompat = SimpleMovements.TestSupport.TestCompat;
 
 namespace GameNet.Tests
 {
@@ -442,7 +443,7 @@ namespace GameNet.Tests
             Assert.IsEmpty(stale, "catalog entries that no code emits (remove them, or mark them Planned): " + string.Join(", ", stale));
             var nowEmitted = MetricCatalog.Default.All.Where(m => m.Planned && seen.Contains(m.Name)).Select(m => m.Name).ToList();
             if (nowEmitted.Count > 0)
-                Assert.Warn("these catalog entries are marked Planned but code emits them now (clear the flag): " + string.Join(", ", nowEmitted));
+                TestCompat.Warn("these catalog entries are marked Planned but code emits them now (clear the flag): " + string.Join(", ", nowEmitted));
         }
 
         [Test]

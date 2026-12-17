@@ -2554,7 +2554,7 @@ public partial class InventoryManager : MonoBehaviour, IPointerDownHandler, IPoi
         {
             Vector3 at = player.transform.position + player.transform.forward * 1.2f + Vector3.up * 0.5f;
             // A character kept in the database: the item reaches the ground only after the commit that removed it from the record is acknowledged (see GroundDropBatch).
-            GroundDropBatch batch = GroundDropBatch.Begin(player, "rehome:" + it.GetInstanceID(), false, out string refusal);
+            GroundDropBatch batch = GroundDropBatch.Begin(player, "rehome:" + UnityVersionCompat.IdKey(it), false, out string refusal);
             if (refusal != null)
             {
                 // not now (the character is still loading, or saving): the item waits out of sight and is dropped as soon as that is allowed - never left hidden for good (a hidden item is missing from the next save)

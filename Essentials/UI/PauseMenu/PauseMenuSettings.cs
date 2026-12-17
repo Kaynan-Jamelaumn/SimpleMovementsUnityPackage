@@ -740,6 +740,9 @@ public class PauseMenuSettings : MonoBehaviour
     {
         if (qualityIndex < 0 || qualityIndex > 2) return;
 
+        // QualitySettings.shadows only drives the Built-in render pipeline: under URP the URP asset's Cast Shadows and
+        // Soft Shadows decide (this choice is still saved). Unity 7000 has no Built-in pipeline and deprecates the setting.
+#if !UNITY_7000_0_OR_NEWER
         switch (qualityIndex)
         {
             case 0: // Disabled
@@ -752,6 +755,7 @@ public class PauseMenuSettings : MonoBehaviour
                 QualitySettings.shadows = ShadowQuality.All;
                 break;
         }
+#endif
 
         PlayerPrefs.SetInt(SHADOW_QUALITY_KEY, qualityIndex);
         PlayButtonSoundIfInitialized();

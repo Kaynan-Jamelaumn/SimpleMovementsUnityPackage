@@ -8,6 +8,7 @@ using GameNet.Cluster;
 using GameNet.Persistence;
 using GameNet.Security;
 using NUnit.Framework;
+using TestCompat = SimpleMovements.TestSupport.TestCompat;
 
 namespace GameNet.Tests
 {
@@ -50,7 +51,7 @@ namespace GameNet.Tests
             w.Bytes(text, text.Length);
             byte[] bytes = w.ToArray();
 
-            Assert.Multiple(() =>
+            TestCompat.Multiple(() =>
             {
                 Assert.Throws<ProtocolException>(() => new RpcSave(token, 1, Poison()), "RpcSave");
                 Assert.Throws<ProtocolException>(() => new RpcRelease(token, 1, Poison()), "RpcRelease.finalSet");
@@ -116,7 +117,7 @@ namespace GameNet.Tests
                     renew = DbStatus.Unavailable;
                 }
                 TestContext.Progress.WriteLine("VPOISON an honest player's renewal on the same lane answered " + renew);
-                Assert.Multiple(() =>
+                TestCompat.Multiple(() =>
                 {
                     Assert.AreNotEqual(BreakerState.Open, pool.GetBreakerState(0), "one node's poison text opened the breaker of the whole lane");
                     Assert.AreEqual(DbStatus.Ok, renew, "an honest player's lease renewal on the same lane failed because of another node's poison text");

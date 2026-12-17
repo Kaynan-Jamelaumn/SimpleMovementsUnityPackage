@@ -4,7 +4,7 @@ using System.Collections.Generic;
 /// <summary>Which shader draws the terrain (see <see cref="TerrainGenerator"/> > Terrain Material).</summary>
 public enum TerrainShaderMode
 {
-    /// <summary>The package's "SimpleMovements/Terrain" shader (URP and Built-in): tri-planar on steep ground, wetness near water.</summary>
+    /// <summary>The package's "SimpleMovements/Terrain" shader (URP): tri-planar on steep ground, wetness near water.</summary>
     PackageTriplanar,
     /// <summary>The project's "Custom/TerrainSplatMapShaderURP" (or HDRP) shader.</summary>
     ProjectShader,
@@ -194,7 +194,7 @@ public class TextureGenerator
             return new Material(template) { name = "Terrain (" + template.name + ")" };
         if (shader == null)
         {
-            Debug.LogError("TextureGenerator: no terrain shader found - neither '" + PackageShaderName + "' (URP / Built-in) nor '" + projectShaderName + "'.");
+            Debug.LogError("TextureGenerator: no terrain shader found - neither '" + PackageShaderName + "' (URP) nor '" + projectShaderName + "'.");
             return null;
         }
 
@@ -248,11 +248,14 @@ public class TextureGenerator
         return material != null && material.shader != null && material.shader.name == PackageShaderName;
     }
 
-    /// <summary>The package's terrain shader, or null under HDRP (not supported) or if it is missing.</summary>
+    /// <summary>
+    /// The package's terrain shader, or null if it is missing or the project doesn't render with URP: the shader is URP
+    /// only (HDRP isn't supported, and newer Unity versions have no Built-in pipeline and no surface shaders).
+    /// </summary>
     private static Shader FindPackageShader(bool shouldUseHDRPShader)
     {
         var pipeline = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
-        if (shouldUseHDRPShader || (pipeline != null && !pipeline.GetType().Name.Contains("Universal")))
+        if (shouldUseHDRPShader || pipeline == null || !pipeline.GetType().Name.Contains("Universal"))
             return null;
         Shader shader = Shader.Find(PackageShaderName);
         return shader != null && shader.isSupported ? shader : null;

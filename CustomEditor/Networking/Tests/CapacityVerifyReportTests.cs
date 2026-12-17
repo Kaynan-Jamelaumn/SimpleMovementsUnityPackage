@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using GameNet.Capacity;
 using NUnit.Framework;
+using TestCompat = SimpleMovements.TestSupport.TestCompat;
 
 namespace GameNet.Tests
 {
@@ -38,7 +39,7 @@ namespace GameNet.Tests
         public void Verify_Validator_PolicyBoundariesAreExactlyWhereTheyAreDocumented()
         {
             Assert.AreEqual(0, Validate(CapacityKit.Report()).Count, "baseline");
-            Assert.Multiple(() =>
+            TestCompat.Multiple(() =>
             {
                 // coefficient of variation of the tick p99 over the headline runs: values m-d, m, m+d have a sample sd of exactly d
                 LoadReport ok = Mut(r => { r.Runs[0].Tick = Tick(10 - 1.499); r.Runs[1].Tick = Tick(10); r.Runs[2].Tick = Tick(10 + 1.499); });
@@ -425,7 +426,7 @@ namespace GameNet.Tests
                 Assert.LessOrEqual(Effective(f), 16, what + " raised the effective limit (state " + f.State + ")");
             }
 
-            Assert.Multiple(() =>
+            TestCompat.Multiple(() =>
             {
                 Refused("limit value edited to 2000", json.Replace("\"value\":20,\"source\":\"report\",\"validated\":true,", "\"value\":2000,\"source\":\"report\",\"validated\":true,"));
                 Refused("limit bound edited lower->known (summary left alone)", json.Replace("\"validated\":true,\"reportId\":\"rep-1\",\"appliedAtUtc\":\"2026-01-01T00:00:00Z\",\"note\":\"test\",\"bound\":\"lower\"", "\"validated\":true,\"reportId\":\"rep-1\",\"appliedAtUtc\":\"2026-01-01T00:00:00Z\",\"note\":\"test\",\"bound\":\"known\""));
@@ -433,7 +434,7 @@ namespace GameNet.Tests
                 Refused("limit names a report that is not in the file", json.Replace("\"validated\":true,\"reportId\":\"rep-1\",\"appliedAtUtc\"", "\"validated\":true,\"reportId\":\"rep-9\",\"appliedAtUtc\""));
                 Refused("claim value edited in the summary (digest stale)", ReplaceFirstAfter(json, "\"claims\":[{", "\"value\":20,", "\"value\":2000,"));
             });
-            Assert.Multiple(() =>
+            TestCompat.Multiple(() =>
             {
                 Refused("runCount edited 3->30 (digest stale)", ReplaceOnce(json, "\"runCount\":4", "\"runCount\":40"));
                 Refused("summaryDigest blanked", Regex("\"summaryDigest\":\"[0-9a-f]{64}\"", json, "\"summaryDigest\":\"\""));
@@ -622,7 +623,7 @@ namespace GameNet.Tests
             Assert.IsFalse(read.Ok);
             string e0 = read.Errors[0];
             CapacityFileLoadResult file = Parse(json);
-            Assert.Multiple(() =>
+            TestCompat.Multiple(() =>
             {
                 Assert.Less(e0.Length, 1000, "the report error text of a hostile duplicate member name is " + e0.Length + " characters long");
                 Assert.IsFalse(e0.Any(c => c < 0x20 || c == 0x7f), "the report error text carries a control character (U+" + (e0.FirstOrDefault(c => c < 0x20 || c == 0x7f) + 0).ToString("X4", CultureInfo.InvariantCulture) + ") from the hostile file: log / dialog injection");
@@ -631,7 +632,7 @@ namespace GameNet.Tests
             });
         }
 
-        private static readonly string[] Tokens = { "null", "true", "false", "0", "-0", "1e999", "-1e999", "1e-400", "[", "]", "{", "}", ",", ":", "\"", "\\", "\\u0000", "\\ud800", "\"x\":1", "{\"a\":{\"a\":{}}}", "[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]", "0.15", "9007199254740993", "\"players\"", "\"known\"", "\"report\"", "\n", "\t", "é", "﻿" };
+        private static readonly string[] Tokens = { "null", "true", "false", "0", "-0", "1e999", "-1e999", "1e-400", "[", "]", "{", "}", ",", ":", "\"", "\\", "\\u0000", "\\ud800", "\"x\":1", "{\"a\":{\"a\":{}}}", "[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]", "0.15", "9007199254740993", "\"players\"", "\"known\"", "\"report\"", "\n", "\t", "é", "\uFEFF" };
 
         private static string MutateText(string s, Random r)
         {
@@ -740,7 +741,7 @@ namespace GameNet.Tests
                 new KeyValuePair<string, string>("250000 character string", "{\"reportId\":\"" + new string('a', 250000) + "\"}"),
                 new KeyValuePair<string, string>("lone surrogate escapes", "{\"reportId\":\"" + string.Concat(Enumerable.Repeat("\\ud800", 30000)) + "\"}"),
                 new KeyValuePair<string, string>("numbers 1e-400 -0 1e999", "{\"schema\":1,\"calibrationMs\":1e-400,\"generatorCpuShare\":-0,\"loadAverageAtStart\":1e999}"),
-                new KeyValuePair<string, string>("BOM and nothing", "﻿"),
+                new KeyValuePair<string, string>("BOM and nothing", "\uFEFF"),
                 new KeyValuePair<string, string>("empty", ""),
                 new KeyValuePair<string, string>("only whitespace", new string(' ', 200000)),
             };

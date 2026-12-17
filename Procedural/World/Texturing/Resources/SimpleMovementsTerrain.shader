@@ -1,5 +1,6 @@
-﻿// The terrain package's own terrain shader, for URP and the Built-in render pipeline (under HDRP the terrain uses
-// your project's HDRP terrain shader - see the TerrainGenerator's Terrain Material settings).
+﻿// The terrain package's own terrain shader, for URP (under HDRP the terrain uses your project's HDRP terrain shader -
+// see the TerrainGenerator's Terrain Material settings). There is no Built-in render pipeline version: newer Unity
+// versions no longer compile surface shaders (6.7 is the last that does) and have no Built-in pipeline.
 //
 // Biome textures blended by the chunk's splat maps, projected in world space: from above on gentle ground, and
 // from the sides too on steep ground (tri-planar mapping), so cliffs, mountain faces and abrupt rises and drops
@@ -59,8 +60,13 @@ Shader "SimpleMovements/Terrain"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-            #pragma multi_compile _ _FORWARD_PLUS
+            // Forward+ lights: URP 17.1 (Unity 6.1) renamed the keyword _FORWARD_PLUS to _CLUSTER_LIGHT_LOOP, and from then
+            // on merely declaring _FORWARD_PLUS makes URP print a deprecation warning, so each version declares only its own.
+            #if UNITY_VERSION >= 600010
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #else
+            #pragma multi_compile _ _FORWARD_PLUS
+            #endif
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
 
@@ -277,43 +283,5 @@ Shader "SimpleMovements/Terrain"
         }
     }
 
-    // ------------------------------------------------------------------ Built-in render pipeline
-    SubShader
-    {
-        Tags { "RenderType"="Opaque" "Queue"="Geometry" }
-
-        CGPROGRAM
-        #pragma surface TerrainSurf Standard fullforwardshadows vertex:TerrainSurfVert addshadow
-        #pragma target 3.5
-        #pragma require 2darray
-
-        #include "SimpleMovementsTerrain.hlsl"
-
-        struct Input
-        {
-            float3 worldPos;
-            float3 worldNormal;
-            float2 splatUV;
-        };
-
-        void TerrainSurfVert(inout appdata_full v, out Input o)
-        {
-            UNITY_INITIALIZE_OUTPUT(Input, o);
-            o.splatUV = v.texcoord1.xy;
-        }
-
-        void TerrainSurf(Input IN, inout SurfaceOutputStandard o)
-        {
-            float3 albedo;
-            float smoothness;
-            TerrainSurface(IN.worldPos, IN.worldNormal, IN.splatUV, albedo, smoothness);
-            o.Albedo = albedo;
-            o.Metallic = 0;
-            o.Smoothness = smoothness;
-            o.Alpha = 1;
-        }
-        ENDCG
-    }
-
-    Fallback "Diffuse"
+    Fallback Off
 }

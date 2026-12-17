@@ -13,7 +13,7 @@ public class ActiveTraitInfo
     public bool isTemporary;
     public float remainingDuration;
     public float cooldownRemaining;
-    public DateTime activatedTime;
+    [System.NonSerialized] public DateTime activatedTime;
     [Tooltip("Trait points paid for it. Refunded exactly when it is removed (0 when it was granted for free: armor, sets, the class, character creation).")]
     public int pointsSpent;
     [Tooltip("How many OTHER sources grant it too (armor pieces, sets, the class...). It is only removed when the last one lets go.")]
