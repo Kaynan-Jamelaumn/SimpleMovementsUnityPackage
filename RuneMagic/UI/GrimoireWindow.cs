@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
@@ -20,6 +19,7 @@ namespace RuneMagic
     /// The window only <b>asks</b>: every action is a request the server checks again (<see cref="RuneSoul.RequestImprint"/> and friends).
     /// Opened by using a grimoire item, from the Rune Soul window's Grimoire button, or by the input action named in Settings ▸ Grimoire
     /// Action ("Grimoire") of the Input Actions asset (no key is fixed in code). Only rune users can open it. Created automatically.
+    /// It looks like an open book in a leather cover: the contents on the left page, the chosen page on the right (<see cref="RuneUI"/>).
     /// </summary>
     public class GrimoireWindow : MonoBehaviour, IGameplayPanel
     {
@@ -28,11 +28,13 @@ namespace RuneMagic
         private GlobalInputBinding toggle;
         private Canvas canvas;
         private CanvasGroup group;
+        private RuneWindow window;
         private SocialPanelHandle handle;
         private bool open;
 
-        private TextMeshProUGUI header, message;
+        private RuneMessage message;
         private RectTransform booksRow, pagesContent, rightContent;
+        private TextMeshProUGUI pageTitle;
 
         private RuneSoul soul;
         private int selectedPage = -1;
@@ -46,6 +48,8 @@ namespace RuneMagic
         private int lastFree = -1;
         private readonly List<GrimoireItemSO> held = new List<GrimoireItemSO>();
         private readonly StringBuilder signature = new StringBuilder();
+
+        private static RuneInk Ink => RuneUI.OnPaper;
 
         public string PanelName => "Grimoire";
 
@@ -87,7 +91,9 @@ namespace RuneMagic
 
         private void OnDestroy()
         {
-            if (canvas != null) Destroy(canvas.gameObject);
+            if (canvas == null) return;
+            if (Application.isPlaying) Destroy(canvas.gameObject);
+            else DestroyImmediate(canvas.gameObject);
         }
 
         private void Update()
@@ -164,11 +170,12 @@ namespace RuneMagic
             open = true;
             canvas.gameObject.SetActive(true);
             SocialUI.Show(group, true);
+            window.Play();
             if (handle == null) handle = new SocialPanelHandle(this);
             handle.Open();
             seenOpenSeq = soul.GrimoireView.openSeq;
             seenMessage = soul.View.messageSeq;
-            message.text = "";
+            message.Show("");
             eraseUntil = 0f;
             selectedPage = -1;
             shownSignature = "";
@@ -193,12 +200,21 @@ namespace RuneMagic
             if (sv.messageSeq != seenMessage)
             {
                 seenMessage = sv.messageSeq;
-                message.text = sv.message;
+                message.Show(sv.message);
             }
-            header.text = v.itemId.Length == 0 ? "<color=#9aa4b5>Opening the grimoire…</color>"
-                : $"<b>{v.title}</b> · {v.Filled} of {v.pages.Count} pages written · " +
-                  (v.isAuthor ? "<color=#7bd88f>your own book</color>" : "<color=#ffd34d>another Mage's book: you can read it and absorb from it</color>") +
-                  $" · soul {soul.UsedSlots} / {soul.Capacity} slots";
+            RuneInk dark = RuneUI.OnDark;
+            if (v.itemId.Length == 0)
+            {
+                window.Title.text = "Grimoire";
+                window.Subtitle.text = dark.Muted("Opening the grimoire…");
+            }
+            else
+            {
+                window.Title.text = string.IsNullOrEmpty(v.title) ? "Grimoire" : v.title;
+                window.Subtitle.text = $"{v.Filled} of {v.pages.Count} pages written · " +
+                                       (v.isAuthor ? dark.Good("your own book") : dark.Energy("another Mage's book: you can read it and absorb from it")) +
+                                       dark.Muted($" · soul {soul.UsedSlots} / {soul.Capacity} slots");
+            }
 
             signature.Clear();
             signature.Append(soul.GrimoireVersion).Append('|').Append(selectedPage).Append('|').Append(v.itemId).Append('|');
@@ -228,7 +244,7 @@ namespace RuneMagic
         {
             selectedPage = page;
             eraseUntil = 0f;
-            message.text = "";
+            message.Show("");
             shownSignature = "";
             Refresh(true);
         }
@@ -240,18 +256,25 @@ namespace RuneMagic
             SocialUI.Clear(pagesContent);
             SocialUI.Clear(rightContent);
             GrimoireView v = soul.GrimoireView;
+            RuneCatalog c = Catalog;
 
+            // The books held: the open one is lit; another can be opened.
+            booksRow.gameObject.SetActive(held.Count > 1);
             foreach (GrimoireItemSO g in held)
             {
                 GrimoireItemSO captured = g;
                 bool shown = g.RuntimeId == v.itemId;
-                Button b = Choice(booksRow, $"<b>{g.Name}</b>", shown, !shown, () => soul.RequestOpenGrimoire(captured.RuntimeId), 34f);
+                RuneButton b = RuneUI.Button(booksRow, g.Name, () => soul.RequestOpenGrimoire(captured.RuntimeId), RuneButtonKind.Secondary,
+                    false, 210f, 34f, RuneIcon.Book);
+                b.Chosen = shown;
+                b.interactable = !shown;
                 b.name = "Book " + g.Serial;
             }
 
             if (v.itemId.Length == 0)
             {
-                Para(pagesContent, "Nothing is open yet.", InventoryUIFactory.MutedColor, 15f);
+                RuneUI.Empty(pagesContent, RuneIcon.Book, "Nothing is open yet.", true);
+                pageTitle.text = "";
                 return;
             }
 
@@ -259,19 +282,43 @@ namespace RuneMagic
             {
                 GrimoirePageView p = v.pages[i];
                 int index = i;
-                string line = p.filled
-                    ? $"<b>{i + 1}.</b> {p.name}  <size=80%><color=#9aa4b5>rank {p.rank} · {p.qualityName}{(p.composite ? " · composite" : "")}{(string.IsNullOrEmpty(p.note) ? "" : " · " + p.note)}</color></size>"
-                    : p.spent ? $"<b>{i + 1}.</b> <color=#8a8f99>spent page</color>" : $"<b>{i + 1}.</b> <color=#8a8f99>blank</color>";
-                Button b = Choice(pagesContent, line, i == selectedPage, true, () => Select(index), 38f);
-                b.name = "Page " + (i + 1);
+                RuneButton row = RuneUI.Row(pagesContent, p.filled ? 54f : 40f, () => Select(index), true, 10f);
+                row.Chosen = i == selectedPage;
+                row.name = "Page " + (i + 1);
+                TextMeshProUGUI number = RuneUI.Label(row.face, $"{i + 1}", 16f, RuneUI.Gilded, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+                InventoryUIFactory.Size(number, 26f, 22f, 0f);
+                if (p.filled)
+                {
+                    Color tint = RuneUI.Readable(RuneUI.RuneColor(c, p.runeId), true);
+                    RuneUI.Sigil(row.face, 30f, true).Show(p.runeId, tint, 0.22f);
+                    RectTransform text = UITheme.Column("Text", row.face, 0, 1f);
+                    InventoryUIFactory.Size(text, -1f, 42f, 1f);
+                    TextMeshProUGUI name = RuneUI.Label(text, p.name, 16f, RuneUI.Ink, FontStyles.Bold);
+                    name.textWrappingMode = TextWrappingModes.NoWrap;
+                    name.overflowMode = TextOverflowModes.Ellipsis;
+                    InventoryUIFactory.Size(name, -1f, 20f, 1f);
+                    TextMeshProUGUI info = RuneUI.Label(text, $"rank {p.rank} · {p.qualityName}{(p.composite ? " · composite" : "")}" +
+                                                             (string.IsNullOrEmpty(p.note) ? "" : " · " + p.note), 13f, RuneUI.InkMuted);
+                    info.textWrappingMode = TextWrappingModes.NoWrap;
+                    info.overflowMode = TextOverflowModes.Ellipsis;
+                    InventoryUIFactory.Size(info, -1f, 17f, 1f);
+                }
+                else
+                {
+                    RuneUI.Icon(row.face, p.spent ? RuneIcon.Lock : RuneIcon.Quill, RuneUI.A(RuneUI.InkFaint, 0.8f), 16f);
+                    TextMeshProUGUI t = RuneUI.Label(row.face, p.spent ? "spent page" : "blank", 15f, RuneUI.InkMuted, FontStyles.Italic);
+                    InventoryUIFactory.Size(t, -1f, 20f, 1f);
+                }
             }
 
             GrimoirePageView current = v.Page(selectedPage);
             if (current == null)
             {
-                Para(rightContent, "Choose a page.", InventoryUIFactory.MutedColor, 15f);
+                pageTitle.text = "";
+                RuneUI.Empty(rightContent, RuneIcon.Book, "Choose a page.", true);
                 return;
             }
+            pageTitle.text = $"Page {current.index + 1}";
             if (current.filled) BuildPrint(v, current);
             else BuildBlank(v, current);
         }
@@ -279,38 +326,57 @@ namespace RuneMagic
         private void BuildPrint(GrimoireView v, GrimoirePageView p)
         {
             GrimoireBalance g = Catalog.Grimoire;
+            RectTransform top = UITheme.Row("Print", rightContent, 84f, 16f);
+            HorizontalLayoutGroup th = top.GetComponent<HorizontalLayoutGroup>();
+            th.childForceExpandHeight = false;
+            th.padding = new RectOffset(0, 44, 0, 0); // clear of the bookmark
+            Color tint = RuneUI.Readable(RuneUI.RuneColor(Catalog, p.runeId), true);
+            RuneUI.Sigil(top, 72f, true, true).Show(p.runeId, tint, 0.3f);
+            RectTransform naming = UITheme.Column("Naming", top, 0, 6f);
+            InventoryUIFactory.Size(naming, -1f, 76f, 1f);
+            naming.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            TextMeshProUGUI name = RuneUI.Label(naming, p.name, 24f, RuneUI.Ink, FontStyles.Bold);
+            name.textWrappingMode = TextWrappingModes.NoWrap;
+            name.overflowMode = TextOverflowModes.Ellipsis;
+            InventoryUIFactory.Size(name, -1f, 30f, 1f);
+            RectTransform chips = RuneUI.ChipRow(naming);
+            RuneUI.Chip(chips, $"Rank {p.rank}", RuneUI.Gilded, true);
+            RuneUI.Chip(chips, $"Quality {p.quality:0}{(string.IsNullOrEmpty(p.qualityName) ? "" : " · " + p.qualityName)}", RuneUI.C(RuneArtPixels.Tokens.InkArcane), true);
+            RuneUI.Chip(chips, $"{p.slots} soul slot{(p.slots == 1 ? "" : "s")}", RuneUI.InkMuted, true);
+
             var sb = new StringBuilder();
-            sb.Append($"<size=130%><b>{p.name}</b></size>\n");
-            sb.Append($"Rank {p.rank} · Quality {p.quality:0}{(string.IsNullOrEmpty(p.qualityName) ? "" : " (" + p.qualityName + ")")} · {p.slots} soul slot(s)\n");
-            if (!string.IsNullOrEmpty(p.by)) sb.Append($"<color=#9aa4b5>Imprinted by</color> {p.by}\n");
-            sb.Append("\nA print is only what the rune is: absorbed, it becomes a rune of your soul <b>with no energy</b>; you must give it energy yourself. " +
+            if (!string.IsNullOrEmpty(p.by)) sb.Append(Ink.Muted("Imprinted by")).Append(' ').Append("<b>").Append(p.by).Append("</b>\n\n");
+            sb.Append("A print is only what the rune is: absorbed, it becomes a rune of your soul <b>with no energy</b>; you must give it energy yourself. " +
                       (g != null && g.pageFreeAfterAbsorb ? "The page is blank again." : "The page is used up.") + " A print can be absorbed once.");
-            Para(rightContent, sb.ToString(), InventoryUIFactory.TextColor, 15f);
+            RuneUI.Paragraph(rightContent, sb.ToString(), 15.5f, RuneUI.Ink);
+            UITheme.Spacer(rightContent, false);
 
             bool fits = soul.CanFit(p.slots);
             int index = p.index;
-            Button absorb = InventoryUIFactory.Button("Absorb", rightContent, fits ? "Absorb into my soul" : $"No room (needs {p.slots} slot{(p.slots == 1 ? "" : "s")}, {soul.FreeSlots} free)",
-                () => { message.text = ""; soul.RequestAbsorbPrint(v.itemId, index); shownSignature = ""; });
+            RuneButton absorb = RuneUI.Button(rightContent, fits ? "Absorb into my soul" : $"No room (needs {p.slots} slot{(p.slots == 1 ? "" : "s")}, {soul.FreeSlots} free)",
+                () => { message.Show(""); soul.RequestAbsorbPrint(v.itemId, index); shownSignature = ""; },
+                RuneButtonKind.Primary, true, 0f, 42f, fits ? RuneIcon.Soul : (RuneIcon?)null);
             absorb.interactable = fits;
-            InventoryUIFactory.Size(absorb, -1f, 38f, 1f);
+            absorb.name = "Absorb";
 
             if (v.canErase)
             {
-                Button erase = InventoryUIFactory.Button("Erase", rightContent, eraseUntil > 0f ? "Really erase? (nothing is given back)" : "Erase this print", () =>
+                RuneButton erase = RuneUI.Button(rightContent, eraseUntil > 0f ? "Really erase? (nothing is given back)" : "Erase this print", () =>
                 {
                     if (eraseUntil <= 0f)
                     {
                         eraseUntil = Time.unscaledTime + 4f;
-                        message.text = "Erasing destroys the print: the rune you imprinted does not get its energy back. Click again to confirm.";
+                        message.Show("Erasing destroys the print: the rune you imprinted does not get its energy back. Click again to confirm.",
+                            RuneMessage.Tone.Warn);
                         shownSignature = "";
                         return;
                     }
                     eraseUntil = 0f;
-                    message.text = "";
+                    message.Show("");
                     soul.RequestErasePrint(v.itemId, index);
                     shownSignature = "";
-                });
-                InventoryUIFactory.Size(erase, -1f, 34f, 1f);
+                }, RuneButtonKind.Danger, true, 0f, 36f);
+                erase.name = "Erase";
             }
         }
 
@@ -318,24 +384,27 @@ namespace RuneMagic
         {
             if (p.spent)
             {
-                Para(rightContent, "This page is spent: nothing can be written on it again.", InventoryUIFactory.MutedColor, 15f);
+                RuneUI.Empty(rightContent, RuneIcon.Lock, "This page is spent: nothing can be written on it again.", true);
                 return;
             }
             if (!v.canWrite)
             {
-                Para(rightContent, "This page is blank. Only the author writes in this grimoire: you can read it and absorb the prints on its pages.", InventoryUIFactory.MutedColor, 15f);
+                RuneUI.Empty(rightContent, RuneIcon.Quill, "This page is blank.", true,
+                    "Only the author writes in this grimoire: you can read it and absorb the prints on its pages.");
                 return;
             }
             GrimoireBalance g = Catalog.Grimoire;
-            Para(rightContent, "<b>Imprint a rune on this page.</b>\nA copy of the rune is written; the rune stays in your soul and <b>loses the energy shown</b>. " +
-                               "A rune that does not hold that much energy cannot be imprinted: give it energy first.", InventoryUIFactory.TextColor, 15f);
+            RuneUI.Paragraph(rightContent, "<b>Imprint a rune on this page.</b>\n" + Ink.Muted("A copy of the rune is written; the rune stays in your soul and ") +
+                                           "<b>loses the energy shown</b>" + Ink.Muted(". A rune that does not hold that much energy cannot be imprinted: give it energy first."),
+                15.5f, RuneUI.Ink);
             IReadOnlyList<RuneInstance> runes = soul.Runes;
             if (runes.Count == 0)
             {
-                Para(rightContent, "You hold no runes in your soul.", InventoryUIFactory.MutedColor, 15f);
+                RuneUI.Empty(rightContent, RuneIcon.Soul, "You hold no runes in your soul.", true);
                 return;
             }
             RuneCatalog c = Catalog;
+            RectTransform list = RuneUI.Scroll(rightContent, "Runes", out _, 6f, true);
             for (int i = 0; i < runes.Count; i++)
             {
                 RuneInstance r = runes[i];
@@ -344,123 +413,69 @@ namespace RuneMagic
                 float max = c.Balance.MaxEnergy(r.rank, r.quality);
                 bool allowed = !(r.IsComposite && g != null && !g.allowComposite);
                 bool enough = r.energy + 1e-3f >= cost;
-                string state = !allowed ? "<color=#ff7a6b>cannot be imprinted</color>"
-                    : enough ? $"<color=#7bd88f>cost {cost:N0}</color>"
-                    : $"<color=#ff7a6b>cost {cost:N0}: needs {cost - r.energy:N0} more</color>";
-                string line = $"<b>{RuneRules.DisplayName(c, r)}</b>  <size=80%><color=#9aa4b5>rank {r.rank} · energy {r.energy:N0} / {max:N0}</color></size>  {state}";
+                string state = !allowed ? Ink.Bad("cannot be imprinted")
+                    : enough ? Ink.Good($"cost {cost:N0}")
+                    : Ink.Bad($"cost {cost:N0}: needs {cost - r.energy:N0} more");
                 string runeId = r.instanceId;
                 int page = p.index;
-                Button b = Choice(rightContent, line, false, allowed && enough, () =>
+                RuneButton b = RuneUI.Row(list, 56f, () =>
                 {
-                    message.text = "";
+                    message.Show("");
                     soul.RequestImprint(v.itemId, page, runeId);
                     shownSignature = "";
-                }, 40f);
+                }, true, 10f);
+                b.interactable = allowed && enough;
                 b.name = "Imprint " + r.runeId;
+                Color tint = RuneUI.Readable(RuneUI.RuneColor(c, r.runeId, r.IsComposite ? r.composite.alignments : null), true);
+                RuneUI.Sigil(b.face, 32f, true).Show(r.runeId, RuneUI.A(tint, allowed && enough ? 1f : 0.55f), 0.2f);
+                RectTransform text = UITheme.Column("Text", b.face, 0, 1f);
+                InventoryUIFactory.Size(text, -1f, 44f, 1f);
+                TextMeshProUGUI name = RuneUI.Label(text, $"<b>{RuneRules.DisplayName(c, r)}</b>  {Ink.Muted($"rank {r.rank} · energy {r.energy:N0} / {max:N0}")}",
+                    15f, RuneUI.Ink);
+                name.textWrappingMode = TextWrappingModes.NoWrap;
+                name.overflowMode = TextOverflowModes.Ellipsis;
+                InventoryUIFactory.Size(name, -1f, 20f, 1f);
+                TextMeshProUGUI st = RuneUI.Label(text, state, 13.5f, RuneUI.Ink, FontStyles.Bold);
+                InventoryUIFactory.Size(st, -1f, 18f, 1f);
+                if (allowed && enough) RuneUI.Icon(b.face, RuneIcon.Quill, RuneUI.Gilded, 18f);
             }
         }
 
-        // ------------------------------------------------------------------ widgets
-        private static void Para(RectTransform parent, string text, Color color, float size = 16f, FontStyles style = FontStyles.Normal)
+        // ------------------------------------------------------------------ building
+        /// <summary>Builds the window without opening it (Edit Mode tests check that it builds).</summary>
+        internal Canvas BuildForTests()
         {
-            TextMeshProUGUI t = InventoryUIFactory.Text("Text", parent, text, size, color, TextAlignmentOptions.Left, style);
-            t.richText = true;
-        }
-
-        private static Button Choice(RectTransform parent, string label, bool selected, bool enabled, Action onClick, float height)
-        {
-            Button b = InventoryUIFactory.Button("Choice", parent, "", () => onClick());
-            TextMeshProUGUI t = b.GetComponentInChildren<TextMeshProUGUI>();
-            t.richText = true;
-            t.alignment = TextAlignmentOptions.MidlineLeft;
-            t.margin = new Vector4(10f, 0f, 6f, 0f);
-            t.text = label;
-            InventoryUIFactory.Size(b, -1f, height, 1f);
-            b.interactable = enabled;
-            if (selected) b.GetComponent<Image>().color = new Color(0.35f, 0.6f, 1f, 0.35f);
-            return b;
+            if (canvas == null) Build();
+            return canvas;
         }
 
         private void Build()
         {
-            canvas = UITheme.Canvas("Grimoire Window", 74, null);
-            if (!canvas.TryGetComponent(out CanvasScaler scaler)) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-            if (!canvas.TryGetComponent(out GraphicRaycaster _)) canvas.gameObject.AddComponent<GraphicRaycaster>();
-            InventoryEventSystems.EnsureSingle();
-            DontDestroyOnLoad(canvas.gameObject);
+            canvas = RuneUI.Canvas("Grimoire Window", 74);
+            window = RuneUI.Window(canvas.transform, "Grimoire", new Vector2(1160f, 780f), "Grimoire", Close, RuneUI.GrimoireCover, RuneIcon.Quill);
+            group = window.Group;
 
-            Image panel = InventoryUIFactory.Panel("Grimoire", canvas.transform, InventoryUIFactory.PanelColor);
-            SocialUI.Place(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1100f, 720f));
-            group = panel.gameObject.AddComponent<CanvasGroup>();
-            InventoryUIFactory.Vertical(panel.gameObject, 18, 8f, false);
+            window.Extras.gameObject.SetActive(true);
+            booksRow = UITheme.Row("Books", window.Extras, 36f, 8f);
+            booksRow.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
 
-            TextMeshProUGUI title = InventoryUIFactory.Text("Title", panel.transform, "Grimoire", 28f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
-            InventoryUIFactory.Size(title, -1f, 36f, 1f);
-            header = InventoryUIFactory.Text("Header", panel.transform, "", 16f, InventoryUIFactory.TextColor, TextAlignmentOptions.Center);
-            header.richText = true;
-            InventoryUIFactory.Size(header, -1f, 28f, 1f);
+            RuneUI.Book(window.Content, out RectTransform leftPage, out RectTransform rightPage, 1f, 1.3f);
+            RuneUI.Header(leftPage, "Contents", true);
+            pagesContent = RuneUI.Scroll(leftPage, "Pages", out _, 4f, true);
 
-            booksRow = InventoryUIFactory.Rect("Books", panel.transform);
-            InventoryUIFactory.Horizontal(booksRow.gameObject, 8f);
-            InventoryUIFactory.Size(booksRow, -1f, 38f, 1f);
+            RuneUI.Bookmark(rightPage, 40f, 120f, RuneUI.Heading);
+            pageTitle = RuneUI.Label(rightPage, "", 15f, RuneUI.Heading, FontStyles.SmallCaps | FontStyles.Bold);
+            pageTitle.characterSpacing = 4f;
+            InventoryUIFactory.Size(pageTitle, -1f, 24f, 1f);
+            rightContent = UITheme.Column("Page", rightPage, 0, 12f);
+            LayoutElement rle = InventoryUIFactory.Size(rightContent, -1f, 60f, 1f);
+            rle.flexibleHeight = 1f;
 
-            RectTransform columns = InventoryUIFactory.Rect("Columns", panel.transform);
-            InventoryUIFactory.Horizontal(columns.gameObject, 14f);
-            LayoutElement cle = InventoryUIFactory.Size(columns, -1f, 380f, 1f);
-            cle.flexibleHeight = 1f;
-            pagesContent = Column(columns, "Pages", 1f);
-            rightContent = Column(columns, "Page", 1.3f);
+            message = RuneUI.Message(window.Footer);
+            RuneUI.Button(window.Footer, "Rune Soul", () => { Close(); RuneSoulWindow.Toggle(); }, RuneButtonKind.Secondary, false, 170f, 40f, RuneIcon.Soul);
 
-            message = InventoryUIFactory.Text("Message", panel.transform, "", 15f, new Color(1f, 0.9f, 0.6f), TextAlignmentOptions.Center);
-            InventoryUIFactory.Size(message, -1f, 40f, 1f);
-            RectTransform buttons = InventoryUIFactory.Rect("Buttons", panel.transform);
-            InventoryUIFactory.Horizontal(buttons.gameObject, 12f);
-            InventoryUIFactory.Size(buttons, -1f, 36f, 1f);
-            InventoryUIFactory.Button("Runes", buttons, "Rune Soul", () => { Close(); RuneSoulWindow.Toggle(); });
-            InventoryUIFactory.Button("Close", buttons, "Close", Close);
             SocialUI.Show(group, false);
             canvas.gameObject.SetActive(false);
-        }
-
-        /// <summary>A titled, scrolling column; returns its content.</summary>
-        private static RectTransform Column(Transform parent, string title, float weight)
-        {
-            Image bg = InventoryUIFactory.Panel(title, parent, new Color(1f, 1f, 1f, 0.04f));
-            InventoryUIFactory.Vertical(bg.gameObject, 10, 6f, false);
-            LayoutElement le = InventoryUIFactory.Size(bg, -1f, -1f, weight);
-            le.flexibleHeight = 1f;
-            TextMeshProUGUI head = InventoryUIFactory.Text("Header", bg.transform, title, 18f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
-            InventoryUIFactory.Size(head, -1f, 26f, 1f);
-
-            RectTransform viewport = InventoryUIFactory.Rect("List", bg.transform);
-            LayoutElement vle = InventoryUIFactory.Size(viewport, -1f, 80f, 1f);
-            vle.flexibleHeight = 1f;
-            viewport.gameObject.AddComponent<RectMask2D>();
-            Image hit = viewport.gameObject.AddComponent<Image>();
-            hit.color = new Color(0f, 0f, 0f, 0.12f);
-            RectTransform scrolled = InventoryUIFactory.Rect("Content", viewport);
-            scrolled.anchorMin = new Vector2(0f, 1f);
-            scrolled.anchorMax = new Vector2(1f, 1f);
-            scrolled.pivot = new Vector2(0.5f, 1f);
-            scrolled.offsetMin = scrolled.offsetMax = Vector2.zero;
-            VerticalLayoutGroup v = scrolled.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.spacing = 4f;
-            v.padding = new RectOffset(4, 4, 4, 4);
-            v.childControlWidth = v.childControlHeight = true;
-            v.childForceExpandWidth = true;
-            v.childForceExpandHeight = false;
-            ContentSizeFitter fit = scrolled.gameObject.AddComponent<ContentSizeFitter>();
-            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            ScrollRect scroll = viewport.gameObject.AddComponent<ScrollRect>();
-            scroll.viewport = viewport;
-            scroll.content = scrolled;
-            scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 24f;
-            return scrolled;
         }
     }
 }

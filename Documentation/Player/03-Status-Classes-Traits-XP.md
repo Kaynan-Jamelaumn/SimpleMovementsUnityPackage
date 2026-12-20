@@ -123,12 +123,19 @@ and lookups. *Tools ▸ SimpleMovements ▸ Validate ▸ Traits* checks them all
 ### Disabilities (drawbacks that give points)
 
 A trait with a **negative cost** is a drawback: picking it **gives** that many trait points to spend on other traits.
-**69 disabilities** come ready-made - they take an ability, a sense, a limb or an appetite away, for good or now and
-then:
+**82 disabilities** come ready-made - they take an ability, a sense, a limb or an appetite away, for good or now and
+then. Some are realistic (short sight blurs what is far, cataracts yellow the picture), some are funny (hiccups bob
+the view, a sneeze shuts the eyes), some are plain annoying (floaters, twitching eyelids, ringing ears) and many
+change a fight: a red-green colour-blind player can take an enemy's red name for a friend's green one, shaking eyes
+make the target slip under the crosshair, a sneeze is heard 14 m away. What they do to the sight changes **only the
+camera's picture** - the HUD, the inventory, containers, dialogue and menus stay readable (see
+[Sight and hearing](19-Sight-and-Hearing.md)).
 
 * *Tools ▸ SimpleMovements ▸ Player ▸ Create Disability Traits* creates them all in `Characters/Traits/Disabilities`
   (or the selected folder), adds them to the Trait Database and makes the degrees of one thing mutually exclusive.
-  Run it again after an update: traits that exist are kept, new ones are added.
+  Run it again after an update: traits that exist are kept, new ones are added. Pick **Create missing + update
+  senses** to also give the existing ones the latest sight, hearing and tics of their preset (blur, colour blindness,
+  glare, a cough...): only those parts change - costs, stats, messages, sounds and your other edits are kept.
 * One at a time: *Trait From Preset ▸ Disability*, or the Trait Database's preset menu.
 * A class that lists its own *Selectable Traits* needs them added there to offer them at character creation.
 
@@ -147,9 +154,9 @@ limit). Traits given later by quests or items are not counted.
 | **One-Legged** | +6 | The left leg ends at the knee: hops (injury system) or cannot sprint, jump, dash or roll. |
 | **Stiff Joints** | +2 | Cannot dash or roll. |
 | **Bad Knees** | +2 | Cannot jump; +30% fall damage, -1.5 m safe fall height. |
-| **Trick Knee** | +2 | While sprinting the knee gives way now and then: a stumble, then -35% move speed for a while. |
-| **Two Left Feet** | +2 | -25% jump; cannot dash; trips now and then while sprinting. |
-| **Vertigo** | +2 | In the air the world spins now and then: dizzy and slower for a while. |
+| **Trick Knee** | +2 | While sprinting the knee gives way now and then: the view dips and tilts in a stumble, then -35% move speed for a while. |
+| **Two Left Feet** | +2 | -25% jump; cannot dash; trips now and then while sprinting (the view lurches). |
+| **Vertigo** | +2 | In the air the world spins now and then: the view slides and rolls like a boat's deck, the picture bends, queasy and slower for a while. |
 | **Poor Balance** | +2 | Always a little dizzy; +20% fall damage; cannot roll. |
 | **Overweight** | +1 | -6% move speed, -10% sprint speed, +20% stamina cost. |
 | **Obese** | +3 | -14% move speed, -20% sprint speed, +45% stamina cost, +25% fall damage; cannot roll. |
@@ -164,7 +171,7 @@ limit). Traits given later by quests or items are not counted.
 | **One-Armed** | +5 | The off-hand arm is missing: no two-handed weapons, no shield, nothing in the off hand. |
 | **Weak Grip** | +2 | -12% attack speed, -20% charge, draw and reload speed. |
 | **Tremor** | +2 | The hands shake, some hours hardly, some badly: up to -15 critical chance, -12% attack speed, +15% cast time. |
-| **Clumsy** | +1 | Fumbles now and then while moving: a short stumble that interrupts what you were casting. |
+| **Clumsy** | +1 | Fumbles now and then while moving: a short stumble (the view lurches) that interrupts what you were casting. |
 | **Slow Reflexes** | +2 | -12% attack speed, +20% stun and slow duration; cannot dash. |
 | **Open Guard** | +1 | Cannot block. |
 | **Pacifist** | +5 | Cannot attack with weapons. |
@@ -175,23 +182,36 @@ limit). Traits given later by quests or items are not counted.
 
 | Trait | Points | What it does |
 |---|---|---|
-| **Short-Sighted** | +1 | The picture is a little hazy; -3 critical chance. |
-| **Poor Eyesight** | +2 | Hazy, narrowed sight; -8 critical chance, -10% ability range. |
-| **Nearly Blind** | +5 | A thick haze and tunnel vision; -20 critical chance, -25% ability range. |
+| **Short-Sighted** | +1 | Far things blur (sharp up to about 24 m): names far away cannot be read; -3 critical chance. |
+| **Far-Sighted** | +1 | Near things blur - your hands, an opponent at sword's length - while far ones stay sharp. |
+| **Poor Eyesight** | +2 | Sharp only up to about 7 m, hazy, always squinting; -8 critical chance, -10% ability range. |
+| **Nearly Blind** | +5 | Everything past arm's length is a blur, colours faded, a thick haze and tunnel vision; -20 critical chance, -25% ability range. |
 | **One-Eyed (Left)** | +3 | The left eye is blind: the left half of the screen is dark; -8 critical chance. |
 | **One-Eyed (Right)** | +3 | The right eye is blind: the right half of the screen is dark; -8 critical chance. |
 | **Tunnel Vision** | +2 | The edges of the screen are closed in. |
-| **Night Blind** | +2 | In the dark the sight dims and narrows, the darker the more. |
-| **Light-Sensitive** | +1 | In daylight the picture is washed out, the brighter the more. |
-| **Migraines** | +2 | Now and then a migraine: hazy tunnel vision, +25% cast time, -10 critical chance, sanity loss; mild to severe. |
+| **Night Blind** | +2 | In the dark the sight dims, narrows, greys and turns grainy, the darker the more. |
+| **Light-Sensitive** | +1 | In daylight every light dazzles with halos, the eyes squint and blink, the brighter the more. |
+| **Colour-Blind (Red-Green)** | +1 | Red and green look alike (the most common kind): an enemy's red name is easily taken for a friend's green one. |
+| **Colour-Blind (Blue-Yellow)** | +1 | Blue looks green and yellow looks pink or grey. |
+| **Colour-Blind (Total)** | +2 | No colours at all, only shades of grey; bright light dazzles and the picture is a little soft. |
+| **Cataracts** | +2 | A clouded lens: the picture yellows and dims, lights dazzle with halos, far things blur; -4 critical chance. |
+| **Central Blind Spot** | +3 | A dark smudge right where you look: you see around what you aim at, never the thing itself; -6 critical chance. |
+| **Eye Floaters** | +1 | Specks and threads drift across the view, lag behind when you look around and slowly sink. |
+| **Visual Snow** | +1 | Fine static over everything, like a badly tuned screen, with specks and a touch of glare. |
+| **Shaky Eyes** | +2 | The eyes never hold still (nystagmus): the view jitters and what you aim at keeps slipping under the crosshair; -5 critical chance. |
+| **Twitchy Eyelids** | +1 | The eyelids twitch shut at random: a hard blink, a flutter, a squeeze that holds them shut for a moment. |
+| **Lazy Eye** | +1 | Now and then the eyes stop working together: everything doubles - which enemy is the real one? - for up to a minute; -6 critical chance. |
+| **Migraines** | +2 | Now and then a migraine: a shimmering zigzag arc grows across the view, light hurts, the edges close in; +25% cast time, -10 critical chance, sanity loss; mild to severe. |
 
 **Hearing**
 
 | Trait | Points | What it does |
 |---|---|---|
-| **Hard Of Hearing** | +1 | Hears about a third of the sound. |
-| **Deaf** | +3 | Hears nothing: no footsteps, no warning. |
-| **Tinnitus** | +1 | Now and then the ears ring: little is heard, and it wears on the mind. |
+| **Hard Of Hearing** | +1 | Hears less, and muffled: high sounds go first - voices blur, a bowstring becomes a thud. Noises (footsteps, blows) are heard from under half as far, so their arcs on the screen show up later. |
+| **Deaf** | +3 | Hears nothing: no footsteps, no warning, and no noise arcs on the screen. |
+| **Deaf In One Ear (Left)** | +2 | Sounds on the left reach only the right ear, fainter: hard to tell where anything comes from. The noise arcs lean toward the right and are wider. |
+| **Deaf In One Ear (Right)** | +2 | The same on the right. |
+| **Tinnitus** | +1 | Now and then the ears ring: a high whine covers quiet sounds (noises are heard from about half as far while it rings), and it wears on the mind. |
 
 **Hunger, thirst and sleep**
 
@@ -209,7 +229,7 @@ limit). Traits given later by quests or items are not counted.
 
 | Trait | Points | What it does |
 |---|---|---|
-| **Asthmatic** | +3 | -15% max stamina; sprinting brings on asthma attacks: stamina drains, -20% move speed. |
+| **Asthmatic** | +3 | -15% max stamina; sprinting brings on asthma attacks: stamina drains, -20% move speed, a cough that jerks the view and carries 8 m. |
 | **Anemic** | +2 | +30% bleeding, -12% max stamina, feels the cold. |
 | **Slow Healer** | +2 | -40% injury healing, -25% healing received, -40% health regeneration. |
 | **Weak Stomach** | +1 | Twice as likely to get food poisoning and dysentery (injury system). |
@@ -218,8 +238,8 @@ limit). Traits given later by quests or items are not counted.
 | **Cold-Natured** | +1 | The cold affects the body 40% more. |
 | **Heat-Intolerant** | +1 | The heat affects the body 40% more. |
 | **Aching Joints** | +2 | In the cold the joints seize: -15% move speed, -10% attack speed. |
-| **Motion Sick** | +1 | Sprinting turns the stomach now and then: dizzy, blurred, stamina comes back slowly. |
-| **Sun Sickness** | +3 | In daylight the skin burns: health drains slowly and the sight hazes, until back in the dark. |
+| **Motion Sick** | +1 | Sprinting turns the stomach now and then: a queasy green sway, the picture bends, stamina comes back slowly. |
+| **Sun Sickness** | +3 | In daylight the skin burns: health drains slowly, the sight hazes and dazzles, until back in the dark. |
 | **Chronic Pain** | +3 | A pain that never leaves, some hours faint, some crippling: up to -18% move speed, -25% stamina regeneration, -8% attack speed, sanity loss. |
 
 **Mind and fears**
@@ -227,12 +247,12 @@ limit). Traits given later by quests or items are not counted.
 | Trait | Points | What it does |
 |---|---|---|
 | **Fragile Mind** | +2 | Loses sanity 50% faster. |
-| **Panic Attacks** | +3 | In a fight panic strikes now and then: stamina drains, -20% weapon damage, +25% cast time, tunnel vision, sanity loss. |
-| **Faint-Hearted** | +4 | Badly hurt (below 35% health), may faint for a few seconds. |
+| **Panic Attacks** | +3 | In a fight panic strikes now and then: stamina drains, -20% weapon damage, +25% cast time, tunnel vision, trembling sight, gasping for air (heard 4 m away), sanity loss. |
+| **Faint-Hearted** | +4 | Badly hurt (below 35% health), may faint for a few seconds: the colours drain, the edges close in, then black. |
 | **Coward** | +3 | In a fight: -15% weapon and ability damage, sanity drains. |
 | **Afraid Of The Dark** | +2 | At night: sanity drains, -8% weapon damage, the edges of the sight close in. |
-| **Afraid Of Water** | +2 | While swimming: panic - stamina drains, sanity drains, -15% move speed, tunnel vision. |
-| **Squeamish** | +2 | While bleeding, retches now and then: a short stun, -15% weapon damage, sanity loss (injury system). |
+| **Afraid Of Water** | +2 | While swimming: panic - stamina drains, sanity drains, -15% move speed, tunnel vision, shaky sight, gasps. |
+| **Squeamish** | +2 | While bleeding, retches now and then: a queasy green, swaying view, a short stun, -15% weapon damage, sanity loss (injury system). |
 | **Absent-Minded** | +2 | +20% ability cooldowns. |
 
 **Bad luck and small annoyances**
@@ -241,13 +261,14 @@ limit). Traits given later by quests or items are not counted.
 |---|---|---|
 | **Jinxed** | +2 | In a fight, every 20 seconds a coin flip you nearly always lose lowers a random stat for a while. |
 | **Conspicuous** | +1 | +50% threat: enemies pick you first. |
-| **Daydreamer** | +1 | Standing still, drifts off now and then: out for a couple of seconds. |
-| **Allergies** | +1 | In daylight a sneezing fit now and then: a short stun that interrupts casting, -10 critical chance for a moment. |
-| **Hiccups** | +1 | Now and then a bout of hiccups: interrupts what you were casting, +20% cast time while it lasts. |
+| **Daydreamer** | +1 | Standing still, drifts off now and then: the picture goes soft, out for a couple of seconds. |
+| **Allergies** | +1 | In daylight a sneezing fit now and then: watery eyes, sneezes that shut them and jerk the view, heard 14 m away; a short stun that interrupts casting, -10 critical chance for a moment. |
+| **Hiccups** | +1 | Now and then a bout of hiccups: the view bobs with every hic, heard 6 m away; interrupts what you were casting, +20% cast time while it lasts. |
 
 **Only one of each group**: Limp / Bad Leg / Lame / Missing Foot / One-Legged · Overweight / Obese / Underweight ·
-Missing Hand / One-Armed · Short-Sighted / Poor Eyesight / Nearly Blind · the two blind eyes · Hard Of Hearing / Deaf ·
-Hearty Appetite / Insatiable · High Thirst / Always Parched · Sleepyhead / Insomniac.
+Missing Hand / One-Armed · Short-Sighted / Far-Sighted / Poor Eyesight / Nearly Blind · the two blind eyes · the three
+colour blindnesses · Hard Of Hearing / Deaf / the two deaf ears · Hearty Appetite / Insatiable · High Thirst / Always
+Parched · Sleepyhead / Insomniac.
 
 **The parts they are made of** (trait behaviours under *Disability* in the Behaviours dropdown; mix them into your
 own traits, on top of ordinary modifiers and combat stats):
@@ -255,8 +276,8 @@ own traits, on top of ordinary modifiers and combat stats):
 | Behaviour | What it does |
 |---|---|
 | **Cannot Do** | Blocks actions for good: sprint, jump, dash, roll, crouch, weapon attacks, two-handed weapons, main or off hand, block, cast abilities, use items. The reason is shown when an item, a held item or an attack is refused (movement, blocking and casting are refused without a message). Works with the injury system on or off |
-| **Impaired Sight** | What the player sees: an eye's half of the screen dark (*Eye* Left / Right; Center = both), *Haze*, *Tunnel*, *Sway*; *Always*, *In The Dark* (the darker the night the more) or *In Daylight* |
-| **Impaired Hearing** | The game's volume for that player: 0.35 = hard of hearing, 0 = deaf |
+| **Impaired Sight** | What the player sees (every part 0-1): *Dark and dim* (an eye's half of the screen dark - *Eye* Left / Right, Center = both -, a haze, tunnel vision), *Focus* (far blur, near blur, double vision), *Colour and light* (colours fading, colour blindness and its degree, cataract yellow, nausea green, glare), *Spots* (a blind spot where you look, floaters, visual snow, a migraine aura), *Eyelids* (twitching shut, squinting), *Motion* (a dizzy sway, shaking eyes, a spinning world); *Always*, *In The Dark* (the darker the night the more) or *In Daylight*. Only the camera's picture changes, never the interface |
+| **Impaired Hearing** | What that player hears: *Volume* (0.35 = hard of hearing, 0 = deaf), *Muffled* (high sounds lost first), *Ringing* (a high whine), *Ear* (Left / Right: only that ear loses the volume; Center = both). Noises are heard from as far as the volume left allows (half the volume, half the distance; deaf: none), and with one ear deaf their arcs lean toward the ear that hears |
 | **Needs Drain Faster** | Hunger, thirst and tiredness multipliers (1.4 = 40% faster) |
 | **Missing Limb** | A body part that is not there (*Part*: `LeftHand`, `LeftForearm`, `LeftUpperArm`, `LeftFoot`, `LeftShin`, `LeftThigh`, or the right ones; *On The Off Hand Side* takes it on the side that does not hold the weapon, in a right-handed game or a left-handed one). **With the injury system** the limb is really missing: hidden on the model, its hand unusable, hopping or crawling, shown in the Health tab - no wound, nothing to reattach, and it stays missing after a full heal or a respawn. **Without it**, the actions under *Without Injury System* are blocked instead |
 | **Episodes (comes and goes)** | The variable ones, below |
@@ -272,11 +293,16 @@ bleeding, cold):
   are re-rolled every few minutes between nothing and their worst (good hours and bad ones).
 * **While it lasts**, scaled by the severity: a status (*"Mild Migraine"*, *"Migraine"*, *"Severe Migraine"*) with
   stats and health / stamina / sanity per second, what it does to the sight and to the hearing.
+* **Tics while it lasts**: a *Tic* (hiccup, sneeze, cough, stumble, retch, gasp) *Tics Per Minute* times a minute
+  (fewer in a mild episode, never like a clock; 0 = one as it starts). The player's view jolts with each - a hiccup
+  bobs it up, a sneeze narrows the eyes, then shuts them and throws the head forward - its *Tic Sound* plays for
+  everyone near, and *Tic Noise* (metres) lets creatures that listen and other players' hearing know where the
+  character is: a coughing archer gives away the ambush.
 * **When it starts**: a stun (a stumble), or *Out For All Of It* (a faint, a sleep attack: the eyes close),
   *Interrupts Casting*, and a message; another when it ends.
 * *Ends When It Stops*: the episode ends with what brought it on (Sun Sickness ends in the shade).
 
-Ready-made: Trick Knee, Two Left Feet, Vertigo, Tremor, Clumsy, Tongue-Tied, Migraines, Tinnitus, Narcoleptic,
+Ready-made: Trick Knee, Two Left Feet, Vertigo, Tremor, Clumsy, Tongue-Tied, Lazy Eye, Migraines, Tinnitus, Narcoleptic,
 Asthmatic, Aching Joints, Motion Sick, Sun Sickness, Chronic Pain, Panic Attacks, Faint-Hearted, Coward, Afraid Of
 The Dark, Afraid Of Water, Squeamish, Daydreamer, Allergies, Hiccups. (*Jinxed* uses the Born Gambler behaviour
 with luck turned down to 10%.)
@@ -289,7 +315,8 @@ a dungeon the sun does not reach the character, whatever the hour.
 status, and draw the sight and hearing from it. What a trait blocks is known on every machine, so movement
 prediction agrees with the server. Sight and hearing are only ever changed for the player who controls the
 character (`DisabilityEffects`, added to the player by the traits that need it; put it on the player yourself to
-scale the screen effects or to leave the volume alone).
+scale the sight or to leave the hearing alone). Tics are played by every machine's copy of the character at its own
+moments: everyone near hears the sneezes, the server's creatures hear its copy.
 
 **Scripts**: `entity.SetActionBlock(key, BodyAction.Sprint, "Cursed")` / `ClearActionBlock(key)` block actions from
 anything (a curse, a quest); `entity.AllowsAction(action)` and `entity.WhyNotAllowed(action)` answer for injuries and
@@ -297,7 +324,9 @@ blocks together. Blocks are not sent over the network: in multiplayer set them o
 client), as the traits do, so movement prediction agrees with the server; after blocking a hand call
 `InventoryManager.For(player)?.RefreshHands()`. `injuries.RemovePartForGood(part)` / `GiveBackPart(part)` take a limb
 away without a wound.
-`DisabilityEffects.For(player).SetSight(key, eye, visionEffect, strength)` / `SetHearing(key, volume)`.
+`DisabilityEffects.For(player).SetSight(key, eye, visionEffect, strength)` / `SetHearing(key, volume)` /
+`SetHearing(key, volume, muffled, ringing, ear)`; `SightScreen.Kick(EpisodeTic.Sneeze, 1f)` jolts the local player's
+view with a tic of your own (a punch to the face, an explosion nearby).
 
 ### Your own scripts on a trait (Attach Script)
 

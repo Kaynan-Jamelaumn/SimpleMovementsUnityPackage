@@ -173,7 +173,7 @@ public class NeedScreenEffect : MonoBehaviour
 
     private void Build()
     {
-        canvas = UITheme.Canvas("Need Screen", 44);
+        canvas = UITheme.Canvas("Need Screen", ScreenOrder.Needs);
         GraphicRaycaster raycaster = canvas.GetComponent<GraphicRaycaster>();
         if (raycaster != null)
             raycaster.enabled = false;

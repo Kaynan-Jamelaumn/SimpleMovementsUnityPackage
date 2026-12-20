@@ -40,6 +40,12 @@ public class AvailabilityStateMachineEditor : Editor
             EditorGUILayout.LabelField("Enter Play mode to see the live state and test buttons.", EditorStyles.miniLabel);
             return;
         }
+        if (a.CurrentState == null)
+        {
+            // Awake has not run: the prefab asset, or an object that is not active in the scene
+            EditorGUILayout.LabelField("Not running: this is a prefab asset or an inactive object. Select the player in the scene to see its live state.", EditorStyles.wordWrappedMiniLabel);
+            return;
+        }
 
         AbilityEditorUI.Section("Live");
         EditorGUILayout.LabelField("State", a.CurrentState != null ? a.CurrentState.StateKey.ToString() : "-");

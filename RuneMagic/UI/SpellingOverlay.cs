@@ -10,31 +10,42 @@ namespace RuneMagic
     /// presses them. It is a HUD-level canvas, not a window: gameplay input stays live (the keys it asks for are never movement or
     /// ability keys), nothing is blocked and the cursor is not touched.
     /// <list type="bullet">
-    /// <item><b>Accessible:</b> big letters; the state of every letter is shown by a shape and a word (<c>&gt;</c> now, <c>OK</c>, <c>X</c> wrong key,
-    /// <c>MISS</c> with the letter struck through) and by an outline style, besides a colour-blind-safe blue / orange; the time left is a bar
-    /// and a number; optional short tones for right and wrong keys (Spelling Balance ▸ Sound Cues, generated, no assets).</item>
+    /// <item><b>Accessible:</b> big letters on keys; the state of every letter is shown by a shape and a word (<c>&gt;</c> now, <c>OK</c>, <c>X</c> wrong key,
+    /// <c>MISS</c> with the letter struck through) and by an outline style (thick around the key to press now), besides a colour-blind-safe
+    /// blue / orange; a key that was hit sits pressed down; the time left is a bar and a number; optional short tones for right and wrong
+    /// keys (Spelling Balance ▸ Sound Cues, generated, no assets).</item>
     /// <item><b>Layout-safe:</b> the keys are physical Key values; the letter shown is the one on the player's own layout.</item>
     /// <item><b>Only reads the keys of the sequence:</b> any other key (walking, other actions) is ignored, so moving while casting is not a mistake.</item>
     /// </list>
     /// It only records: the key presses (relative to the first prompt) go to the server, which validates and scores them
-    /// (<see cref="RuneSoul.SubmitSpelling"/>); what it shows of the result is what the server says. Created automatically.
+    /// (<see cref="RuneSoul.SubmitSpelling"/>); what it shows of the result is what the server says. Created automatically. The look is the
+    /// Runebound one (<see cref="RuneUI"/>): a warm card with a gold frame, the keys as keycaps on it.
     /// </summary>
     public class SpellingOverlay : MonoBehaviour
     {
         // Blue and orange read the same for the common colour vision deficiencies; every state also has a word and an outline style.
         private static readonly Color Blue = new Color(0.20f, 0.52f, 1f, 1f);
         private static readonly Color Orange = new Color(1f, 0.62f, 0.10f, 1f);
-        private static readonly Color Grey = new Color(0.78f, 0.80f, 0.84f, 1f);
-        private static readonly Color Ink = new Color(0.05f, 0.06f, 0.09f, 0.88f);
+        // A missed key: orange dimmed into the card (opaque, so the key's lip never shows through it).
+        private static readonly Color MissedKey = Color.Lerp(RuneUI.Base, Orange, 0.5f);
+
+        // The keys: a cap on a darker lip, like a key on a keyboard; a key that was hit sits down on its lip.
+        private const float KeyHeight = 120f;
+        private const float Lip = 6f;
+        private const float Pressed = 4f;
+        private const int KeyRadius = RuneUI.RadiusCard;
+        private const float KeyGap = 12f;
+        private const float RowWidth = 860f; // what the letters may take of the card, with room for the outline and the larger current key
 
         private Canvas canvas;
         private CanvasGroup group;
+        private RuneFadeIn fade;
         private TextMeshProUGUI title, status, timeText, footer;
         private RectTransform cellRow, limitFill, windowFill, beatDot;
+        private Image focus;
         private readonly List<Cell> cells = new List<Cell>();
 
         private RuneSoul soul;
-        private int shownSeq = -1;
         private bool running;
         private int runSeq;
         private float startedAt;
@@ -52,9 +63,11 @@ namespace RuneMagic
 
         private sealed class Cell
         {
-            public Image box;
-            public Outline outline;
+            public RectTransform root;
+            public Image box, lip, ring;
             public TextMeshProUGUI letter, mark;
+            public float ringWidth = -1f;
+            public bool pressed;
         }
 
         private static RuneCatalog Catalog => RuneMagicDatabase.Instance.Catalog;
@@ -71,7 +84,9 @@ namespace RuneMagic
 
         private void OnDestroy()
         {
-            if (canvas != null) Destroy(canvas.gameObject);
+            if (canvas == null) return;
+            if (Application.isPlaying) Destroy(canvas.gameObject);
+            else DestroyImmediate(canvas.gameObject);
         }
 
         private void Update()
@@ -110,11 +125,14 @@ namespace RuneMagic
             running = true;
             IsActive = true;
             BuildCells(letters.Count);
-            title.text = string.IsNullOrEmpty(v.spellName) ? "Spell it!" : $"<b>{v.spellName}</b>  —  spell it!";
+            title.text = string.IsNullOrEmpty(v.spellName) ? "Spell it!" : $"<b>{v.spellName}</b><color={RuneUI.Hex(RuneUI.Muted)}>  —  spell it!</color>";
             canvas.gameObject.SetActive(true);
-            group.alpha = 1f;
+            fade.Play(); // a quick fade in (at once with reduced motion)
             hideAt = float.MaxValue;
+            status.text = "";
+            status.color = RuneUI.Accent;
             footer.text = "";
+            footer.color = RuneUI.Muted;
             EnsureAudio(v.soundCues);
         }
 
@@ -131,6 +149,7 @@ namespace RuneMagic
             if (e != null && (e.IsDead || e.IsStunned || e.IsSilenced))
             {
                 status.text = "Your concentration is broken.";
+                status.color = RuneUI.Warn;
                 running = false;
                 IsActive = false;
                 hideAt = Time.unscaledTime + 1f;
@@ -183,10 +202,22 @@ namespace RuneMagic
             if (v.state == SpellingState.Succeeded)
             {
                 footer.text = $"Performance {v.performance * 100f:0}%" + (v.speedBonus ? "   FAST BONUS" : "");
+                status.color = RuneUI.Good;
+                footer.color = RuneUI.Energy;
                 Cue(goodCue);
             }
-            else if (v.state == SpellingState.Failed) { footer.text = "The spell failed."; Cue(badCue); }
-            else footer.text = "";
+            else if (v.state == SpellingState.Failed)
+            {
+                footer.text = "The spell failed.";
+                status.color = RuneUI.Bad;
+                footer.color = RuneUI.Bad;
+                Cue(badCue);
+            }
+            else
+            {
+                footer.text = "";
+                status.color = RuneUI.Muted;
+            }
             hideAt = Time.unscaledTime + 1.6f;
         }
 
@@ -201,34 +232,64 @@ namespace RuneMagic
         private void Draw(float now)
         {
             SpellingOutcome o = tracker.Outcome;
+            int focusIndex = -1;
+            bool focusWrong = false;
             for (int i = 0; i < cells.Count; i++)
             {
                 SpellingStep s = o.steps[i];
                 bool current = running && i == tracker.Step && !tracker.Over;
                 Cell c = cells[i];
                 string label = SpellingKeyProvider.Label(letters[i]);
-                Color box, text;
+                Color key, text, ring;
                 string mark;
                 float outline;
-                if (s.state == SpellingStepState.Hit) { box = Blue; text = Color.white; mark = s.offBeat ? "OK (off beat)" : "OK"; outline = 2f; c.letter.text = label; }
-                else if (s.state == SpellingStepState.Missed) { box = new Color(Orange.r, Orange.g, Orange.b, 0.45f); text = Ink; mark = "MISS"; outline = 2f; c.letter.text = "<s>" + label + "</s>"; }
+                bool pressed = false;
+                if (s.state == SpellingStepState.Hit)
+                {
+                    key = Blue; text = Color.white; mark = s.offBeat ? "OK (off beat)" : "OK"; outline = 2f; ring = RuneUI.A(RuneUI.Text, 0.6f);
+                    pressed = true;
+                    c.letter.text = label;
+                }
+                else if (s.state == SpellingStepState.Missed)
+                {
+                    key = MissedKey; text = RuneUI.Text; mark = "MISS"; outline = 2f; ring = Orange;
+                    c.letter.text = "<s>" + label + "</s>";
+                }
                 else if (current)
                 {
                     bool wrong = lastWrong == i && Time.unscaledTime < wrongFlashUntil;
-                    box = wrong ? Orange : new Color(1f, 1f, 1f, 0.92f);
-                    text = Ink;
+                    key = wrong ? Orange : RuneUI.Paper;
+                    text = RuneUI.Ink;
                     mark = wrong ? "X" : ">";
                     outline = 6f; // thick: the letter to press now
+                    ring = wrong ? RuneUI.Text : Blue;
+                    c.letter.text = label;
+                    focusIndex = i;
+                    focusWrong = wrong;
+                }
+                else
+                {
+                    key = RuneUI.PanelHi; text = RuneUI.Muted; mark = ""; outline = 1f; ring = RuneUI.A(RuneUI.Faint, 0.55f);
                     c.letter.text = label;
                 }
-                else { box = new Color(1f, 1f, 1f, 0.10f); text = Grey; mark = ""; outline = 1f; c.letter.text = label; }
-                c.box.color = box;
+                c.box.color = key;
+                c.lip.color = new Color(key.r * 0.55f, key.g * 0.55f, key.b * 0.55f, 1f);
                 c.letter.color = text;
                 c.mark.text = mark;
-                c.mark.color = s.state == SpellingStepState.Hit ? Color.white : s.state == SpellingStepState.Missed ? Ink : Grey;
-                c.outline.effectDistance = new Vector2(outline, -outline);
-                c.outline.effectColor = current ? (lastWrong == i && Time.unscaledTime < wrongFlashUntil ? Ink : Blue) : s.state == SpellingStepState.Missed ? Orange : Grey;
-                c.box.rectTransform.localScale = current ? new Vector3(1.12f, 1.12f, 1f) : Vector3.one;
+                c.mark.color = text;
+                SetRing(c, outline);
+                c.ring.color = ring;
+                SetPressed(c, pressed);
+                c.root.localScale = current ? new Vector3(1.12f, 1.12f, 1f) : Vector3.one;
+            }
+
+            // A soft light behind the key to press now (orange while it flashes for a wrong key).
+            focus.gameObject.SetActive(focusIndex >= 0);
+            if (focusIndex >= 0)
+            {
+                focus.rectTransform.anchoredPosition = cells[focusIndex].root.anchoredPosition;
+                Color g = focusWrong ? Orange : Blue;
+                focus.color = new Color(g.r, g.g, g.b, focus.color.a);
             }
 
             float limit = Mathf.Max(0.01f, tracker.Limit == float.MaxValue ? view.EffectiveLimit : tracker.Limit);
@@ -254,7 +315,7 @@ namespace RuneMagic
                 footer.text = view.rhythm ? "Keep the beat" : "";
             }
             else if (string.IsNullOrEmpty(status.text)) status.text = allowed;
-            // The beat marker: a dot that moves across the window of the current letter, for spells that ask for rhythm.
+            // The beat marker: a dot that moves along the time bar, for spells that ask for rhythm.
             beatDot.gameObject.SetActive(running && view.rhythm);
             if (running && view.rhythm)
             {
@@ -263,98 +324,219 @@ namespace RuneMagic
             }
         }
 
+        // The outline around a whole key, its line just outside the key's edge (the sprite's line starts one pixel in).
+        private static void SetRing(Cell c, float width)
+        {
+            if (Mathf.Approximately(c.ringWidth, width)) return;
+            c.ringWidth = width;
+            c.ring.sprite = RuneUIArt.Outline(KeyRadius + Mathf.RoundToInt(width * 0.5f), width);
+            float pad = 1f + width;
+            c.ring.rectTransform.offsetMin = new Vector2(-pad, -pad);
+            c.ring.rectTransform.offsetMax = new Vector2(pad, pad);
+        }
+
+        private static void SetPressed(Cell c, bool pressed)
+        {
+            if (c.pressed == pressed) return;
+            c.pressed = pressed;
+            RectTransform r = c.box.rectTransform;
+            r.offsetMin = new Vector2(0f, pressed ? Lip - Pressed : Lip);
+            r.offsetMax = new Vector2(0f, pressed ? -Pressed : 0f);
+        }
+
         // ------------------------------------------------------------------ building
         private void Build()
         {
             canvas = UITheme.Canvas("Spelling Overlay", 60, null);
-            if (!canvas.TryGetComponent(out CanvasScaler scaler)) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-            DontDestroyOnLoad(canvas.gameObject);
+            if (Application.isPlaying) DontDestroyOnLoad(canvas.gameObject);
 
-            Image panel = InventoryUIFactory.Panel("Spelling", canvas.transform, Ink);
-            RectTransform pr = panel.rectTransform;
-            pr.anchorMin = pr.anchorMax = new Vector2(0.5f, 0.30f);
-            pr.pivot = new Vector2(0.5f, 0f);
-            pr.sizeDelta = new Vector2(940f, 330f);
-            pr.anchoredPosition = Vector2.zero;
-            panel.raycastTarget = false;
-            group = panel.gameObject.AddComponent<CanvasGroup>();
+            RectTransform card = InventoryUIFactory.Rect("Spelling", canvas.transform);
+            card.anchorMin = card.anchorMax = new Vector2(0.5f, 0.30f);
+            card.pivot = new Vector2(0.5f, 0f);
+            card.sizeDelta = new Vector2(960f, 324f);
+            card.anchoredPosition = Vector2.zero;
+            group = card.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false; // never in the way of the mouse
             group.interactable = false;
-            InventoryUIFactory.Vertical(panel.gameObject, 16, 8f, false);
+            fade = card.gameObject.AddComponent<RuneFadeIn>();
+            fade.group = group;
 
-            title = InventoryUIFactory.Text("Title", panel.transform, "", 26f, Color.white, TextAlignmentOptions.Center);
-            title.richText = true;
-            title.raycastTarget = false;
-            InventoryUIFactory.Size(title, -1f, 34f, 1f);
-            cellRow = InventoryUIFactory.Rect("Letters", panel.transform);
-            InventoryUIFactory.Horizontal(cellRow.gameObject, 12f);
-            InventoryUIFactory.Size(cellRow, -1f, 130f, 1f);
+            // The card: a soft shadow, the warm body with a fine grain and a sheen on top, a fine gold frame. Nothing catches the pointer.
+            Image shadow = RuneUI.Img("Shadow", card, RuneUIArt.Shadow, new Color(0f, 0f, 0f, 0.5f), Image.Type.Sliced);
+            float inset = RuneArtPixels.ShadowInset;
+            UITheme.Place(shadow.rectTransform, Vector2.zero, Vector2.one, new Vector2(-inset, -inset - 8f), new Vector2(inset, inset - 8f));
+            Image body = RuneUI.Rounded("Body", card, RuneUI.A(RuneUI.Base, 0.95f), RuneUI.RadiusWindow);
+            InventoryUIFactory.Stretch(body.rectTransform);
+            Image grain = RuneUI.Img("Grain", card, RuneUIArt.Grain, new Color(1f, 0.95f, 0.85f, 0.035f), Image.Type.Tiled);
+            InventoryUIFactory.Stretch(grain.rectTransform, 6f, 6f);
+            Image sheen = RuneUI.Img("Sheen", card, RuneUIArt.Sheen, RuneUI.A(RuneUI.Accent, 0.07f));
+            UITheme.Place(sheen.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(3f, -120f), new Vector2(-3f, -3f));
+            Image frame = RuneUI.Img("Frame", card, RuneUIArt.Frame, RuneUI.A(RuneUI.Line, 0.45f), Image.Type.Sliced);
+            InventoryUIFactory.Stretch(frame.rectTransform, 8f, 8f);
 
-            windowFill = Bar(panel.transform, "This key", Blue, 14f);
-            limitFill = Bar(panel.transform, "Total time", Grey, 10f);
-            timeText = InventoryUIFactory.Text("Time", panel.transform, "", 22f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
-            timeText.raycastTarget = false;
-            InventoryUIFactory.Size(timeText, -1f, 28f, 1f);
-            status = InventoryUIFactory.Text("Status", panel.transform, "", 20f, new Color(1f, 0.9f, 0.6f), TextAlignmentOptions.Center);
-            status.raycastTarget = false;
+            RectTransform layout = InventoryUIFactory.Rect("Layout", card);
+            InventoryUIFactory.Stretch(layout);
+            VerticalLayoutGroup v = InventoryUIFactory.Vertical(layout.gameObject, 0, 8f, false);
+            v.padding = new RectOffset(30, 30, 18, 18);
+
+            // The title between two fading gold lines: "Spell name — spell it!".
+            RectTransform head = UITheme.Row("Header", layout, 36f, 10f);
+            HorizontalLayoutGroup hh = head.GetComponent<HorizontalLayoutGroup>();
+            hh.childForceExpandHeight = false;
+            hh.childAlignment = TextAnchor.MiddleCenter;
+            Image leftLine = RuneUI.Img("Line", head, RuneUIArt.FadeLine, RuneUI.A(RuneUI.Line, 0.35f));
+            InventoryUIFactory.Size(leftLine, 40f, 3f, 1f);
+            RuneUI.Icon(head, RuneIcon.Sparkle, RuneUI.Accent, 16f);
+            title = RuneUI.Label(head, "", 24f, RuneUI.Accent, FontStyles.SmallCaps, TextAlignmentOptions.Center);
+            title.name = "Title";
+            title.characterSpacing = 2f;
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            title.overflowMode = TextOverflowModes.Ellipsis;
+            InventoryUIFactory.Size(title, -1f, 34f, 0f); // as wide as its text: the lines take the rest
+            RuneUI.Glow(title, RuneUI.A(RuneUI.Amber, 0.5f));
+            RuneUI.Icon(head, RuneIcon.Sparkle, RuneUI.Accent, 16f);
+            Image rightLine = RuneUI.Img("Line", head, RuneUIArt.FadeLine, RuneUI.A(RuneUI.Line, 0.35f));
+            rightLine.rectTransform.localScale = new Vector3(-1f, 1f, 1f); // bright next to the title
+            InventoryUIFactory.Size(rightLine, 40f, 3f, 1f);
+
+            // The keys, centred (placed by BuildCells), with the light behind the current one.
+            cellRow = InventoryUIFactory.Rect("Letters", layout);
+            InventoryUIFactory.Size(cellRow, -1f, 138f, 1f);
+            focus = RuneUI.Img("Focus", cellRow, HudStyle.Glow(), RuneUI.A(Blue, 0.4f));
+            focus.rectTransform.anchorMin = focus.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            focus.rectTransform.sizeDelta = new Vector2(200f, KeyHeight + 90f);
+            RunePulse pulse = focus.gameObject.AddComponent<RunePulse>();
+            pulse.target = focus;
+            pulse.low = 0.22f;
+            pulse.high = 0.5f;
+            pulse.seconds = 1.6f;
+            pulse.grow = 0.05f;
+            focus.gameObject.SetActive(false);
+
+            // The time: the current key's window (blue) over the total time (gold), the seconds left beside them.
+            RectTransform timing = UITheme.Row("Timing", layout, 30f, 14f);
+            HorizontalLayoutGroup th = timing.GetComponent<HorizontalLayoutGroup>();
+            th.childForceExpandHeight = false;
+            RectTransform bars = InventoryUIFactory.Rect("Bars", timing);
+            VerticalLayoutGroup bv = InventoryUIFactory.Vertical(bars.gameObject, 0, 6f, false);
+            bv.childAlignment = TextAnchor.MiddleCenter;
+            InventoryUIFactory.Size(bars, -1f, 30f, 1f);
+            windowFill = Bar(bars, "This key", Blue, 12f, out _);
+            limitFill = Bar(bars, "Total time", RuneUI.A(RuneUI.Accent, 0.9f), 8f, out RectTransform limitTrack);
+            timeText = RuneUI.Label(timing, "", 24f, RuneUI.Text, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+            timeText.name = "Time";
+            timeText.textWrappingMode = TextWrappingModes.NoWrap;
+            InventoryUIFactory.Size(timeText, 96f, 30f, 0f);
+
+            status = RuneUI.Label(layout, "", 19f, RuneUI.Accent, FontStyles.Normal, TextAlignmentOptions.Center);
+            status.name = "Status";
+            status.enableAutoSizing = true;
+            status.fontSizeMin = 12f;
+            status.fontSizeMax = 19f;
             InventoryUIFactory.Size(status, -1f, 26f, 1f);
-            footer = InventoryUIFactory.Text("Footer", panel.transform, "", 18f, Grey, TextAlignmentOptions.Center);
-            footer.raycastTarget = false;
-            InventoryUIFactory.Size(footer, -1f, 24f, 1f);
+            footer = RuneUI.Label(layout, "", 17f, RuneUI.Muted, FontStyles.Italic, TextAlignmentOptions.Center);
+            footer.name = "Footer";
+            footer.enableAutoSizing = true;
+            footer.fontSizeMin = 11f;
+            footer.fontSizeMax = 17f;
+            InventoryUIFactory.Size(footer, -1f, 22f, 1f);
 
-            Image dot = InventoryUIFactory.Panel("Beat", limitFill.parent, Orange);
-            beatDot = dot.rectTransform;
-            beatDot.sizeDelta = new Vector2(18f, 18f);
-            dot.raycastTarget = false;
-            dot.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            // The beat: an orange dot with a dark rim, riding along the total time bar.
+            beatDot = InventoryUIFactory.Rect("Beat", limitTrack);
+            beatDot.sizeDelta = new Vector2(20f, 20f);
+            Image rim = RuneUI.Img("Rim", beatDot, HudStyle.Circle(), RuneUI.Base);
+            InventoryUIFactory.Stretch(rim.rectTransform);
+            Image dot = RuneUI.Img("Dot", beatDot, HudStyle.Circle(), Orange);
+            InventoryUIFactory.Stretch(dot.rectTransform, 4f, 4f);
             beatDot.gameObject.SetActive(false);
             canvas.gameObject.SetActive(false);
         }
 
-        // A bar that empties to the left: a background and a fill whose right anchor is the share left.
-        private static RectTransform Bar(Transform parent, string name, Color fill, float height)
+        // A bar that empties to the left: a sunken rounded track and a fill whose right anchor is the share left.
+        private static RectTransform Bar(Transform parent, string name, Color fill, float height, out RectTransform track)
         {
-            Image back = InventoryUIFactory.Panel(name + " bar", parent, new Color(1f, 1f, 1f, 0.12f));
-            back.raycastTarget = false;
+            int radius = Mathf.Max(2, Mathf.RoundToInt(height * 0.5f));
+            Image back = RuneUI.Rounded(name + " bar", parent, RuneUI.Sunken, radius);
             InventoryUIFactory.Size(back, -1f, height, 1f);
-            Image f = InventoryUIFactory.Panel(name, back.transform, fill);
-            f.raycastTarget = false;
+            RuneUI.OutlineOver(back.transform, RuneUI.A(RuneUI.Line, 0.12f), radius, 1f);
+            RectTransform area = InventoryUIFactory.Rect("Fill Area", back.transform);
+            InventoryUIFactory.Stretch(area, 1f, 1f);
+            Image f = RuneUI.Rounded(name, area, fill, Mathf.Max(2, radius - 1));
             RectTransform r = f.rectTransform;
             r.anchorMin = Vector2.zero;
             r.anchorMax = Vector2.one;
             r.offsetMin = r.offsetMax = Vector2.zero;
+            track = back.rectTransform;
             return r;
         }
 
         private void BuildCells(int count)
         {
-            foreach (Transform child in cellRow) Destroy(child.gameObject);
+            for (int i = cellRow.childCount - 1; i >= 0; i--)
+            {
+                GameObject old = cellRow.GetChild(i).gameObject;
+                if (focus != null && old == focus.gameObject) continue;
+                old.SetActive(false);
+                if (Application.isPlaying) Destroy(old);
+                else DestroyImmediate(old);
+            }
             cells.Clear();
-            float size = Mathf.Clamp(820f / Mathf.Max(1, count) - 12f, 56f, 120f);
+            int n = Mathf.Max(1, count);
+            float size = Mathf.Clamp((RowWidth - KeyGap * (n - 1)) / n, 44f, 120f);
+            float step = size + KeyGap;
             for (int i = 0; i < count; i++)
             {
-                Image box = InventoryUIFactory.Panel("Letter " + (i + 1), cellRow, Color.white);
-                box.raycastTarget = false;
-                InventoryUIFactory.Size(box, size, 120f, 0f);
-                Outline outline = box.gameObject.AddComponent<Outline>();
-                TextMeshProUGUI letter = InventoryUIFactory.Text("Key", box.transform, "", size * 0.62f, Ink, TextAlignmentOptions.Center, FontStyles.Bold);
-                letter.richText = true;
-                letter.raycastTarget = false;
+                RectTransform root = InventoryUIFactory.Rect("Letter " + (i + 1), cellRow);
+                root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
+                root.sizeDelta = new Vector2(size, KeyHeight);
+                root.anchoredPosition = new Vector2((i - (count - 1) * 0.5f) * step, 0f);
+
+                Image ring = RuneUI.Img("Outline", root, null, Color.clear, Image.Type.Sliced);
+                ring.rectTransform.anchorMin = Vector2.zero;
+                ring.rectTransform.anchorMax = Vector2.one;
+                Image lip = RuneUI.Rounded("Lip", root, RuneUI.Sunken, KeyRadius);
+                InventoryUIFactory.Stretch(lip.rectTransform);
+                Image box = RuneUI.Rounded("Key", root, RuneUI.PanelHi, KeyRadius);
+                RectTransform br = box.rectTransform;
+                br.anchorMin = Vector2.zero;
+                br.anchorMax = Vector2.one;
+                br.offsetMin = new Vector2(0f, Lip);
+                br.offsetMax = Vector2.zero;
+                Image gloss = RuneUI.Img("Gloss", box.transform, RuneUIArt.Sheen, new Color(1f, 1f, 1f, 0.12f));
+                UITheme.Place(gloss.rectTransform, new Vector2(0f, 0.5f), Vector2.one, new Vector2(6f, 0f), new Vector2(-6f, -5f));
+
+                TextMeshProUGUI letter = RuneUI.Label(box.transform, "", size * 0.62f, RuneUI.Muted, FontStyles.Bold, TextAlignmentOptions.Center);
+                letter.name = "Letter";
+                letter.textWrappingMode = TextWrappingModes.NoWrap;
                 RectTransform lr = letter.rectTransform;
                 lr.anchorMin = new Vector2(0f, 0.28f);
                 lr.anchorMax = Vector2.one;
                 lr.offsetMin = lr.offsetMax = Vector2.zero;
-                TextMeshProUGUI mark = InventoryUIFactory.Text("Mark", box.transform, "", 18f, Ink, TextAlignmentOptions.Center, FontStyles.Bold);
-                mark.raycastTarget = false;
+                TextMeshProUGUI mark = RuneUI.Label(box.transform, "", 17f, RuneUI.Muted, FontStyles.Bold, TextAlignmentOptions.Center);
+                mark.name = "Mark";
+                mark.enableAutoSizing = true; // "OK (off beat)" on a narrow key
+                mark.fontSizeMin = 9f;
+                mark.fontSizeMax = 17f;
                 RectTransform mr = mark.rectTransform;
                 mr.anchorMin = Vector2.zero;
                 mr.anchorMax = new Vector2(1f, 0.28f);
-                mr.offsetMin = mr.offsetMax = Vector2.zero;
-                cells.Add(new Cell { box = box, outline = outline, letter = letter, mark = mark });
+                mr.offsetMin = new Vector2(3f, 2f);
+                mr.offsetMax = new Vector2(-3f, 0f);
+
+                var cell = new Cell { root = root, box = box, lip = lip, ring = ring, letter = letter, mark = mark };
+                SetRing(cell, 1f);
+                cells.Add(cell);
             }
+            focus.rectTransform.sizeDelta = new Vector2(size + 90f, KeyHeight + 90f);
+            focus.transform.SetAsFirstSibling(); // behind every key
+        }
+
+        /// <summary>Builds the overlay with four keys, hidden, without a soul (Edit Mode tests: it must build without errors).</summary>
+        internal Canvas BuildForTests()
+        {
+            if (canvas == null) Build();
+            BuildCells(4);
+            return canvas;
         }
 
         // ------------------------------------------------------------------ sound cues (generated: no assets)

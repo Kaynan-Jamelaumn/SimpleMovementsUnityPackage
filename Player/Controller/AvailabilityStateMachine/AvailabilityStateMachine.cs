@@ -189,27 +189,31 @@ public class AvailabilityStateMachine : StateManager<EAvailabilityState>
         return currentStatusFlags;
     }
 
+    // The state, or Unaffected before Awake has run (an inactive object, or the prefab asset shown in the Inspector
+    // during Play mode, which threw a NullReferenceException here).
+    private EAvailabilityState StateKey => CurrentState != null ? CurrentState.StateKey : EAvailabilityState.UnnafectedState;
+
     // Convenience methods
     public bool CanMove()
     {
         // Only stunned or death prevents movement
-        return CurrentState.StateKey != EAvailabilityState.Stunned &&
-               CurrentState.StateKey != EAvailabilityState.Death;
+        return StateKey != EAvailabilityState.Stunned &&
+               StateKey != EAvailabilityState.Death;
     }
 
     public bool CanCastSpells()
     {
         // Silenced, stunned, or death prevents spell casting
         return !HasStatusEffect(EStatusEffect.Silenced) &&
-               CurrentState.StateKey != EAvailabilityState.Stunned &&
-               CurrentState.StateKey != EAvailabilityState.Death;
+               StateKey != EAvailabilityState.Stunned &&
+               StateKey != EAvailabilityState.Death;
     }
 
     public bool CanAct()
     {
         // Can perform basic actions unless stunned or dead
-        return CurrentState.StateKey != EAvailabilityState.Stunned &&
-               CurrentState.StateKey != EAvailabilityState.Death;
+        return StateKey != EAvailabilityState.Stunned &&
+               StateKey != EAvailabilityState.Death;
     }
 
     public bool CanPerformBasicActions()

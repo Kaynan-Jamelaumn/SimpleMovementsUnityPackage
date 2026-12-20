@@ -193,10 +193,13 @@ public class PlayerTargeting : MonoBehaviour
 
     public void ClearTarget() => SetTarget(null);
 
-    /// <summary>Can <paramref name="e"/> be targeted by this machine's player?</summary>
+    /// <summary>
+    /// Can <paramref name="e"/> be targeted by this machine's player? Not while out of the player's character's sight
+    /// (<see cref="CharacterVision"/>): the current target is dropped when it stays hidden.
+    /// </summary>
     public bool Targetable(CombatEntity e)
     {
-        if (e == null || !e.isActiveAndEnabled)
+        if (e == null || !e.isActiveAndEnabled || CharacterVision.Hides(e))
             return false;
         if (e.Kind == CombatEntity.EntityKind.Player)
             return Me == null || !CombatRules.AreSeparated(Me, e);
@@ -278,6 +281,8 @@ public class PlayerTargeting : MonoBehaviour
             CombatEntity e = CombatEntity.Resolve(c);
             if (e == me || (e != null && CombatRules.ControllingPlayer(e) == me && e.Kind != CombatEntity.EntityKind.Player))
                 continue; // your own body, weapons and summons
+            if (CharacterVision.Hides(e))
+                continue; // out of your character's sight: clicked through, as if not there
             if (e != null && Targetable(e))
             {
                 SetTarget(e);

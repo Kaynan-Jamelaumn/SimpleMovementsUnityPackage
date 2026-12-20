@@ -1386,13 +1386,10 @@ public partial class InjuryController : MonoBehaviour, IBodyActionLimits, IBodyL
                 VisionEffect v = st.vision;
                 if (v != null && v.HasAny)
                 {
-                    // The hurt eye's half of the screen (the injury's side, else its part's); no side: both.
+                    // The hurt eye's half of the screen (the injury's side, else its part's); no side: both. The rest
+                    // (haze, blur, double vision...) is the whole view.
                     BodyPartSide side = inj.Side != BodyPartSide.Center ? inj.Side : part.Def.side;
-                    if (side != BodyPartSide.Right) sight.left = Mathf.Max(sight.left, v.darkness);
-                    if (side != BodyPartSide.Left) sight.right = Mathf.Max(sight.right, v.darkness);
-                    sight.haze = Mathf.Max(sight.haze, v.haze);
-                    sight.tunnel = Mathf.Max(sight.tunnel, v.tunnel);
-                    sight.sway = Mathf.Max(sight.sway, v.sway);
+                    sight.Include(v, side);
                 }
             }
         }

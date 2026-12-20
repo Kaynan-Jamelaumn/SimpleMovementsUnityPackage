@@ -13,6 +13,9 @@ using UnityEngine.UI;
 /// <item>players farther than Max Distance (or in another realm) show nothing; the plates fade out over the last metres
 /// and shrink with distance.</item>
 /// </list>
+/// The plates belong to the world, so they are drawn under the character's sight (<see cref="ScreenOrder.WorldLabels"/>):
+/// a blind eye or tunnel vision covers them, they shake with the picture, a blurred sight cannot read them from afar and
+/// colour-blind eyes see their colours as they would (<see cref="SightScreen"/>). The rest of the interface stays above.
 /// Created next to the <see cref="PlayerTargeting"/> (its Create Interface), never on a dedicated server. Put one on the
 /// Player Targeting object yourself to change the settings.
 /// </summary>
@@ -146,11 +149,14 @@ public class PlayerNameplates : MonoBehaviour
                 CombatEntity p = players[i];
                 if (p == null || p == me || !p.isActiveAndEnabled || p.IsInvisible || (me != null && CombatRules.AreSeparated(me, p)))
                     continue; // invisible players (powers) show no plate either
+                if (CharacterVision.Hides(p))
+                    continue; // out of your character's sight (Character Vision): no plate to give them away
                 float d = Vector3.Distance(from, p.Position);
                 if (d > maxDistance)
                     continue;
                 Vector3 head = p.BasePosition + Vector3.up * (p.Height + headOffset);
-                Vector3 screen = cam.WorldToScreenPoint(head);
+                // Where the head is drawn, with the picture turned as the character's eyes turn it.
+                Vector3 screen = SightScreen.ScreenPoint(cam, head);
                 if (screen.z <= 0.05f || screen.x < -100f || screen.x > Screen.width + 100f || screen.y < -50f || screen.y > Screen.height + 100f)
                     continue;
                 Plate plate = Get(p);
@@ -240,9 +246,10 @@ public class PlayerNameplates : MonoBehaviour
             plate.name.text = text;
         }
         plate.name.gameObject.SetActive(showNames);
-        plate.name.color = dead ? deadColor : NameColor(bond, enemy);
+        // As the character's eyes see them: red and green look alike to red-green colour-blind eyes.
+        plate.name.color = SightScreen.AsSeen(dead ? deadColor : NameColor(bond, enemy));
         plate.bar.gameObject.SetActive(plate.showBar);
-        plate.fill.color = BarColor(bond, enemy);
+        plate.fill.color = SightScreen.AsSeen(BarColor(bond, enemy));
     }
 
     private Color NameColor(PlayerBond bond, bool enemy)
@@ -283,7 +290,14 @@ public class PlayerNameplates : MonoBehaviour
         float scale = Mathf.Lerp(1f, farScale, t);
         plate.root.localScale = new Vector3(scale, scale, 1f);
         float fadeStart = maxDistance - fadeDistance;
-        plate.group.alpha = fadeDistance > 0f && distance > fadeStart ? Mathf.Clamp01((maxDistance - distance) / fadeDistance) : 1f;
+        float alpha = fadeDistance > 0f && distance > fadeStart ? Mathf.Clamp01((maxDistance - distance) / fadeDistance) : 1f;
+        // What the character's eyes cannot make out, it cannot read either: past the readable distance the plate fades.
+        float readable = SightScreen.ReadableDistance;
+        if (readable <= 0.01f)
+            alpha = 0f;
+        else if (!float.IsInfinity(readable) && distance > readable)
+            alpha *= Mathf.Clamp01(1f - (distance - readable) / (2f + 0.25f * readable));
+        plate.group.alpha = alpha;
         if (plate.showBar)
             plate.fill.fillAmount = plate.entity.HealthRatio;
     }
@@ -307,7 +321,8 @@ public class PlayerNameplates : MonoBehaviour
         DontDestroyOnLoad(go);
         canvas = go.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 30; // under the HUD (60) and the social windows (70)
+        // Under the character's sight (a blind eye covers them too), under all of the interface.
+        canvas.sortingOrder = ScreenOrder.WorldLabels;
         var scaler = go.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);

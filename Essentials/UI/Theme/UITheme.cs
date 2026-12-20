@@ -125,7 +125,10 @@ public static class UITheme
     }
 
     // ------------------------------------------------------------------ layout
-    /// <summary>A screen-space canvas scaled for 1920×1080.</summary>
+    /// <summary>
+    /// A screen-space canvas made for 1920×1080. It follows the game's scaling rule (<see cref="ResponsiveUI"/>): the
+    /// whole layout fits any screen size and shape, at the player's UI scale (Settings ▸ Interface).
+    /// </summary>
     public static Canvas Canvas(string name, int sortingOrder, Transform parent = null)
     {
         var go = new GameObject(name, typeof(RectTransform));
@@ -139,6 +142,8 @@ public static class UITheme
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
         go.AddComponent<GraphicRaycaster>();
+        // Root canvases only (a nested one is scaled by its root); acts in Play Mode only.
+        ResponsiveUI.Attach(canvas);
         return canvas;
     }
 
@@ -166,7 +171,10 @@ public static class UITheme
         return Round(img, radius);
     }
 
-    /// <summary>A centred window of a fixed size with a soft shadow.</summary>
+    /// <summary>
+    /// A centred window of a fixed size with a soft shadow. When the screen has less room than that (a large UI
+    /// scale, a small game window) it shrinks to fit and stays on the screen (<see cref="UIWindowFit"/>).
+    /// </summary>
     public static Image Window(string name, Transform parent, Vector2 size)
     {
         Image img = Panel(name, parent, Surface, RadiusLarge);
@@ -177,6 +185,7 @@ public static class UITheme
         var shadow = img.gameObject.AddComponent<Shadow>();
         shadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
         shadow.effectDistance = new Vector2(0f, -6f);
+        img.gameObject.AddComponent<UIWindowFit>();
         return img;
     }
 

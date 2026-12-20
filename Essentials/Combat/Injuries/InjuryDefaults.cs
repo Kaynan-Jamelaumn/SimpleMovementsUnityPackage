@@ -689,7 +689,7 @@ public static class InjuryDefaults
             {
                 name = "Injured Eye", severity = 1, minHitFraction = 0.2f, bleedingPerSecond = 0.1f, clotsAfterSeconds = 60f, healSeconds = 600f,
                 untreatedHealRate = 0.4f, worsenAfterSeconds = 480f, worsensInto = Infection,
-                vision = new VisionEffect(0.65f, 0.25f),
+                vision = new VisionEffect(0.65f, 0.25f) { glare = 0.3f, blinks = 0.25f },
                 consequence = new StatusConsequence("Injured Eye") { combatStats = new List<CombatStatModifier> { new CombatStatModifier(CombatStatType.CriticalChance, -12f) } },
             },
             new InjuryStage
@@ -734,7 +734,7 @@ public static class InjuryDefaults
             new InjuryStage
             {
                 name = "Ruptured Eardrum", severity = 2, minHitFraction = 0.25f, healSeconds = 900f, untreatedHealRate = 0.6f,
-                vision = new VisionEffect(0f, 0f, 0f, 0.5f),
+                vision = new VisionEffect(0f, 0f, 0f, 0.5f) { spin = 0.25f },
                 consequence = new StatusConsequence("Ruptured Eardrum") { stunChancePerMinute = 0.12f, stunSeconds = 1f, sanityPerSecond = -0.02f },
             },
         },
@@ -781,7 +781,7 @@ public static class InjuryDefaults
             new InjuryStage
             {
                 name = "Internal Bleeding", severity = 3, minHitFraction = 0.35f, impairment = 0.3f, healSeconds = 900f, needsTreatmentToHeal = true,
-                vision = new VisionEffect(0f, 0f, 0.25f),
+                vision = new VisionEffect(0f, 0f, 0.25f) { colourLoss = 0.3f },
                 consequence = new StatusConsequence("Internal Bleeding") { healthPerSecond = -0.25f, staminaPerSecond = -0.3f },
             },
         },
@@ -895,7 +895,7 @@ public static class InjuryDefaults
             new InjuryStage
             {
                 name = "Septic Shock", severity = 3, healSeconds = 900f, needsTreatmentToHeal = true,
-                vision = new VisionEffect(0f, 0.25f, 0.5f, 0.3f),
+                vision = new VisionEffect(0f, 0.25f, 0.5f, 0.3f) { colourLoss = 0.35f, shake = 0.1f },
                 blocks = BodyAction.Sprint,
                 consequence = new StatusConsequence("Septic Shock")
                 {
@@ -969,7 +969,7 @@ public static class InjuryDefaults
             new InjuryStage
             {
                 name = "Rabies", severity = 3, healSeconds = 1800f, needsTreatmentToHeal = true,
-                vision = new VisionEffect(0f, 0.15f, 0f, 0.35f),
+                vision = new VisionEffect(0f, 0.15f, 0f, 0.35f) { glare = 0.45f, shake = 0.15f },
                 consequence = new StatusConsequence("Rabies")
                 {
                     healthPerSecond = -0.06f, sanityPerSecond = -0.12f, thirstDrain = 1.6f, stunChancePerMinute = 0.3f, stunSeconds = 1.5f,
@@ -1100,7 +1100,7 @@ public static class InjuryDefaults
             new InjuryStage
             {
                 name = "Food Poisoning", severity = 1, healSeconds = 480f, untreatedHealRate = 1f,
-                vision = new VisionEffect(0f, 0.08f, 0f, 0.2f),
+                vision = new VisionEffect(0f, 0.08f, 0f, 0.2f) { nausea = 0.4f },
                 consequence = new StatusConsequence("Food Poisoning")
                 {
                     healthPerSecond = -0.03f, hungerDrain = 2f, thirstDrain = 1.8f, staminaPerSecond = -0.5f, stunChancePerMinute = 0.3f, stunSeconds = 1.2f,
@@ -1158,7 +1158,7 @@ public static class InjuryDefaults
             new InjuryStage
             {
                 name = "Heat Exhaustion", severity = 1, healSeconds = 300f, untreatedHealRate = 1f, worsenAfterSeconds = 300f, worsenChance = 0.4f,
-                vision = new VisionEffect(0f, 0.12f),
+                vision = new VisionEffect(0f, 0.12f) { glare = 0.15f },
                 consequence = new StatusConsequence("Heat Exhaustion")
                 {
                     thirstDrain = 2f,
@@ -1168,7 +1168,7 @@ public static class InjuryDefaults
             new InjuryStage
             {
                 name = "Heatstroke", severity = 2, healSeconds = 480f, untreatedHealRate = 0.6f,
-                vision = new VisionEffect(0f, 0.25f, 0f, 0.4f),
+                vision = new VisionEffect(0f, 0.25f, 0f, 0.4f) { glare = 0.35f, colourLoss = 0.15f },
                 consequence = new StatusConsequence("Heatstroke")
                 {
                     healthPerSecond = -0.08f, thirstDrain = 2.5f, stunChancePerMinute = 0.2f, stunSeconds = 1.5f,
@@ -1200,13 +1200,13 @@ public static class InjuryDefaults
             new InjuryStage
             {
                 name = "Envenomed", severity = 1, healSeconds = 240f, untreatedHealRate = 1f,
-                vision = new VisionEffect(0f, 0.15f),
+                vision = new VisionEffect(0f, 0.15f) { nausea = 0.15f },
                 consequence = new StatusConsequence("Venom") { healthPerSecond = -0.12f, staminaPerSecond = -0.4f, element = ElementType.Poison },
             },
             new InjuryStage
             {
                 name = "Deadly Venom", severity = 3, healSeconds = 360f, untreatedHealRate = 0.7f,
-                vision = new VisionEffect(0f, 0.3f, 0.3f, 0.3f),
+                vision = new VisionEffect(0f, 0.3f, 0.3f, 0.3f) { doubleVision = 0.35f, squint = 0.35f, nausea = 0.25f },
                 consequence = new StatusConsequence("Deadly Venom")
                 {
                     healthPerSecond = -0.3f, staminaPerSecond = -0.8f, stunChancePerMinute = 0.2f, stunSeconds = 1.5f, element = ElementType.Poison,
@@ -1334,7 +1334,7 @@ public static class InjuryDefaults
             new InjuryStage
             {
                 name = "Concussion", severity = 2, minHitFraction = 0.25f, impairment = 0.2f, healSeconds = 300f, untreatedHealRate = 1f,
-                vision = new VisionEffect(0f, 0.15f, 0.2f, 0.6f),
+                vision = new VisionEffect(0f, 0.15f, 0.2f, 0.6f) { doubleVision = 0.3f, glare = 0.35f, farBlur = 0.15f },
                 consequence = new StatusConsequence("Concussion") { stunChancePerMinute = 0.2f, stunSeconds = 1f, sanityPerSecond = -0.02f },
             },
         },
@@ -1861,8 +1861,14 @@ public static class InjuryDefaults
                     continue;
                 if (ds.vision != null && ds.vision.HasAny && (ts.vision == null || !ts.vision.HasAny))
                 {
-                    ts.vision = new VisionEffect(ds.vision.darkness, ds.vision.haze, ds.vision.tunnel, ds.vision.sway);
+                    ts.vision = ds.vision.Clone();
                     done.Add($"{t.StageName(i)}: changes the sight");
+                }
+                else if (ds.vision != null && ds.vision.HasExtras && ts.vision != null && !ts.vision.HasExtras && ts.vision.SameBasics(ds.vision))
+                {
+                    // A stage still as the older defaults made it: the more realistic sight (blur, double vision, glare...).
+                    ts.vision.CopyExtrasFrom(ds.vision);
+                    done.Add($"{t.StageName(i)}: more realistic sight ({ds.vision.Describe()})");
                 }
                 // A stage that should get worse but has no chance to (a value lost on the way): the default's.
                 if (ts.worsenAfterSeconds > 0f && ts.worsenChance <= 0f && ds.worsenChance > 0f)

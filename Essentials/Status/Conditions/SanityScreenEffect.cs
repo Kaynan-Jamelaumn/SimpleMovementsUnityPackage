@@ -83,7 +83,8 @@ public class SanityScreenEffect : MonoBehaviour
 
     private void Build()
     {
-        Canvas canvas = UITheme.Canvas("Sanity Screen", 50, null);
+        // Under every readable window and the HUD: low sanity changes what the character sees, not what the player reads.
+        Canvas canvas = UITheme.Canvas("Sanity Screen", ScreenOrder.Sanity, null);
         canvas.GetComponent<GraphicRaycaster>().enabled = false;
         overlay = HudStyle.Image("Edges", canvas.transform, new Color(0f, 0f, 0f, 0f), Vignette());
         HudStyle.Stretch(overlay.rectTransform);

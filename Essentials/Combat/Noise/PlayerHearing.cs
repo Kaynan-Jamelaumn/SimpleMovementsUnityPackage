@@ -10,6 +10,10 @@ using UnityEngine.UI;
 /// <see cref="Heard"/> fires, and the local player's screen shows an arc around its middle in the direction the noise
 /// came from, brighter and wider the louder it arrives. So a player can tell that someone is running behind a wall, or
 /// that another player is sneaking up - and can stay unheard by standing still or crouching.
+/// <para>The character's own ears count (<see cref="DisabilityEffects"/>): hearing loss shortens how far noises are heard
+/// (a deaf character hears none and sees no arcs), and with one ear deaf the arcs point toward the ear that hears, wider,
+/// as the side of a sound cannot be told. What the character's eyes cannot see (blind eyes, the dark side of a blind
+/// eye) is never "in plain sight".</para>
 /// <para>Only what the player can't already see is shown (Combat Settings ▸ Noise ▸ Hide Seen Sources), and not its own
 /// party unless Hear Allies is on. It works by itself: players without the component get one (Combat Settings ▸ Noise ▸
 /// Player Hearing). Only the machine that controls the player listens; on a network client the other characters' noises
@@ -83,6 +87,8 @@ public class PlayerHearing : MonoBehaviour
     private bool local;
     private float localCheckedAt = -10f;
     private bool subscribed;
+    private DisabilityEffects ears;
+    private float earsCheckedAt = -10f;
 
     /// <summary>Gives a player a Player Hearing when it has none and Combat Settings ▸ Noise ▸ Player Hearing is on.</summary>
     public static void EnsureFor(CombatEntity e)
@@ -132,6 +138,24 @@ public class PlayerHearing : MonoBehaviour
         return local = GameNet.NetAuthority.IsLocallyControlled(e.gameObject);
     }
 
+    /// <summary>The character's disabilities' side of its hearing (looked up again every second; null: none).</summary>
+    private DisabilityEffects Ears(CombatEntity self)
+    {
+        if (Time.unscaledTime - earsCheckedAt >= 1f)
+        {
+            earsCheckedAt = Time.unscaledTime;
+            ears = self != null ? DisabilityEffects.For(self, false) : null;
+        }
+        return ears != null && ears.isActiveAndEnabled ? ears : null;
+    }
+
+    /// <summary>How far the character's ears still reach (1 = as far as anyone's, 0 = deaf: nothing is heard).</summary>
+    private float EarsReach(CombatEntity self)
+    {
+        DisabilityEffects e = Ears(self);
+        return e != null ? e.HearingRange : 1f;
+    }
+
     /// <summary>Where the player's ears are.</summary>
     public Vector3 EarPosition
     {
@@ -148,7 +172,7 @@ public class PlayerHearing : MonoBehaviour
         if (self == null || n.source == self || !IsLocal() || self.IsDead)
             return;
         CombatNoiseSettings ns = CombatSettings.Instance.noise;
-        float h = hearing * ns.playerHearingMultiplier * CombatNoise.HearingStat(self);
+        float h = hearing * ns.playerHearingMultiplier * CombatNoise.HearingStat(self) * EarsReach(self);
         if (h <= 0f)
             return;
         // Out of earshot even in the open (most noises): nothing more to work out.
@@ -197,10 +221,16 @@ public class PlayerHearing : MonoBehaviour
         Camera c = Cam();
         if (c == null)
             return false;
+        // What the character's eyes cannot see is not in plain sight, whatever the camera shows.
+        InjuryVision sight = SightScreen.Seen;
+        if (sight.Blind)
+            return false;
         Vector3 at = source.Center;
         Vector3 view = c.WorldToViewportPoint(at);
         if (view.z <= 0f || view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f)
             return false;
+        if ((sight.left >= 0.9f && view.x < 0.4f) || (sight.right >= 0.9f && view.x > 0.6f))
+            return false; // on the dark side of a blind eye
         return CombatQuery.HasLineOfSight(c.transform.position, at);
     }
 
@@ -271,6 +301,9 @@ public class PlayerHearing : MonoBehaviour
             forward = transform.forward;
         Vector3 ear = EarPosition;
         float now = Time.time;
+        // One ear deaf: where a sound comes from cannot be told, so it seems to come from the side that hears.
+        DisabilityEffects e = Ears(Entity);
+        float balance = e != null ? e.EarBalance : 0f;
         for (int i = 0; i < arcs.Count; i++)
         {
             Arc a = arcs[i];
@@ -288,7 +321,8 @@ public class PlayerHearing : MonoBehaviour
             to.y = 0f;
             // Clockwise from straight ahead (0 = in front, 90 = to the right, 180 = behind).
             float angle = to.sqrMagnitude > 0.01f ? Vector3.SignedAngle(forward, to, Vector3.up) : 0f;
-            float fill = Mathf.Lerp(0.045f, 0.13f, a.strength);
+            angle = SenseMath.HeardFrom(angle, balance);
+            float fill = Mathf.Lerp(0.045f, 0.13f, a.strength) * (1f + 0.8f * Mathf.Abs(balance));
             float fade = Mathf.Clamp01(left / Mathf.Max(0.05f, indicatorTime * 0.6f));
             a.image.fillAmount = fill;
             // The filled part starts at the top and runs clockwise: turned so that its middle points at the noise.

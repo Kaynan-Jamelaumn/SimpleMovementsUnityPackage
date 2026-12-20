@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Builds the in-game menu from code: the pause window (Resume, Character, Settings, Main Menu, Quit) and the settings
-/// window — a sidebar of tabs and the Audio, Graphics, Controls, Key Bindings and Character pages — wired to
+/// window — a sidebar of tabs and the Interface, Audio, Graphics, Controls, Key Bindings and Character pages — wired to
 /// <see cref="PauseMenuManager"/>, <see cref="PauseMenuSettings"/>, <see cref="KeyRebindingMenu"/> and
 /// <see cref="CharacterSheetMenu"/>. The same layout is used three ways:
 /// <list type="bullet">
@@ -121,7 +121,7 @@ public static class GameMenuFactory
     }
 
     /// <summary>
-    /// The settings window (sidebar + Audio, Graphics, Controls, Key Bindings and, with <paramref name="characterPage"/>,
+    /// The settings window (sidebar + Interface, Audio, Graphics, Controls, Key Bindings and, with <paramref name="characterPage"/>,
     /// Character pages) under <paramref name="parent"/>, wired to <paramref name="settings"/>. Back shows
     /// <paramref name="backTarget"/> again. Returns the window (hidden).
     /// </summary>
@@ -141,6 +141,7 @@ public static class GameMenuFactory
         InventoryUIFactory.Size(kicker, -1f, 20f);
         UITheme.Title(tabs, "Settings", 32f);
         UITheme.Spacer(tabs, false).GetComponent<LayoutElement>().minHeight = 8f;
+        Button interfaceTab = UITheme.Button("InterfaceTab", tabs, "Interface", null, UITheme.ButtonStyle.Tab, 0f, 50f);
         Button audioTab = UITheme.Button("AudioTab", tabs, "Audio", null, UITheme.ButtonStyle.Tab, 0f, 50f);
         Button graphicsTab = UITheme.Button("GraphicsTab", tabs, "Graphics", null, UITheme.ButtonStyle.Tab, 0f, 50f);
         Button controlsTab = UITheme.Button("ControlsTab", tabs, "Controls", null, UITheme.ButtonStyle.Tab, 0f, 50f);
@@ -149,6 +150,7 @@ public static class GameMenuFactory
         UITheme.Spacer(tabs, false);
         Button resetAll = UITheme.Button("ResetAll", tabs, "Reset All Settings", null, UITheme.ButtonStyle.Ghost, 0f, 44f);
         Button back = UITheme.Button("Back", tabs, "Back", null, UITheme.ButtonStyle.Normal, 0f, 50f);
+        wire(interfaceTab, settings.ShowInterfacePanel);
         wire(audioTab, settings.ShowAudioPanel);
         wire(graphicsTab, settings.ShowGraphicsPanel);
         wire(controlsTab, settings.ShowControlsPanel);
@@ -163,17 +165,39 @@ public static class GameMenuFactory
         RectTransform home = UITheme.Column("Home", pages, 12, 14f);
         InventoryUIFactory.Stretch(home);
         UITheme.Title(home, "Choose a category", 28f);
-        HomeCard(home, "Audio", "Master, music and effects volume.");
-        HomeCard(home, "Graphics", "Quality, resolution, display mode, frame rate, shadows and view distance.");
-        HomeCard(home, "Controls", "Look sensitivity and inverted look.");
-        HomeCard(home, "Key Bindings", "Change any key for keyboard and mouse or gamepad. Click a key, then press the new one.");
-        if (characterPage) HomeCard(home, "Character", "Your class, race, stats, traits and abilities.");
+        // Scrolls when the cards need more room than the window has.
+        RectTransform cards = UITheme.ScrollList("Categories", home, 0f, out _, new Color(0f, 0f, 0f, 0f), 2, 14f);
+        HomeCard(cards, "Interface", "UI scale (the size of every menu and the HUD) and camera motion.");
+        HomeCard(cards, "Audio", "Master, music, effects, ambient and voice volume.");
+        HomeCard(cards, "Graphics", "Quality, display, frame rate, shadows, level of detail, render scale and view distance.");
+        HomeCard(cards, "Controls", "Look sensitivity and inverted look.");
+        HomeCard(cards, "Key Bindings", "Change any key for keyboard and mouse or gamepad. Click a key, then press the new one.");
+        if (characterPage) HomeCard(cards, "Character", "Your class, race, stats, traits and abilities.");
+
+        // ---------------------------------------------------------------- interface
+        RectTransform interfacePage = Page("InterfacePanel", pages, "Interface", "Saved for every player of this computer.");
+        Slider uiScale = UITheme.Slider(interfacePage, "UI Scale", 0f, SettingsMath.UiScaleSteps, SettingsMath.UiScaleToStep(1f), true, out TextMeshProUGUI uiScaleText);
+        uiScaleText.text = SettingsMath.Percent(1f);
+        TextMeshProUGUI uiScaleHint = UITheme.Label(interfacePage,
+            "The size of every menu and the HUD, applied when you let go of the slider. Windows that no longer fit shrink to stay on the screen.",
+            15f, UITheme.Muted);
+        InventoryUIFactory.Size(uiScaleHint, -1f, 44f);
+        Toggle reduceMotion = UITheme.Toggle(interfacePage, "Reduce Camera Motion", false);
+        TextMeshProUGUI reduceMotionHint = UITheme.Label(interfacePage,
+            "Tones down the shaking, spinning and jolting of the view that a character's eyes and body can cause (dizziness, shaking eyes, hiccups). It never removes it.",
+            15f, UITheme.Muted);
+        InventoryUIFactory.Size(reduceMotionHint, -1f, 44f);
+        RectTransform interfaceRow = UITheme.Row("Buttons", interfacePage, 46f, 10f);
+        UITheme.Spacer(interfaceRow);
+        Button resetInterface = UITheme.Button("ResetInterface", interfaceRow, "Reset UI Scale", null, UITheme.ButtonStyle.Ghost, 220f, 44f);
 
         // ---------------------------------------------------------------- audio
         RectTransform audio = Page("AudioPanel", pages, "Audio", "Saved for every player of this computer.");
         Slider master = UITheme.Slider(audio, "Master Volume", 0f, 1f, 0.75f, false, out TextMeshProUGUI masterText);
         Slider music = UITheme.Slider(audio, "Music Volume", 0f, 1f, 0.75f, false, out TextMeshProUGUI musicText);
         Slider sfxVol = UITheme.Slider(audio, "Effects Volume", 0f, 1f, 0.75f, false, out TextMeshProUGUI sfxText);
+        Slider ambientVol = UITheme.Slider(audio, "Ambient Volume", 0f, 1f, 0.5f, false, out TextMeshProUGUI ambientText);
+        Slider voiceVol = UITheme.Slider(audio, "Voice Volume", 0f, 1f, 0.8f, false, out TextMeshProUGUI voiceText);
 
         // ---------------------------------------------------------------- graphics (long: scrolls)
         RectTransform graphicsPage = Page("GraphicsPanel", pages, "Graphics", "Display and rendering options.");
@@ -186,11 +210,15 @@ public static class GameMenuFactory
         Slider fps = UITheme.Slider(graphics, "FPS Limit", 0f, 3f, 1f, true, out TextMeshProUGUI fpsLimitText);
         Toggle showFps = UITheme.Toggle(graphics, "Show FPS", false);
         UITheme.Header(graphics, "Image");
-        Slider brightness = UITheme.Slider(graphics, "Brightness", 0.2f, 2f, 1f, false, out TextMeshProUGUI brightnessText);
+        Slider brightness = UITheme.Slider(graphics, "Brightness", GameSettings.MinBrightness, GameSettings.MaxBrightness, GameSettings.DefaultBrightness, false, out TextMeshProUGUI brightnessText);
+        Slider renderScale = UITheme.Slider(graphics, "Render Scale", 0f, SettingsMath.RenderScaleSteps, SettingsMath.RenderScaleToStep(1f), true, out TextMeshProUGUI renderScaleText);
         TMP_Dropdown shadows = UITheme.Dropdown(graphics, "Shadows");
-        Slider renderDistance = UITheme.Slider(graphics, "Render Distance", 100f, 3000f, 1000f, true, out TextMeshProUGUI renderText);
         Toggle motionBlur = UITheme.Toggle(graphics, "Motion Blur", true);
         Toggle antiAliasing = UITheme.Toggle(graphics, "Anti-Aliasing", true);
+        UITheme.Header(graphics, "Detail and Distance");
+        TMP_Dropdown lodDetail = UITheme.Dropdown(graphics, "Level of Detail");
+        Slider renderDistance = UITheme.Slider(graphics, "Render Distance", SettingsMath.MinViewDistance, SettingsMath.MaxViewDistance, SettingsMath.DefaultViewDistance, true, out TextMeshProUGUI renderText);
+        Toggle occlusion = UITheme.Toggle(graphics, "Occlusion Culling", true);
         Button resetGraphics = UITheme.Button("ResetGraphics", graphics, "Reset Graphics", null, UITheme.ButtonStyle.Ghost, 0f, 44f);
         wire(resetGraphics, settings.ResetGraphicsSettings);
 
@@ -244,12 +272,14 @@ public static class GameMenuFactory
 
         // ---------------------------------------------------------------- tabs highlight the open page
         var tabGroup = window.gameObject.AddComponent<UITabGroup>();
+        tabGroup.Add(interfaceTab, interfacePage.gameObject);
         tabGroup.Add(audioTab, audio.gameObject);
         tabGroup.Add(graphicsTab, graphicsPage.gameObject);
         tabGroup.Add(controlsTab, controls.gameObject);
         tabGroup.Add(keysTab, keys.gameObject);
         if (characterTab != null) tabGroup.Add(characterTab, characterPanel.gameObject);
 
+        interfacePage.gameObject.SetActive(false);
         audio.gameObject.SetActive(false);
         graphicsPage.gameObject.SetActive(false);
         controls.gameObject.SetActive(false);
@@ -266,12 +296,21 @@ public static class GameMenuFactory
         settings.controlsPanel = controls.gameObject;
         settings.keyBindingsPanel = keys.gameObject;
         settings.characterPanel = characterPanel != null ? characterPanel.gameObject : null;
+        settings.interfacePanel = interfacePage.gameObject;
+        settings.uiScaleSlider = uiScale;
+        settings.uiScaleText = uiScaleText;
+        settings.resetInterfaceButton = resetInterface;
+        settings.reduceMotionToggle = reduceMotion;
         settings.masterVolumeSlider = master;
         settings.musicVolumeSlider = music;
         settings.sfxVolumeSlider = sfxVol;
+        settings.ambientVolumeSlider = ambientVol;
+        settings.voiceVolumeSlider = voiceVol;
         settings.masterVolumeText = masterText;
         settings.musicVolumeText = musicText;
         settings.sfxVolumeText = sfxText;
+        settings.ambientVolumeText = ambientText;
+        settings.voiceVolumeText = voiceText;
         settings.qualityDropdown = quality;
         settings.resolutionDropdown = resolution;
         settings.fullscreenToggle = fullscreen;
@@ -286,6 +325,10 @@ public static class GameMenuFactory
         settings.motionBlurToggle = motionBlur;
         settings.antiAliasingToggle = antiAliasing;
         settings.shadowQualityDropdown = shadows;
+        settings.lodDetailDropdown = lodDetail;
+        settings.renderScaleSlider = renderScale;
+        settings.renderScaleText = renderScaleText;
+        settings.occlusionCullingToggle = occlusion;
         settings.mouseSensitivitySlider = sensitivity;
         settings.mouseSensitivityText = sensText;
         settings.invertMouseToggle = invert;

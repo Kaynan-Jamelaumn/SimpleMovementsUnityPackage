@@ -14,8 +14,10 @@ namespace RuneMagic
     /// <item><b>Result:</b> what was learned, or why the source is lost.</item>
     /// </list>
     /// Input is the pointer on the window (UI buttons): no key is read, so nothing is bound in code. Escape (or whatever
-    /// closes gameplay panels) only hides the window; <i>Give up</i> leaves for good (a riddle left unanswered counts as wrong).
-    /// Walking away from the source or running out of time ends it on the server. Created automatically.
+    /// closes gameplay panels, or the window's close button) only hides the window; <i>Give up</i> leaves for good (a riddle
+    /// left unanswered counts as wrong). Walking away from the source or running out of time ends it on the server. Created
+    /// automatically. It looks like the other Runebound windows (<see cref="RuneUI"/>): the glyph circle sits inside a slowly
+    /// turning ring of runes.
     /// </summary>
     public class DiscoveryWindow : MonoBehaviour, IGameplayPanel
     {
@@ -23,14 +25,14 @@ namespace RuneMagic
 
         private Canvas canvas;
         private CanvasGroup group;
+        private RuneWindow window;
         private SocialPanelHandle handle;
         private bool open;
         private RuneSoul soul;
 
-        private TextMeshProUGUI title, status, body, footer;
-        private RectTransform ringRoot, optionList;
-        private Button sealButton, closeButton, giveUpButton;
-        private TextMeshProUGUI sealLabel;
+        private TextMeshProUGUI status, body, footer;
+        private RectTransform ringRoot, optionList, resultRoot, sealRow;
+        private RuneButton sealButton, closeButton, giveUpButton;
         private RectTransform marker;
         private readonly List<Image> arcs = new List<Image>();
         private readonly List<Image> dots = new List<Image>();
@@ -46,6 +48,8 @@ namespace RuneMagic
 
         public static bool IsOpen => instance != null && instance.open;
         private static DiscoveryWindow instance;
+
+        private static RuneInk Ink => RuneUI.OnDark;
 
         /// <summary>Hides the window (Escape): the discovery goes on; the source can be used again to show it.</summary>
         public void ClosePanel()
@@ -65,7 +69,9 @@ namespace RuneMagic
 
         private void OnDestroy()
         {
-            if (canvas != null) Destroy(canvas.gameObject);
+            if (canvas == null) return;
+            if (Application.isPlaying) Destroy(canvas.gameObject);
+            else DestroyImmediate(canvas.gameObject);
         }
 
         // ------------------------------------------------------------------ driving
@@ -105,6 +111,7 @@ namespace RuneMagic
             open = true;
             canvas.gameObject.SetActive(true);
             SocialUI.Show(group, true);
+            window.Play();
             if (handle == null) handle = new SocialPanelHandle(this);
             handle.Open();
             shownVersion = -1;
@@ -123,13 +130,16 @@ namespace RuneMagic
         private void Rebuild(DiscoveryView v)
         {
             shownVersion = v.version;
-            title.text = $"{v.sourceName}  <size=70%><color=#9aa4b5>{v.tierName}</color></size>";
+            window.Title.text = string.IsNullOrEmpty(v.sourceName) ? "Discovery" : v.sourceName;
+            window.Subtitle.text = string.IsNullOrEmpty(v.tierName) ? "A source of knowledge" : v.tierName;
             ringRoot.gameObject.SetActive(v.phase == DiscoveryPhase.Minigame);
-            sealButton.gameObject.SetActive(v.phase == DiscoveryPhase.Minigame);
+            sealRow.gameObject.SetActive(v.phase == DiscoveryPhase.Minigame);
             optionList.gameObject.SetActive(v.phase == DiscoveryPhase.Riddle);
+            resultRoot.gameObject.SetActive(!v.Active);
             giveUpButton.gameObject.SetActive(v.Active);
             closeButton.gameObject.SetActive(!v.Active);
             SocialUI.Clear(optionList);
+            SocialUI.Clear(resultRoot);
             submitted = false;
             presses.Clear();
             challenge = null;
@@ -139,35 +149,97 @@ namespace RuneMagic
                     BuildMinigame(v);
                     break;
                 case DiscoveryPhase.Riddle:
-                    status.text = v.steps > 1 ? $"Riddle {v.step} of {v.steps}" : "Riddle";
+                    SetStatus(v.steps > 1 ? $"Riddle {v.step} of {v.steps}" : "Riddle", RuneUI.Accent);
                     body.text = v.text;
                     for (int i = 0; i < v.options.Count; i++)
                     {
                         int index = i;
-                        Button b = InventoryUIFactory.Button("Option", optionList, v.options[i], () => Answer(index));
-                        InventoryUIFactory.Size(b, -1f, 44f, 1f);
+                        RuneButton b = RuneUI.Row(optionList, 54f, null, false, 12f);
+                        b.onClick.AddListener(() => Answer(index, b));
+                        b.name = "Option " + (i + 1);
+                        Letter(b.face, i);
+                        TextMeshProUGUI t = RuneUI.Label(b.face, v.options[i], 17f, RuneUI.Text);
+                        t.textWrappingMode = TextWrappingModes.Normal;
+                        t.overflowMode = TextOverflowModes.Ellipsis;
+                        t.enableAutoSizing = true;
+                        t.fontSizeMin = 12.5f;
+                        t.fontSizeMax = 17f;
+                        InventoryUIFactory.Size(t, -1f, 44f, 1f);
                     }
                     footer.text = "Choose carefully: a wrong answer burns this source for this concept. " +
                                   "Escape only hides this window; walking away or giving up counts as a wrong answer.";
                     break;
                 case DiscoveryPhase.Learned:
-                    status.text = "<color=#7be0a0>Discovered</color>";
-                    body.text = string.IsNullOrEmpty(v.learnedName) ? v.result : $"<size=140%><b>{v.learnedName}</b></size>\n\n{v.result}";
+                    SetStatus("Discovered", RuneUI.Good);
+                    Medallion(RuneUI.Good, RuneIcon.Sparkle, true);
+                    if (!string.IsNullOrEmpty(v.learnedName))
+                    {
+                        TextMeshProUGUI name = RuneUI.Label(resultRoot, v.learnedName, 30f, RuneUI.Text, FontStyles.Bold, TextAlignmentOptions.Center);
+                        name.textWrappingMode = TextWrappingModes.Normal;
+                        InventoryUIFactory.Size(name, -1f, 40f, 1f);
+                        RuneUI.Glow(name, RuneUI.A(RuneUI.Good, 0.4f));
+                    }
+                    body.text = v.result;
                     footer.text = "The concept is yours for good. It is available for synthesis.";
                     break;
                 default:
-                    status.text = "<color=#ff9a8a>The source falls silent</color>";
+                    SetStatus("The source falls silent", RuneUI.Bad);
+                    Medallion(RuneUI.Faint, v.burned ? RuneIcon.Lock : RuneIcon.Close, false);
                     body.text = v.result;
                     footer.text = v.burned ? "Seek another dungeon with the same kind of knowledge." : "";
                     break;
             }
         }
 
+        private void SetStatus(string text, Color color)
+        {
+            status.text = text;
+            status.color = color;
+        }
+
+        /// <summary>A riddle answer's letter (A, B, C...) in a small gold circle.</summary>
+        private static void Letter(Transform parent, int index)
+        {
+            Image circle = RuneUI.Rounded("Letter", parent, RuneUI.A(RuneUI.Accent, 0.14f), 13);
+            InventoryUIFactory.Size(circle, 26f, 26f, 0f);
+            RuneUI.OutlineOver(circle.transform, RuneUI.A(RuneUI.Accent, 0.6f), 13, 1.3f);
+            TextMeshProUGUI t = RuneUI.Label(circle.transform, ((char)('A' + index % 26)).ToString(), 14f, RuneUI.Accent, FontStyles.Bold,
+                TextAlignmentOptions.Center);
+            InventoryUIFactory.Stretch(t.rectTransform);
+        }
+
+        /// <summary>The ending's medallion: a ring of runes around an icon (turning and with rising motes when something was learned).</summary>
+        private void Medallion(Color color, RuneIcon icon, bool alive)
+        {
+            RectTransform holder = InventoryUIFactory.Rect("Medallion", resultRoot);
+            InventoryUIFactory.Size(holder, -1f, 150f, 1f);
+            if (alive)
+            {
+                RuneMotes motes = UITheme.Area("Motes", holder, Vector2.zero, Vector2.one).gameObject.AddComponent<RuneMotes>();
+                motes.color = RuneUI.Good;
+                motes.maxAlpha = 0.3f;
+            }
+            Image glow = RuneUI.Img("Glow", holder, HudStyle.Glow(), RuneUI.A(color, alive ? 0.22f : 0.08f));
+            UITheme.Place(glow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-90f, -90f), new Vector2(90f, 90f));
+            Image ring = RuneUI.Img("Ring", holder, RuneUIArt.RuneRing, RuneUI.A(color, alive ? 0.7f : 0.35f));
+            UITheme.Place(ring.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-66f, -66f), new Vector2(66f, 66f));
+            if (alive) ring.gameObject.AddComponent<RuneSpin>().degreesPerSecond = 8f;
+            Image mark = RuneUI.Img("Icon", holder, RuneUIArt.Icon(icon), color);
+            UITheme.Place(mark.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-24f, -24f), new Vector2(24f, 24f));
+            if (!alive) return;
+            RunePulse p = mark.gameObject.AddComponent<RunePulse>();
+            p.target = mark;
+            p.low = 0.75f;
+            p.high = 1f;
+            p.grow = 0.08f;
+        }
+
         private void BuildMinigame(DiscoveryView v)
         {
             challenge = v.challenge;
             startedAt = Time.unscaledTime;
-            status.text = $"Seal the glyphs  <size=75%>({v.attemptsLeft} {(v.attemptsLeft == 1 ? "try" : "tries")} left)</size>";
+            SetStatus("Seal the glyphs", RuneUI.Accent);
+            status.text = "Seal the glyphs  " + Ink.Muted($"<size=75%>({v.attemptsLeft} {(v.attemptsLeft == 1 ? "try" : "tries")} left)</size>");
             body.text = "A marker circles the rune. Click <b>Seal</b> while it is inside the lit arc.";
             footer.text = "Only the clicks you make here are reported; the server checks the timing.";
             foreach (Image a in arcs) if (a != null) Destroy(a.gameObject);
@@ -178,7 +250,8 @@ namespace RuneMagic
             for (int i = 0; i < challenge.nodes.Count; i++)
             {
                 TraceNode n = challenge.nodes[i];
-                Image arc = HudStyle.Image("Target " + i, ringRoot, new Color(0.45f, 0.86f, 0.82f, 0.9f), HudStyle.Ring());
+                Image arc = HudStyle.Image("Target " + i, ringRoot, RuneUI.A(RuneUI.Arcane, 0.9f), HudStyle.Ring());
+                arc.raycastTarget = false;
                 Center(arc.rectTransform);
                 arc.rectTransform.sizeDelta = new Vector2(Radius * 2f + 24f, Radius * 2f + 24f);
                 arc.rectTransform.anchoredPosition = Vector2.zero;
@@ -189,13 +262,14 @@ namespace RuneMagic
                 arc.fillAmount = Mathf.Clamp(n.width, 0.01f, 1f);
                 arc.rectTransform.localEulerAngles = new Vector3(0f, 0f, -(n.center - n.width * 0.5f) * 360f);
                 arcs.Add(arc);
-                // A dot at the target's centre numbers the glyphs.
-                Image dot = HudStyle.Image("Glyph " + i, ringRoot, Color.white, HudStyle.Circle());
+                // A glyph mark at the target's centre numbers the glyphs.
+                Image dot = RuneUI.Img("Glyph " + i, ringRoot, RuneUIArt.Icon(RuneIcon.Diamond), Color.white);
                 Center(dot.rectTransform);
-                dot.rectTransform.sizeDelta = new Vector2(16f, 16f);
-                dot.rectTransform.anchoredPosition = OnCircle(n.center, Radius + 28f);
+                dot.rectTransform.sizeDelta = new Vector2(18f, 18f);
+                dot.rectTransform.anchoredPosition = OnCircle(n.center, Radius + 30f);
                 dots.Add(dot);
             }
+            marker.SetAsLastSibling(); // the marker passes over the arcs
             RefreshArcs();
         }
 
@@ -205,11 +279,10 @@ namespace RuneMagic
             {
                 bool current = i == presses.Count;
                 bool done = i < presses.Count;
-                Color c = done ? new Color(0.5f, 0.55f, 0.6f, 0.25f) : current ? new Color(0.45f, 0.86f, 0.82f, 1f) : new Color(0.45f, 0.86f, 0.82f, 0.25f);
-                arcs[i].color = c;
-                if (i < dots.Count) dots[i].color = done ? new Color(0.5f, 0.9f, 0.6f, 1f) : current ? Color.white : new Color(1f, 1f, 1f, 0.3f);
+                arcs[i].color = done ? RuneUI.A(RuneUI.Faint, 0.25f) : current ? RuneUI.Arcane : RuneUI.A(RuneUI.Arcane, 0.25f);
+                if (i < dots.Count) dots[i].color = done ? RuneUI.Good : current ? RuneUI.Text : RuneUI.A(RuneUI.Text, 0.3f);
             }
-            sealLabel.text = presses.Count < (challenge != null ? challenge.nodes.Count : 0)
+            sealButton.Text = presses.Count < (challenge != null ? challenge.nodes.Count : 0)
                 ? $"Seal glyph {presses.Count + 1} / {challenge.nodes.Count}" : "Judging…";
         }
 
@@ -253,9 +326,10 @@ namespace RuneMagic
             soul.RequestDiscoveryMinigame(presses);
         }
 
-        private void Answer(int index)
+        private void Answer(int index, RuneButton chosen)
         {
             if (soul == null) return;
+            if (chosen != null) chosen.Chosen = true; // the answer given stays lit while the server judges it
             foreach (Button b in optionList.GetComponentsInChildren<Button>()) b.interactable = false;
             soul.RequestDiscoveryAnswer(index);
         }
@@ -272,68 +346,76 @@ namespace RuneMagic
         }
 
         // ------------------------------------------------------------------ building
+        /// <summary>Builds the window without opening it (Edit Mode tests check that it builds).</summary>
+        internal Canvas BuildForTests()
+        {
+            if (canvas == null) Build();
+            return canvas;
+        }
+
         private void Build()
         {
-            canvas = UITheme.Canvas("Discovery Window", 73, null);
-            if (!canvas.TryGetComponent(out CanvasScaler scaler)) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-            if (!canvas.TryGetComponent(out GraphicRaycaster _)) canvas.gameObject.AddComponent<GraphicRaycaster>();
-            InventoryEventSystems.EnsureSingle();
-            DontDestroyOnLoad(canvas.gameObject);
+            canvas = RuneUI.Canvas("Discovery Window", 73);
+            window = RuneUI.Window(canvas.transform, "Discovery", new Vector2(800f, 760f), "Discovery", ClosePanel, null, RuneIcon.Key);
+            group = window.Group;
 
-            Image panel = InventoryUIFactory.Panel("Discovery", canvas.transform, InventoryUIFactory.PanelColor);
-            SocialUI.Place(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 700f));
-            group = panel.gameObject.AddComponent<CanvasGroup>();
-            InventoryUIFactory.Vertical(panel.gameObject, 20, 10f, false);
+            RectTransform page = RuneUI.Scroll(window.Content, "Discovery", out _, 10f, false, 8);
+            page.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperCenter;
 
-            title = InventoryUIFactory.Text("Title", panel.transform, "", 28f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
-            title.richText = true;
-            InventoryUIFactory.Size(title, -1f, 38f, 1f);
-            status = InventoryUIFactory.Text("Status", panel.transform, "", 20f, InventoryUIFactory.TextColor, TextAlignmentOptions.Center);
-            status.richText = true;
-            InventoryUIFactory.Size(status, -1f, 28f, 1f);
+            status = RuneUI.Label(page, "", 21f, RuneUI.Accent, FontStyles.SmallCaps | FontStyles.Bold, TextAlignmentOptions.Center);
+            status.characterSpacing = 3f;
+            InventoryUIFactory.Size(status, -1f, 30f, 1f);
+            body = RuneUI.Paragraph(page, "", 18f, RuneUI.Text, FontStyles.Normal, TextAlignmentOptions.Top);
 
-            body = InventoryUIFactory.Text("Body", panel.transform, "", 19f, InventoryUIFactory.TextColor, TextAlignmentOptions.Center);
-            body.richText = true;
-            InventoryUIFactory.Size(body, -1f, 150f, 1f);
-
-            ringRoot = InventoryUIFactory.Rect("Ring", panel.transform);
-            InventoryUIFactory.Size(ringRoot, -1f, 300f, 1f);
-            Image back = HudStyle.Image("Back", ringRoot, new Color(1f, 1f, 1f, 0.08f), HudStyle.Ring());
+            // The glyph circle: a slow ring of runes, the track, the lit arcs, the glyph marks and the marker.
+            ringRoot = InventoryUIFactory.Rect("Ring", page);
+            InventoryUIFactory.Size(ringRoot, -1f, 340f, 1f);
+            Image runes = RuneUI.Img("Rune Ring", ringRoot, RuneUIArt.RuneRing, RuneUI.A(RuneUI.Arcane, 0.2f));
+            Center(runes.rectTransform);
+            runes.rectTransform.sizeDelta = new Vector2(Radius * 2f + 96f, Radius * 2f + 96f);
+            runes.gameObject.AddComponent<RuneSpin>().degreesPerSecond = 3f;
+            Image back = RuneUI.Img("Back", ringRoot, HudStyle.Ring(), RuneUI.A(RuneUI.Line, 0.1f));
+            Center(back.rectTransform);
             back.rectTransform.sizeDelta = new Vector2(Radius * 2f + 24f, Radius * 2f + 24f);
-            back.rectTransform.anchoredPosition = Vector2.zero;
-            Image m = HudStyle.Image("Marker", ringRoot, new Color(1f, 0.85f, 0.4f, 1f), HudStyle.Circle());
-            m.rectTransform.sizeDelta = new Vector2(24f, 24f);
-            marker = m.rectTransform;
-            foreach (Image i in new[] { back, m })
-            {
-                i.rectTransform.anchorMin = i.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                i.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            }
+            Image heart = RuneUI.Img("Heart", ringRoot, RuneUIArt.Icon(RuneIcon.Key), RuneUI.A(RuneUI.Arcane, 0.45f));
+            Center(heart.rectTransform);
+            heart.rectTransform.sizeDelta = new Vector2(44f, 44f);
+            RunePulse beat = heart.gameObject.AddComponent<RunePulse>();
+            beat.target = heart;
+            beat.low = 0.3f;
+            beat.high = 0.6f;
+            marker = InventoryUIFactory.Rect("Marker", ringRoot);
+            Center(marker);
+            marker.sizeDelta = new Vector2(24f, 24f);
+            Image halo = RuneUI.Img("Glow", marker, HudStyle.Glow(), RuneUI.A(RuneUI.Energy, 0.55f));
+            Center(halo.rectTransform);
+            halo.rectTransform.sizeDelta = new Vector2(64f, 64f);
+            Image dotImage = RuneUI.Img("Dot", marker, HudStyle.Circle(), RuneUI.Energy);
+            InventoryUIFactory.Stretch(dotImage.rectTransform);
 
-            optionList = InventoryUIFactory.Rect("Options", panel.transform);
-            var layout = optionList.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.spacing = 8f;
-            layout.childControlWidth = layout.childControlHeight = true;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = false;
-            InventoryUIFactory.Size(optionList, -1f, 200f, 1f);
+            sealRow = UITheme.Row("Seal Row", page, 58f, 0f);
+            sealRow.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+            UITheme.Spacer(sealRow);
+            sealButton = RuneUI.Button(sealRow, "Seal", Seal, RuneButtonKind.Primary, false, 380f, 54f, RuneIcon.Sparkle);
+            sealButton.name = "Seal";
+            if (sealButton.label is TextMeshProUGUI sl) sl.fontSizeMax = 21f;
+            UITheme.Spacer(sealRow);
 
-            sealButton = InventoryUIFactory.Button("Seal", panel.transform, "Seal", Seal);
-            sealLabel = sealButton.GetComponentInChildren<TextMeshProUGUI>();
-            sealLabel.fontSize = 22f;
-            InventoryUIFactory.Size(sealButton, -1f, 56f, 1f);
+            optionList = UITheme.Column("Options", page, 0, 8f);
+            resultRoot = UITheme.Column("Result", page, 0, 8f);
 
-            footer = InventoryUIFactory.Text("Footer", panel.transform, "", 15f, InventoryUIFactory.MutedColor, TextAlignmentOptions.Center, FontStyles.Italic);
-            InventoryUIFactory.Size(footer, -1f, 40f, 1f);
+            footer = RuneUI.Label(window.Footer, "", 14f, RuneUI.Muted, FontStyles.Italic);
+            footer.textWrappingMode = TextWrappingModes.Normal;
+            footer.overflowMode = TextOverflowModes.Ellipsis;
+            footer.enableAutoSizing = true;
+            footer.fontSizeMin = 11.5f;
+            footer.fontSizeMax = 14f;
+            InventoryUIFactory.Size(footer, -1f, 44f, 1f);
+            giveUpButton = RuneUI.Button(window.Footer, "Give up", GiveUp, RuneButtonKind.Danger, false, 150f);
+            giveUpButton.name = "Give Up";
+            closeButton = RuneUI.Button(window.Footer, "Close", CloseResult, RuneButtonKind.Primary, false, 150f);
+            closeButton.name = "Close";
 
-            RectTransform buttons = InventoryUIFactory.Rect("Buttons", panel.transform);
-            InventoryUIFactory.Horizontal(buttons.gameObject, 12f);
-            InventoryUIFactory.Size(buttons, -1f, 36f, 1f);
-            giveUpButton = InventoryUIFactory.Button("Give Up", buttons, "Give up", GiveUp);
-            closeButton = InventoryUIFactory.Button("Close", buttons, "Close", CloseResult);
             SocialUI.Show(group, false);
             canvas.gameObject.SetActive(false);
         }

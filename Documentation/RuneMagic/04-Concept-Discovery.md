@@ -21,7 +21,7 @@ Everything that tunes it is data in the *Rune Magic Database*:
 - **Using a source.** Interact with it, like any dungeon object: the player's `Interact` input. Only rune users (Mages) get anything from it.
 - **The minigame (rune tracing).** A marker runs around a rune circle. Click **Seal** while it is inside the lit arc, once for each glyph. Closer clicks score better; you need enough of the score to pass. The window has no key: it is pointer UI.
 - **The riddle.** Choose the answer from the options. Riddles reason about magical principles rather than testing memory.
-- **Leaving.** Closing the window with Escape only hides it; using the source again shows it. **Give up**, walking away from the source, or running out of time counts as a wrong answer, so you cannot read a riddle and come back for another.
+- **Leaving.** Closing the window with Escape (or its ×) only hides it; using the source again shows it. **Give up**, walking away from the source, or running out of time counts as a wrong answer, so you cannot read a riddle and come back for another.
 - **Dying, or the source disappearing, costs nothing.**
 
 ## Difficulty (design spec 17.2)

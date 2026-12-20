@@ -20,7 +20,7 @@ The step bar at the top shows the steps that apply and takes you back to any ste
 | 2 | **Effect** | Choose the **desired effect**, listed by category. By default only the effects your purpose supports are shown (*fully supported* / *partly supported*); one click shows them all. An effect too complex for your soul's present condition is listed but unavailable, with the reason. |
 | 3 | **Runes** | Pick the runes from your soul. Each shows its **rank, quality, energy / maximum** and how many of its concepts you know. A rune that **anchors a spell** is marked; in a synthesis that uses runes up it cannot be chosen (the reason says "dismiss the spell first"). The count rule is shown (*Choose 2 to 12 runes*; *exactly 7 runes of the same rank*). |
 | 4 | **Concepts** | For each rune choose **one concept you have discovered**. A rune with a single discovered concept is chosen for you; one with none blocks the step ("find knowledge sources in dungeons"); a concept that needs a higher rank is shown, unavailable. |
-| 5 | **Order** | Arrange the runes with ▲ ▼. The order changes the outcome: finding the right sequence is part of your research. |
+| 5 | **Order** | Arrange the runes with the up and down arrows. The order changes the outcome: finding the right sequence is part of your research. |
 | 6 | **Energy** | A slider for each rune from 0 to what it holds, with **Least** (the minimum the preview says it needs) and **All**. Each rune says *needs at least N*, *not enough* or *far too much*. Runes start at half of what they hold. |
 | 7 | **Review** | The estimated requirements: what each rune gives, needs at least and holds; a fuzzy estimate of the score and its tiers; the **risk** level and the chance the magic falters; the **Soul Damage** range; warnings; what the soul's condition asks. |
 | 8 | **Confirm** | An optional name, the warnings, and **Synthesize**. |
@@ -57,7 +57,7 @@ The window never decides anything.
 | `SynthesisRequestCodec` | `SynthesisNetwork.cs` | Encodes a request; decodes and validates what a client sent. |
 | `SynthesisReport` | `SynthesisNetwork.cs` | The result for the result screen (also in `RuneListView.report`). |
 | `SynthesisReplica` | `SynthesisNetwork.cs` | The state a client previews with, from what the server sent. |
-| `SynthesisWindow` | `RuneMagic/UI/SynthesisWindow.cs` | A thin renderer over the above. Built from the same pieces as the Rune Soul window (`InventoryUIFactory`, `SocialUI`, `UITheme`). |
+| `SynthesisWindow` | `RuneMagic/UI/SynthesisWindow.cs` | A thin renderer over the above, in the Runebound look ([chapter 12](12-The-Look.md)). |
 | `RuneSoul.RequestSynthesis / LastReport / SynthesisSnapshot` | `RuneSoul.Synthesis.cs` | Ask (any machine), the latest result, the runes a synthesis reads. |
 
 To add a step or change what a step offers, change `SynthesisDraft` (and its tests) first; the window follows `draft.Steps()`.
@@ -69,7 +69,7 @@ To add a step or change what a step offers, change `SynthesisDraft` (and its tes
 3. **A request is capped at 24 runes** by the network limit; *Max Runes* above it raises a validation warning.
 4. **The score is shown after the attempt** (design spec 12.2: the exact percentage matters); the result screen shows only the latest result. The saved research log exists (the last 30 attempts) but has no screen yet.
 5. **Pointer only.** Like the discovery window, no key is read except the named opening action; no keyboard navigation of the steps.
-6. **Not checked in Unity.** The layout is built from the same pieces as the Rune Soul window, and everything it depends on is tested without Unity, but I could not look at it on screen: expect to adjust sizes and spacing in `SynthesisWindow.Build` once you see it.
+6. **Not checked in Unity.** The layout uses the shared Runebound building blocks ([chapter 12](12-The-Look.md)), and everything it depends on is tested without Unity, but I could not look at it on screen: expect to adjust sizes and spacing in `SynthesisWindow.Build` once you see it.
 7. **Still open: D16** (are your local copies of the ability files identical to git HEAD?). This phase touches none of them.
 8. **No spellbook or casting yet** (Phase 7): spells exist, anchor their runes and can be dismissed from the debug panel; assigning them to ability slots is the next phase.
 

@@ -33,6 +33,9 @@ The ring and the name are coloured by how the target relates to you:
 Every key is rebindable in **Key Bindings**: *Select Target, Cycle Target, Inspect Target, Target Menu*. While the
 cursor is locked (third-person aiming), a click selects whoever is under the **middle of the screen**.
 
+Characters out of your character's sight ([Player 18 — Character Vision](18-Character-Vision.md)) cannot be targeted.
+A click passes through them, the Cycle key skips them, and a target that stays out of sight is dropped.
+
 You also get, without selecting anyone, the **nameplates** and **highlights** of other players (sections 8 and 9) and the
 **dungeon portal panel** (section 10).
 
@@ -192,6 +195,7 @@ Create it with **Tools ▸ SimpleMovements ▸ Social ▸ Create Player Targetin
 | Players in a **duel** (countdown or fight; yours or anyone's) | yes, orange | yes, orange |
 | Players **in combat** (took or landed a hit in the last *Combat Seconds*, 6 s; a summon's hits count for its owner) | yes | yes: red if they can attack you, amber otherwise, green for your party/guild/alliance |
 | Players farther than Max Distance, or in another realm | no | no |
+| Players out of your character's sight ([Player 18](18-Character-Vision.md)) | no | no |
 
 Names are coloured like the relation: green party, light blue guild, blue alliance, orange duel, red "can attack you
 here", white otherwise, grey when dead. The guild tag follows the name (`Name [KNT]`). Plates fade out over the last

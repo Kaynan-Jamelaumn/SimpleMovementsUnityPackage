@@ -22,6 +22,8 @@ public class PauseMenuSettings : MonoBehaviour
     public GameObject keyBindingsPanel;
     [Tooltip("Character page (Character Sheet Menu): class, race, stats, traits, abilities.")]
     public GameObject characterPanel;
+    [Tooltip("Interface page: UI scale.")]
+    public GameObject interfacePanel;
 
     [Header("Audio Settings")]
     public AudioMixerGroup masterMixer;
@@ -31,6 +33,10 @@ public class PauseMenuSettings : MonoBehaviour
     public TextMeshProUGUI masterVolumeText;
     public TextMeshProUGUI musicVolumeText;
     public TextMeshProUGUI sfxVolumeText;
+    public Slider ambientVolumeSlider;
+    public Slider voiceVolumeSlider;
+    public TextMeshProUGUI ambientVolumeText;
+    public TextMeshProUGUI voiceVolumeText;
 
     [Header("Graphics Settings")]
     public TMP_Dropdown qualityDropdown;
@@ -49,6 +55,21 @@ public class PauseMenuSettings : MonoBehaviour
     public Toggle motionBlurToggle;
     public Toggle antiAliasingToggle;
     public TMP_Dropdown shadowQualityDropdown;
+    [Tooltip("Level of detail: how far away detailed models are kept (Low, Medium, High, Ultra).")]
+    public TMP_Dropdown lodDetailDropdown;
+    [Tooltip("Resolution of the 3D image, 50%-150% (the menus stay sharp).")]
+    public Slider renderScaleSlider;
+    public TextMeshProUGUI renderScaleText;
+    [Tooltip("Skip drawing what walls hide (baked occlusion data and generated dungeons).")]
+    public Toggle occlusionCullingToggle;
+
+    [Header("Interface Settings")]
+    [Tooltip("Size of every menu and the HUD, 70%-150%.")]
+    public Slider uiScaleSlider;
+    public TextMeshProUGUI uiScaleText;
+    public Button resetInterfaceButton;
+    [Tooltip("Tones down the shaking, spinning and jolting of the view that the character's eyes and body cause (never removes it).")]
+    public Toggle reduceMotionToggle;
 
     [Header("Controls Settings")]
     public Slider mouseSensitivitySlider;
@@ -63,60 +84,44 @@ public class PauseMenuSettings : MonoBehaviour
     private Resolution[] availableResolutions;
     private bool isInitialized = false;
     private MonoBehaviour cachedPlayerController;
-    private Camera mainCamera;
 
     // FPS tracking for display
     private float deltaTime = 0.0f;
     private bool showFps = false;
 
     // PlayerPrefs keys organized as constants to prevent typos and improve maintainability
+    // The graphics settings themselves (keys, defaults, applying them at start) live in GameSettings.
     private const string MASTER_VOLUME_KEY = "MasterVolume";
     private const string MUSIC_VOLUME_KEY = "MusicVolume";
     private const string SFX_VOLUME_KEY = "SFXVolume";
+    private const string AMBIENT_VOLUME_KEY = "AmbientVolume";
+    private const string VOICE_VOLUME_KEY = "VoiceVolume";
     private const string FULLSCREEN_KEY = "Fullscreen";
-    private const string VSYNC_KEY = "VSync";
-    private const string BRIGHTNESS_KEY = "Brightness";
     private const string MOUSE_SENSITIVITY_KEY = "MouseSensitivity";
     private const string INVERT_MOUSE_KEY = "InvertMouse";
-    private const string QUALITY_LEVEL_KEY = "QualityLevel";
     private const string RESOLUTION_INDEX_KEY = "ResolutionIndex";
-
-    // New Graphics Settings Keys
-    private const string FPS_LIMIT_KEY = "FPSLimit";
     private const string SHOW_FPS_KEY = "ShowFPS";
-    private const string RENDER_DISTANCE_KEY = "RenderDistance";
-    private const string MOTION_BLUR_KEY = "MotionBlur";
-    private const string ANTI_ALIASING_KEY = "AntiAliasing";
-    private const string SHADOW_QUALITY_KEY = "ShadowQuality";
 
     // AudioMixer parameter names - must match the exposed parameters in the AudioMixer
     private const string MASTER_VOLUME_PARAM = "MasterVolume";
     private const string MUSIC_VOLUME_PARAM = "MusicVolume";
     private const string SFX_VOLUME_PARAM = "SFXVolume";
-
-    // Convert linear volume (0-1) to decibel scale for AudioMixer
-    private const float VOLUME_MULTIPLIER = 20f;
-
-    // FPS limit options
-    private readonly int[] fpsLimitOptions = { 30, 60, 120, -1 }; // -1 represents unlimited
+    private const string AMBIENT_VOLUME_PARAM = "AmbientVolume";
+    private const string VOICE_VOLUME_PARAM = "VoiceVolume";
 
     // Centralized default values for consistency across the application
     private struct DefaultSettings
     {
         public const float Volume = 0.75f;
-        public const float Brightness = 1.0f;
+        public const float AmbientVolume = 0.5f; // the Sound Manager's own defaults when it is in the scene
+        public const float VoiceVolume = 0.8f;
         public const float MouseSensitivity = 2.0f;
         public const bool Fullscreen = true;
-        public const bool VSync = true;
         public const bool InvertMouse = false;
 
         // New Graphics Defaults
-        public const int FPSLimitIndex = 1; // Default to 60 FPS
+        public const int FPSLimitIndex = SettingsMath.DefaultFpsLimitIndex; // 60 FPS
         public const bool ShowFPS = false;
-        public const float RenderDistance = 1000f;
-        public const bool MotionBlur = true;
-        public const bool AntiAliasing = true;
-        public const int ShadowQuality = 2; // Medium shadows by default
     }
 
     // Unity Lifecycle Events
@@ -158,10 +163,12 @@ public class PauseMenuSettings : MonoBehaviour
         InitializeResolutionDropdown();
         InitializeQualityDropdown();
         InitializeShadowQualityDropdown();
+        InitializeLodDetailDropdown();
         InitializeFPSLimitSlider();
+        InitializeRenderScaleSlider();
+        InitializeUiScaleSlider();
         SetupUIListeners();
         CachePlayerController();
-        CacheMainCamera();
     }
 
     // Populate resolution dropdown with all available screen resolutions
@@ -219,15 +226,28 @@ public class PauseMenuSettings : MonoBehaviour
         if (shadowQualityDropdown == null) return;
 
         shadowQualityDropdown.ClearOptions();
-        string[] shadowQualities = { "Disabled", "Hard Shadows", "Soft Shadows" };
-
-        for (int i = 0; i < shadowQualities.Length; i++)
+        for (int i = 0; i < SettingsMath.ShadowNames.Length; i++)
         {
-            shadowQualityDropdown.options.Add(new TMP_Dropdown.OptionData(shadowQualities[i]));
+            shadowQualityDropdown.options.Add(new TMP_Dropdown.OptionData(SettingsMath.ShadowNames[i]));
         }
 
-        shadowQualityDropdown.value = DefaultSettings.ShadowQuality;
+        shadowQualityDropdown.SetValueWithoutNotify(GameSettings.ShadowQuality);
         shadowQualityDropdown.RefreshShownValue();
+    }
+
+    // Level of detail: Low, Medium, High, Ultra
+    private void InitializeLodDetailDropdown()
+    {
+        if (lodDetailDropdown == null) return;
+
+        lodDetailDropdown.ClearOptions();
+        for (int i = 0; i < SettingsMath.LodDetailNames.Length; i++)
+        {
+            lodDetailDropdown.options.Add(new TMP_Dropdown.OptionData(SettingsMath.LodDetailNames[i]));
+        }
+
+        lodDetailDropdown.SetValueWithoutNotify(GameSettings.LodDetail);
+        lodDetailDropdown.RefreshShownValue();
     }
 
     // Initialize FPS limit slider with discrete values
@@ -236,9 +256,38 @@ public class PauseMenuSettings : MonoBehaviour
         if (fpsLimitSlider == null) return;
 
         fpsLimitSlider.minValue = 0;
-        fpsLimitSlider.maxValue = fpsLimitOptions.Length - 1;
+        fpsLimitSlider.maxValue = SettingsMath.FpsLimits.Length - 1;
         fpsLimitSlider.wholeNumbers = true;
-        fpsLimitSlider.value = DefaultSettings.FPSLimitIndex;
+        fpsLimitSlider.SetValueWithoutNotify(GameSettings.FpsLimitIndex);
+    }
+
+    // Render scale: steps of 5% from 50% to 150%
+    private void InitializeRenderScaleSlider()
+    {
+        if (renderScaleSlider == null) return;
+
+        renderScaleSlider.minValue = 0;
+        renderScaleSlider.maxValue = SettingsMath.RenderScaleSteps;
+        renderScaleSlider.wholeNumbers = true;
+        renderScaleSlider.SetValueWithoutNotify(SettingsMath.RenderScaleToStep(GameSettings.RenderScale));
+        UpdatePercentText(renderScaleText, GameSettings.RenderScale);
+    }
+
+    // UI scale: steps of 5% from 70% to 150%, applied when the slider is let go (the window resizes with it)
+    private void InitializeUiScaleSlider()
+    {
+        if (uiScaleSlider == null) return;
+
+        uiScaleSlider.minValue = 0;
+        uiScaleSlider.maxValue = SettingsMath.UiScaleSteps;
+        uiScaleSlider.wholeNumbers = true;
+        uiScaleSlider.SetValueWithoutNotify(SettingsMath.UiScaleToStep(ResponsiveUI.Scale));
+        UpdatePercentText(uiScaleText, ResponsiveUI.Scale);
+        if (!uiScaleSlider.TryGetComponent(out UISliderCommit commit))
+            commit = uiScaleSlider.gameObject.AddComponent<UISliderCommit>();
+        commit.Committed -= SetUIScale;
+        commit.Committed += SetUIScale;
+        if (reduceMotionToggle != null) reduceMotionToggle.SetIsOnWithoutNotify(GameSettings.ReduceMotion);
     }
 
     // Wire up all UI element event listeners
@@ -251,6 +300,18 @@ public class PauseMenuSettings : MonoBehaviour
             musicVolumeSlider.onValueChanged.AddListener(SetMusicVolume);
         if (sfxVolumeSlider != null)
             sfxVolumeSlider.onValueChanged.AddListener(SetSFXVolume);
+        if (ambientVolumeSlider != null)
+            ambientVolumeSlider.onValueChanged.AddListener(SetAmbientVolume);
+        if (voiceVolumeSlider != null)
+            voiceVolumeSlider.onValueChanged.AddListener(SetVoiceVolume);
+
+        // Interface
+        if (uiScaleSlider != null)
+            uiScaleSlider.onValueChanged.AddListener(PreviewUIScale);
+        if (resetInterfaceButton != null)
+            resetInterfaceButton.onClick.AddListener(ResetInterfaceSettings);
+        if (reduceMotionToggle != null)
+            reduceMotionToggle.onValueChanged.AddListener(SetReduceMotion);
 
         // Graphics controls
         if (brightnessSlider != null)
@@ -277,6 +338,12 @@ public class PauseMenuSettings : MonoBehaviour
             antiAliasingToggle.onValueChanged.AddListener(SetAntiAliasing);
         if (shadowQualityDropdown != null)
             shadowQualityDropdown.onValueChanged.AddListener(SetShadowQuality);
+        if (lodDetailDropdown != null)
+            lodDetailDropdown.onValueChanged.AddListener(SetLodDetail);
+        if (renderScaleSlider != null)
+            renderScaleSlider.onValueChanged.AddListener(SetRenderScale);
+        if (occlusionCullingToggle != null)
+            occlusionCullingToggle.onValueChanged.AddListener(SetOcclusionCulling);
 
         // Control settings
         if (mouseSensitivitySlider != null)
@@ -293,6 +360,18 @@ public class PauseMenuSettings : MonoBehaviour
         if (masterVolumeSlider != null) masterVolumeSlider.onValueChanged.RemoveAllListeners();
         if (musicVolumeSlider != null) musicVolumeSlider.onValueChanged.RemoveAllListeners();
         if (sfxVolumeSlider != null) sfxVolumeSlider.onValueChanged.RemoveAllListeners();
+        if (ambientVolumeSlider != null) ambientVolumeSlider.onValueChanged.RemoveAllListeners();
+        if (voiceVolumeSlider != null) voiceVolumeSlider.onValueChanged.RemoveAllListeners();
+        if (uiScaleSlider != null)
+        {
+            uiScaleSlider.onValueChanged.RemoveListener(PreviewUIScale);
+            if (uiScaleSlider.TryGetComponent(out UISliderCommit commit)) commit.Committed -= SetUIScale;
+        }
+        if (resetInterfaceButton != null) resetInterfaceButton.onClick.RemoveAllListeners();
+        if (reduceMotionToggle != null) reduceMotionToggle.onValueChanged.RemoveAllListeners();
+        if (lodDetailDropdown != null) lodDetailDropdown.onValueChanged.RemoveAllListeners();
+        if (renderScaleSlider != null) renderScaleSlider.onValueChanged.RemoveAllListeners();
+        if (occlusionCullingToggle != null) occlusionCullingToggle.onValueChanged.RemoveAllListeners();
         if (brightnessSlider != null) brightnessSlider.onValueChanged.RemoveAllListeners();
         if (mouseSensitivitySlider != null) mouseSensitivitySlider.onValueChanged.RemoveAllListeners();
         if (qualityDropdown != null) qualityDropdown.onValueChanged.RemoveAllListeners();
@@ -315,16 +394,6 @@ public class PauseMenuSettings : MonoBehaviour
     private void CachePlayerController()
     {
         cachedPlayerController = FindPlayerController();
-    }
-
-    // Cache main camera reference
-    private void CacheMainCamera()
-    {
-        mainCamera = Camera.main;
-        if (mainCamera == null)
-        {
-            mainCamera = FindAnyObjectByType<Camera>();
-        }
     }
 
     // Settings Loading Methods
@@ -368,6 +437,19 @@ public class PauseMenuSettings : MonoBehaviour
             LoadVolumeSlider(musicVolumeSlider, MUSIC_VOLUME_KEY, DefaultSettings.Volume, SetMusicVolume);
             LoadVolumeSlider(sfxVolumeSlider, SFX_VOLUME_KEY, DefaultSettings.Volume, SetSFXVolume);
         }
+
+        // Ambient and voice: shown as they are now (saved, or the SoundManager's defaults); loading changes nothing.
+        ShowVolume(ambientVolumeSlider, ambientVolumeText,
+            SoundManager.Instance != null ? SoundManager.Instance.GetAmbientVolume() : GameAudio.GetVolume(AudioBus.Ambient));
+        ShowVolume(voiceVolumeSlider, voiceVolumeText,
+            SoundManager.Instance != null ? SoundManager.Instance.GetVoiceVolume() : GameAudio.GetVolume(AudioBus.Voice));
+    }
+
+    private void ShowVolume(Slider slider, TextMeshProUGUI text, float volume)
+    {
+        if (slider == null) return;
+        slider.SetValueWithoutNotify(volume);
+        UpdateVolumeText(text, volume);
     }
 
 
@@ -392,25 +474,20 @@ public class PauseMenuSettings : MonoBehaviour
             Screen.fullScreen = isFullscreen;
         }
 
+        // Everything below was applied when the game started (GameSettings): the controls only show it.
         if (vsyncToggle != null)
-        {
-            bool vsync = PlayerPrefs.GetInt(VSYNC_KEY, DefaultSettings.VSync ? 1 : 0) == 1;
-            vsyncToggle.isOn = vsync;
-            QualitySettings.vSyncCount = vsync ? 1 : 0;
-        }
+            vsyncToggle.SetIsOnWithoutNotify(GameSettings.VSync);
 
         if (brightnessSlider != null)
         {
-            float brightness = PlayerPrefs.GetFloat(BRIGHTNESS_KEY, DefaultSettings.Brightness);
-            brightnessSlider.value = brightness;
-            SetBrightness(brightness);
+            brightnessSlider.SetValueWithoutNotify(GameSettings.Brightness);
+            UpdatePercentText(brightnessText, GameSettings.Brightness);
         }
 
-        int savedQuality = PlayerPrefs.GetInt(QUALITY_LEVEL_KEY, QualitySettings.GetQualityLevel());
-        if (qualityDropdown != null && savedQuality < QualitySettings.names.Length)
+        if (qualityDropdown != null)
         {
-            qualityDropdown.value = savedQuality;
-            QualitySettings.SetQualityLevel(savedQuality);
+            qualityDropdown.SetValueWithoutNotify(QualitySettings.GetQualityLevel());
+            qualityDropdown.RefreshShownValue();
         }
 
         int savedResolutionIndex = PlayerPrefs.GetInt(RESOLUTION_INDEX_KEY, -1);
@@ -433,9 +510,8 @@ public class PauseMenuSettings : MonoBehaviour
         // Load FPS limit
         if (fpsLimitSlider != null)
         {
-            int fpsLimitIndex = PlayerPrefs.GetInt(FPS_LIMIT_KEY, DefaultSettings.FPSLimitIndex);
-            fpsLimitSlider.value = fpsLimitIndex;
-            SetFPSLimit(fpsLimitIndex);
+            fpsLimitSlider.SetValueWithoutNotify(GameSettings.FpsLimitIndex);
+            if (fpsLimitText != null) fpsLimitText.text = SettingsMath.FpsLimitText(GameSettings.FpsLimitIndex);
         }
 
         // Load show FPS setting
@@ -446,36 +522,45 @@ public class PauseMenuSettings : MonoBehaviour
             SetShowFPS(showFpsEnabled);
         }
 
-        // Load render distance
+        ShowGraphicsValues();
+    }
+
+    /// <summary>The graphics controls show GameSettings' current values (nothing is applied again).</summary>
+    private void ShowGraphicsValues()
+    {
         if (renderDistanceSlider != null)
         {
-            float renderDistance = PlayerPrefs.GetFloat(RENDER_DISTANCE_KEY, DefaultSettings.RenderDistance);
-            renderDistanceSlider.value = renderDistance;
-            SetRenderDistance(renderDistance);
+            renderDistanceSlider.SetValueWithoutNotify(GameSettings.ViewDistance);
+            if (renderDistanceText != null) renderDistanceText.text = $"{Mathf.RoundToInt(GameSettings.ViewDistance)}m";
         }
-
-        // Load motion blur
-        if (motionBlurToggle != null)
-        {
-            bool motionBlur = PlayerPrefs.GetInt(MOTION_BLUR_KEY, DefaultSettings.MotionBlur ? 1 : 0) == 1;
-            motionBlurToggle.isOn = motionBlur;
-            SetMotionBlur(motionBlur);
-        }
-
-        // Load anti-aliasing
-        if (antiAliasingToggle != null)
-        {
-            bool antiAliasing = PlayerPrefs.GetInt(ANTI_ALIASING_KEY, DefaultSettings.AntiAliasing ? 1 : 0) == 1;
-            antiAliasingToggle.isOn = antiAliasing;
-            SetAntiAliasing(antiAliasing);
-        }
-
-        // Load shadow quality
+        if (motionBlurToggle != null) motionBlurToggle.SetIsOnWithoutNotify(GameSettings.MotionBlur);
+        if (antiAliasingToggle != null) antiAliasingToggle.SetIsOnWithoutNotify(GameSettings.AntiAliasing);
         if (shadowQualityDropdown != null)
         {
-            int shadowQuality = PlayerPrefs.GetInt(SHADOW_QUALITY_KEY, DefaultSettings.ShadowQuality);
-            shadowQualityDropdown.value = shadowQuality;
-            SetShadowQuality(shadowQuality);
+            shadowQualityDropdown.SetValueWithoutNotify(GameSettings.ShadowQuality);
+            shadowQualityDropdown.RefreshShownValue();
+        }
+        if (lodDetailDropdown != null)
+        {
+            lodDetailDropdown.SetValueWithoutNotify(GameSettings.LodDetail);
+            lodDetailDropdown.RefreshShownValue();
+        }
+        if (renderScaleSlider != null)
+        {
+            renderScaleSlider.SetValueWithoutNotify(SettingsMath.RenderScaleToStep(GameSettings.RenderScale));
+            UpdatePercentText(renderScaleText, GameSettings.RenderScale);
+        }
+        if (occlusionCullingToggle != null) occlusionCullingToggle.SetIsOnWithoutNotify(GameSettings.OcclusionCulling);
+        if (fpsLimitSlider != null)
+        {
+            fpsLimitSlider.SetValueWithoutNotify(GameSettings.FpsLimitIndex);
+            if (fpsLimitText != null) fpsLimitText.text = SettingsMath.FpsLimitText(GameSettings.FpsLimitIndex);
+        }
+        if (vsyncToggle != null) vsyncToggle.SetIsOnWithoutNotify(GameSettings.VSync);
+        if (brightnessSlider != null)
+        {
+            brightnessSlider.SetValueWithoutNotify(GameSettings.Brightness);
+            UpdatePercentText(brightnessText, GameSettings.Brightness);
         }
     }
 
@@ -559,6 +644,43 @@ public class PauseMenuSettings : MonoBehaviour
         UpdateVolumeText(sfxVolumeText, volume);
         PlayButtonSoundIfInitialized();
     }
+
+    public void SetAmbientVolume(float volume)
+    {
+        if (!ValidateVolumeSlider(ambientVolumeSlider, volume)) return;
+
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.SetAmbientVolume(volume);
+        }
+        else
+        {
+            SetAudioMixerVolume(AMBIENT_VOLUME_PARAM, volume);
+            PlayerPrefs.SetFloat(AMBIENT_VOLUME_KEY, volume);
+        }
+
+        UpdateVolumeText(ambientVolumeText, volume);
+        PlayButtonSoundIfInitialized();
+    }
+
+    public void SetVoiceVolume(float volume)
+    {
+        if (!ValidateVolumeSlider(voiceVolumeSlider, volume)) return;
+
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.SetVoiceVolume(volume);
+        }
+        else
+        {
+            SetAudioMixerVolume(VOICE_VOLUME_PARAM, volume);
+            PlayerPrefs.SetFloat(VOICE_VOLUME_KEY, volume);
+        }
+
+        UpdateVolumeText(voiceVolumeText, volume);
+        PlayButtonSoundIfInitialized();
+    }
+
     private bool ValidateVolumeSlider(Slider slider, float volume)
     {
         return slider != null && volume >= 0f && volume <= 1f;
@@ -571,22 +693,31 @@ public class PauseMenuSettings : MonoBehaviour
         // Not "?.": an unassigned serialized field is a Unity fake-null object that "?." does not catch.
         if (masterMixer != null && masterMixer.audioMixer != null)
         {
-            // Handle zero volume case (mute) by setting to -80dB instead of -infinity
-            float dbValue = volume > 0 ? Mathf.Log10(volume) * VOLUME_MULTIPLIER : -80f;
+            // Silence is -80 dB (the mixer's floor) rather than minus infinity.
+            float dbValue = SettingsMath.LinearToDecibels(volume);
             // False when the mixer has no exposed parameter of this name.
             handledByMixer = masterMixer.audioMixer.SetFloat(parameter, dbValue);
         }
         // The sounds follow the slider either way: GameAudio scales them itself when no mixer does.
-        AudioBus bus = parameter == MUSIC_VOLUME_PARAM ? AudioBus.Music : parameter == SFX_VOLUME_PARAM ? AudioBus.SFX : AudioBus.Master;
+        AudioBus bus = parameter == MUSIC_VOLUME_PARAM ? AudioBus.Music
+            : parameter == SFX_VOLUME_PARAM ? AudioBus.SFX
+            : parameter == AMBIENT_VOLUME_PARAM ? AudioBus.Ambient
+            : parameter == VOICE_VOLUME_PARAM ? AudioBus.Voice
+            : AudioBus.Master;
         GameAudio.SetVolume(bus, volume, handledByMixer);
     }
 
     // Update volume percentage display text
     private void UpdateVolumeText(TextMeshProUGUI volumeText, float volume)
     {
-        if (volumeText != null)
+        UpdatePercentText(volumeText, volume);
+    }
+
+    private static void UpdatePercentText(TextMeshProUGUI text, float value)
+    {
+        if (text != null)
         {
-            volumeText.text = $"{Mathf.RoundToInt(volume * 100)}%";
+            text.text = SettingsMath.Percent(value);
         }
     }
 
@@ -595,8 +726,7 @@ public class PauseMenuSettings : MonoBehaviour
     {
         if (qualityIndex < 0 || qualityIndex >= QualitySettings.names.Length) return;
 
-        QualitySettings.SetQualityLevel(qualityIndex);
-        PlayerPrefs.SetInt(QUALITY_LEVEL_KEY, qualityIndex);
+        GameSettings.SetQualityLevel(qualityIndex);
         PlayButtonSoundIfInitialized();
     }
 
@@ -620,8 +750,7 @@ public class PauseMenuSettings : MonoBehaviour
 
     public void SetVSync(bool vsync)
     {
-        QualitySettings.vSyncCount = vsync ? 1 : 0;
-        PlayerPrefs.SetInt(VSYNC_KEY, vsync ? 1 : 0);
+        GameSettings.SetVSync(vsync);
         PlayButtonSoundIfInitialized();
     }
 
@@ -631,45 +760,22 @@ public class PauseMenuSettings : MonoBehaviour
             return;
 
         // Update brightness percentage display
-        if (brightnessText != null)
-        {
-            brightnessText.text = $"{Mathf.RoundToInt(brightness * 100)}%";
-        }
+        UpdatePercentText(brightnessText, brightness);
 
-        PlayerPrefs.SetFloat(BRIGHTNESS_KEY, brightness);
-        ApplyBrightnessToRenderer(brightness);
+        // A factor on each scene's own ambient light.
+        GameSettings.SetBrightness(brightness);
         PlayButtonSoundIfInitialized();
-    }
-
-    // Apply brightness setting to the game's rendering
-    private void ApplyBrightnessToRenderer(float brightness)
-    {
-        RenderSettings.ambientIntensity = brightness;
     }
 
     // New Graphics Setting Methods
     public void SetFPSLimit(float sliderValue)
     {
         int fpsLimitIndex = Mathf.RoundToInt(sliderValue);
-        if (fpsLimitIndex < 0 || fpsLimitIndex >= fpsLimitOptions.Length) return;
+        if (fpsLimitIndex < 0 || fpsLimitIndex >= SettingsMath.FpsLimits.Length) return;
 
-        int fpsLimit = fpsLimitOptions[fpsLimitIndex];
-
-        // Apply FPS limit
-        if (fpsLimit == -1)
-        {
-            Application.targetFrameRate = -1; // Unlimited
-            if (fpsLimitText != null)
-                fpsLimitText.text = "Unlimited";
-        }
-        else
-        {
-            Application.targetFrameRate = fpsLimit;
-            if (fpsLimitText != null)
-                fpsLimitText.text = $"{fpsLimit} FPS";
-        }
-
-        PlayerPrefs.SetInt(FPS_LIMIT_KEY, fpsLimitIndex);
+        GameSettings.SetFpsLimit(fpsLimitIndex);
+        if (fpsLimitText != null)
+            fpsLimitText.text = SettingsMath.FpsLimitText(fpsLimitIndex);
         PlayButtonSoundIfInitialized();
     }
 
@@ -697,67 +803,91 @@ public class PauseMenuSettings : MonoBehaviour
             (distance < renderDistanceSlider.minValue || distance > renderDistanceSlider.maxValue))
             return;
 
-        // Apply render distance to main camera
-        if (mainCamera != null)
-        {
-            mainCamera.farClipPlane = distance;
-        }
+        // Every main camera, also ones spawned later (the player's own camera).
+        GameSettings.SetViewDistance(distance);
 
         // Update display text
         if (renderDistanceText != null)
         {
-            renderDistanceText.text = $"{Mathf.RoundToInt(distance)}m";
+            renderDistanceText.text = $"{Mathf.RoundToInt(GameSettings.ViewDistance)}m";
         }
 
-        PlayerPrefs.SetFloat(RENDER_DISTANCE_KEY, distance);
         PlayButtonSoundIfInitialized();
     }
 
     public void SetMotionBlur(bool enabled)
     {
-        PlayerPrefs.SetInt(MOTION_BLUR_KEY, enabled ? 1 : 0);
+        // Off: a global Volume override turns the render pipeline's motion blur down to nothing.
+        GameSettings.SetMotionBlur(enabled);
         PlayButtonSoundIfInitialized();
-
     }
 
     public void SetAntiAliasing(bool enabled)
     {
-        // Apply anti-aliasing setting
-        if (enabled)
-        {
-            QualitySettings.antiAliasing = 4; // 4x MSAA
-        }
-        else
-        {
-            QualitySettings.antiAliasing = 0; // Disabled
-        }
-
-        PlayerPrefs.SetInt(ANTI_ALIASING_KEY, enabled ? 1 : 0);
+        // MSAA of the render pipeline asset and the main camera's post-process anti-aliasing.
+        GameSettings.SetAntiAliasing(enabled);
         PlayButtonSoundIfInitialized();
     }
 
     public void SetShadowQuality(int qualityIndex)
     {
-        if (qualityIndex < 0 || qualityIndex > 2) return;
+        if (qualityIndex < 0 || qualityIndex >= SettingsMath.ShadowNames.Length) return;
 
-        // QualitySettings.shadows only drives the Built-in render pipeline: under URP the URP asset's Cast Shadows and
-        // Soft Shadows decide (this choice is still saved). Unity 7000 has no Built-in pipeline and deprecates the setting.
-#if !UNITY_7000_0_OR_NEWER
-        switch (qualityIndex)
-        {
-            case 0: // Disabled
-                QualitySettings.shadows = ShadowQuality.Disable;
-                break;
-            case 1: // Hard Shadows
-                QualitySettings.shadows = ShadowQuality.HardOnly;
-                break;
-            case 2: // Soft Shadows
-                QualitySettings.shadows = ShadowQuality.All;
-                break;
-        }
-#endif
+        // Off: the main camera renders no shadows. Low: half the render pipeline's shadow distance. High: as made.
+        GameSettings.SetShadowQuality(qualityIndex);
+        PlayButtonSoundIfInitialized();
+    }
 
-        PlayerPrefs.SetInt(SHADOW_QUALITY_KEY, qualityIndex);
+    public void SetLodDetail(int detail)
+    {
+        if (detail < 0 || detail >= SettingsMath.LodDetailNames.Length) return;
+
+        GameSettings.SetLodDetail(detail);
+        PlayButtonSoundIfInitialized();
+    }
+
+    public void SetRenderScale(float sliderValue)
+    {
+        float scale = SettingsMath.RenderScaleFromStep(Mathf.RoundToInt(sliderValue));
+        GameSettings.SetRenderScale(scale);
+        UpdatePercentText(renderScaleText, scale);
+        PlaySliderSoundIfInitialized();
+    }
+
+    public void SetOcclusionCulling(bool enabled)
+    {
+        GameSettings.SetOcclusionCulling(enabled);
+        PlayButtonSoundIfInitialized();
+    }
+
+    // Interface Setting Methods
+    /// <summary>While the UI scale slider moves: only the label follows (the scale is applied when it is let go).</summary>
+    public void PreviewUIScale(float sliderValue)
+    {
+        UpdatePercentText(uiScaleText, SettingsMath.UiScaleFromStep(Mathf.RoundToInt(sliderValue)));
+    }
+
+    /// <summary>Applies and saves the UI scale of a slider step (every menu and the HUD resize at once).</summary>
+    public void SetUIScale(float sliderValue)
+    {
+        float scale = SettingsMath.UiScaleFromStep(Mathf.RoundToInt(sliderValue));
+        ResponsiveUI.SetScale(scale);
+        UpdatePercentText(uiScaleText, ResponsiveUI.Scale);
+        PlaySliderSoundIfInitialized();
+    }
+
+    public void SetReduceMotion(bool on)
+    {
+        // The view's motion from the character's eyes and body at about a third (never none).
+        GameSettings.SetReduceMotion(on);
+        PlayButtonSoundIfInitialized();
+    }
+
+    public void ResetInterfaceSettings()
+    {
+        ResponsiveUI.SetScale(1f);
+        if (uiScaleSlider != null) uiScaleSlider.SetValueWithoutNotify(SettingsMath.UiScaleToStep(1f));
+        UpdatePercentText(uiScaleText, 1f);
         PlayButtonSoundIfInitialized();
     }
 
@@ -898,6 +1028,11 @@ public class PauseMenuSettings : MonoBehaviour
         ShowSubPanel(characterPanel);
     }
 
+    public void ShowInterfacePanel()
+    {
+        ShowSubPanel(interfacePanel);
+    }
+
     /// <summary>Opens the settings straight on the character page (the pause menu's Character button).</summary>
     public void OpenCharacterSheet()
     {
@@ -918,7 +1053,7 @@ public class PauseMenuSettings : MonoBehaviour
             return false;
         bool onPage = (audioPanel != null && audioPanel.activeSelf) || (graphicsPanel != null && graphicsPanel.activeSelf) ||
                       (controlsPanel != null && controlsPanel.activeSelf) || (keyBindingsPanel != null && keyBindingsPanel.activeSelf) ||
-                      (characterPanel != null && characterPanel.activeSelf);
+                      (characterPanel != null && characterPanel.activeSelf) || (interfacePanel != null && interfacePanel.activeSelf);
         if (onPage && settingsMainContent != null)
             BackToSettings();
         else
@@ -935,6 +1070,7 @@ public class PauseMenuSettings : MonoBehaviour
         SetPanelActive(controlsPanel, false);
         SetPanelActive(keyBindingsPanel, false);
         SetPanelActive(characterPanel, false);
+        SetPanelActive(interfacePanel, false);
         SetPanelActive(targetPanel, true);
         PlayButtonSoundIfInitialized();
     }
@@ -960,6 +1096,7 @@ public class PauseMenuSettings : MonoBehaviour
         SetPanelActive(controlsPanel, false);
         SetPanelActive(keyBindingsPanel, false);
         SetPanelActive(characterPanel, false);
+        SetPanelActive(interfacePanel, false);
     }
 
     // Utility Methods
@@ -1036,8 +1173,7 @@ public class PauseMenuSettings : MonoBehaviour
     // New public getters for the new graphics settings
     public int GetCurrentFPSLimit()
     {
-        int fpsLimitIndex = PlayerPrefs.GetInt(FPS_LIMIT_KEY, DefaultSettings.FPSLimitIndex);
-        return fpsLimitOptions[fpsLimitIndex];
+        return SettingsMath.FpsLimit(GameSettings.FpsLimitIndex);
     }
 
     public bool GetShowFPSSetting()
@@ -1047,22 +1183,22 @@ public class PauseMenuSettings : MonoBehaviour
 
     public float GetCurrentRenderDistance()
     {
-        return PlayerPrefs.GetFloat(RENDER_DISTANCE_KEY, DefaultSettings.RenderDistance);
+        return GameSettings.ViewDistance;
     }
 
     public bool GetMotionBlurSetting()
     {
-        return PlayerPrefs.GetInt(MOTION_BLUR_KEY, DefaultSettings.MotionBlur ? 1 : 0) == 1;
+        return GameSettings.MotionBlur;
     }
 
     public bool GetAntiAliasingSetting()
     {
-        return PlayerPrefs.GetInt(ANTI_ALIASING_KEY, DefaultSettings.AntiAliasing ? 1 : 0) == 1;
+        return GameSettings.AntiAliasing;
     }
 
     public int GetShadowQualitySetting()
     {
-        return PlayerPrefs.GetInt(SHADOW_QUALITY_KEY, DefaultSettings.ShadowQuality);
+        return GameSettings.ShadowQuality;
     }
 
     // Reset all settings to their default values
@@ -1072,19 +1208,16 @@ public class PauseMenuSettings : MonoBehaviour
         if (masterVolumeSlider != null) { masterVolumeSlider.value = DefaultSettings.Volume; SetMasterVolume(DefaultSettings.Volume); }
         if (musicVolumeSlider != null) { musicVolumeSlider.value = DefaultSettings.Volume; SetMusicVolume(DefaultSettings.Volume); }
         if (sfxVolumeSlider != null) { sfxVolumeSlider.value = DefaultSettings.Volume; SetSFXVolume(DefaultSettings.Volume); }
+        float ambientDefault = SoundManager.Instance != null ? SoundManager.Instance.defaultAmbientVolume : DefaultSettings.AmbientVolume;
+        float voiceDefault = SoundManager.Instance != null ? SoundManager.Instance.defaultVoiceVolume : DefaultSettings.VoiceVolume;
+        if (ambientVolumeSlider != null) { ambientVolumeSlider.value = ambientDefault; SetAmbientVolume(ambientDefault); }
+        if (voiceVolumeSlider != null) { voiceVolumeSlider.value = voiceDefault; SetVoiceVolume(voiceDefault); }
 
-        // Original graphics settings reset
-        if (brightnessSlider != null) { brightnessSlider.value = DefaultSettings.Brightness; SetBrightness(DefaultSettings.Brightness); }
-        if (fullscreenToggle != null) { fullscreenToggle.isOn = DefaultSettings.Fullscreen; SetFullscreen(DefaultSettings.Fullscreen); }
-        if (vsyncToggle != null) { vsyncToggle.isOn = DefaultSettings.VSync; SetVSync(DefaultSettings.VSync); }
-
-        // New graphics settings reset
-        if (fpsLimitSlider != null) { fpsLimitSlider.value = DefaultSettings.FPSLimitIndex; SetFPSLimit(DefaultSettings.FPSLimitIndex); }
-        if (showFpsToggle != null) { showFpsToggle.isOn = DefaultSettings.ShowFPS; SetShowFPS(DefaultSettings.ShowFPS); }
-        if (renderDistanceSlider != null) { renderDistanceSlider.value = DefaultSettings.RenderDistance; SetRenderDistance(DefaultSettings.RenderDistance); }
-        if (motionBlurToggle != null) { motionBlurToggle.isOn = DefaultSettings.MotionBlur; SetMotionBlur(DefaultSettings.MotionBlur); }
-        if (antiAliasingToggle != null) { antiAliasingToggle.isOn = DefaultSettings.AntiAliasing; SetAntiAliasing(DefaultSettings.AntiAliasing); }
-        if (shadowQualityDropdown != null) { shadowQualityDropdown.value = DefaultSettings.ShadowQuality; SetShadowQuality(DefaultSettings.ShadowQuality); }
+        // Graphics and interface
+        ResetGraphicsSettings();
+        ResetInterfaceSettings();
+        GameSettings.SetReduceMotion(GameSettings.DefaultReduceMotion);
+        if (reduceMotionToggle != null) reduceMotionToggle.SetIsOnWithoutNotify(GameSettings.DefaultReduceMotion);
 
         // Controls reset
         ResetControls();
@@ -1094,15 +1227,10 @@ public class PauseMenuSettings : MonoBehaviour
     // Reset only graphics settings
     public void ResetGraphicsSettings()
     {
-        if (brightnessSlider != null) { brightnessSlider.value = DefaultSettings.Brightness; SetBrightness(DefaultSettings.Brightness); }
+        GameSettings.ResetGraphics();
         if (fullscreenToggle != null) { fullscreenToggle.isOn = DefaultSettings.Fullscreen; SetFullscreen(DefaultSettings.Fullscreen); }
-        if (vsyncToggle != null) { vsyncToggle.isOn = DefaultSettings.VSync; SetVSync(DefaultSettings.VSync); }
-        if (fpsLimitSlider != null) { fpsLimitSlider.value = DefaultSettings.FPSLimitIndex; SetFPSLimit(DefaultSettings.FPSLimitIndex); }
         if (showFpsToggle != null) { showFpsToggle.isOn = DefaultSettings.ShowFPS; SetShowFPS(DefaultSettings.ShowFPS); }
-        if (renderDistanceSlider != null) { renderDistanceSlider.value = DefaultSettings.RenderDistance; SetRenderDistance(DefaultSettings.RenderDistance); }
-        if (motionBlurToggle != null) { motionBlurToggle.isOn = DefaultSettings.MotionBlur; SetMotionBlur(DefaultSettings.MotionBlur); }
-        if (antiAliasingToggle != null) { antiAliasingToggle.isOn = DefaultSettings.AntiAliasing; SetAntiAliasing(DefaultSettings.AntiAliasing); }
-        if (shadowQualityDropdown != null) { shadowQualityDropdown.value = DefaultSettings.ShadowQuality; SetShadowQuality(DefaultSettings.ShadowQuality); }
+        ShowGraphicsValues();
 
         PlayButtonSoundIfInitialized();
     }

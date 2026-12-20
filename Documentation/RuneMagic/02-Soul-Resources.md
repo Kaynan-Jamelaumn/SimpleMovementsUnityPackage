@@ -143,7 +143,7 @@ Equipment and effects that change the Soul Integrity Manager's Increment Factor 
 - attacking;
 - falling asleep or dying.
 
-Press Meditate again to stop. While meditating, the screen shows the soul, its condition and the recovery per minute.
+Press Meditate again to stop. While meditating, the screen settles into a warm dusk and shows the soul (with a meter), its condition and the recovery per minute.
 
 *Meditation Locks Movement* turns it into a sleep-like state, where only the Meditate input ends it.
 

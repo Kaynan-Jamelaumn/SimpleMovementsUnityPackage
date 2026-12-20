@@ -229,25 +229,33 @@ reductions apply.
 
 ## 6. Sight (stage ▸ Vision, Injury Settings ▸ Show Screen Effects)
 
-A stage's **Vision** has four amounts, 0 to 1:
+A stage's **Vision** says what it does to the player's sight, every amount 0 to 1 (the same fields as a disability's
+*Impaired Sight*, see [Sight and hearing](19-Sight-and-Hearing.md)):
 
-| Field | On the screen |
+| Group | Fields |
 |---|---|
-| **Darkness** | that eye's half of the picture goes dark: the left half for a left eye (a *Sided* injury, or one on a left part), both for an injury with no side. 1 = black |
-| **Haze** | a pale blur over everything (a swollen eye, a fever) |
-| **Tunnel** | the edges close in (shock, a concussion) |
-| **Sway** | the picture breathes in and out (dizziness) |
+| **Dark and dim** | **Darkness** - that eye's half of the picture goes dark: the left half for a left eye (a *Sided* injury, or one on a left part), both for an injury with no side, 1 = black; **Haze** - the picture loses its contrast (a swollen eye, a fever); **Tunnel** - the edges close in (shock) |
+| **Focus** | **Far Blur** (short sight: about 24 m stay sharp at 0.3, 7 m at 0.5, everything past arm's length from 0.65), **Near Blur**, **Double Vision** |
+| **Colour and light** | **Colour Loss**, **Colour Blindness** and its degree, **Yellowing**, **Nausea** (green), **Glare** |
+| **Spots** | **Blind Spot** (where the player looks), **Floaters**, **Snow** (static), **Aura** (a migraine's shimmering arc) |
+| **Eyelids** | **Blinks** (twitching shut at random), **Squint** |
+| **Motion** | **Sway** (dizziness), **Shake** (shaking eyes), **Spin** (vertigo) |
 
 The worst of each over all injuries is what shows. **Eye Injury** is the one built for it: a black eye dims its side
-(30%), an injured eye darkens it (65%), a **blinded eye** blacks it out; with **both eyes blinded** only a faint
-glimmer is left. It also costs critical chance (the aim), and the blinded eye attack speed. Also by themselves:
-**blood loss** closes the edges in, redder the lower the health while bleeding, and a **new injury** flashes red at
-the edges. Concussion, ear injuries, flu, pneumonia, sepsis, heatstroke, venom and internal bleeding have a Vision
-too.
+(30%), an injured eye darkens it (65%) with glare and a twitching lid, a **blinded eye** blacks it out; with **both
+eyes blinded** only a faint glimmer is left. It also costs critical chance (the aim), and the blinded eye attack
+speed. A **concussion** sways, doubles and blurs the picture and makes light hurt; a **ruptured eardrum** makes the
+world spin; **internal bleeding** and **septic shock** drain the colours and close the edges in; **food poisoning**
+and **venom** turn the picture green; **heatstroke** washes it out with glare; **rabies** dazzles and trembles. Also
+by themselves: **blood loss** closes the edges in, redder the lower the health while bleeding, and a **new injury**
+flashes red at the edges.
 
-It is drawn with plain UI overlays for the local player only (no post-processing, any render pipeline), and it is
-purely visual: what an injury *does* is its stage's effects and consequence. `InjuryController.Vision` gives the
-amounts to a script (to mute sounds, to blur a custom camera effect).
+It is shown for the local player only, in the camera's picture: blur, colours, glare and static through URP
+post-processing (no setup; plainer veils without URP), the rest drawn just above the picture - **under** the HUD,
+the inventory, containers, dialogue and menus, which stay readable however bad the eyes are. It is purely visual:
+what an injury *does* is its stage's effects and consequence. Assets made by an older version get the new fields on
+their stages by themselves as long as their four old amounts were not changed (the upgrade says so in the Console).
+`InjuryController.Vision` gives the amounts to a script.
 
 ---
 
@@ -339,7 +347,7 @@ Stomach* = injury chance −60% on the tag `gut`; a race that never catches cold
 ## 10. Multiplayer
 
 Everything here runs where the rules run (the server): exposures, contagion, complications, falls, saves. The
-character's own client receives its illnesses with the rest of its injuries and draws the screen effects from them;
+character's own client receives its illnesses with the rest of its injuries and draws their sight from them;
 other clients receive only what shows on a body (missing limbs, how impaired each part is), never someone else's
 illnesses - unless *Share Injuries With Everyone* is on (`NetInjuries`).
 
@@ -374,8 +382,8 @@ and **Land** (a landing after a drop of so many metres) to try the rest by hand.
   (a radius).
 * Time away is not simulated (§7). `Simulate(seconds)` is there if your game wants to.
 * Ear injuries are dizziness and a sanity drain: they do not change the game's audio.
-* The screen effects are overlays, not a blur shader; a game with post-processing can read `Vision` and drive its
-  own.
+* Blur, colours, glare and static need URP post-processing (on the URP Renderer and the camera; the camera's is
+  turned on by itself while the sight needs it). Without it they are plainer veils over the picture: no real blur.
 * Fall injuries are for players (mobs' positions are driven by their navigation).
 * A fall is read from the character's height from frame to frame, where the rules run, with the movement's ground
   check when the character has one. The height dropped is exact; only the first moment of a fall and a slowed

@@ -14,9 +14,11 @@ ability key pressed ─▶ PlayerAbilityController ─▶ AbilitySlot.Castable (
 
 Open it from the **Spellbook** button of the Rune Soul window, or with the Input Action named in *Rune Magic Database ▸ Settings ▸ Spellbook Action* (default `Spellbook`). **No key is fixed in code**: *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Add Rune Magic Input Actions* adds the action to your Input Actions asset without a key; bind it there (players rebind it in Key Bindings). Only rune users can open it. It is pointer UI.
 
-- **Left:** every spell, with its rank, its form, the key it is on and *flawed* when it came out of a flawed synthesis.
-- **Right:** the selected spell (purpose → effect, synthesis quality, power), its costs, and one row per **ability key** of the player (the key's name comes from the Input System, e.g. `[Q]`). Click a key to put the spell there.
-- **Take off key** returns it to the book. **Dismiss spell** (two clicks) frees the runes that anchor it.
+It is drawn as an open book (the look: [chapter 12](12-The-Look.md)).
+
+- **Left page:** every spell, with its rank, its form, the key it is on and *flawed* when it came out of a flawed synthesis.
+- **Right page:** the selected spell (purpose → effect, synthesis quality, power), its costs, what it was made from, and one row per **ability key** of the player (the key's name comes from the Input System, e.g. `[Q]`). Click a key to put the spell there.
+- Under the selected spell, **Take off key** returns it to the book. **Dismiss spell** (two clicks) frees the runes that anchor it.
 
 Assigning follows the rules of abilities (`SpellSlotRules`):
 

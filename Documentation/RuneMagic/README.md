@@ -30,6 +30,7 @@ Every other class keeps the ability system exactly as before.
 | 9 | Integration, balance and regression QA: the whole loop end to end, the acceptance checklist (37 of 37), regression guards for non-Mage classes, essences, abilities, mobs and saves, an independent review of the runtime flows (12 defects fixed), the Balance Report and the spec's worked example in the defaults, the data reference, the extending guide | Done ([acceptance report](09-Acceptance-Report.md), [data reference](09-Data-Reference.md), [extending guide](09-Extending-Guide.md)) |
 | 10 | After Phase 9: the **Grimoire** (every Mage begins with a book; a rune of the soul is imprinted on a page at a cost in energy, a print is absorbed once with no energy, another Mage who holds the book reads it), the player validators that find and add the Rune Magic scripts (and the crafting journals), the energy-only network update | Done ([the grimoire](10-Grimoire.md)) |
 | 11 | After the grimoire (batch 1): **hold to charge** abilities and spells, the **spell simulator**, the grimoire's **anti-exploit guards and audit log** | Done ([charge, simulator, guards](11-Charge-Simulator-and-Guards.md)) |
+| 12 | The **Runebound look**: one warm, cozy style for every Rune Magic screen (the windows, the books, a sigil for every rune, the Spelling overlay, the meditation screen), drawn by code with no assets; behaviour unchanged | Done ([the look](12-The-Look.md)) |
 
 ## Quick start
 
@@ -57,7 +58,7 @@ Every other class keeps the ability system exactly as before.
 | `RuneMagic/Core/Synthesis/` | The pure synthesis engine: resolver (what may be attempted), evaluator (the score), archetype matching, outcomes (flaws, spells, composite runes, failure penalties, Soul Damage), the engine (preview, execute) |
 | `RuneMagic/Core/Spells/` | The pure spellcasting rules: the spell compiler (form, cost, strain, modifiers), casting (plan, energy draw and refund, misfires, strain), the key assignment rules |
 | `RuneMagic/Core/Spelling/` | The pure Spelling System: spell parameters (generated and by rule), the key pool, the sequence, the replay and score, the server's validation and the wire format |
-| `RuneMagic/UI/` | The Rune Soul window, the Synthesis window, the Spellbook, the Grimoire window, the Spelling overlay, the Discovery window, the debug panel |
+| `RuneMagic/UI/` | The Rune Soul window, the Synthesis window, the Spellbook, the Grimoire window, the Spelling overlay, the Discovery window, the debug panel; `UI/Style/` and `UI/Art/`: the shared Runebound look (building blocks, buttons, motion, the generated pictures and sigils) |
 | `Networking/Core/RuneMagic/`, `Networking/Runtime/RuneMagic/` | Requests and their guard (always compiled); NetRuneMagic (FishNet) |
 | `Essentials/Ability/Core/AbsorptionGate.cs` | The generic hook the ability system consults to keep a character out of ability absorption (knows nothing about runes) |
 | `Essentials/Ability/Core/ICastable.cs` | The generic interface a slot can hold for costs of its own (rune spells use it; knows nothing about runes) |

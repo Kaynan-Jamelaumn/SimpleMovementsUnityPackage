@@ -113,7 +113,7 @@ The kinds' multipliers and deep shares and the soul's condition (Soul Damage Mul
 
 ## Accessibility
 
-Large letters; the state of each letter is a **shape and a word** besides colour (`>` now, `OK`, `X` wrong key, `MISS` with the letter struck through) and an **outline style** (thick for the current letter); a **blue / orange** palette that reads the same for the common colour vision deficiencies; the time left as a **bar and a number**; the mistakes allowed in words; optional **short tones** for right and wrong keys (*Spelling ▸ Sound Cues*, generated: no audio assets). Keyboard layout differences are handled as above.
+Large letters on keys (a key that was hit sits pressed down; the look: [chapter 12](12-The-Look.md)); the state of each letter is a **shape and a word** besides colour (`>` now, `OK`, `X` wrong key, `MISS` with the letter struck through) and an **outline style** (thick for the current letter); a **blue / orange** palette that reads the same for the common colour vision deficiencies; the time left as a **bar and a number**; the mistakes allowed in words; optional **short tones** for right and wrong keys (*Spelling ▸ Sound Cues*, generated: no audio assets). Keyboard layout differences are handled as above.
 
 ## For developers
 

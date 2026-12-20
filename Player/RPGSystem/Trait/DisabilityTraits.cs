@@ -149,13 +149,14 @@ public enum SightWhen
     InDaylight,
 }
 
-[Serializable, AbilityMenu("Disability/Impaired Sight", "The player sees less: a blind eye darkens its half of the screen, poor eyesight hazes it, tunnel vision closes the edges in; always, only in the dark or only in daylight.", 1)]
+[Serializable, AbilityMenu("Disability/Impaired Sight", "The player sees what the character's eyes see: a blind eye, short or long sight, colour blindness, cataracts, glare, a blind spot, floaters, visual snow, twitching eyelids, shaking eyes; always, only in the dark or only in daylight. Only the camera's picture changes: the interface stays readable.", 1)]
 public class VisionImpairmentTrait : TraitBehaviour
 {
     [Tooltip("Which eye the Darkness is in: Left or Right for one eye (that half of the screen), Center for both.")]
     public BodyPartSide eye = BodyPartSide.Center;
-    [Tooltip("What it does to the screen: Darkness (the eye's half goes dark; 1 = that eye is blind), Haze (blurred), Tunnel " +
-             "(the edges close in), Sway (dizzy).")]
+    [Tooltip("What it does to the camera's picture (each part has its own tooltip): a dark eye, haze, tunnel vision, blur, double " +
+             "vision, faded colours, colour blindness, yellowing, glare, a blind spot, floaters, static, twitching or squinting " +
+             "eyelids, dizziness, shaking eyes, a spinning world. The interface is never touched.")]
     public VisionEffect sight = new VisionEffect(0f, 0.3f);
     [Tooltip("When it shows.")]
     public SightWhen when = SightWhen.Always;
@@ -168,18 +169,9 @@ public class VisionImpairmentTrait : TraitBehaviour
 
     public override string Describe()
     {
-        var parts = new List<string>();
-        if (sight != null)
-        {
-            string side = eye == BodyPartSide.Center ? "" : eye.ToString().ToLowerInvariant() + " ";
-            if (sight.darkness >= 0.95f) parts.Add(eye == BodyPartSide.Center ? "blind" : $"blind in the {side}eye");
-            else if (sight.darkness > 0f) parts.Add($"{side}sight {sight.darkness * 100f:0}% darker");
-            if (sight.haze > 0f) parts.Add("blurred");
-            if (sight.tunnel > 0f) parts.Add("tunnel vision");
-            if (sight.sway > 0f) parts.Add("dizzy");
-        }
+        string what = sight != null ? sight.Describe(eye, true) : "";
         string suffix = when == SightWhen.InTheDark ? " in the dark" : when == SightWhen.InDaylight ? " in daylight" : "";
-        return $"Sight: {(parts.Count > 0 ? string.Join(", ", parts) : "unchanged")}{suffix}.";
+        return $"Sight: {(what.Length > 0 ? what : "unchanged")}{suffix}.";
     }
 
     public override string LiveStatus => effects != null ? $"sight {lastStrength * 100f:0}%" : "inactive";
@@ -223,22 +215,42 @@ public class VisionImpairmentTrait : TraitBehaviour
 }
 
 // ====================================================================== hearing
-[Serializable, AbilityMenu("Disability/Impaired Hearing", "The player hears less: the game's volume is lowered for them, down to silence (deaf).", 2)]
+[Serializable, AbilityMenu("Disability/Impaired Hearing", "The player hears what the character's ears hear: quieter down to silence, muffled (high sounds lost first), deaf in one ear (hard to tell where sounds come from), a ringing that never stops.", 2)]
 public class HearingImpairmentTrait : TraitBehaviour
 {
     [Tooltip("How much of the sound is left: 0.35 = hard of hearing, 0 = deaf.")]
     [Range(0f, 1f)] public float volume = 0.35f;
+    [Tooltip("How muffled what is still heard sounds: high sounds go first, as with real hearing loss (voices blur, a bowstring " +
+             "becomes a thud). 0 = clear, 1 = only low rumbles get through.")]
+    [Range(0f, 1f)] public float muffled = 0f;
+    [Tooltip("A ringing in the ears that never stops (tinnitus): 0 = none, 1 = loud enough to cover quiet footsteps.")]
+    [Range(0f, 1f)] public float ringing = 0f;
+    [Tooltip("Which ear the Volume is lost in: Left or Right for one ear (sounds on that side reach only the other ear, fainter: it " +
+             "is hard to tell where they come from), Center for both.")]
+    public BodyPartSide ear = BodyPartSide.Center;
 
     [NonSerialized] private DisabilityEffects effects;
 
-    public override string Describe() => volume <= 0.01f ? "Deaf: hears nothing." : $"Hears {volume * 100f:0}% of the sound.";
+    public override string Describe()
+    {
+        var parts = new List<string>();
+        string side = ear == BodyPartSide.Center ? "" : $" in the {ear.ToString().ToLowerInvariant()} ear";
+        if (volume <= 0.01f) parts.Add(ear == BodyPartSide.Center ? "deaf: hears nothing" : "deaf" + side);
+        else if (volume < 0.999f) parts.Add($"hears {volume * 100f:0}% of the sound{side}");
+        if (muffled > 0f) parts.Add("muffled hearing");
+        if (ringing > 0f) parts.Add("ringing in the ears");
+        if (parts.Count == 0)
+            return "Hearing: unchanged.";
+        string text = string.Join(", ", parts);
+        return char.ToUpperInvariant(text[0]) + text.Substring(1) + ".";
+    }
 
     public override void Tick(TraitContext ctx, float dt)
     {
         if (effects == null)
             effects = DisabilityEffects.For(ctx.Root);
         if (effects != null)
-            effects.SetHearing(this, volume);
+            effects.SetHearing(this, volume, muffled, ringing, ear);
     }
 
     public override void OnRemoved(TraitContext ctx)
@@ -477,6 +489,23 @@ public class EpisodicDisabilityTrait : TraitBehaviour
     public VisionEffect sight = new VisionEffect();
     [Tooltip("How much of the sound is left at full strength (1 = hearing is not touched).")]
     [Range(0f, 1f)] public float hearing = 1f;
+    [Tooltip("How muffled the sound is at full strength (0 = clear): high sounds go first.")]
+    [Range(0f, 1f)] public float muffled = 0f;
+    [Tooltip("How loud a ringing in the ears at full strength (0 = none).")]
+    [Range(0f, 1f)] public float ringing = 0f;
+
+    [Header("Tics while it lasts")]
+    [Tooltip("What the body does over and over while an episode lasts: a hiccup, a sneeze, a cough, a stumble, a retch, a gasp. " +
+             "The player's view jolts with it (the eyes narrow and shut for a sneeze), it is heard, and it can give the " +
+             "character away. None = nothing.")]
+    public EpisodeTic tic = EpisodeTic.None;
+    [Tooltip("Tics a minute at full strength (never exactly regular; fewer in a mild episode). 0 = one, as the episode starts.")]
+    [Min(0f)] public float ticsPerMinute = 0f;
+    [Tooltip("How far each tic is heard (metres): creatures that listen for sounds and other players' hearing come to know " +
+             "where the character is (Combat Settings ▸ Noise). 0 = silent.")]
+    [Min(0f)] public float ticNoise = 0f;
+    [Tooltip("Played on the character at every tic, for everyone near (a \"hic\", an \"achoo\"). Empty = nothing.")]
+    public AudioCue ticSound;
 
     [Header("When it starts")]
     [Tooltip("The character is stunned for this many seconds when an episode starts (a stumble, a fit). 0 = not.")]
@@ -501,6 +530,10 @@ public class EpisodicDisabilityTrait : TraitBehaviour
     [NonSerialized] private bool openSky = true;
     [NonSerialized] private InjuryController injuries;
     [NonSerialized] private float nextInjurySearch;
+    [NonSerialized] private bool ticking;
+    [NonSerialized] private float nextTicAt;
+
+    private static readonly Func<float> Random01 = () => UnityEngine.Random.value;
 
     public override string Describe()
     {
@@ -510,8 +543,11 @@ public class EpisodicDisabilityTrait : TraitBehaviour
             string e = effect.Describe(multiplier);
             if (e != "no effect") parts.Add(e);
         }
-        if (sight != null && sight.HasAny) parts.Add(sight.Describe());
+        if (sight != null && sight.HasAny) parts.Add(sight.Describe(BodyPartSide.Center, true));
         if (hearing < 0.999f) parts.Add(hearing <= 0.01f ? "deaf" : $"hears {hearing * 100f:0}%");
+        if (muffled > 0f) parts.Add("muffled hearing");
+        if (ringing > 0f) parts.Add("ears ringing");
+        if (tic != EpisodeTic.None) parts.Add(TicText());
         if (outForAllOfIt) parts.Add("out cold for all of it");
         else if (stunSeconds > 0f) parts.Add($"stunned {stunSeconds:0.#} s when it starts");
         if (interruptsCasting) parts.Add("interrupts casting");
@@ -716,16 +752,63 @@ public class EpisodicDisabilityTrait : TraitBehaviour
             DisabilityUtil.Tell(ctx, now ? startMessage : endMessage, now);
             if (now && startSound != null && ctx.Root != null)
                 startSound.Play(ctx.Root.gameObject);
+            // The first tic: right away when there is only the one, soon after when they keep coming.
+            ticking = now && tic != EpisodeTic.None;
+            nextTicAt = ticsPerMinute <= 0f ? Time.time : Time.time + UnityEngine.Random.Range(0.3f, 1.5f);
         }
-        bool perceived = (sight != null && sight.HasAny) || hearing < 0.999f;
+        if (now && ticking && Time.time >= nextTicAt)
+        {
+            DoTic(ctx, severity);
+            if (ticsPerMinute <= 0f)
+                ticking = false;
+            else
+                nextTicAt = Time.time + SenseMath.NextTic(ticsPerMinute * Mathf.Lerp(0.5f, 1f, Mathf.Clamp01(severity)), Random01);
+        }
+        bool perceived = (sight != null && sight.HasAny) || hearing < 0.999f || muffled > 0f || ringing > 0f;
         if (!perceived)
             return;
         if (effects == null)
             effects = DisabilityEffects.For(ctx.Root);
         if (effects == null)
             return;
+        float k = Mathf.Clamp01(severity);
         effects.SetSight(this, BodyPartSide.Center, sight, severity);
-        effects.SetHearing(this, Mathf.Lerp(1f, hearing, Mathf.Clamp01(severity)));
+        effects.SetHearing(this, Mathf.Lerp(1f, hearing, k), muffled * k, ringing * k, BodyPartSide.Center);
+    }
+
+    /// <summary>
+    /// One tic, on this copy of the character (every machine runs its own, at its own moments): the local player's view
+    /// jolts, everyone near hears it, and listeners - creatures, other players' hearing - learn where it came from.
+    /// </summary>
+    private void DoTic(TraitContext ctx, float severity)
+    {
+        CombatEntity e = ctx.Entity;
+        if (e == null || e.IsDead)
+            return;
+        if (DisabilityUtil.IsLocal(ctx))
+            SightScreen.Kick(tic, Mathf.Lerp(0.6f, 1f, Mathf.Clamp01(severity)));
+        if (ticSound != null && ctx.Root != null)
+            ticSound.Play(ctx.Root.gameObject);
+        if (ticNoise > 0f)
+            CombatEvents.EmitNoise(e.Position, ticNoise * Mathf.Lerp(0.6f, 1f, Mathf.Clamp01(severity)), e, 0.6f, NoiseKind.Voice);
+    }
+
+    private string TicText()
+    {
+        string what;
+        switch (tic)
+        {
+            case EpisodeTic.Hiccup: what = "hiccups"; break;
+            case EpisodeTic.Sneeze: what = "sneezes"; break;
+            case EpisodeTic.Cough: what = "coughs"; break;
+            case EpisodeTic.Stumble: what = "stumbles"; break;
+            case EpisodeTic.Retch: what = "retches"; break;
+            case EpisodeTic.Gasp: what = "gasps for air"; break;
+            default: return "";
+        }
+        string often = ticsPerMinute > 0f ? $" about {ticsPerMinute:0.#} times a minute" : " as it starts";
+        string heard = ticNoise > 0f ? $" (heard {ticNoise:0} m away)" : "";
+        return what + often + heard;
     }
 
     public override void OnRemoved(TraitContext ctx)
@@ -733,6 +816,7 @@ public class EpisodicDisabilityTrait : TraitBehaviour
         if (schedule != null && schedule.Active)
             EndNow(0f);
         runner?.Clear();
+        ticking = false;
         if (effects != null)
         {
             effects.ClearSight(this);
@@ -757,7 +841,8 @@ public class EpisodicDisabilityTrait : TraitBehaviour
             warnings.Add($"Episodes ({label}): the longest duration is shorter than the shortest.");
         if (timing.severity.y < timing.severity.x)
             warnings.Add($"Episodes ({label}): the highest severity is lower than the lowest.");
-        bool does = (effect != null && effect.Describe() != "no effect") || (sight != null && sight.HasAny) || hearing < 0.999f || outForAllOfIt || stunSeconds > 0f || interruptsCasting;
+        bool does = (effect != null && effect.Describe() != "no effect") || (sight != null && sight.HasAny) || hearing < 0.999f ||
+                    muffled > 0f || ringing > 0f || tic != EpisodeTic.None || outForAllOfIt || stunSeconds > 0f || interruptsCasting;
         if (!does)
             warnings.Add($"Episodes ({label}): an episode does nothing.");
     }

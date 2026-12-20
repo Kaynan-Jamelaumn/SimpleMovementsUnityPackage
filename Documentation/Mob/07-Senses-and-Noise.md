@@ -115,6 +115,9 @@ a blind hunter is prowling nearby - and stays unheard by standing still or crouc
 
 - Not shown: the player's own noises, its party and summons (*Hear Allies*), and anything in plain sight on screen
   (*Hide Seen Sources*).
+- The character's own ears and eyes count ([Player 19 §7](../Player/19-Sight-and-Hearing.md#7-hearing)): hearing
+  disabilities shorten how far noises are heard (half the volume, half the distance; a deaf character hears none),
+  with one ear deaf the arcs lean toward the ear that hears, and what blind eyes cannot see is never in plain sight.
 - *Combat Settings ▸ Noise ▸ What players hear*: on/off, the players' hearing multiplier, the colours.
 - The **Player Hearing** component is added to players automatically; add it yourself to change its ring size, how
   long arcs stay, or the player's own hearing. Its `Heard` event (and the static `AnyHeard`) gives every noise that

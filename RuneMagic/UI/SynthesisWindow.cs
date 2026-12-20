@@ -1,8 +1,8 @@
-using System;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace RuneMagic
@@ -22,6 +22,8 @@ namespace RuneMagic
     /// Opened from the Rune Soul window's Synthesis button, or by the input action named in Settings ▸ Synthesis Action
     /// ("Synthesis") of the Input Actions asset (no key is fixed in code). Pointer UI; Escape closes it. Only rune users can
     /// open it. Created automatically.
+    /// It looks like an enchanter's table (<see cref="RuneUI"/>): the steps as a row of numbered marks at the top, the step on
+    /// the left, and the formula so far written on a parchment note on the right.
     /// </summary>
     public class SynthesisWindow : MonoBehaviour, IGameplayPanel
     {
@@ -30,13 +32,16 @@ namespace RuneMagic
         private GlobalInputBinding toggle;
         private Canvas canvas;
         private CanvasGroup group;
+        private RuneWindow window;
         private SocialPanelHandle handle;
         private bool open;
 
-        private TextMeshProUGUI header, stepTitle, side, message;
-        private RectTransform modeBar, stepBar, content;
-        private Button backButton, nextButton;
-        private TextMeshProUGUI nextLabel;
+        private TextMeshProUGUI stepKicker, stepTitle, sideMaking, sideSoul;
+        private RuneMessage message;
+        private RectTransform modeBar, stepBar, content, sideRunes;
+        private RuneButton backButton, nextButton;
+        private readonly List<RuneButton> modeButtons = new List<RuneButton>();
+        private static readonly SynthesisMode[] Modes = { SynthesisMode.Spell, SynthesisMode.CompositeRune, SynthesisMode.RankAdvancement };
 
         // state
         private RuneSoul soul;
@@ -54,12 +59,17 @@ namespace RuneMagic
         private int seenReport, seenMessage;
         private float confirmUntil;
         private string note = "";
+        private bool builtOnce;
+        private SynthesisStep builtStep;
+        private string sideKey = "";
+        private readonly List<TextMeshProUGUI> sideEnergy = new List<TextMeshProUGUI>();
 
         // widgets of the step being shown (rebuilt with it)
         private readonly List<EnergyRow> energyRows = new List<EnergyRow>();
-        private TextMeshProUGUI reviewText, confirmWarning;
-        private Button confirmButton;
-        private TextMeshProUGUI confirmLabel;
+        private TextMeshProUGUI reviewText, confirmWarning, estimateLabel;
+        private GameObject estimateBlock;
+        private RectTransform estimateBand;
+        private RuneButton confirmButton;
 
         private sealed class EnergyRow
         {
@@ -91,6 +101,8 @@ namespace RuneMagic
 
         private static RuneCatalog Catalog => RuneMagicDatabase.Instance.Catalog;
 
+        private static RuneInk Ink => RuneUI.OnDark;
+
         private void OnEnable()
         {
             instance = this;
@@ -108,7 +120,9 @@ namespace RuneMagic
 
         private void OnDestroy()
         {
-            if (canvas != null) Destroy(canvas.gameObject);
+            if (canvas == null) return;
+            if (Application.isPlaying) Destroy(canvas.gameObject);
+            else DestroyImmediate(canvas.gameObject);
         }
 
         private void Update()
@@ -140,16 +154,19 @@ namespace RuneMagic
             open = true;
             canvas.gameObject.SetActive(true);
             SocialUI.Show(group, true);
+            window.Play();
             if (handle == null) handle = new SocialPanelHandle(this);
             handle.Open();
             seenReport = soul.LastReport.seq;
             seenMessage = soul.View.messageSeq;
             waiting = false;
             note = "";
+            message.Show("");
             env = MakeEnv();
             draft.Sanitize(env);
             if (step == SynthesisStep.Result) step = draft.FirstIncomplete(env); // a result is not kept across openings
             if (!draft.Steps(env).Contains(step)) step = draft.Steps(env)[0];
+            builtOnce = false;
             Refresh(true);
         }
 
@@ -226,9 +243,11 @@ namespace RuneMagic
         private void Apply()
         {
             RuneSoulView v = soul.View;
-            header.text = $"<b>Soul</b> {v.integrity:0.#} / {v.maxIntegrity:0.#} · {v.conditionName}" +
-                          (v.collapseLocked ? " <color=#ff7a6b>(collapsed)</color>" : "") +
-                          $"     <b>Slots</b> {v.usedSlots} / {v.capacity}";
+            string t = Ink.textHex;
+            window.Subtitle.text = $"Soul <color={t}>{v.integrity:0.#} / {v.maxIntegrity:0.#}</color>" +
+                                   (string.IsNullOrEmpty(v.conditionName) ? "" : " · " + v.conditionName) +
+                                   (v.collapseLocked ? " " + Ink.Bad("(collapsed)") : "") +
+                                   $"   ·   Slots <color={t}>{v.usedSlots} / {v.capacity}</color>";
             if (previewDirty)
             {
                 preview = draft.runes.Count > 0 ? soul.PreviewSynthesis(draft.BuildRequest(env)) : null;
@@ -243,8 +262,8 @@ namespace RuneMagic
 
         private void UpdateModes()
         {
-            for (int i = 0; i < modeButtons.Count; i++)
-                modeButtons[i].GetComponent<Image>().color = i == (int)draft.mode ? new Color(0.35f, 0.6f, 1f, 0.55f) : InventoryUIFactory.ButtonColor;
+            for (int i = 0; i < modeButtons.Count && i < Modes.Length; i++)
+                modeButtons[i].Chosen = Modes[i] == draft.mode;
         }
 
         private void MarkChanged()
@@ -293,7 +312,7 @@ namespace RuneMagic
             if (!CanNext(out string why))
             {
                 note = why;
-                message.text = why;
+                message.Show(why, RuneMessage.Tone.Warn);
                 return;
             }
             GoTo(draft.Next(env, step));
@@ -329,35 +348,76 @@ namespace RuneMagic
             {
                 bool can = CanNext(out string why);
                 nextButton.interactable = can;
-                nextLabel.text = step == SynthesisStep.Review ? "Continue" : "Next";
-                message.text = note.Length > 0 ? note : can ? "" : why;
+                nextButton.Text = step == SynthesisStep.Review ? "Continue" : "Next";
+                if (note.Length > 0) message.Show(note, RuneMessage.Tone.Warn);
+                else message.Show(can ? "" : why);
             }
-            else message.text = note;
+            else message.Show(note, RuneMessage.Tone.Warn);
         }
 
+        /// <summary>The steps as a row of numbered marks joined by lines: done, the current one, the ones to come.</summary>
         private void UpdateStepBar()
         {
             List<SynthesisStep> steps = draft.Steps(env);
             var key = new StringBuilder();
             foreach (SynthesisStep s in steps) key.Append((int)s).Append(s == step ? '*' : CanGo(s) ? '+' : '-');
             key.Append(waiting ? 'w' : 'n');
-            if (key.ToString() == stepBarKey) return;
-            stepBarKey = key.ToString();
-            SocialUI.Clear(stepBar);
-            for (int i = 0; i < steps.Count; i++)
+            if (key.ToString() != stepBarKey)
             {
-                SynthesisStep s = steps[i];
-                SynthesisStep captured = s;
-                Button b = InventoryUIFactory.Button("Step", stepBar, $"{i + 1} {StepName(s)}", () => GoTo(captured));
-                bool current = s == step;
-                b.interactable = !current && CanGo(s);
-                b.GetComponent<Image>().color = current ? new Color(0.35f, 0.6f, 1f, 0.55f) : InventoryUIFactory.ButtonColor;
-                TextMeshProUGUI t = b.GetComponentInChildren<TextMeshProUGUI>();
-                t.fontSize = 14f;
-                t.color = current ? Color.white : b.interactable ? InventoryUIFactory.TextColor : InventoryUIFactory.MutedColor;
+                stepBarKey = key.ToString();
+                SocialUI.Clear(stepBar);
+                int current = steps.IndexOf(step);
+                for (int i = 0; i < steps.Count; i++)
+                {
+                    SynthesisStep s = steps[i];
+                    SynthesisStep captured = s;
+                    if (i > 0)
+                    {
+                        Image link = RuneUI.Img("Link", stepBar, null, i <= current ? RuneUI.A(RuneUI.Accent, 0.55f) : RuneUI.A(RuneUI.Line, 0.16f));
+                        LayoutElement le = InventoryUIFactory.Size(link, 8f, 2f, 1f);
+                        le.minWidth = 6f;
+                    }
+                    bool isCurrent = s == step;
+                    StepMark(stepBar, i + 1, StepName(s), isCurrent, i < current, !isCurrent && CanGo(s), () => GoTo(captured));
+                }
             }
             bool early = step == SynthesisStep.Intention || step == SynthesisStep.Effect || step == SynthesisStep.Runes;
             modeBar.gameObject.SetActive(early && !waiting);
+        }
+
+        private static void StepMark(Transform parent, int number, string name, bool current, bool done, bool reachable, UnityAction onClick)
+        {
+            RuneButton b = RuneUI.Row(parent, 34f, onClick, false, 8f);
+            b.kind = RuneButtonKind.Quiet; // a mark, not a card: it lights up only under the pointer
+            b.Refresh();
+            b.interactable = reachable;
+            b.name = "Step " + name;
+            HorizontalLayoutGroup h = b.face.GetComponent<HorizontalLayoutGroup>();
+            h.padding = new RectOffset(5, 10, 0, 0);
+            h.childAlignment = TextAnchor.MiddleLeft;
+
+            Color ring = current ? RuneUI.Accent : done ? RuneUI.A(RuneUI.Accent, 0.7f) : RuneUI.A(RuneUI.Line, reachable ? 0.5f : 0.18f);
+            Image circle = RuneUI.Rounded("Mark", b.face, current ? RuneUI.Accent : done ? RuneUI.A(RuneUI.Accent, 0.16f) : RuneUI.A(RuneUI.Sunken, 0.9f), 12);
+            InventoryUIFactory.Size(circle, 24f, 24f, 0f);
+            RuneUI.OutlineOver(circle.transform, ring, 12, 1.5f);
+            if (done && !current)
+            {
+                Image check = RuneUI.Img("Check", circle.transform, RuneUIArt.Icon(RuneIcon.Check), RuneUI.Accent);
+                InventoryUIFactory.Stretch(check.rectTransform, 5f, 5f);
+            }
+            else
+            {
+                TextMeshProUGUI n = RuneUI.Label(circle.transform, number.ToString(), 13f,
+                    current ? RuneUI.C(RuneArtPixels.Tokens.PrimaryLabel) : reachable ? RuneUI.Text : RuneUI.Faint, FontStyles.Bold, TextAlignmentOptions.Center);
+                InventoryUIFactory.Stretch(n.rectTransform);
+            }
+            TextMeshProUGUI label = RuneUI.Label(b.face, name, 14.5f, current ? RuneUI.Accent : done || reachable ? RuneUI.Text : RuneUI.Faint,
+                current ? FontStyles.Bold : FontStyles.Normal);
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            float w = Mathf.Ceil(label.GetPreferredValues(name).x) + 2f;
+            InventoryUIFactory.Size(label, w, 20f, 0f);
+            LayoutElement le = InventoryUIFactory.Size(b, 5f + 24f + 8f + w + 10f, 34f, 0f);
+            le.minHeight = 34f;
         }
 
         private static string StepName(SynthesisStep s)
@@ -376,38 +436,83 @@ namespace RuneMagic
             }
         }
 
-        // ------------------------------------------------------------------ the side panel: the formula so far
+        private static RuneIcon ModeIcon(SynthesisMode m) =>
+            m == SynthesisMode.Spell ? RuneIcon.Sparkle : m == SynthesisMode.CompositeRune ? RuneIcon.Diamond : RuneIcon.ChevronUp;
+
+        // ------------------------------------------------------------------ the side note: the formula so far
         private void UpdateSide()
         {
             RuneCatalog c = Catalog;
+            RuneInk ink = RuneUI.OnPaper;
+            bool pure = draft.IsPure(env);
             var sb = new StringBuilder();
-            sb.Append($"<b>Making:</b> {SynthesisDraft.ModeName(draft.mode)}\n");
-            if (!draft.IsPure(env))
+            RuneUI.Fact(sb, ink, "Making", "<b>" + SynthesisDraft.ModeName(draft.mode) + "</b>");
+            if (!pure)
             {
                 IntentionDef intention = c.Intention(draft.intentionId);
                 DesiredEffectDef effect = c.Effect(draft.effectId);
-                sb.Append($"<b>Purpose:</b> {(intention != null ? intention.Name : "<color=#8a8f99>not chosen</color>")}\n");
-                sb.Append($"<b>Effect:</b> {(effect != null ? effect.Name : "<color=#8a8f99>not chosen</color>")}\n");
+                RuneUI.Fact(sb, ink, "Purpose", intention != null ? intention.Name : ink.Faint("not chosen"));
+                RuneUI.Fact(sb, ink, "Effect", effect != null ? effect.Name : ink.Faint("not chosen"));
             }
-            else sb.Append("<color=#9aa4b5>Seven runes of one kind need no formula.</color>\n");
-            sb.Append("\n<b>Runes, in order</b>\n");
-            if (draft.runes.Count == 0) sb.Append("<color=#8a8f99>none yet</color>\n");
-            for (int i = 0; i < draft.runes.Count; i++)
+            else sb.Append(ink.Muted("Seven runes of one kind need no formula.")).Append('\n');
+            RuneUI.Section(sb, ink, "Runes, in order");
+            if (draft.runes.Count == 0) sb.Append(ink.Faint("none yet"));
+            sideMaking.text = sb.ToString().TrimEnd('\n');
+
+            // The runes, one line each with its sigil; rebuilt only when the formula changes (energies are updated in place).
+            var key = new StringBuilder();
+            key.Append(pure ? 'p' : 'f').Append(shownRunes).Append('|');
+            foreach (DraftRune d in draft.runes) key.Append(d.runeInstanceId).Append(':').Append(d.conceptId).Append('|');
+            if (key.ToString() != sideKey)
             {
-                DraftRune d = draft.runes[i];
-                RuneInstance r = env.s.Rune(d.runeInstanceId);
-                string concept = "";
-                if (!draft.IsPure(env) && !string.IsNullOrEmpty(d.conceptId))
+                sideKey = key.ToString();
+                SocialUI.Clear(sideRunes);
+                sideEnergy.Clear();
+                for (int i = 0; i < draft.runes.Count; i++)
                 {
-                    ConceptChoice k = draft.Concepts(env, d.runeInstanceId).Find(x => x.id == d.conceptId);
-                    concept = k != null ? " — " + k.name : "";
+                    DraftRune d = draft.runes[i];
+                    RuneInstance r = env.s.Rune(d.runeInstanceId);
+                    RectTransform row = UITheme.Row("Rune " + (i + 1), sideRunes, 40f, 8f);
+                    row.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+                    TextMeshProUGUI n = RuneUI.Label(row, (i + 1).ToString(), 14f, RuneUI.Gilded, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+                    InventoryUIFactory.Size(n, 16f, 20f, 0f);
+                    if (r != null) RuneUI.Sigil(row, 26f, true).Show(r.runeId, RuneUI.Readable(ColorOf(r), true), 0.2f);
+                    RectTransform text = UITheme.Column("Text", row, 0, 0f);
+                    InventoryUIFactory.Size(text, -1f, 38f, 1f);
+                    text.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+                    TextMeshProUGUI name = RuneUI.Label(text, r != null ? RuneRules.DisplayName(c, r) : "?", 14.5f, RuneUI.Ink, FontStyles.Bold);
+                    name.textWrappingMode = TextWrappingModes.NoWrap;
+                    name.overflowMode = TextOverflowModes.Ellipsis;
+                    InventoryUIFactory.Size(name, -1f, 19f, 1f);
+                    string concept = ConceptName(d);
+                    if (concept.Length > 0)
+                    {
+                        TextMeshProUGUI cn = RuneUI.Label(text, concept, 12.5f, RuneUI.InkMuted, FontStyles.Italic);
+                        cn.textWrappingMode = TextWrappingModes.NoWrap;
+                        cn.overflowMode = TextOverflowModes.Ellipsis;
+                        InventoryUIFactory.Size(cn, -1f, 16f, 1f);
+                    }
+                    TextMeshProUGUI e = RuneUI.Label(row, "", 14f, ink.energy, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+                    InventoryUIFactory.Size(e, 52f, 20f, 0f);
+                    sideEnergy.Add(e);
                 }
-                sb.Append($"{i + 1}. {(r != null ? RuneRules.DisplayName(c, r) : "?")}{concept}  <color=#ffd34d>{d.energy:N0}</color>\n");
             }
-            sb.Append("\n<color=#9aa4b5>");
-            foreach (string line in SynthesisDraft.SoulRequirementLines(env)) sb.Append(line).Append('\n');
-            sb.Append("</color>");
-            side.text = sb.ToString();
+            for (int i = 0; i < sideEnergy.Count && i < draft.runes.Count; i++)
+                sideEnergy[i].text = $"{draft.runes[i].energy:N0}";
+
+            var soulLines = new StringBuilder();
+            foreach (string line in SynthesisDraft.SoulRequirementLines(env)) soulLines.Append(line).Append('\n');
+            sideSoul.text = soulLines.ToString().TrimEnd('\n');
+        }
+
+        private Color ColorOf(RuneInstance r) => RuneUI.RuneColor(Catalog, r.runeId, r.IsComposite ? r.composite.alignments : null);
+
+        /// <summary>The name of the concept chosen for a rune of the formula ("" when none or a pure advancement).</summary>
+        private string ConceptName(DraftRune d)
+        {
+            if (draft.IsPure(env) || string.IsNullOrEmpty(d.conceptId)) return "";
+            ConceptChoice k = draft.Concepts(env, d.runeInstanceId).Find(x => x.id == d.conceptId);
+            return k != null ? k.name : "";
         }
 
         // ------------------------------------------------------------------ building a step
@@ -415,9 +520,13 @@ namespace RuneMagic
         {
             SocialUI.Clear(content);
             energyRows.Clear();
-            reviewText = confirmWarning = null;
+            reviewText = confirmWarning = estimateLabel = null;
+            estimateBlock = null;
+            estimateBand = null;
             confirmButton = null;
-            confirmLabel = null;
+            int number = draft.Steps(env).IndexOf(step) + 1;
+            int count = draft.Steps(env).Count;
+            stepKicker.text = $"Step {number} of {count}";
             stepTitle.text = StepHeading(step);
             switch (step)
             {
@@ -431,233 +540,398 @@ namespace RuneMagic
                 case SynthesisStep.Confirm: BuildConfirm(); break;
                 default: BuildResult(); break;
             }
+            // A new step starts at its top; the same step rebuilt (a choice made) keeps its place in the list.
+            if (!builtOnce || builtStep != step)
+            {
+                content.anchoredPosition = Vector2.zero;
+                builtOnce = true;
+                builtStep = step;
+            }
             stepBarKey = "";
         }
 
-        private string StepHeading(SynthesisStep s)
+        private static string StepHeading(SynthesisStep s)
         {
-            int number = draft.Steps(env).IndexOf(s) + 1;
             switch (s)
             {
-                case SynthesisStep.Intention: return $"{number}. What are you trying to accomplish?";
-                case SynthesisStep.Effect: return $"{number}. What exactly should the magic do?";
-                case SynthesisStep.Runes: return $"{number}. Choose the runes";
-                case SynthesisStep.Concepts: return $"{number}. Choose a concept from each rune";
-                case SynthesisStep.Order: return $"{number}. Arrange the order";
-                case SynthesisStep.Energy: return $"{number}. How much energy does each rune give?";
-                case SynthesisStep.Review: return $"{number}. Review";
-                case SynthesisStep.Confirm: return $"{number}. Confirm";
-                default: return $"{number}. Result";
+                case SynthesisStep.Intention: return "What are you trying to accomplish?";
+                case SynthesisStep.Effect: return "What exactly should the magic do?";
+                case SynthesisStep.Runes: return "Choose the runes";
+                case SynthesisStep.Concepts: return "Choose a concept from each rune";
+                case SynthesisStep.Order: return "Arrange the order";
+                case SynthesisStep.Energy: return "How much energy does each rune give?";
+                case SynthesisStep.Review: return "Review";
+                case SynthesisStep.Confirm: return "Confirm";
+                default: return "Result";
             }
         }
 
-        private void Para(string text, Color? color = null, float size = 16f, FontStyles style = FontStyles.Normal)
-        {
-            TextMeshProUGUI t = InventoryUIFactory.Text("Text", content, text, size, color ?? InventoryUIFactory.TextColor, TextAlignmentOptions.Left, style);
-            t.richText = true;
-        }
-
-        private Button Choice(string label, bool selected, bool enabled, Action onClick, float height = 40f)
-        {
-            Button b = InventoryUIFactory.Button("Choice", content, "", () => onClick());
-            TextMeshProUGUI t = b.GetComponentInChildren<TextMeshProUGUI>();
-            t.richText = true;
-            t.alignment = TextAlignmentOptions.MidlineLeft;
-            t.margin = new Vector4(10f, 0f, 6f, 0f);
-            t.text = label;
-            InventoryUIFactory.Size(b, -1f, height, 1f);
-            b.interactable = enabled;
-            if (selected) b.GetComponent<Image>().color = new Color(0.35f, 0.6f, 1f, 0.35f);
-            return b;
-        }
+        private void Intro(string text) => RuneUI.Paragraph(content, text, 15.5f, RuneUI.Muted);
 
         private static string Clip(string s, int max) => string.IsNullOrEmpty(s) ? "" : s.Length <= max ? s : s.Substring(0, max - 1).TrimEnd() + "…";
 
+        /// <summary>
+        /// A choice of a list: a card with a round mark (filled when chosen), a name with a line or two under it, and an
+        /// optional tag at the end.
+        /// </summary>
+        private RuneButton ChoiceRow(Transform parent, string title, string detail, bool chosen, bool enabled, UnityAction onClick, float height = 68f)
+        {
+            RuneButton b = RuneUI.Row(parent, height, onClick, false, 12f);
+            b.Chosen = chosen;
+            b.interactable = enabled;
+            Radio(b.face, chosen, enabled);
+            RectTransform text = UITheme.Column("Text", b.face, 0, 2f);
+            InventoryUIFactory.Size(text, -1f, height - 12f, 1f);
+            text.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            TextMeshProUGUI t = RuneUI.Label(text, title, 16.5f, enabled ? RuneUI.Text : RuneUI.Faint, FontStyles.Bold);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Ellipsis;
+            InventoryUIFactory.Size(t, -1f, 21f, 1f);
+            if (!string.IsNullOrEmpty(detail))
+            {
+                bool twoLines = height >= 64f;
+                TextMeshProUGUI d = RuneUI.Label(text, detail, 13.5f, RuneUI.Muted, FontStyles.Normal, TextAlignmentOptions.TopLeft);
+                d.textWrappingMode = twoLines ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+                d.overflowMode = TextOverflowModes.Ellipsis;
+                InventoryUIFactory.Size(d, -1f, twoLines ? 34f : 18f, 1f);
+            }
+            return b;
+        }
+
+        /// <summary>A round mark: a ring, with a dot in it when chosen.</summary>
+        private static void Radio(Transform parent, bool on, bool enabled)
+        {
+            RectTransform box = InventoryUIFactory.Rect("Mark", parent);
+            InventoryUIFactory.Size(box, 20f, 20f, 0f);
+            Image ring = RuneUI.Img("Ring", box, RuneUIArt.Outline(8, 1.6f), on ? RuneUI.Accent : RuneUI.A(RuneUI.Line, enabled ? 0.5f : 0.2f), Image.Type.Sliced);
+            InventoryUIFactory.Stretch(ring.rectTransform);
+            if (!on) return;
+            Image dot = RuneUI.Rounded("Dot", box, RuneUI.Accent, 5);
+            UITheme.Place(dot.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-5f, -5f), new Vector2(5f, 5f));
+        }
+
+        /// <summary>A square mark: a box, with a check in it when chosen (runes are picked several at a time).</summary>
+        private static void CheckMark(Transform parent, bool on, bool enabled)
+        {
+            Image box = RuneUI.Rounded("Mark", parent, on ? RuneUI.A(RuneUI.Accent, 0.18f) : RuneUI.A(RuneUI.Sunken, 0.9f), 6);
+            InventoryUIFactory.Size(box, 22f, 22f, 0f);
+            RuneUI.OutlineOver(box.transform, on ? RuneUI.Accent : RuneUI.A(RuneUI.Line, enabled ? 0.45f : 0.18f), 6, 1.5f);
+            if (!on) return;
+            Image check = RuneUI.Img("Check", box.transform, RuneUIArt.Icon(RuneIcon.Check), RuneUI.Accent);
+            InventoryUIFactory.Stretch(check.rectTransform, 3f, 3f);
+        }
+
+        /// <summary>A rune's place in the formula: its number in a small gold circle.</summary>
+        private static void Badge(Transform parent, int number)
+        {
+            Image circle = RuneUI.Rounded("Badge", parent, RuneUI.A(RuneUI.Accent, 0.14f), 11);
+            InventoryUIFactory.Size(circle, 22f, 22f, 0f);
+            RuneUI.OutlineOver(circle.transform, RuneUI.A(RuneUI.Accent, 0.55f), 11, 1.2f);
+            TextMeshProUGUI n = RuneUI.Label(circle.transform, number.ToString(), 12.5f, RuneUI.Accent, FontStyles.Bold, TextAlignmentOptions.Center);
+            InventoryUIFactory.Stretch(n.rectTransform);
+        }
+
+        /// <summary>A soft, tinted note across the list (how many runes, a hint).</summary>
+        private void Callout(string text, Color color, RuneIcon icon)
+        {
+            Image bg = RuneUI.Rounded("Callout", content, RuneUI.A(color, 0.08f), RuneUI.RadiusButton);
+            RuneUI.OutlineOver(bg.transform, RuneUI.A(color, 0.3f), RuneUI.RadiusButton, 1.2f);
+            HorizontalLayoutGroup h = InventoryUIFactory.Horizontal(bg.gameObject, 10f);
+            h.padding = new RectOffset(12, 14, 8, 8);
+            h.childForceExpandHeight = false;
+            RuneUI.Icon(bg.transform, icon, color, 16f);
+            TextMeshProUGUI t = RuneUI.Paragraph(bg.transform, text, 15f, color);
+            t.lineSpacing = 2f;
+            InventoryUIFactory.Size(t, 10f, -1f, 1f); // takes the free width and wraps in it
+        }
+
         private void BuildIntention()
         {
-            Para("The purpose decides which results make sense. Choose one.", InventoryUIFactory.MutedColor, 15f);
+            Intro("The purpose decides which results make sense. Choose one.");
             foreach (IntentionDef it in SynthesisDraft.Intentions(env.c))
             {
                 IntentionDef captured = it;
-                Choice($"<b>{it.Name}</b>\n<size=80%><color=#9aa4b5>{Clip(it.description, 110)}</color></size>", draft.intentionId == it.id, true, () =>
+                RuneButton b = ChoiceRow(content, it.Name, Clip(it.description, 150), draft.intentionId == it.id, true, () =>
                 {
                     draft.intentionId = captured.id;
                     if (!string.IsNullOrEmpty(draft.effectId) && env.c.IntentionSupport(captured.id, draft.effectId) <= 0f) draft.effectId = "";
                     Rebuild();
                     MarkChanged();
-                }, 54f);
+                });
+                b.name = "Purpose " + it.id;
             }
         }
 
         private void BuildEffect()
         {
-            Choice(onlySupported ? "Showing only the effects this purpose supports (click to show all)" : "Showing every effect (click to show only supported ones)",
-                false, true, () => { onlySupported = !onlySupported; Rebuild(); MarkChanged(); }, 30f);
+            RuneUI.Toggle(content, "Show only the effects this purpose supports", onlySupported, x =>
+            {
+                onlySupported = x;
+                Rebuild();
+                MarkChanged();
+            });
             EffectCategory? last = null;
             foreach (EffectChoice ch in draft.Effects(env, onlySupported))
             {
                 if (last != ch.def.category)
                 {
                     last = ch.def.category;
-                    Para(SynthesisDraft.CategoryName(ch.def.category), new Color(1f, 0.9f, 0.6f), 16f, FontStyles.Bold);
+                    RuneUI.Header(content, SynthesisDraft.CategoryName(ch.def.category), false, 30f);
                 }
                 EffectChoice captured = ch;
-                string tag = ch.available ? $" <size=80%><color={(ch.support >= 0.999f ? "#7bd88f" : ch.support > 0f ? "#ffd34d" : "#ff7a6b")}>{ch.SupportLabel}</color></size>"
-                    : $" <size=80%><color=#ff7a6b>{ch.reason}</color></size>";
-                Choice($"<b>{ch.def.Name}</b>{tag}\n<size=80%><color=#9aa4b5>{Clip(ch.def.description, 110)}</color></size>", draft.effectId == ch.def.id, ch.available, () =>
+                string detail = ch.available ? Clip(ch.def.description, 150) : Ink.Bad(ch.reason);
+                RuneButton b = ChoiceRow(content, ch.def.Name, detail, draft.effectId == ch.def.id, ch.available, () =>
                 {
                     draft.effectId = captured.def.id;
                     Rebuild();
                     MarkChanged();
-                }, 54f);
+                });
+                b.name = "Effect " + ch.def.id;
+                if (ch.available)
+                    RuneUI.Chip(b.face, ch.SupportLabel, ch.support >= 0.999f ? RuneUI.Good : ch.support > 0f ? RuneUI.Energy : RuneUI.Bad);
             }
         }
 
         private void BuildRunes()
         {
-            Para(draft.CountText(env) + $"  Chosen: {draft.runes.Count}.", new Color(1f, 0.9f, 0.6f), 15f);
+            Callout(draft.CountText(env) + $"  Chosen: {draft.runes.Count}.", RuneUI.Accent, RuneIcon.Sparkle);
             List<RuneChoice> choices = draft.RuneChoices(env);
             if (choices.Count == 0)
-                Para("You have no runes. Defeat monsters to find runes and absorb them in the Rune Soul window.", InventoryUIFactory.MutedColor, 15f, FontStyles.Italic);
+                RuneUI.Empty(content, RuneIcon.Soul, "You have no runes.", false, "Defeat monsters to find runes and absorb them in the Rune Soul window.");
+            RuneCatalog c = env.c;
             foreach (RuneChoice ch in choices)
             {
                 RuneChoice captured = ch;
-                string concepts = ch.composite ? "essence" : $"{ch.knownConcepts}/{ch.totalConcepts} concepts known";
-                string anchors = ch.anchors.Count > 0 ? $" · anchors {string.Join(", ", ch.anchors)}" : "";
-                string line2 = ch.usable ? $"R{ch.rank} · Q{ch.quality:0} · energy {ch.energy:N0}/{ch.maxEnergy:N0} · {concepts}{anchors}"
-                    : $"<color=#ff7a6b>{ch.reason}</color>";
-                Choice($"{(ch.chosen ? "<color=#7bd88f>✔</color> " : "")}<b>{ch.name}</b>\n<size=80%><color=#9aa4b5>{line2}</color></size>", ch.chosen, ch.usable || ch.chosen, () =>
+                bool enabled = ch.usable || ch.chosen;
+                RuneButton b = RuneUI.Row(content, 64f, () =>
                 {
                     if (captured.chosen) draft.Remove(draft.IndexOf(captured.instanceId));
-                    else if (!draft.Add(env, captured.instanceId, out string why)) { note = why; message.text = why; return; }
+                    else if (!draft.Add(env, captured.instanceId, out string why))
+                    {
+                        note = why;
+                        message.Show(why, RuneMessage.Tone.Warn);
+                        return;
+                    }
                     note = "";
                     Rebuild();
                     MarkChanged();
-                }, 54f);
+                }, false, 12f);
+                b.Chosen = ch.chosen;
+                b.interactable = enabled;
+                b.name = "Rune " + ch.name;
+                CheckMark(b.face, ch.chosen, enabled);
+                RuneInstance r = env.s.Rune(ch.instanceId);
+                if (r != null)
+                {
+                    Color tint = RuneUI.Readable(RuneUI.RuneColor(c, r.runeId, r.IsComposite ? r.composite.alignments : null), false, false, true);
+                    RuneUI.Sigil(b.face, 38f, true).Show(r.runeId, RuneUI.A(tint, enabled ? 1f : 0.5f), ch.chosen ? 0.6f : 0.3f);
+                }
+                RectTransform text = UITheme.Column("Text", b.face, 0, 2f);
+                InventoryUIFactory.Size(text, -1f, 50f, 1f);
+                text.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+                TextMeshProUGUI name = RuneUI.Label(text, ch.name, 16.5f, enabled ? RuneUI.Text : RuneUI.Faint, FontStyles.Bold);
+                name.textWrappingMode = TextWrappingModes.NoWrap;
+                name.overflowMode = TextOverflowModes.Ellipsis;
+                InventoryUIFactory.Size(name, -1f, 21f, 1f);
+                string concepts = ch.composite ? "essence" : $"{ch.knownConcepts}/{ch.totalConcepts} concepts known";
+                string anchors = ch.anchors.Count > 0 ? $" · anchors {string.Join(", ", ch.anchors)}" : "";
+                string line2 = ch.usable ? $"R{ch.rank} · Q{ch.quality:0} · energy {ch.energy:N0}/{ch.maxEnergy:N0} · {concepts}{anchors}" : Ink.Bad(ch.reason);
+                TextMeshProUGUI info = RuneUI.Label(text, line2, 13.5f, RuneUI.Muted);
+                info.textWrappingMode = TextWrappingModes.NoWrap;
+                info.overflowMode = TextOverflowModes.Ellipsis;
+                InventoryUIFactory.Size(info, -1f, 18f, 1f);
             }
         }
 
         private void BuildConcepts()
         {
-            if (draft.IsPure(env)) { Para("No concepts to choose: seven runes of one kind only need energy.", InventoryUIFactory.MutedColor); return; }
-            Para("Each rune contributes one concept you have discovered. The concept, not only the rune, decides what it does.", InventoryUIFactory.MutedColor, 15f);
+            if (draft.IsPure(env))
+            {
+                RuneUI.Empty(content, RuneIcon.Sparkle, "No concepts to choose: seven runes of one kind only need energy.");
+                return;
+            }
+            Intro("Each rune contributes one concept you have discovered. The concept, not only the rune, decides what it does.");
             for (int i = 0; i < draft.runes.Count; i++)
             {
                 int index = i;
                 DraftRune d = draft.runes[i];
                 RuneInstance r = env.s.Rune(d.runeInstanceId);
-                Para($"{i + 1}. <b>{(r != null ? RuneRules.DisplayName(env.c, r) : "?")}</b> <size=80%><color=#9aa4b5>R{(r != null ? r.rank : 0)}</color></size>", Color.white, 16f);
+                RuneHeading(i, r, "");
                 List<ConceptChoice> options = draft.Concepts(env, d.runeInstanceId);
                 if (options.Count == 0)
-                    Para("You have not discovered any concept of this rune yet. Find knowledge sources in dungeons.", new Color(1f, 0.55f, 0.5f), 14f, FontStyles.Italic);
+                    RuneUI.Paragraph(content, "You have not discovered any concept of this rune yet. Find knowledge sources in dungeons.", 14.5f, RuneUI.Bad,
+                        FontStyles.Italic);
                 foreach (ConceptChoice k in options)
                 {
                     ConceptChoice captured = k;
-                    string desc = k.usable ? Clip(k.description, 120) : $"<color=#ff7a6b>{k.reason}</color>";
-                    Choice($"<b>{k.name}</b>\n<size=80%><color=#9aa4b5>{desc}</color></size>", d.conceptId == k.id, k.usable, () =>
+                    string desc = k.usable ? Clip(k.description, 150) : Ink.Bad(k.reason);
+                    RuneButton b = ChoiceRow(content, k.name, desc, d.conceptId == k.id, k.usable, () =>
                     {
                         draft.SetConcept(env, index, captured.id);
                         Rebuild();
                         MarkChanged();
-                    }, 50f);
+                    }, 64f);
+                    b.name = "Concept " + k.id;
                 }
             }
         }
 
+        /// <summary>A rune of the formula as a heading: its number, its sigil, its name and rank, and what follows.</summary>
+        private void RuneHeading(int index, RuneInstance r, string extra)
+        {
+            RectTransform row = UITheme.Row("Rune " + (index + 1), content, 38f, 10f);
+            HorizontalLayoutGroup h = row.GetComponent<HorizontalLayoutGroup>();
+            h.childForceExpandHeight = false;
+            h.padding = new RectOffset(2, 2, 8, 0);
+            Badge(row, index + 1);
+            if (r != null) RuneUI.Sigil(row, 28f, true).Show(r.runeId, RuneUI.Readable(ColorOf(r), false), 0.4f);
+            TextMeshProUGUI t = RuneUI.Label(row, $"<b>{(r != null ? RuneRules.DisplayName(env.c, r) : "?")}</b>  {Ink.Muted($"R{(r != null ? r.rank : 0)}")}{extra}",
+                17f, RuneUI.Text);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Ellipsis;
+            InventoryUIFactory.Size(t, -1f, 24f, 1f);
+        }
+
         private void BuildOrder()
         {
-            Para("The runes act one after another, first to last. The right sequence is part of your research: swapping runes changes the outcome.", InventoryUIFactory.MutedColor, 15f);
+            Intro("The runes act one after another, first to last. The right sequence is part of your research: swapping runes changes the outcome.");
             for (int i = 0; i < draft.runes.Count; i++)
             {
                 int index = i;
                 DraftRune d = draft.runes[i];
                 RuneInstance r = env.s.Rune(d.runeInstanceId);
-                string concept = "";
-                if (!draft.IsPure(env) && !string.IsNullOrEmpty(d.conceptId))
+                RectTransform row = RuneUI.Tile(content, 56f, false, 12f);
+                row.name = "Order Row";
+                Badge(row, i + 1);
+                if (r != null) RuneUI.Sigil(row, 32f, true).Show(r.runeId, RuneUI.Readable(ColorOf(r), false), 0.35f);
+                RectTransform text = UITheme.Column("Text", row, 0, 1f);
+                InventoryUIFactory.Size(text, -1f, 44f, 1f);
+                text.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+                TextMeshProUGUI name = RuneUI.Label(text, r != null ? RuneRules.DisplayName(env.c, r) : "?", 16.5f, RuneUI.Text, FontStyles.Bold);
+                name.textWrappingMode = TextWrappingModes.NoWrap;
+                name.overflowMode = TextOverflowModes.Ellipsis;
+                InventoryUIFactory.Size(name, -1f, 21f, 1f);
+                string concept = ConceptName(d);
+                if (concept.Length > 0)
                 {
-                    ConceptChoice k = draft.Concepts(env, d.runeInstanceId).Find(x => x.id == d.conceptId);
-                    concept = k != null ? $" <size=80%><color=#9aa4b5>— {k.name}</color></size>" : "";
+                    TextMeshProUGUI cn = RuneUI.Label(text, concept, 13.5f, RuneUI.Muted, FontStyles.Italic);
+                    cn.textWrappingMode = TextWrappingModes.NoWrap;
+                    cn.overflowMode = TextOverflowModes.Ellipsis;
+                    InventoryUIFactory.Size(cn, -1f, 18f, 1f);
                 }
-                RectTransform row = InventoryUIFactory.Rect("Order Row", content);
-                InventoryUIFactory.Horizontal(row.gameObject, 6f);
-                InventoryUIFactory.Size(row, -1f, 36f, 1f);
-                TextMeshProUGUI t = InventoryUIFactory.Text("Name", row, $"{i + 1}. <b>{(r != null ? RuneRules.DisplayName(env.c, r) : "?")}</b>{concept}", 16f,
-                    InventoryUIFactory.TextColor, TextAlignmentOptions.MidlineLeft);
-                t.richText = true;
-                InventoryUIFactory.Size(t, -1f, 36f, 1f);
-                Button up = InventoryUIFactory.Button("Up", row, "▲", () => { draft.Move(index, -1); Rebuild(); MarkChanged(); }, 40f);
+                RuneButton up = RuneUI.IconButton(row, RuneIcon.ChevronUp, () => { draft.Move(index, -1); Rebuild(); MarkChanged(); }, false, 34f,
+                    RuneButtonKind.Secondary);
+                up.name = "Up";
                 up.interactable = i > 0;
-                Button down = InventoryUIFactory.Button("Down", row, "▼", () => { draft.Move(index, 1); Rebuild(); MarkChanged(); }, 40f);
+                RuneButton down = RuneUI.IconButton(row, RuneIcon.ChevronDown, () => { draft.Move(index, 1); Rebuild(); MarkChanged(); }, false, 34f,
+                    RuneButtonKind.Secondary);
+                down.name = "Down";
                 down.interactable = i < draft.runes.Count - 1;
             }
         }
 
         private void BuildEnergy()
         {
-            Para("Runes need not be fully charged. Giving more is not always better: too little cannot work, too much makes a rune overpower the others.",
-                InventoryUIFactory.MutedColor, 15f);
+            Intro("Runes need not be fully charged. Giving more is not always better: too little cannot work, too much makes a rune overpower the others.");
             for (int i = 0; i < draft.runes.Count; i++)
             {
                 int index = i;
                 DraftRune d = draft.runes[i];
                 RuneInstance r = env.s.Rune(d.runeInstanceId);
                 float held = r != null ? r.energy : 0f;
-                string concept = "";
-                if (!draft.IsPure(env) && !string.IsNullOrEmpty(d.conceptId))
-                {
-                    ConceptChoice k = draft.Concepts(env, d.runeInstanceId).Find(x => x.id == d.conceptId);
-                    concept = k != null ? $" <size=80%><color=#9aa4b5>— {k.name}</color></size>" : "";
-                }
-                Para($"{i + 1}. <b>{(r != null ? RuneRules.DisplayName(env.c, r) : "?")}</b>{concept} <size=80%><color=#9aa4b5>holds {held:N0}</color></size>", Color.white, 16f);
-                RectTransform row = InventoryUIFactory.Rect("Energy Row", content);
-                InventoryUIFactory.Horizontal(row.gameObject, 8f);
-                InventoryUIFactory.Size(row, -1f, 32f, 1f);
-                Slider slider = InventoryUIFactory.Slider("Energy", row);
-                slider.minValue = 0f;
-                slider.maxValue = Mathf.Max(1f, Mathf.Floor(held));
+                RectTransform card = RuneUI.Card(content, "Energy " + (i + 1), 14, 6f);
+
+                RectTransform head = UITheme.Row("Head", card, 32f, 10f);
+                head.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+                Badge(head, i + 1);
+                if (r != null) RuneUI.Sigil(head, 28f, true).Show(r.runeId, RuneUI.Readable(ColorOf(r), false, false, true), 0.4f);
+                string concept = ConceptName(d);
+                TextMeshProUGUI name = RuneUI.Label(head, $"<b>{(r != null ? RuneRules.DisplayName(env.c, r) : "?")}</b>" +
+                                                          (concept.Length > 0 ? "  " + Ink.Muted("— " + concept) : "") + "  " + Ink.Faint($"holds {held:N0}"),
+                    16f, RuneUI.Text);
+                name.textWrappingMode = TextWrappingModes.NoWrap;
+                name.overflowMode = TextOverflowModes.Ellipsis;
+                InventoryUIFactory.Size(name, -1f, 22f, 1f);
+                TextMeshProUGUI value = RuneUI.Label(head, "", 19f, RuneUI.Energy, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+                InventoryUIFactory.Size(value, 80f, 24f, 0f);
+
+                RectTransform controls = UITheme.Row("Controls", card, 34f, 10f);
+                controls.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+                float max = Mathf.Max(1f, Mathf.Floor(held));
+                Slider slider = RuneUI.Slider(controls, 0f, max, 0f, true);
                 slider.SetValueWithoutNotify(Mathf.Clamp(d.energy, 0f, slider.maxValue));
-                TextMeshProUGUI value = InventoryUIFactory.Text("Value", row, "", 15f, new Color(1f, 0.83f, 0.3f), TextAlignmentOptions.MidlineRight);
-                InventoryUIFactory.Size(value, 90f, 32f, 0f);
+                slider.name = "Energy";
                 var er = new EnergyRow { index = i, slider = slider, value = value };
                 slider.onValueChanged.AddListener(x =>
                 {
                     draft.SetEnergy(env, index, x);
                     MarkChanged();
                 });
-                InventoryUIFactory.Button("Min", row, "Least", () =>
+                RuneButton least = RuneUI.Button(controls, "Least", () =>
                 {
                     if (preview != null && index < preview.requirements.Count) draft.SetEnergy(env, index, preview.requirements[index].minEnergy);
                     MarkChanged();
-                }, 70f);
-                InventoryUIFactory.Button("All", row, "All", () => { draft.SetEnergy(env, index, held); MarkChanged(); }, 56f);
-                er.status = InventoryUIFactory.Text("Status", content, "", 14f, InventoryUIFactory.MutedColor);
-                er.status.richText = true;
+                }, RuneButtonKind.Quiet, false, 84f, 32f);
+                least.name = "Min";
+                RuneButton all = RuneUI.Button(controls, "All", () => { draft.SetEnergy(env, index, held); MarkChanged(); }, RuneButtonKind.Secondary, false, 64f, 32f);
+                all.name = "All";
+
+                er.status = RuneUI.Label(card, "", 14f, RuneUI.Muted);
+                er.status.textWrappingMode = TextWrappingModes.Normal;
+                InventoryUIFactory.Size(er.status, -1f, 18f, 1f);
                 energyRows.Add(er);
             }
         }
 
         private void BuildReview()
         {
-            reviewText = InventoryUIFactory.Text("Review", content, "", 16f, InventoryUIFactory.TextColor);
-            reviewText.richText = true;
+            // The estimate as a band on a scale of 0 to 100, then everything the preview can tell.
+            RectTransform est = UITheme.Column("Estimate", content, 0, 6f);
+            est.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(0, 0, 2, 6);
+            estimateBlock = est.gameObject;
+            RectTransform head = UITheme.Row("Head", est, 24f, 8f);
+            head.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+            TextMeshProUGUI l = RuneUI.Label(head, "Estimated result", 14f, RuneUI.Muted, FontStyles.SmallCaps | FontStyles.Bold);
+            l.characterSpacing = 4f;
+            InventoryUIFactory.Size(l, -1f, 20f, 1f);
+            estimateLabel = RuneUI.Label(head, "", 19f, RuneUI.Accent, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+            InventoryUIFactory.Size(estimateLabel, 200f, 24f, 0f);
+            Image track = RuneUI.Rounded("Scale", est, RuneUI.Sunken, 7);
+            InventoryUIFactory.Size(track, -1f, 14f, 1f);
+            RuneUI.OutlineOver(track.transform, RuneUI.A(RuneUI.Line, 0.12f), 7, 1f);
+            for (int q = 1; q < 4; q++)
+            {
+                Image tick = RuneUI.Img("Tick", track.transform, null, RuneUI.A(RuneUI.Line, 0.14f));
+                UITheme.Place(tick.rectTransform, new Vector2(q * 0.25f, 0f), new Vector2(q * 0.25f, 1f), new Vector2(-0.5f, 2f), new Vector2(0.5f, -2f));
+            }
+            Image band = RuneUI.Rounded("Band", track.transform, RuneUI.Accent, 6);
+            estimateBand = band.rectTransform;
+            Image gloss = RuneUI.Img("Gloss", band.transform, RuneUIArt.Sheen, new Color(1f, 1f, 1f, 0.25f));
+            UITheme.Place(gloss.rectTransform, new Vector2(0f, 0.45f), Vector2.one, new Vector2(2f, 0f), new Vector2(-2f, -1f));
+            reviewText = RuneUI.Paragraph(content, "", 15.5f, RuneUI.Text);
         }
 
         private void BuildConfirm()
         {
-            Para("Everything is decided. The result depends on the magic as well as on your choices.", InventoryUIFactory.MutedColor, 15f);
+            Intro("Everything is decided. The result depends on the magic as well as on your choices.");
             if (!draft.IsPure(env))
             {
-                Para("Give it a name (optional):", InventoryUIFactory.TextColor, 15f);
-                TMP_InputField field = UITheme.Input("Name", content, "A name for the result", 40, 40f);
+                TextMeshProUGUI l = RuneUI.Label(content, "Give it a name (optional)", 14f, RuneUI.Muted, FontStyles.SmallCaps | FontStyles.Bold);
+                l.characterSpacing = 3f;
+                InventoryUIFactory.Size(l, -1f, 22f, 1f);
+                TMP_InputField field = RuneUI.Input(content, "A name for the result", 40, 46f);
+                field.name = "Name";
                 field.SetTextWithoutNotify(draft.name ?? "");
                 field.onValueChanged.AddListener(x => draft.name = x ?? "");
             }
-            confirmWarning = InventoryUIFactory.Text("Warning", content, "", 16f, new Color(1f, 0.55f, 0.5f));
-            confirmWarning.richText = true;
-            confirmButton = InventoryUIFactory.Button("Synthesize", content, "Synthesize", Confirm);
-            confirmLabel = confirmButton.GetComponentInChildren<TextMeshProUGUI>();
-            confirmLabel.fontSize = 20f;
-            InventoryUIFactory.Size(confirmButton, -1f, 52f, 1f);
+            confirmWarning = RuneUI.Paragraph(content, "", 15.5f, RuneUI.Bad);
+            RectTransform row = UITheme.Row("Synthesize Row", content, 58f, 0f);
+            row.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+            UITheme.Spacer(row);
+            confirmButton = RuneUI.Button(row, "Synthesize", Confirm, RuneButtonKind.Primary, false, 420f, 54f, RuneIcon.Sparkle);
+            confirmButton.name = "Synthesize";
+            if (confirmButton.label is TextMeshProUGUI cl) cl.fontSizeMax = 20f;
+            UITheme.Spacer(row);
         }
 
         private void BuildResult()
@@ -665,40 +939,103 @@ namespace RuneMagic
             SynthesisReport r = soul.LastReport;
             if (waiting || !r.HasResult)
             {
-                Para(waiting ? "Waiting for the result…" : "No synthesis yet.", InventoryUIFactory.MutedColor, 18f, FontStyles.Italic);
+                RectTransform box = UITheme.Column("Waiting", content, 0, 14f);
+                VerticalLayoutGroup v = box.GetComponent<VerticalLayoutGroup>();
+                v.childAlignment = TextAnchor.UpperCenter;
+                v.padding = new RectOffset(0, 0, 36, 0);
+                if (waiting)
+                {
+                    // A rune circle turning while the server decides.
+                    RectTransform holder = InventoryUIFactory.Rect("Circle", box);
+                    InventoryUIFactory.Size(holder, -1f, 130f, 1f);
+                    Image circle = RuneUI.Img("Ring", holder, RuneUIArt.RuneRing, RuneUI.A(RuneUI.Accent, 0.55f));
+                    UITheme.Place(circle.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-62f, -62f), new Vector2(62f, 62f));
+                    circle.gameObject.AddComponent<RuneSpin>().degreesPerSecond = 40f;
+                    Image spark = RuneUI.Img("Spark", holder, RuneUIArt.Icon(RuneIcon.Sparkle), RuneUI.Accent);
+                    UITheme.Place(spark.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-16f, -16f), new Vector2(16f, 16f));
+                    RunePulse p = spark.gameObject.AddComponent<RunePulse>();
+                    p.target = spark;
+                    p.low = 0.5f;
+                    p.high = 1f;
+                    p.seconds = 1.6f;
+                    p.grow = 0.12f;
+                }
+                RuneUI.Paragraph(box, waiting ? "Waiting for the result…" : "No synthesis yet.", 18f, RuneUI.Muted, FontStyles.Italic, TextAlignmentOptions.Top);
                 return;
             }
-            Color tier = r.Tier == SynthesisTier.Perfect ? new Color(1f, 0.85f, 0.3f) : r.Tier == SynthesisTier.Successful ? new Color(0.5f, 0.9f, 0.55f)
-                : r.Tier == SynthesisTier.Flawed ? new Color(1f, 0.7f, 0.35f) : new Color(1f, 0.42f, 0.4f);
+            Color tier = TierColor(r.Tier);
             string title = r.Tier == SynthesisTier.Perfect ? "Perfect synthesis" : r.Tier == SynthesisTier.Successful ? "Successful synthesis"
                 : r.Tier == SynthesisTier.Flawed ? "Flawed synthesis" : "Complete failure" + (string.IsNullOrEmpty(r.severity) ? "" : $" ({r.severity.ToLowerInvariant()})");
-            Para($"<size=130%><b>{title}</b></size>", tier, 22f);
-            Para($"Synthesis Quality Score <b>{r.score:0.#}%</b>" + (r.faltered ? "  <color=#ffb36b>(the magic faltered)</color>" : ""), InventoryUIFactory.TextColor, 17f);
+
+            // The outcome: a medallion in the tier's colour, the title, the score and a meter that fills to it.
+            RectTransform top = UITheme.Row("Outcome", content, 92f, 18f);
+            top.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+            RectTransform medal = InventoryUIFactory.Rect("Medallion", top);
+            InventoryUIFactory.Size(medal, 84f, 84f, 0f);
+            Image ring = RuneUI.Img("Ring", medal, RuneUIArt.RuneRing, RuneUI.A(tier, 0.6f));
+            InventoryUIFactory.Stretch(ring.rectTransform);
+            if (r.Tier == SynthesisTier.Perfect || r.Tier == SynthesisTier.Successful) ring.gameObject.AddComponent<RuneSpin>().degreesPerSecond = 6f;
+            RuneIcon icon = r.Tier == SynthesisTier.Perfect ? RuneIcon.Sparkle : r.Tier == SynthesisTier.Successful ? RuneIcon.Check
+                : r.Tier == SynthesisTier.Flawed ? RuneIcon.Diamond : RuneIcon.Close;
+            Image mark = RuneUI.Img("Icon", medal, RuneUIArt.Icon(icon), tier);
+            UITheme.Place(mark.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-20f, -20f), new Vector2(20f, 20f));
+            RectTransform naming = UITheme.Column("Naming", top, 0, 4f);
+            InventoryUIFactory.Size(naming, -1f, 84f, 1f);
+            naming.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            TextMeshProUGUI head = RuneUI.Label(naming, title, 27f, tier, FontStyles.Bold | FontStyles.SmallCaps);
+            head.characterSpacing = 2f;
+            head.textWrappingMode = TextWrappingModes.NoWrap;
+            head.overflowMode = TextOverflowModes.Ellipsis;
+            InventoryUIFactory.Size(head, -1f, 34f, 1f);
+            RuneUI.Glow(head, RuneUI.A(tier, 0.45f));
+            TextMeshProUGUI score = RuneUI.Label(naming, $"Synthesis Quality Score <b>{r.score:0.#}%</b>" + (r.faltered ? "  " + Ink.Warn("(the magic faltered)") : ""),
+                17f, RuneUI.Text);
+            InventoryUIFactory.Size(score, -1f, 24f, 1f);
+            RuneMeter meter = RuneUI.Meter(content, tier, 10f);
+            meter.Value = Mathf.Clamp01(r.score / 100f);
+
             var sb = new StringBuilder();
             if (r.Output == SynthesisOutput.Spell) sb.Append($"You made the spell <b>{r.name}</b> (rank {r.rank}). Its runes stay in your soul and anchor it.\n");
             else if (r.Output == SynthesisOutput.Rune) sb.Append($"You made the rune <b>{r.name}</b> (rank {r.rank}). The runes you used are gone.\n");
             else sb.Append("Nothing was made.\n");
             if (r.Output != SynthesisOutput.None)
             {
-                sb.Append($"Power {r.power:0} · stability {r.stability:0} · energy cost ×{r.energyCost:0.##} · quality {r.quality:0}");
-                if (r.controlPenalty > 0f) sb.Append($" · harder to control ({r.controlPenalty * 100f:0}%)");
+                sb.Append(Ink.Muted("Power ")).Append($"{r.power:0}").Append(Ink.Muted(" · stability ")).Append($"{r.stability:0}")
+                    .Append(Ink.Muted(" · energy cost ")).Append($"×{r.energyCost:0.##}").Append(Ink.Muted(" · quality ")).Append($"{r.quality:0}");
+                if (r.controlPenalty > 0f) sb.Append(Ink.Muted(" · ")).Append(Ink.Warn($"harder to control ({r.controlPenalty * 100f:0}%)"));
                 sb.Append('\n');
             }
-            if (r.flaws.Count > 0) sb.Append($"<color=#ffb36b>Flaws:</color> {string.Join(", ", r.flaws)}\n");
-            if (r.sideEffects.Count > 0) sb.Append($"<color=#ffb36b>Side effects:</color> {string.Join(", ", r.sideEffects)}\n");
-            sb.Append($"Energy used {r.energyConsumed:N0}" + (r.energyLost > 0.5f ? $" · <color=#ff7a6b>lost {r.energyLost:N0}</color>" : "") + "\n");
-            if (r.soulDamage > 0.05f) sb.Append($"Soul Integrity lost: <color=#ff7a6b>{r.soulDamage:0.#}</color>" + (r.deepDamage > 0.05f ? $" (deep damage {r.deepDamage:0.#})" : "") + "\n");
-            if (r.collapsed) sb.Append("<color=#ff7a6b><b>Your soul collapsed.</b></color>\n");
-            if (r.destroyedRunes.Count > 0) sb.Append($"<color=#ff7a6b>Destroyed:</color> {string.Join(", ", r.destroyedRunes)}\n");
-            if (r.lostSpells.Count > 0) sb.Append($"<color=#ff7a6b>Lost with them:</color> {string.Join(", ", r.lostSpells)}\n");
-            if (!string.IsNullOrEmpty(r.hint)) sb.Append($"\n<color=#9aa4b5>What held it back:</color> {r.hint}\n");
-            Para(sb.ToString());
-            Para("Experiment, and write down what works: the best formulas are found by research.", InventoryUIFactory.MutedColor, 14f, FontStyles.Italic);
-            Button again = InventoryUIFactory.Button("Again", content, "Try again with the same formula", () => NewSynthesis(true));
-            InventoryUIFactory.Size(again, -1f, 38f, 1f);
-            Button fresh = InventoryUIFactory.Button("New", content, "Start a new synthesis", () => NewSynthesis(false));
-            InventoryUIFactory.Size(fresh, -1f, 38f, 1f);
+            if (r.flaws.Count > 0) sb.Append(Ink.Warn("Flaws:")).Append(' ').Append(string.Join(", ", r.flaws)).Append('\n');
+            if (r.sideEffects.Count > 0) sb.Append(Ink.Warn("Side effects:")).Append(' ').Append(string.Join(", ", r.sideEffects)).Append('\n');
+            sb.Append(Ink.Muted("Energy used ")).Append($"{r.energyConsumed:N0}");
+            if (r.energyLost > 0.5f) sb.Append(Ink.Muted(" · ")).Append(Ink.Bad($"lost {r.energyLost:N0}"));
+            sb.Append('\n');
+            if (r.soulDamage > 0.05f)
+                sb.Append(Ink.Muted("Soul Integrity lost: ")).Append(Ink.Bad($"{r.soulDamage:0.#}"))
+                    .Append(r.deepDamage > 0.05f ? Ink.Muted($" (deep damage {r.deepDamage:0.#})") : "").Append('\n');
+            if (r.collapsed) sb.Append(Ink.Bad("<b>Your soul collapsed.</b>")).Append('\n');
+            if (r.destroyedRunes.Count > 0) sb.Append(Ink.Bad("Destroyed:")).Append(' ').Append(string.Join(", ", r.destroyedRunes)).Append('\n');
+            if (r.lostSpells.Count > 0) sb.Append(Ink.Bad("Lost with them:")).Append(' ').Append(string.Join(", ", r.lostSpells)).Append('\n');
+            if (!string.IsNullOrEmpty(r.hint))
+            {
+                RuneUI.Section(sb, Ink, "What held it back");
+                sb.Append(r.hint).Append('\n');
+            }
+            RuneUI.Paragraph(content, sb.ToString().TrimEnd('\n'), 16f, RuneUI.Text);
+            Callout("Experiment, and write down what works: the best formulas are found by research.", RuneUI.Arcane, RuneIcon.Quill);
+
+            RectTransform buttons = UITheme.Row("Again Row", content, 46f, 12f);
+            buttons.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+            RuneButton again = RuneUI.Button(buttons, "Try again with the same formula", () => NewSynthesis(true), RuneButtonKind.Secondary, false, 0f, 44f,
+                RuneIcon.Quill);
+            again.name = "Again";
+            RuneButton fresh = RuneUI.Button(buttons, "Start a new synthesis", () => NewSynthesis(false), RuneButtonKind.Primary, false, 0f, 44f,
+                RuneIcon.Sparkle);
+            fresh.name = "New";
         }
+
+        private static Color TierColor(SynthesisTier t) =>
+            t == SynthesisTier.Perfect ? RuneUI.Accent : t == SynthesisTier.Successful ? RuneUI.Good : t == SynthesisTier.Flawed ? RuneUI.Warn : RuneUI.Bad;
 
         // ------------------------------------------------------------------ what changes with the preview
         private void UpdateDynamic()
@@ -712,14 +1049,38 @@ namespace RuneMagic
                 if (req == null) { er.status.text = ""; continue; }
                 switch (req.shown)
                 {
-                    case EnergyState.Insufficient: er.status.text = $"<color=#ff7a6b>Not enough: it needs at least {req.minEnergy:N0}.</color>"; break;
-                    case EnergyState.Excessive: er.status.text = "<color=#ffb36b>Far too much for its place: it will interfere.</color>"; break;
-                    case EnergyState.Low: er.status.text = $"<color=#ffd34d>Low.</color> Needs at least {req.minEnergy:N0}."; break;
-                    case EnergyState.High: er.status.text = "<color=#ffd34d>High.</color>"; break;
+                    case EnergyState.Insufficient: er.status.text = Ink.Bad($"Not enough: it needs at least {req.minEnergy:N0}."); break;
+                    case EnergyState.Excessive: er.status.text = Ink.Warn("Far too much for its place: it will interfere."); break;
+                    case EnergyState.Low: er.status.text = Ink.Energy("Low.") + $" Needs at least {req.minEnergy:N0}."; break;
+                    case EnergyState.High: er.status.text = Ink.Energy("High."); break;
                     default: er.status.text = $"Needs at least {req.minEnergy:N0}."; break;
                 }
             }
             if (reviewText != null) reviewText.text = ReviewText();
+            if (estimateBand != null)
+            {
+                bool any = preview != null && preview.CanAttempt;
+                estimateBlock.SetActive(any);
+                if (any)
+                {
+                    float lo = Mathf.Clamp01(preview.estimateLow / 100f), hi = Mathf.Clamp01(preview.estimateHigh / 100f);
+                    if (hi < lo) { float t = lo; lo = hi; hi = t; }
+                    if (hi - lo < 0.02f)
+                    {
+                        float mid = (lo + hi) * 0.5f;
+                        lo = Mathf.Max(0f, mid - 0.01f);
+                        hi = Mathf.Min(1f, mid + 0.01f);
+                    }
+                    estimateBand.anchorMin = new Vector2(lo, 0f);
+                    estimateBand.anchorMax = new Vector2(hi, 1f);
+                    estimateBand.offsetMin = new Vector2(0f, 1f);
+                    estimateBand.offsetMax = new Vector2(0f, -1f);
+                    Color c = TierColor(preview.tierHigh);
+                    estimateBand.GetComponent<Image>().color = c;
+                    estimateLabel.color = c;
+                    estimateLabel.text = $"{preview.estimateLow:0}–{preview.estimateHigh:0}%";
+                }
+            }
             if (confirmButton != null)
             {
                 bool allowed = soul.CanSynthesize(out string whyNot); // in combat, meditating, collapsed... (the server checks again)
@@ -727,9 +1088,15 @@ namespace RuneMagic
                 bool risky = preview != null && (preview.destructionPossible || preview.soulCouldCollapse);
                 confirmButton.interactable = can;
                 bool armed = confirmUntil > Time.unscaledTime;
-                confirmLabel.text = !can ? (!allowed || (preview != null && !preview.CanAttempt) ? "Cannot synthesize now" : "Synthesize")
+                confirmButton.Text = !can ? (!allowed || (preview != null && !preview.CanAttempt) ? "Cannot synthesize now" : "Synthesize")
                     : armed ? (preview.soulCouldCollapse ? "Confirm: your soul could collapse!" : "Confirm: runes could be destroyed!")
                     : risky ? "Synthesize (risky)" : "Synthesize";
+                RuneButtonKind kind = can && armed ? RuneButtonKind.Danger : RuneButtonKind.Primary; // armed, it turns the colour of danger
+                if (confirmButton.kind != kind)
+                {
+                    confirmButton.kind = kind;
+                    confirmButton.Refresh();
+                }
                 var w = new StringBuilder();
                 if (!allowed) w.Append(whyNot).Append('\n');
                 if (preview != null)
@@ -740,37 +1107,46 @@ namespace RuneMagic
                     foreach (string line in preview.warnings)
                         if (!line.Contains("destroyed") && !line.Contains("collapse")) w.Append(line).Append('\n');
                 }
-                confirmWarning.text = w.ToString();
+                confirmWarning.text = w.ToString().TrimEnd('\n');
             }
         }
 
         private string ReviewText()
         {
+            if (preview == null) return Ink.Faint("Choose the runes first.");
             var sb = new StringBuilder();
-            if (preview == null) return "<color=#8a8f99>Choose the runes first.</color>";
-            sb.Append($"<b>You are making:</b> {SynthesisDraft.ModeName(draft.mode)}" +
-                      (preview.output == SynthesisOutput.Rune ? $" — a rune of rank {preview.resultRank}" : preview.output == SynthesisOutput.Spell ? $" — a spell of rank {preview.resultRank}" : "") + "\n");
-            sb.Append(preview.CanAttempt ? "<color=#7bd88f>This can be attempted.</color>\n" : $"<color=#ff7a6b>This cannot be attempted yet:</color> {preview.message}\n");
-            sb.Append("\n<b>Requirements</b>\n");
+            sb.Append(Ink.Muted("You are making")).Append("  <b>").Append(SynthesisDraft.ModeName(draft.mode)).Append("</b>")
+                .Append(preview.output == SynthesisOutput.Rune ? $" — a rune of rank {preview.resultRank}"
+                    : preview.output == SynthesisOutput.Spell ? $" — a spell of rank {preview.resultRank}" : "").Append('\n');
+            sb.Append(preview.CanAttempt ? Ink.Good("This can be attempted.") : Ink.Bad("This cannot be attempted yet:") + " " + preview.message).Append('\n');
+            RuneUI.Section(sb, Ink, "Requirements");
             foreach (SlotRequirement r in preview.requirements)
             {
-                string state = r.shown == EnergyState.Insufficient ? "  <color=#ff7a6b>not enough</color>" : r.shown == EnergyState.Excessive ? "  <color=#ffb36b>far too much</color>"
-                    : r.shown == EnergyState.Low ? "  <color=#ffd34d>low</color>" : r.shown == EnergyState.High ? "  <color=#ffd34d>high</color>" : "";
-                sb.Append($"{r.index + 1}. {r.runeName}{(string.IsNullOrEmpty(r.conceptName) ? "" : " — " + r.conceptName)}: gives {r.allocated:N0} · needs at least {r.minEnergy:N0} · holds {r.available:N0}{state}\n");
+                string state = r.shown == EnergyState.Insufficient ? "  " + Ink.Bad("not enough") : r.shown == EnergyState.Excessive ? "  " + Ink.Warn("far too much")
+                    : r.shown == EnergyState.Low ? "  " + Ink.Energy("low") : r.shown == EnergyState.High ? "  " + Ink.Energy("high") : "";
+                RuneUI.Bullet(sb, Ink, $"{r.index + 1}. <b>{r.runeName}</b>{(string.IsNullOrEmpty(r.conceptName) ? "" : " — " + r.conceptName)}" +
+                                       Ink.Muted($": gives {r.allocated:N0} · needs at least {r.minEnergy:N0} · holds {r.available:N0}") + state);
             }
             if (preview.CanAttempt)
             {
-                sb.Append($"\n<b>Estimated result:</b> {preview.estimateLow:0}–{preview.estimateHigh:0}%  <color=#9aa4b5>({TierName(preview.tierLow)}{(preview.tierLow != preview.tierHigh ? " to " + TierName(preview.tierHigh) : "")}; only an estimate: the exact formula is for you to find)</color>\n");
-                sb.Append($"<b>Risk:</b> {preview.riskLevel}  <color=#9aa4b5>· chance the magic falters {preview.failureChance * 100f:0}%</color>\n");
-                sb.Append($"<b>Soul Damage:</b> {preview.soulDamageLow:0.#}–{preview.soulDamageHigh:0.#}  <color=#9aa4b5>(of {env.ctx.maxIntegrity:0} Soul Integrity)</color>\n");
-                if (draft.mode == SynthesisMode.Spell) sb.Append("<color=#9aa4b5>The runes stay in your soul and anchor the spell; the energy you give is used up.</color>\n");
-                else sb.Append("<color=#9aa4b5>The runes you use are used up, and so is any energy they still hold beyond what you give.</color>\n");
+                RuneUI.Section(sb, Ink, "Outlook");
+                RuneUI.Fact(sb, Ink, "Estimated result", $"<b>{preview.estimateLow:0}–{preview.estimateHigh:0}%</b>  " +
+                    Ink.Muted($"({TierName(preview.tierLow)}{(preview.tierLow != preview.tierHigh ? " to " + TierName(preview.tierHigh) : "")}; only an estimate: the exact formula is for you to find)"));
+                RuneUI.Fact(sb, Ink, "Risk", $"<b>{preview.riskLevel}</b>  " + Ink.Muted($"· chance the magic falters {preview.failureChance * 100f:0}%"));
+                RuneUI.Fact(sb, Ink, "Soul Damage", $"<b>{preview.soulDamageLow:0.#}–{preview.soulDamageHigh:0.#}</b>  " +
+                    Ink.Muted($"(of {env.ctx.maxIntegrity:0} Soul Integrity)"));
+                sb.Append(Ink.Muted(draft.mode == SynthesisMode.Spell
+                    ? "The runes stay in your soul and anchor the spell; the energy you give is used up."
+                    : "The runes you use are used up, and so is any energy they still hold beyond what you give.")).Append('\n');
             }
-            foreach (string w in preview.warnings) sb.Append($"<color=#ffb36b>⚠ {w}</color>\n");
-            sb.Append("\n<color=#9aa4b5>");
-            foreach (string line in SynthesisDraft.SoulRequirementLines(env)) sb.Append(line).Append('\n');
-            sb.Append("</color>");
-            return sb.ToString();
+            if (preview.warnings.Count > 0)
+            {
+                RuneUI.Section(sb, Ink, "Warnings");
+                foreach (string w in preview.warnings) RuneUI.Bullet(sb, Ink, Ink.Warn(w));
+            }
+            RuneUI.Section(sb, Ink, "Your soul");
+            foreach (string line in SynthesisDraft.SoulRequirementLines(env)) sb.Append(Ink.Muted(line)).Append('\n');
+            return sb.ToString().TrimEnd('\n');
         }
 
         private static string TierName(SynthesisTier t) =>
@@ -800,6 +1176,7 @@ namespace RuneMagic
                 waiting = false;
                 note = "The request could not be sent.";
                 UpdateDynamic();
+                UpdateFooter();
                 return;
             }
             step = SynthesisStep.Result;
@@ -808,69 +1185,73 @@ namespace RuneMagic
         }
 
         // ------------------------------------------------------------------ building the window
+        /// <summary>Builds the window without opening it (Edit Mode tests check that it builds).</summary>
+        internal Canvas BuildForTests()
+        {
+            if (canvas == null) Build();
+            return canvas;
+        }
+
         private void Build()
         {
-            canvas = UITheme.Canvas("Rune Synthesis Window", 73, null);
-            if (!canvas.TryGetComponent(out CanvasScaler scaler)) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-            if (!canvas.TryGetComponent(out GraphicRaycaster _)) canvas.gameObject.AddComponent<GraphicRaycaster>();
-            InventoryEventSystems.EnsureSingle();
-            DontDestroyOnLoad(canvas.gameObject);
+            canvas = RuneUI.Canvas("Rune Synthesis Window", 73);
+            window = RuneUI.Window(canvas.transform, "Rune Synthesis", new Vector2(1200f, 820f), "Rune Synthesis", Close, null, RuneIcon.Sparkle);
+            group = window.Group;
 
-            Image panel = InventoryUIFactory.Panel("Rune Synthesis", canvas.transform, InventoryUIFactory.PanelColor);
-            SocialUI.Place(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1180f, 760f));
-            group = panel.gameObject.AddComponent<CanvasGroup>();
-            InventoryUIFactory.Vertical(panel.gameObject, 18, 8f, false);
-
-            TextMeshProUGUI title = InventoryUIFactory.Text("Title", panel.transform, "Rune Synthesis", 28f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
-            InventoryUIFactory.Size(title, -1f, 36f, 1f);
-            header = InventoryUIFactory.Text("Header", panel.transform, "", 17f, InventoryUIFactory.TextColor, TextAlignmentOptions.Center);
-            header.richText = true;
-            InventoryUIFactory.Size(header, -1f, 26f, 1f);
-
-            modeBar = InventoryUIFactory.Rect("Mode", panel.transform);
-            InventoryUIFactory.Horizontal(modeBar.gameObject, 8f);
-            InventoryUIFactory.Size(modeBar, -1f, 34f, 1f);
-            TextMeshProUGUI makeLabel = InventoryUIFactory.Text("Label", modeBar, "Make:", 16f, InventoryUIFactory.MutedColor, TextAlignmentOptions.MidlineRight);
-            InventoryUIFactory.Size(makeLabel, 60f, 34f, 0f);
-            foreach (SynthesisMode m in new[] { SynthesisMode.Spell, SynthesisMode.CompositeRune, SynthesisMode.RankAdvancement })
+            // Under the title: what to make (the early steps only), then the steps.
+            window.Extras.gameObject.SetActive(true);
+            modeBar = UITheme.Row("Mode", window.Extras, 36f, 8f);
+            modeBar.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+            TextMeshProUGUI make = RuneUI.Label(modeBar, "Make", 14f, RuneUI.Muted, FontStyles.SmallCaps | FontStyles.Bold);
+            make.characterSpacing = 4f;
+            InventoryUIFactory.Size(make, 56f, 34f, 0f);
+            foreach (SynthesisMode m in Modes)
             {
                 SynthesisMode captured = m;
-                Button b = InventoryUIFactory.Button("Mode", modeBar, SynthesisDraft.ModeName(m), () => SetMode(captured), 170f);
-                b.GetComponent<Image>().color = InventoryUIFactory.ButtonColor;
+                RuneButton b = RuneUI.Button(modeBar, SynthesisDraft.ModeName(m), () => SetMode(captured), RuneButtonKind.Secondary, false, 200f, 34f, ModeIcon(m));
+                b.name = "Mode " + m;
                 modeButtons.Add(b);
             }
+            stepBar = UITheme.Row("Steps", window.Extras, 38f, 0f);
+            stepBar.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
 
-            stepBar = InventoryUIFactory.Rect("Steps", panel.transform);
-            InventoryUIFactory.Horizontal(stepBar.gameObject, 4f);
-            InventoryUIFactory.Size(stepBar, -1f, 32f, 1f);
+            HorizontalLayoutGroup columns = InventoryUIFactory.Horizontal(window.Content.gameObject, 18f);
+            columns.childForceExpandHeight = true;
 
-            RectTransform columns = InventoryUIFactory.Rect("Columns", panel.transform);
-            InventoryUIFactory.Horizontal(columns.gameObject, 14f);
-            LayoutElement cle = InventoryUIFactory.Size(columns, -1f, 380f, 1f);
-            cle.flexibleHeight = 1f;
-            content = Column(columns, "", 1.6f, out _, out stepTitle);
-            RectTransform sideContent = Column(columns, "Your formula", 1f, out _, out _);
-            side = InventoryUIFactory.Text("Formula", sideContent, "", 16f, InventoryUIFactory.TextColor);
-            side.richText = true;
+            // Left: the step.
+            RectTransform card = RuneUI.Card(window.Content, "Step", 22, 4f);
+            LayoutElement cardLe = InventoryUIFactory.Size(card, -1f, -1f, 1f);
+            cardLe.flexibleHeight = 1f;
+            stepKicker = RuneUI.Label(card, "", 13f, RuneUI.Faint, FontStyles.SmallCaps | FontStyles.Bold);
+            stepKicker.characterSpacing = 4f;
+            InventoryUIFactory.Size(stepKicker, -1f, 16f, 1f);
+            stepTitle = RuneUI.Label(card, "", 23f, RuneUI.Text, FontStyles.Bold);
+            stepTitle.textWrappingMode = TextWrappingModes.NoWrap;
+            stepTitle.overflowMode = TextOverflowModes.Ellipsis;
+            InventoryUIFactory.Size(stepTitle, -1f, 32f, 1f);
+            content = RuneUI.Scroll(card, "Step Content", out _, 8f, false, 2);
 
-            message = InventoryUIFactory.Text("Message", panel.transform, "", 16f, new Color(1f, 0.9f, 0.6f), TextAlignmentOptions.Center);
-            InventoryUIFactory.Size(message, -1f, 24f, 1f);
-            RectTransform buttons = InventoryUIFactory.Rect("Buttons", panel.transform);
-            InventoryUIFactory.Horizontal(buttons.gameObject, 12f);
-            InventoryUIFactory.Size(buttons, -1f, 36f, 1f);
-            backButton = InventoryUIFactory.Button("Back", buttons, "Back", Back);
-            nextButton = InventoryUIFactory.Button("Next", buttons, "Next", Next);
-            nextLabel = nextButton.GetComponentInChildren<TextMeshProUGUI>();
-            InventoryUIFactory.Button("Runes", buttons, "Rune Soul", () => { Close(); RuneSoulWindow.Toggle(); });
-            InventoryUIFactory.Button("Close", buttons, "Close", Close);
+            // Right: the formula so far, on a parchment note.
+            RectTransform side = RuneUI.Page(window.Content, "Your Formula", 24, 22, 6f);
+            LayoutElement sideLe = InventoryUIFactory.Size(side, 360f, -1f, 0f);
+            sideLe.flexibleHeight = 1f;
+            RuneUI.Header(side, "Your formula", true);
+            sideMaking = RuneUI.Paragraph(side, "", 15f, RuneUI.Ink);
+            sideRunes = RuneUI.Scroll(side, "Runes", out _, 4f, true, 0);
+            sideSoul = RuneUI.Paragraph(side, "", 13.5f, RuneUI.InkMuted, FontStyles.Italic);
+
+            // Footer: messages, then back, next and the Rune Soul window.
+            message = RuneUI.Message(window.Footer);
+            backButton = RuneUI.Button(window.Footer, "Back", Back, RuneButtonKind.Secondary, false, 130f, 40f, RuneIcon.ChevronLeft);
+            backButton.name = "Back";
+            nextButton = RuneUI.Button(window.Footer, "Next", Next, RuneButtonKind.Primary, false, 150f, 40f, RuneIcon.ChevronRight);
+            nextButton.name = "Next";
+            if (nextButton.icon != null) nextButton.icon.transform.SetAsLastSibling(); // the arrow after the word
+            RuneUI.Button(window.Footer, "Rune Soul", () => { Close(); RuneSoulWindow.Toggle(); }, RuneButtonKind.Secondary, false, 150f, 40f, RuneIcon.Soul);
+
             SocialUI.Show(group, false);
             canvas.gameObject.SetActive(false);
         }
-
-        private readonly List<Button> modeButtons = new List<Button>();
 
         private void SetMode(SynthesisMode m)
         {
@@ -879,45 +1260,6 @@ namespace RuneMagic
             if (!draft.Steps(env).Contains(step)) step = draft.Steps(env)[0];
             Rebuild();
             MarkChanged();
-        }
-
-        /// <summary>A titled, scrolling column; returns its content (and the column itself and its title).</summary>
-        private static RectTransform Column(Transform parent, string title, float weight, out RectTransform column, out TextMeshProUGUI head)
-        {
-            Image bg = InventoryUIFactory.Panel(string.IsNullOrEmpty(title) ? "Column" : title, parent, new Color(1f, 1f, 1f, 0.04f));
-            column = bg.rectTransform;
-            InventoryUIFactory.Vertical(bg.gameObject, 10, 6f, false);
-            LayoutElement le = InventoryUIFactory.Size(bg, -1f, -1f, weight);
-            le.flexibleHeight = 1f;
-            head = InventoryUIFactory.Text("Header", bg.transform, title, 18f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
-            InventoryUIFactory.Size(head, -1f, 26f, 1f);
-
-            RectTransform viewport = InventoryUIFactory.Rect("List", bg.transform);
-            LayoutElement vle = InventoryUIFactory.Size(viewport, -1f, 80f, 1f);
-            vle.flexibleHeight = 1f;
-            viewport.gameObject.AddComponent<RectMask2D>();
-            Image hit = viewport.gameObject.AddComponent<Image>();
-            hit.color = new Color(0f, 0f, 0f, 0.12f);
-            RectTransform scrolled = InventoryUIFactory.Rect("Content", viewport);
-            scrolled.anchorMin = new Vector2(0f, 1f);
-            scrolled.anchorMax = new Vector2(1f, 1f);
-            scrolled.pivot = new Vector2(0.5f, 1f);
-            scrolled.offsetMin = scrolled.offsetMax = Vector2.zero;
-            VerticalLayoutGroup v = scrolled.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.spacing = 4f;
-            v.padding = new RectOffset(4, 4, 4, 4);
-            v.childControlWidth = v.childControlHeight = true;
-            v.childForceExpandWidth = true;
-            v.childForceExpandHeight = false;
-            ContentSizeFitter fit = scrolled.gameObject.AddComponent<ContentSizeFitter>();
-            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            ScrollRect scroll = viewport.gameObject.AddComponent<ScrollRect>();
-            scroll.viewport = viewport;
-            scroll.content = scrolled;
-            scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 24f;
-            return scrolled;
         }
     }
 }

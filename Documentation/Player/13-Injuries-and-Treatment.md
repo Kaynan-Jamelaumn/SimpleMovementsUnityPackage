@@ -321,7 +321,8 @@ type): *Broken Bone · Left Shin*, *Infection, worse in 1:20*, *Flu*, *Sepsis*..
 its progress. Critical warnings pulse red. Which injuries warn is data, not code.
 
 **On the screen** (*Show Screen Effects*): a hurt eye darkens its half of the picture, blood loss closes the edges in,
-a concussion makes it sway, and a new injury flashes red at the edges (page 16).
+a concussion makes it sway, double and blur, and a new injury flashes red at the edges (page 16). All of it is in the
+camera's picture, under the HUD and every window: the inventory and the Health tab stay readable.
 
 ---
 

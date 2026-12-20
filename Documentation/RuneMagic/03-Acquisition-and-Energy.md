@@ -162,11 +162,11 @@ Concept knowledge belongs to the player, per rune definition:
 - with the `RuneSoul` input action of your Input Actions asset (no key is fixed in code; see [soul resources ▸ Input](02-Soul-Resources.md#input));
 - or with *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Toggle Rune Soul Window (Play Mode)*.
 
-Only rune users can open it. Escape closes it, and it frees the cursor while open.
+Only rune users can open it. Escape or its × closes it, and it frees the cursor while open.
 
-**What it shows:**
-- **Header:** Soul Integrity and condition, slots used of the capacity, magical energy waiting.
-- **Runes in your soul:** name and rank, quality and its tier, energy / maximum, slots. Click one to select it.
+**What it shows** (the look: [chapter 12](12-The-Look.md)):
+- **Under the title:** three cards: Soul Integrity and condition, slots used of the capacity, magical energy waiting.
+- **Runes in your soul:** each with its sigil, name and rank, quality and its tier, slots, and an energy meter (energy / maximum). Click one to select it.
 - **The selected rune:**
   - alignment and its domain, magical properties;
   - known concepts with their descriptions, then "??? ×N" for the unknown ones;
@@ -174,7 +174,7 @@ Only rune users can open it. Escape closes it, and it frees the cursor while ope
   - an energy bar with **Give** (choose the amount) and **Give all**;
   - **Release**, with confirmation.
 - **Runes in your bag**, each with **Absorb**, disabled when there is no room (the reason is shown).
-- The latest message about the soul.
+- The latest message about the soul, and the buttons that open the **Synthesis**, **Spellbook** and **Grimoire** windows.
 
 ## Network (FishNet)
 
