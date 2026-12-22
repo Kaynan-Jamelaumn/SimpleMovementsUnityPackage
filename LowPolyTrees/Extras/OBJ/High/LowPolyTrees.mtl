@@ -1,0 +1,40 @@
+# Every tree takes its colours from the palette texture; the faces of glowing trees that give off light use the
+# second material, whose emission map (the palette's layout) holds their light.
+newmtl LowPolyTrees
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+illum 1
+map_Kd LowPolyTreePalette.png
+
+newmtl LowPolyTreesGlow
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ke 1 1 1
+Ns 1
+illum 1
+map_Kd LowPolyTreePalette.png
+map_Ke LowPolyTreeEmission.png
+
+# The fruit of fruit trees and berry bushes and the produce of the plants (flowers, leaves, mushrooms, crops), a
+# little glossy, take their colours from the fruit palette.
+newmtl LowPolyFruit
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ns 40
+illum 2
+map_Kd LowPolyFruitPalette.png
+
+# Glowing produce: the fruit palette, with the fruit's emission map (the same layout) holding its light.
+newmtl LowPolyFruitGlow
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.25 0.25 0.25
+Ke 1 1 1
+Ns 40
+illum 2
+map_Kd LowPolyFruitPalette.png
+map_Ke LowPolyFruitEmission.png

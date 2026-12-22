@@ -9,7 +9,7 @@ money, item categories and a shop window that follows the inventory's slot or gr
 | [01 — Interaction](01-Interaction.md) | `PlayerInteractor`: how targets are found (pointer, crosshair, proximity), several NPCs at once, input actions, clicking, holding, the prompt, `IInteractable`, the older `Player.OnInteract` |
 | [02 — NPCs & Dialogue](02-NPCs-and-Dialogue.md) | `NPC`, sessions, options (`NPCBehaviour`), `NPCDialogue`, the dialogue window, events, writing a new kind of NPC |
 | [03 — Merchant Setup](03-Merchant-Setup.md) | **Step by step**: a merchant, goods and stock, restocking, prices, buying from the player, categories, currency |
-| [04 — Shop Window & Custom UI](04-Shop-Window-and-Custom-UI.md) | The window, slots vs grid (following the inventory), the sell mirror, the skin (your prefabs, sprites, fonts, colours, sounds), the generated fallback UI, a window prefab of your own |
+| [04 — Shop Window & Custom UI](04-Shop-Window-and-Custom-UI.md) | The window and its warm look, slots vs grid (following the inventory), the sell mirror, the skin (your prefabs, sprites, fonts, colours and their defaults, sounds), the generated fallback UI, a window prefab of your own |
 | [05 — Money, Categories & Transactions](05-Money-Categories-and-Transactions.md) | `CurrencyWallet` and currencies (coins as items too), item categories and rules, the new item kinds, how a purchase / sale is made safe, multiplayer |
 
 ## Five-minute setup

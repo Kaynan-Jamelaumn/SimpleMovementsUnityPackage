@@ -375,6 +375,42 @@ namespace RuneMagic
             return b;
         }
 
+        /// <summary>
+        /// A small button for dense panels (a workshop's controls, a row of tabs): tight padding, a label that shrinks from
+        /// <paramref name="fontMax"/> down to 10 rather than overflow, and an optional icon. <paramref name="width"/> above 0
+        /// fixes its width; 0 lets it share the row's free width. <paramref name="radius"/> below 0 rounds it to suit its height.
+        /// </summary>
+        public static RuneButton CompactButton(Transform parent, string label, UnityAction onClick, RuneButtonKind kind = RuneButtonKind.Secondary,
+            float width = 0f, float height = 32f, float fontMax = 15f, bool onPaper = false, RuneIcon? icon = null, int radius = -1)
+        {
+            if (radius < 0) radius = Mathf.Clamp(Mathf.RoundToInt(height * 0.3f), 6, RadiusButton);
+            RuneButton b = MakeButton("Button " + label, parent, kind, onPaper, radius);
+            HorizontalLayoutGroup h = InventoryUIFactory.Horizontal(b.face.gameObject, 6f);
+            h.childAlignment = TextAnchor.MiddleCenter;
+            h.childForceExpandHeight = false;
+            h.padding = new RectOffset(8, 8, 0, 0);
+            if (icon.HasValue)
+            {
+                b.icon = Img("Icon", b.face, RuneUIArt.Icon(icon.Value), Color.white);
+                float s = Mathf.Clamp(height * 0.5f, 12f, 18f);
+                InventoryUIFactory.Size(b.icon, s, s, 0f);
+            }
+            TextMeshProUGUI t = Label(b.face, label, fontMax, Color.white,
+                kind == RuneButtonKind.Primary || kind == RuneButtonKind.Danger ? FontStyles.Bold : FontStyles.Normal, TextAlignmentOptions.Center);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Ellipsis;
+            t.enableAutoSizing = true;
+            t.fontSizeMin = Mathf.Min(10f, fontMax);
+            t.fontSizeMax = fontMax;
+            InventoryUIFactory.Size(t, -1f, Mathf.Max(10f, height - 4f), icon.HasValue ? 0f : 1f);
+            b.label = t;
+            LayoutElement le = InventoryUIFactory.Size(b, width > 0f ? width : -1f, height, width > 0f ? 0f : 1f);
+            if (width <= 0f) le.minWidth = 36f;
+            if (onClick != null) b.onClick.AddListener(onClick);
+            b.Refresh();
+            return b;
+        }
+
         /// <summary>A round button holding only an icon (close, move up, move down).</summary>
         public static RuneButton IconButton(Transform parent, RuneIcon icon, UnityAction onClick, bool onPaper = false, float size = 34f,
             RuneButtonKind kind = RuneButtonKind.Quiet)
@@ -472,6 +508,18 @@ namespace RuneMagic
                         if (hover) { fill = Color.Lerp(PanelHi, Line, chosen ? 0.06f : 0.03f); outline = A(chosen ? Accent : Line, chosen ? 1f : 0.35f); }
                         if (pressed) fill = Sunken;
                         break;
+                    case RuneButtonKind.Tab:
+                        fill = clear; outline = A(Line, 0.14f); label = Muted;
+                        if (chosen) { fill = TabChosen; outline = A(Accent, 0.95f); label = Accent; }
+                        if (hover) { fill = chosen ? Color.Lerp(TabChosen, Amber, 0.08f) : A(PanelHi, 0.9f); outline = chosen ? Accent : A(Line, 0.45f); if (!chosen) label = Text; }
+                        if (pressed) { fill = Sunken; if (!chosen) label = Text; }
+                        break;
+                    case RuneButtonKind.Soft:
+                        fill = clear; outline = A(Line, 0.3f); label = Text;
+                        if (chosen) { fill = PanelHi; outline = A(Accent, 0.9f); label = Accent; }
+                        if (hover) { fill = A(PanelHi, 0.9f); outline = A(chosen ? Accent : Line, chosen ? 1f : 0.6f); }
+                        if (pressed) fill = Sunken;
+                        break;
                     default:
                         fill = Panel; outline = A(Line, 0.42f); label = Text;
                         if (chosen) { fill = PanelHi; outline = A(Accent, 0.9f); label = Accent; }
@@ -479,17 +527,18 @@ namespace RuneMagic
                         if (pressed) fill = Sunken;
                         break;
                 }
+                bool bare = kind == RuneButtonKind.Quiet || kind == RuneButtonKind.Tab || kind == RuneButtonKind.Soft;
                 if (disabled && chosen)
                 {
                     // The chosen one of a list that cannot be chosen again (the book that is open): it stays lit, without hover.
-                    fill = PanelHi;
+                    fill = kind == RuneButtonKind.Tab ? TabChosen : PanelHi;
                     outline = A(Accent, 0.85f);
                     label = Accent;
                 }
                 else if (disabled)
                 {
-                    fill = kind == RuneButtonKind.Quiet ? clear : A(Panel, 0.75f);
-                    outline = kind == RuneButtonKind.Quiet ? clear : A(Line, 0.12f);
+                    fill = bare ? clear : A(Panel, 0.75f);
+                    outline = kind == RuneButtonKind.Quiet ? clear : A(Line, bare ? 0.08f : 0.12f);
                     label = Faint;
                 }
                 return;
@@ -517,6 +566,18 @@ namespace RuneMagic
                     if (hover) { fill = chosen ? Color.Lerp(PaperDeep, PaperEdge, 0.35f) : A(PaperDeep, 0.9f); outline = A(Gilded, chosen ? 1f : 0.35f); }
                     if (pressed) fill = PaperEdge;
                     break;
+                case RuneButtonKind.Tab:
+                    fill = clear; outline = A(InkMuted, 0.25f); label = InkMuted;
+                    if (chosen) { fill = PaperDeep; outline = A(Gilded, 0.95f); label = Ink; }
+                    if (hover) { fill = chosen ? Color.Lerp(PaperDeep, PaperEdge, 0.35f) : A(PaperDeep, 0.9f); outline = chosen ? Gilded : A(InkMuted, 0.5f); label = Ink; }
+                    if (pressed) { fill = PaperEdge; label = Ink; }
+                    break;
+                case RuneButtonKind.Soft:
+                    fill = clear; outline = A(InkMuted, 0.45f); label = Ink;
+                    if (chosen) { fill = PaperDeep; outline = A(Gilded, 0.9f); }
+                    if (hover) { fill = A(PaperDeep, 0.9f); outline = A(chosen ? Gilded : Ink, 0.7f); }
+                    if (pressed) fill = PaperEdge;
+                    break;
                 default:
                     fill = clear; outline = A(InkMuted, 0.6f); label = Ink;
                     if (chosen) { fill = PaperDeep; outline = A(Gilded, 0.9f); }
@@ -539,6 +600,9 @@ namespace RuneMagic
         }
 
         public static Color A(Color c, float alpha) => new Color(c.r, c.g, c.b, alpha);
+
+        /// <summary>The fill of the open tab on a dark window: the raised panel warmed toward amber.</summary>
+        public static readonly Color TabChosen = C(Tokens.TabChosen);
 
         // ------------------------------------------------------------------ cards, pages and lists
         /// <summary>A card on the dark window: a slightly lighter panel with a faint gold edge; returns its vertical content.</summary>

@@ -311,11 +311,19 @@ public static class UITheme
         b.colors = c;
     }
 
-    /// <summary>Shows a tab / list button as the chosen one (accent fill and bold label) or not.</summary>
+    /// <summary>
+    /// Shows a tab / list button as the chosen one (accent fill and bold label) or not. A button that shows it its own
+    /// way (<see cref="IUIChoosable"/>) is told instead.
+    /// </summary>
     public static void SetSelected(Button b, bool selected)
     {
         if (b == null)
             return;
+        if (b is IUIChoosable own)
+        {
+            own.Chosen = selected;
+            return;
+        }
         UIMarker marker = b.GetComponent<UIMarker>();
         if (marker == null)
             marker = b.gameObject.AddComponent<UIMarker>();
@@ -636,3 +644,22 @@ public static class UITheme
     }
 }
 
+/// <summary>
+/// A button that shows being the chosen one its own way (its own colours, outline and weight).
+/// <see cref="UITheme.SetSelected"/> tells it rather than adding the theme's accent bar, so code that marks the chosen
+/// tab works the same whichever look its buttons have.
+/// </summary>
+public interface IUIChoosable
+{
+    bool Chosen { get; set; }
+}
+
+/// <summary>
+/// A control that paints itself from one colour (a skinned button: that colour as its fill, with a label that stays
+/// readable on it), so code that only knows the colour, such as a merchant skin's buy and sell colours, can set it
+/// whatever look the control has.
+/// </summary>
+public interface IUITintable
+{
+    void Tint(Color color);
+}

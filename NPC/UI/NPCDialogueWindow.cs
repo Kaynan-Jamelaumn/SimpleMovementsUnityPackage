@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RuneMagic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -10,6 +11,10 @@ using UnityEngine.UI;
 /// Goodbye) or a Continue button while reading dialogue lines. Built from code when the NPC has no Dialogue Window
 /// Prefab; a prefab of your own needs this component with its fields assigned - every field is optional, and the option
 /// buttons are copies of <see cref="optionButtonTemplate"/> (or generated).
+/// <para>The generated window has the warm look of the shop and the Runebound windows (<see cref="RuneUI"/>): a framed
+/// card at the bottom of the screen that settles in when it opens, the portrait in a sunken frame, the name in gold
+/// small capitals, the options as rows with a gold arrow that light up under the pointer, and Continue as the main
+/// button.</para>
 /// </summary>
 [DisallowMultipleComponent]
 public class NPCDialogueWindow : NPCWindow
@@ -25,9 +30,15 @@ public class NPCDialogueWindow : NPCWindow
     [Tooltip("Button copied for each option (a child Text Mesh Pro label is set). Empty = generated buttons.")]
     [SerializeField] private Button optionButtonTemplate;
     [SerializeField] private Button continueButton;
+    [Tooltip("Optional: shown and hidden with the Continue button (the row that holds it).")]
+    [SerializeField] private GameObject continueRow;
     [SerializeField] private Button closeButton;
     [Tooltip("Text of the option that ends the conversation.")]
     [SerializeField] private string goodbyeLabel = "Goodbye";
+    [Tooltip("Text of the Continue button while more lines follow.")]
+    [SerializeField] private string continueLabel = "Continue  ►";
+    [Tooltip("Text of the Continue button on the last line.")]
+    [SerializeField] private string doneLabel = "Done";
 
     private readonly List<Button> optionButtons = new List<Button>();
     private IReadOnlyList<string> lines;
@@ -69,12 +80,12 @@ public class NPCDialogueWindow : NPCWindow
                 if (b == null) continue;
                 NPCBehaviour option = b;
                 bool available = option.IsAvailable(session, out string reason);
-                string label = available || string.IsNullOrEmpty(reason) ? option.OptionLabel : $"{option.OptionLabel}  <size=80%><color=#bbbbbb>({reason})</color></size>";
+                // The reason in smaller, fainter letters (whatever the label's colour).
+                string label = available || string.IsNullOrEmpty(reason) ? option.OptionLabel : $"{option.OptionLabel}  <size=80%><alpha=#AA>({reason})</size>";
                 AddOption(label, () => pick?.Invoke(option), available);
             }
         AddOption(goodbyeLabel, RequestClose, true);
-        if (continueButton != null)
-            continueButton.gameObject.SetActive(false);
+        SetContinueVisible(false);
         Relayout();
     }
 
@@ -104,10 +115,13 @@ public class NPCDialogueWindow : NPCWindow
         SetBody(lines[lineIndex]);
         if (continueButton != null)
         {
-            continueButton.gameObject.SetActive(true);
+            SetContinueVisible(true);
+            bool last = lineIndex >= lines.Count - 1;
             TextMeshProUGUI label = continueButton.GetComponentInChildren<TextMeshProUGUI>(true);
             if (label != null)
-                label.text = lineIndex >= lines.Count - 1 ? "Done" : "Continue  ▶";
+                label.text = last ? doneLabel : continueLabel;
+            if (continueButton is RuneButton generated && generated.icon != null)
+                generated.icon.sprite = RuneUIArt.Icon(last ? RuneIcon.Check : RuneIcon.ChevronRight);
         }
         Relayout();
     }
@@ -178,6 +192,14 @@ public class NPCDialogueWindow : NPCWindow
         bodyText.gameObject.SetActive(!string.IsNullOrEmpty(text));
     }
 
+    private void SetContinueVisible(bool visible)
+    {
+        if (continueButton != null)
+            continueButton.gameObject.SetActive(visible);
+        if (continueRow != null)
+            continueRow.SetActive(visible);
+    }
+
     private void ClearOptions()
     {
         foreach (Button b in optionButtons)
@@ -202,15 +224,18 @@ public class NPCDialogueWindow : NPCWindow
         }
         else
         {
-            button = InventoryUIFactory.Button("Option", optionsContainer, label, onClick);
-            InventoryUIFactory.Size(button, -1f, 38f, 1f);
-            TextMeshProUGUI t = button.GetComponentInChildren<TextMeshProUGUI>(true);
-            if (t != null)
-            {
-                t.alignment = TextAlignmentOptions.Left;
-                t.margin = new Vector4(14f, 0f, 8f, 0f);
-                t.richText = true;
-            }
+            // A row that lights up under the pointer: a gold arrow, then the option.
+            RuneButton row = RuneUI.Row(optionsContainer, 40f, onClick);
+            row.name = "Option";
+            Image arrow = RuneUI.Icon(row.face, RuneIcon.ChevronRight, interactable ? RuneUI.Accent : RuneUI.A(RuneUI.Accent, 0.35f), 14f);
+            arrow.name = "Arrow";
+            TextMeshProUGUI t = RuneUI.Label(row.face, label, 17f, RuneUI.Text);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Ellipsis;
+            InventoryUIFactory.Size(t, -1f, 28f, 1f);
+            row.label = t;
+            row.Refresh();
+            button = row;
         }
         button.interactable = interactable;
         optionButtons.Add(button);
@@ -234,7 +259,7 @@ public class NPCDialogueWindow : NPCWindow
         if (continueButton != null)
         {
             continueButton.onClick.AddListener(Continue);
-            continueButton.gameObject.SetActive(false);
+            SetContinueVisible(false);
         }
         if (closeButton != null)
             closeButton.onClick.AddListener(RequestClose);
@@ -243,48 +268,99 @@ public class NPCDialogueWindow : NPCWindow
     /// <summary>Builds the default window under <paramref name="parent"/> (bottom centre of the screen).</summary>
     public static NPCDialogueWindow Create(Transform parent)
     {
-        Image bg = InventoryUIFactory.Panel("NPCDialogueWindow", parent, InventoryUIFactory.PanelColor);
-        RectTransform rt = bg.rectTransform;
+        RectTransform rt = InventoryUIFactory.Rect("NPCDialogueWindow", parent);
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
         rt.pivot = new Vector2(0.5f, 0f);
         rt.anchoredPosition = new Vector2(0f, 60f);
         rt.sizeDelta = new Vector2(820f, 0f);
-        InventoryUIFactory.Vertical(bg.gameObject, 18, 10f, true);
-        var w = bg.gameObject.AddComponent<NPCDialogueWindow>();
+        InventoryUIFactory.Vertical(rt.gameObject, 0, 0f, true); // as tall as the sheet's content
+        var w = rt.gameObject.AddComponent<NPCDialogueWindow>();
 
-        RectTransform header = InventoryUIFactory.Rect("Header", rt);
-        InventoryUIFactory.Horizontal(header.gameObject, 12f);
-        InventoryUIFactory.Size(header, -1f, 64f);
-        Image frame = InventoryUIFactory.Panel("PortraitFrame", header, InventoryUIFactory.FieldColor);
-        frame.raycastTarget = false;
-        InventoryUIFactory.Size(frame, 64f, 64f, 0f);
-        w.portrait = InventoryUIFactory.Panel("Portrait", frame.transform, Color.white);
+        // Everything sits on a sheet that settles in when the window opens (a slight grow and a fade).
+        RectTransform sheet = InventoryUIFactory.Rect("Sheet", rt);
+        CanvasGroup fade = sheet.gameObject.AddComponent<CanvasGroup>();
+        RuneWindowMotion motion = rt.gameObject.AddComponent<RuneWindowMotion>();
+        motion.sheet = sheet;
+        motion.fade = fade;
+        motion.playOnEnable = true;
+
+        // A soft shadow, the warm body with a fine grain and a sheen along its top, and the double gold frame.
+        float inset = RuneArtPixels.ShadowInset;
+        Image shadow = Decor(RuneUI.Img("Shadow", sheet, RuneUIArt.Shadow, new Color(0f, 0f, 0f, 0.55f), Image.Type.Sliced));
+        UITheme.Place(shadow.rectTransform, Vector2.zero, Vector2.one, new Vector2(-inset, -inset - 8f), new Vector2(inset, inset - 8f));
+        Image body = Decor(RuneUI.Rounded("Body", sheet, RuneUI.Base, RuneUI.RadiusWindow));
+        body.raycastTarget = true; // clicks on the window never fall through to the world
+        InventoryUIFactory.Stretch(body.rectTransform);
+        Image grain = Decor(RuneUI.Img("Grain", sheet, RuneUIArt.Grain, new Color(1f, 0.95f, 0.85f, 0.035f), Image.Type.Tiled));
+        InventoryUIFactory.Stretch(grain.rectTransform, 6f, 6f);
+        Image sheen = Decor(RuneUI.Img("Sheen", sheet, RuneUIArt.Sheen, RuneUI.A(RuneUI.Accent, 0.07f)));
+        UITheme.Place(sheen.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(3f, -120f), new Vector2(-3f, -3f));
+        Image frame = Decor(RuneUI.Img("Frame", sheet, RuneUIArt.Frame, RuneUI.A(RuneUI.Line, 0.5f), Image.Type.Sliced));
+        InventoryUIFactory.Stretch(frame.rectTransform, 8f, 8f);
+
+        VerticalLayoutGroup v = InventoryUIFactory.Vertical(sheet.gameObject, 0, 10f, false);
+        v.padding = new RectOffset(28, 28, 22, 24);
+
+        // Header: the portrait in a sunken frame, the name (gold small capitals) and title, close.
+        RectTransform header = UITheme.Row("Header", sheet, 64f, 14f);
+        HorizontalLayoutGroup hh = header.GetComponent<HorizontalLayoutGroup>();
+        hh.childForceExpandHeight = false;
+        hh.childAlignment = TextAnchor.MiddleLeft;
+        Image well = RuneUI.Rounded("PortraitFrame", header, RuneUI.Sunken, 12);
+        InventoryUIFactory.Size(well, 64f, 64f, 0f);
+        w.portrait = RuneUI.Img("Portrait", well.transform, null, Color.white);
         w.portrait.preserveAspect = true;
-        w.portrait.raycastTarget = false;
-        InventoryUIFactory.Stretch(w.portrait.rectTransform, 3f, 3f);
-        w.portraitFrame = frame.gameObject;
-        RectTransform names = InventoryUIFactory.Rect("Names", header);
-        InventoryUIFactory.Vertical(names.gameObject, 0, 2f, false).childAlignment = TextAnchor.MiddleLeft;
-        InventoryUIFactory.Size(names, -1f, -1f, 1f);
-        w.nameText = InventoryUIFactory.Text("Name", names, "NPC", 24f, InventoryUIFactory.TextColor, TextAlignmentOptions.Left, FontStyles.Bold);
-        w.titleText = InventoryUIFactory.Text("Title", names, "", 16f, InventoryUIFactory.MutedColor);
-        w.closeButton = InventoryUIFactory.Button("Close", header, "✕", null, 36f);
+        InventoryUIFactory.Stretch(w.portrait.rectTransform, 4f, 4f);
+        RuneUI.OutlineOver(well.transform, RuneUI.A(RuneUI.Accent, 0.4f), 12);
+        w.portraitFrame = well.gameObject;
+        RectTransform names = UITheme.Column("Names", header, 0, 0f);
+        names.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+        InventoryUIFactory.Size(names, -1f, 64f, 1f);
+        w.nameText = RuneUI.Label(names, "NPC", 24f, RuneUI.Accent, FontStyles.SmallCaps | FontStyles.Bold);
+        w.nameText.name = "Name";
+        w.nameText.characterSpacing = 2f;
+        w.nameText.textWrappingMode = TextWrappingModes.NoWrap;
+        w.nameText.overflowMode = TextOverflowModes.Ellipsis;
+        InventoryUIFactory.Size(w.nameText, -1f, 30f, 1f);
+        RuneUI.Glow(w.nameText, RuneUI.A(RuneUI.Amber, 0.55f));
+        w.titleText = RuneUI.Label(names, "", 15f, RuneUI.Muted, FontStyles.Italic);
+        w.titleText.name = "Title";
+        w.titleText.textWrappingMode = TextWrappingModes.NoWrap;
+        w.titleText.overflowMode = TextOverflowModes.Ellipsis;
+        InventoryUIFactory.Size(w.titleText, -1f, 20f, 1f);
+        RuneButton close = RuneUI.IconButton(header, RuneIcon.Close, null, false, 36f);
+        close.name = "Close";
+        w.closeButton = close;
 
-        w.bodyText = InventoryUIFactory.Text("Body", rt, "", 19f, InventoryUIFactory.TextColor);
-        w.bodyText.richText = true;
+        RuneUI.Divider(sheet, false, 14f);
 
-        RectTransform options = InventoryUIFactory.Rect("Options", rt);
-        InventoryUIFactory.Vertical(options.gameObject, 0, 6f, false);
+        // What the NPC says, then its options.
+        w.bodyText = RuneUI.Paragraph(sheet, "", 19f, RuneUI.Text);
+        w.bodyText.name = "Speech";
+        RectTransform options = UITheme.Column("Options", sheet, 0, 6f);
+        options.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(0, 0, 4, 0);
         w.optionsContainer = options;
 
-        RectTransform footer = InventoryUIFactory.Rect("Footer", rt);
-        HorizontalLayoutGroup fh = InventoryUIFactory.Horizontal(footer.gameObject, 8f);
+        // Footer: Continue (the arrow after the word; a check on the last line), shown while reading lines.
+        RectTransform footer = UITheme.Row("Footer", sheet, 42f, 8f);
+        HorizontalLayoutGroup fh = footer.GetComponent<HorizontalLayoutGroup>();
+        fh.childForceExpandHeight = false;
         fh.childAlignment = TextAnchor.MiddleRight;
-        InventoryUIFactory.Size(footer, -1f, 36f);
-        RectTransform spacer = InventoryUIFactory.Rect("Spacer", footer);
-        InventoryUIFactory.Size(spacer, -1f, -1f, 1f);
-        w.continueButton = InventoryUIFactory.Button("Continue", footer, "Continue  ▶", null, 160f);
-        bg.gameObject.SetActive(false);
+        UITheme.Spacer(footer);
+        RuneButton next = RuneUI.Button(footer, "Continue", null, RuneButtonKind.Primary, false, 190f, 42f, RuneIcon.ChevronRight);
+        next.name = "Continue";
+        if (next.icon != null) next.icon.transform.SetAsLastSibling();
+        w.continueButton = next;
+        w.continueRow = footer.gameObject;
+        w.continueLabel = "Continue";
+        rt.gameObject.SetActive(false);
         return w;
+    }
+
+    /// <summary>Takes a decoration out of the layout (it is placed by hand).</summary>
+    private static Image Decor(Image img)
+    {
+        img.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        return img;
     }
 }

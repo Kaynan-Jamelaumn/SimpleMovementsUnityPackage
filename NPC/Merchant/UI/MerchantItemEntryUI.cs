@@ -143,7 +143,7 @@ public class MerchantItemEntryUI : MonoBehaviour, IPointerClickHandler, IPointer
             if (!empty)
             {
                 if (e.Mode == MerchantTransactionType.Buy && e.Slot != null && !e.Slot.InStock) badge = "SOLD OUT";
-                else if (e.Mode == MerchantTransactionType.Sell && !e.Available) badge = "✕";
+                else if (e.Mode == MerchantTransactionType.Sell && !e.Available) badge = "×";
                 else if (e.Slot != null && e.Slot.IsBuyback) badge = "SOLD BACK";
             }
             badgeText.text = badge;

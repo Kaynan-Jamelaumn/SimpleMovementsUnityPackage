@@ -70,13 +70,21 @@ A "Talk" option: lines shown one page at a time (**Continue**, Enter, Space, gam
 ## 4. The dialogue window
 
 Bottom-centre window with the portrait, name and title, the text, and the options (each behaviour's label — an option
-that is not available is disabled and shows why, or is hidden when it gives no reason — then *Goodbye*), or *Continue* while reading lines. Generated at runtime when the NPC
-has no *Dialogue Window Prefab*.
+that is not available is disabled and shows why, or is hidden when it gives no reason — then *Goodbye*), or *Continue*
+while reading lines (*Done* on the last one). Generated at runtime when the NPC has no *Dialogue Window Prefab*.
+
+The generated window has the warm look of the shop and the Runebound windows
+([Rune Magic 12](../RuneMagic/12-The-Look.md)): a dark wood-brown card with a fine gold frame that settles into place
+with a short fade, the portrait in a gold-edged frame, the name in honey gold over the title, a gold divider, the
+words, each option as a row with a small gold arrow that lights up under the pointer (faded when the option is not
+available), and **Continue** as the main button (a check on **Done**). Everything is drawn by code: nothing to import
+or set up.
 
 **Your own window:** a UI prefab with an `NPCDialogueWindow` whose fields you assign — Portrait (+ Portrait Frame),
 Name, Title, Body texts, an Options Container, an Option Button Template (a `Button` with a TextMeshPro label, copied
-for each option), Continue and Close buttons. Every field is optional. One instance is made per canvas and prefab and
-reused by every NPC.
+for each option), Continue (+ Continue Row, shown and hidden with it) and Close buttons. *Continue Label* and *Done
+Label* are the Continue button's text while more lines follow and on the last line. Every field is optional. One
+instance is made per canvas and prefab and reused by every NPC.
 
 ## 5. A new kind of NPC
 

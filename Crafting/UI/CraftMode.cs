@@ -169,24 +169,17 @@ public abstract class CraftMode
     // ------------------------------------------------------------------ controls
     protected static RectTransform Row(Transform parent, float height = 34f, float spacing = 8f) => UITheme.Row("Row", parent, height, spacing);
 
-    protected static Button Btn(Transform parent, string label, UnityAction onClick, float width = 0f, UITheme.ButtonStyle style = UITheme.ButtonStyle.Normal, float height = 32f)
-    {
-        Button b = UITheme.Button(label, parent, label, onClick, style, width, height);
-        TMP_Text t = b.GetComponentInChildren<TMP_Text>(true);
-        if (t != null)
-        {
-            t.enableAutoSizing = true;
-            t.fontSizeMin = 10f;
-            t.fontSizeMax = 15f;
-            t.margin = new Vector4(6f, 0f, 6f, 0f);
-        }
-        if (width <= 0f) InventoryUIFactory.Size(b, -1f, height, 1f);
-        return b;
-    }
+    /// <summary>
+    /// A button in the workshop's look (<see cref="CraftStyle.Button"/>): <paramref name="width"/> above 0 fixes its width,
+    /// 0 lets it share the row's free width; the label shrinks to fit rather than overflow.
+    /// </summary>
+    protected static Button Btn(Transform parent, string label, UnityAction onClick, float width = 0f, UITheme.ButtonStyle style = UITheme.ButtonStyle.Normal, float height = 32f) =>
+        CraftStyle.Button(parent, label, onClick, style, width, height);
 
+    /// <summary>A one-line label (the muted ink unless <paramref name="color"/> says otherwise).</summary>
     protected static TextMeshProUGUI Text(Transform parent, string text, float size = 14f, float width = -1f, Color? color = null)
     {
-        TextMeshProUGUI t = UITheme.Label(parent, text, size, color ?? UITheme.Muted);
+        TextMeshProUGUI t = CraftStyle.Label(parent, text, size, color);
         InventoryUIFactory.Size(t, width, 30f, width < 0f ? 1f : 0f);
         // A label on a row stays on its row: a long text ends in "..." rather than running out of the window.
         t.textWrappingMode = TextWrappingModes.NoWrap;
@@ -201,13 +194,13 @@ public abstract class CraftMode
     protected static Slider Slide(Transform row, string label, float min, float max, float value, bool whole = false, float labelWidth = 86f,
                                   System.Func<float, string> valueText = null)
     {
-        TextMeshProUGUI l = UITheme.Label(row, label, 13f, UITheme.Muted);
+        TextMeshProUGUI l = CraftStyle.Label(row, label, 13f);
         InventoryUIFactory.Size(l, labelWidth, 30f, 0f);
-        Slider s = UITheme.BareSlider(label, row, min, max, value, whole);
+        Slider s = CraftStyle.Slider(row, min, max, value, whole);
         InventoryUIFactory.Size(s, -1f, 26f, 1f);
         if (valueText != null)
         {
-            TextMeshProUGUI shown = UITheme.Label(row, "", 12f, UITheme.Text, TextAlignmentOptions.Right);
+            TextMeshProUGUI shown = CraftStyle.Label(row, "", 12f, UITheme.Text, TextAlignmentOptions.Right);
             InventoryUIFactory.Size(shown, 54f, 30f, 0f);
             shown.textWrappingMode = TextWrappingModes.NoWrap;
             shown.overflowMode = TextOverflowModes.Ellipsis;
@@ -253,7 +246,7 @@ public abstract class CraftMode
 
     protected static TMP_Dropdown Drop(Transform row, IList<string> options, int value = 0, float width = 0f)
     {
-        TMP_Dropdown d = UITheme.BareDropdown("Choice", row);
+        TMP_Dropdown d = CraftStyle.Dropdown(row);
         d.ClearOptions();
         d.AddOptions(new List<string>(options));
         d.SetValueWithoutNotify(Mathf.Clamp(value, 0, Mathf.Max(0, options.Count - 1)));
@@ -383,12 +376,10 @@ public abstract class CraftMode
     /// </summary>
     protected bool QuickBench => Station != null && Station.Reveals;
 
-    /// <summary>A line of guidance under the controls (what to do now, what the work shows).</summary>
+    /// <summary>A line of guidance under the controls (what to do now, what the work shows), on a soft note of its own.</summary>
     protected static TextMeshProUGUI InfoRow(RectTransform controls, float height = 48f)
     {
-        RectTransform row = UITheme.Row("Info", controls, height, 8f);
-        TextMeshProUGUI t = UITheme.Label(row, "", 13f, UITheme.Text);
-        InventoryUIFactory.Size(t, -1f, height, 1f);
+        TextMeshProUGUI t = CraftStyle.Note(controls, height);
         FitInside(t);
         return t;
     }

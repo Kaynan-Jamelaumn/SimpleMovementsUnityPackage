@@ -17,6 +17,8 @@ namespace RuneMagic
     {
         public RectTransform sheet;
         public CanvasGroup fade;
+        /// <summary>Plays the motion each time the window is shown (for windows whose code does not call <see cref="Play"/>).</summary>
+        public bool playOnEnable;
 
         private float started = -1f;
         private const float Seconds = 0.2f, FromScale = 0.97f;
@@ -31,6 +33,11 @@ namespace RuneMagic
             }
             started = Time.unscaledTime;
             Step();
+        }
+
+        private void OnEnable()
+        {
+            if (playOnEnable) Play();
         }
 
         private void OnDisable() => Finish();

@@ -13,6 +13,8 @@ using UnityEngine.UI;
 /// <para>It changes nothing itself: purchases and sales go to the merchant as requests, and the window refreshes when the
 /// stock, the inventory or the wallet change (from anywhere). Built at runtime from the merchant's skin, or from your
 /// prefab (Skin ▸ Window Prefab) with the fields below wired - every field is optional.</para>
+/// <para>The generated window has the warm look of the Runebound and workshop windows (<see cref="MerchantUIBuilder"/>):
+/// this component sits on a full-screen layer, and the window inside it is the <see cref="frame"/>.</para>
 /// </summary>
 [DisallowMultipleComponent]
 public class MerchantWindow : NPCWindow
@@ -26,6 +28,11 @@ public class MerchantWindow : NPCWindow
         Category,
     }
 
+    [Header("Window")]
+    [Tooltip("The window itself, sized from the skin and shrunk to fit the screen, when this component sits on a full-screen " +
+             "layer around it (the generated window does). Empty = this object.")]
+    [SerializeField] private RectTransform frame;
+
     [Header("Header")]
     [SerializeField] private Image portrait;
     [SerializeField] private GameObject portraitFrame;
@@ -36,6 +43,8 @@ public class MerchantWindow : NPCWindow
     [Header("Wallet")]
     [SerializeField] private TextMeshProUGUI walletText;
     [SerializeField] private Image walletIcon;
+    [Tooltip("Shown instead of the wallet icon when neither the skin nor the currency has one (the generated window draws a coin).")]
+    [SerializeField] private GameObject walletPlaceholder;
 
     [Header("Buy / Sell")]
     [SerializeField] private MerchantTabButton buyTab;
@@ -65,6 +74,8 @@ public class MerchantWindow : NPCWindow
     [Header("Details, Feedback, Confirmation")]
     [SerializeField] private MerchantDetailsPanel details;
     [SerializeField] private TextMeshProUGUI statusText;
+    [Tooltip("A mark beside the status message: tinted with its colour, hidden with it.")]
+    [SerializeField] private Image statusIcon;
     [SerializeField] private MerchantConfirmDialog confirmDialog;
 
     [Header("Templates (optional, used before generated ones)")]
@@ -167,7 +178,7 @@ public class MerchantWindow : NPCWindow
         ResetFilters();
         FillHeader();
         FitToCanvas();
-        LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)transform); // real sizes before the items are placed
+        RebuildLayout(Frame); // real sizes before the items are placed
         SetStatus("", false);
         if (confirmDialog != null) confirmDialog.Close();
         PlaySound(skin.openSound);
@@ -253,6 +264,7 @@ public class MerchantWindow : NPCWindow
         {
             statusHideAt = 0f;
             statusText.text = "";
+            if (statusIcon != null) statusIcon.gameObject.SetActive(false);
         }
     }
 
@@ -657,7 +669,7 @@ public class MerchantWindow : NPCWindow
         {
             ItemCategory c = shownTopList[i];
             int n = c == null ? total : counts.TryGetValue(c, out int k) ? k : 0;
-            topTabs[i].SetText($"{(c == null ? "All" : c.DisplayName)}  <size=75%><color=#9aa>{n}</color></size>");
+            topTabs[i].SetText($"{(c == null ? "All" : c.DisplayName)}  <size=75%><alpha=#99>{n}</size>");
             topTabs[i].SetSelected(ReferenceEquals(c, topFilter), skin);
         }
 
@@ -693,7 +705,7 @@ public class MerchantWindow : NPCWindow
         {
             ItemCategory c = shownSubList[i];
             int n = c == null ? (counts.TryGetValue(topFilter, out int t) ? t : 0) : counts.TryGetValue(c, out int k) ? k : 0;
-            subTabs[i].SetText($"{(c == null ? $"All {topFilter?.DisplayName}" : c.DisplayName)}  <size=75%><color=#9aa>{n}</color></size>");
+            subTabs[i].SetText($"{(c == null ? $"All {topFilter?.DisplayName}" : c.DisplayName)}  <size=75%><alpha=#99>{n}</size>");
             subTabs[i].SetSelected(ReferenceEquals(c, subFilter), skin);
         }
         GameObject row = subcategoryRow != null ? subcategoryRow : subcategoryTabs != null ? subcategoryTabs.gameObject : null;
@@ -1107,8 +1119,7 @@ public class MerchantWindow : NPCWindow
         }
         else
         {
-            c = InventoryUIFactory.Panel("Cell", itemsContent, skin.slotColor);
-            c.raycastTarget = false;
+            c = MerchantUIBuilder.CreateCell(itemsContent, skin);
             cellViews.Add(c);
             cellViewsUsed++;
         }
@@ -1130,7 +1141,7 @@ public class MerchantWindow : NPCWindow
             if (!l.gameObject.activeSelf) l.gameObject.SetActive(true);
             return l;
         }
-        TextMeshProUGUI made = MerchantUIBuilder.Text("Section", itemsContent, "", 14f, skin.mutedTextColor, skin, TextAlignmentOptions.BottomLeft, FontStyles.Bold);
+        TextMeshProUGUI made = MerchantUIBuilder.CreateSectionLabel(itemsContent, skin);
         labelViews.Add(made);
         labelViewsUsed++;
         return made;
@@ -1237,11 +1248,17 @@ public class MerchantWindow : NPCWindow
             walletText.text = c.Format(balance);
             walletText.color = c.Color;
         }
+        Sprite icon = skin.currencyIcon != null ? skin.currencyIcon : c.Icon;
         if (walletIcon != null)
         {
-            Sprite icon = skin.currencyIcon != null ? skin.currencyIcon : c.Icon;
             walletIcon.sprite = icon;
             walletIcon.gameObject.SetActive(icon != null);
+        }
+        if (walletPlaceholder != null)
+        {
+            walletPlaceholder.SetActive(icon == null);
+            if (icon == null && walletPlaceholder.TryGetComponent(out Graphic coin))
+                coin.color = c.Color;
         }
     }
 
@@ -1291,12 +1308,20 @@ public class MerchantWindow : NPCWindow
         statusText.text = text ?? "";
         statusText.color = success ? skin.successColor : skin.errorColor;
         statusHideAt = string.IsNullOrEmpty(text) ? 0f : Time.unscaledTime + 4f;
+        if (statusIcon != null)
+        {
+            statusIcon.gameObject.SetActive(!string.IsNullOrEmpty(text));
+            statusIcon.color = statusText.color;
+        }
     }
+
+    /// <summary>The window that is sized and fitted: <see cref="frame"/>, else this object.</summary>
+    internal RectTransform Frame => frame != null ? frame : (RectTransform)transform;
 
     /// <summary>The window keeps its skin size, shrunk to fit small screens.</summary>
     private void FitToCanvas()
     {
-        var rt = (RectTransform)transform;
+        RectTransform rt = Frame;
         Canvas canvas = GetComponentInParent<Canvas>();
         if (canvas == null)
             return;
@@ -1307,6 +1332,35 @@ public class MerchantWindow : NPCWindow
         Vector2 room = canvasRect.rect.size - new Vector2(40f, 40f);
         float scale = Mathf.Min(1f, room.x / Mathf.Max(1f, size.x), room.y / Mathf.Max(1f, size.y));
         rt.localScale = Vector3.one * Mathf.Max(0.5f, scale);
+    }
+
+    private static readonly List<Component> layoutScratch = new List<Component>();
+
+    /// <summary>
+    /// Lays out everything under <paramref name="root"/> now, outside in. <see cref="LayoutRebuilder.ForceRebuildLayoutImmediate"/>
+    /// stops at the first object without a layout component (a frame around a layout, an area sized by its parent's), so each
+    /// layout below such an object is rebuilt as a root of its own, after the layout that sizes it.
+    /// </summary>
+    internal static void RebuildLayout(RectTransform root)
+    {
+        if (root != null && root.gameObject.activeInHierarchy)
+            RebuildLayout(root, false);
+    }
+
+    private static void RebuildLayout(RectTransform rect, bool reached)
+    {
+        rect.GetComponents(typeof(ILayoutController), layoutScratch);
+        bool laysOut = false;
+        foreach (Component c in layoutScratch)
+            if (!(c is Behaviour b) || b.isActiveAndEnabled)
+                laysOut = true;
+        layoutScratch.Clear();
+        if (laysOut && !reached)
+            LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
+        // A rebuild reaches the children that have a layout of their own, and through them their children.
+        for (int i = 0; i < rect.childCount; i++)
+            if (rect.GetChild(i) is RectTransform child && child.gameObject.activeSelf)
+                RebuildLayout(child, laysOut);
     }
 
     private void Click() => PlaySound(skin != null ? skin.clickSound : null);
@@ -1353,5 +1407,17 @@ public class MerchantWindow : NPCWindow
         details = detailsPanel;
         statusText = status;
         confirmDialog = confirm;
+    }
+
+    /// <summary>
+    /// Wires the parts of the generated window's look (used by <see cref="MerchantUIBuilder"/>): the window inside the
+    /// full-screen layer this component sits on, the mark beside the status message and the coin shown when the currency
+    /// has no icon. Each is optional.
+    /// </summary>
+    public void ConfigureLook(RectTransform windowFrame, Image statusMark = null, GameObject walletIconPlaceholder = null)
+    {
+        frame = windowFrame;
+        statusIcon = statusMark;
+        walletPlaceholder = walletIconPlaceholder;
     }
 }

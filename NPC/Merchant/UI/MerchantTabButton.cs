@@ -5,7 +5,9 @@ using UnityEngine.UI;
 
 /// <summary>
 /// A tab of the shop window: Buy / Sell, a category, a subcategory, or a filter toggle. Generated when the skin has no
-/// tab prefab; a prefab of your own needs this component (Button and Label at least).
+/// tab prefab; a prefab of your own needs this component (Button and Label at least). A button that shows being chosen
+/// its own way (<see cref="IUIChoosable"/>, such as the generated tabs, painted from the skin's tab colours) is told so
+/// instead of having its background and label tinted.
 /// </summary>
 [DisallowMultipleComponent]
 public class MerchantTabButton : MonoBehaviour
@@ -70,6 +72,11 @@ public class MerchantTabButton : MonoBehaviour
         IsSelected = selected;
         if (selectedIndicator != null)
             selectedIndicator.SetActive(selected);
+        if (button != null && button is IUIChoosable own)
+        {
+            own.Chosen = selected;
+            return;
+        }
         if (background != null && tintBackground && skin != null)
             background.color = selected ? skin.tabSelectedColor : skin.tabColor;
         if (label != null && skin != null)

@@ -13,7 +13,8 @@ namespace RuneMagic
     /// a fine grain that tiles, parchment with darker edges, a ribbon bookmark and a vignette.</item>
     /// <item><b>Rune sigils</b>: every rune id gets its own staves-and-branches sigil (the same id always draws the same
     /// sigil) and a soft glow to put behind it.</item>
-    /// <item><b>Icons</b>: close, check, chevrons, plus, sparkle, diamond, lock, key, book, drop, soul, dot and quill.</item>
+    /// <item><b>Icons</b>: close, check, chevrons, plus, sparkle, diamond, lock, key, book, drop, soul, dot and quill, the
+    /// workshop's anvil, hammer, bag, eye, flame and clock, and the shop's coin, scales and magnifier.</item>
     /// </list>
     /// Pictures are white (or grey) shapes with alpha, tinted by the image that shows them; only the parchment has its own colour.
     /// Rows run bottom to top, like Unity's textures.
@@ -28,6 +29,7 @@ namespace RuneMagic
             public const uint Base = 0x1E1712;      // window body
             public const uint Panel = 0x2A2019;     // cards
             public const uint PanelHi = 0x3A2C21;   // a card under the pointer
+            public const uint TabChosen = 0x543D26; // the open tab: the raised panel warmed toward amber
             public const uint Sunken = 0x15100C;    // wells and tracks
             public const uint Line = 0xE8C98F;      // gold hairlines (used with alpha)
             public const uint GrimoireCover = 0x3A2318; // the Grimoire's leather
@@ -856,6 +858,97 @@ namespace RuneMagic
                         return dist <= 0.12f * (float)Math.Sin(Math.PI * t);
                     };
                     break;
+                case RuneIcon.Anvil:
+                    fill = (x, y) =>
+                    {
+                        if (y >= 0.58f && y <= 0.7f && x >= 0.3f && x <= 0.86f) return true; // the face
+                        if (x >= 0.1f && x < 0.3f) // the horn, tapering to a point
+                        {
+                            float t = (0.3f - x) / 0.2f;
+                            return y <= 0.7f - 0.02f * t && y >= 0.58f + 0.085f * t;
+                        }
+                        if (y >= 0.38f && y < 0.58f) // the waist
+                        {
+                            float t = (0.58f - y) / 0.2f;
+                            return x >= 0.4f + 0.07f * t && x <= 0.75f - 0.08f * t;
+                        }
+                        if (y >= 0.2f && y < 0.38f) // the foot
+                        {
+                            float t = (0.38f - y) / 0.18f;
+                            return x >= 0.47f - 0.16f * t && x <= 0.67f + 0.15f * t;
+                        }
+                        return false;
+                    };
+                    break;
+                case RuneIcon.Hammer:
+                    L(0.22f, 0.16f, 0.6f, 0.6f); // the handle
+                    fill = (x, y) =>
+                    {
+                        // The head, across the top of the handle.
+                        const float dx = 0.6526f, dy = 0.7577f; // along the handle
+                        float px = x - 0.63f, py = y - 0.635f;
+                        float along = px * dx + py * dy, across = px * -dy + py * dx;
+                        return Math.Abs(along) <= 0.09f && Math.Abs(across) <= 0.24f;
+                    };
+                    break;
+                case RuneIcon.Bag:
+                    fill = (x, y) =>
+                    {
+                        float bx = x - 0.5f, by = y - 0.39f, side = Math.Abs(x - 0.5f);
+                        if (bx * bx + by * by <= 0.27f * 0.27f) return true; // the sack
+                        if (y >= 0.6f && y <= 0.67f) return side <= 0.075f; // the tied neck
+                        if (y < 0.67f || y > 0.84f) return false;
+                        // The cloth above the tie, fanning out to two ears.
+                        float spread = 0.075f + (y - 0.67f) / 0.17f * 0.115f, k = side / 0.19f;
+                        return side <= spread && y <= 0.84f - 0.045f * (1f - k * k);
+                    };
+                    break;
+                case RuneIcon.Eye:
+                    Arc(0.5f, 0.276f, 0.424f, 0.557f, 2.585f);
+                    Arc(0.5f, 0.724f, 0.424f, -2.585f, -0.557f);
+                    fill = (x, y) => (x - 0.5f) * (x - 0.5f) + (y - 0.5f) * (y - 0.5f) <= 0.12f * 0.12f;
+                    break;
+                case RuneIcon.Flame:
+                    fill = (x, y) => (InFlame(x, y, 0.5f, 0.33f, 0.25f, 0.9f, 0.12f) // the flame
+                                      || InFlame(x, y, 0.33f, 0.47f, 0.075f, 0.7f, -0.06f)) // a tongue licking up its side
+                                     && !InFlame(x, y, 0.5f, 0.27f, 0.105f, 0.58f, -0.04f); // the bright heart
+                    break;
+                case RuneIcon.Clock:
+                    Arc(0.5f, 0.5f, 0.31f, 0f, 6.2831853f);
+                    L(0.5f, 0.5f, 0.5f, 0.69f);
+                    L(0.5f, 0.5f, 0.64f, 0.42f);
+                    break;
+                case RuneIcon.Coin:
+                    fill = (x, y) =>
+                    {
+                        float r = (float)Math.Sqrt((x - 0.5f) * (x - 0.5f) + (y - 0.5f) * (y - 0.5f));
+                        return r <= 0.32f && (r < 0.195f || r > 0.25f); // the face and its milled rim
+                    };
+                    break;
+                case RuneIcon.Scales:
+                    L(0.5f, 0.2f, 0.5f, 0.76f); // the post
+                    L(0.18f, 0.68f, 0.82f, 0.68f); // the beam
+                    L(0.33f, 0.2f, 0.67f, 0.2f); // the foot
+                    fill = (x, y) =>
+                    {
+                        if ((x - 0.5f) * (x - 0.5f) + (y - 0.8f) * (y - 0.8f) <= 0.065f * 0.065f) return true; // the finial
+                        for (int side = 0; side < 2; side++)
+                        {
+                            // A pan hung from each end of the beam by two fine cords.
+                            float cx = side == 0 ? 0.2f : 0.8f;
+                            float dx = x - cx, dy = y - 0.42f;
+                            if (dy <= 0f && dx * dx + dy * dy <= 0.125f * 0.125f) return true;
+                            if (SegmentDistance(x, y, cx, 0.68f, cx - 0.105f, 0.42f) <= 0.022f
+                                || SegmentDistance(x, y, cx, 0.68f, cx + 0.105f, 0.42f) <= 0.022f) return true;
+                        }
+                        return false;
+                    };
+                    break;
+                case RuneIcon.Search:
+                    Arc(0.43f, 0.57f, 0.2f, 0f, 6.2831853f); // the lens
+                    L(0.58f, 0.42f, 0.79f, 0.21f);
+                    fill = (x, y) => SegmentDistance(x, y, 0.64f, 0.36f, 0.78f, 0.22f) <= 0.075f; // the grip
+                    break;
             }
             float half = w * 0.5f, pxs = 1f / size;
             for (int y = 0; y < size; y++)
@@ -882,6 +975,20 @@ namespace RuneMagic
             return p;
         }
 
+        /// <summary>
+        /// A flame: a round base of radius <paramref name="r"/> centred on (cx, cy), tapering up to a point at
+        /// <paramref name="tipY"/>, the point leaning <paramref name="lean"/> to the right.
+        /// </summary>
+        private static bool InFlame(float x, float y, float cx, float cy, float r, float tipY, float lean)
+        {
+            float dx = x - cx, dy = y - cy;
+            if (dx * dx + dy * dy <= r * r) return true;
+            if (y < cy || y > tipY) return false;
+            float t = (y - cy) / (tipY - cy);
+            float centre = cx + lean * t * t;
+            return Math.Abs(x - centre) <= r * (float)Math.Pow(1f - t, 0.85);
+        }
+
         /// <summary>A four-pointed star centred on (cx, cy) of the given radius.</summary>
         private static bool Star(float x, float y, float cx, float cy, float radius)
         {
@@ -899,7 +1006,14 @@ namespace RuneMagic
     }
 
     /// <summary>The icons <see cref="RuneArtPixels.Icon"/> draws.</summary>
-    public enum RuneIcon { Close, Check, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Plus, Sparkle, Diamond, Lock, Key, Book, Drop, Soul, Dot, Quill }
+    public enum RuneIcon
+    {
+        Close, Check, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Plus, Sparkle, Diamond, Lock, Key, Book, Drop, Soul, Dot, Quill,
+        // The workshop's (the crafting station's window).
+        Anvil, Hammer, Bag, Eye, Flame, Clock,
+        // The shop's (the merchant's window).
+        Coin, Scales, Search,
+    }
 
     /// <summary>An RGBA picture, 8 bits per channel, rows from the bottom up (Unity's texture order).</summary>
     public sealed class RunePixels

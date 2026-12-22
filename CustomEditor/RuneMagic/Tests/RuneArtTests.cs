@@ -60,6 +60,9 @@ namespace RuneMagic.Tests
 
             Assert.GreaterOrEqual(RuneArtPixels.Contrast(RuneArtPixels.Tokens.PrimaryLabel, RuneArtPixels.Tokens.PrimaryFill), 4.5);
             Assert.GreaterOrEqual(RuneArtPixels.Contrast(RuneArtPixels.Tokens.DangerLabel, RuneArtPixels.Tokens.DangerFill), 4.5);
+            // The open tab: a honey-gold label on the warmed panel, which is still clearly a dark surface.
+            Assert.GreaterOrEqual(RuneArtPixels.Contrast(RuneArtPixels.Tokens.Accent, RuneArtPixels.Tokens.TabChosen), 4.5);
+            Assert.GreaterOrEqual(RuneArtPixels.Contrast(RuneArtPixels.Tokens.Text, RuneArtPixels.Tokens.TabChosen), 4.5);
             // A card under the pointer is a lighter brown, still clearly darker than its text.
             Assert.Greater(RuneArtPixels.RelativeLuminance(RuneArtPixels.Tokens.PanelHi), RuneArtPixels.RelativeLuminance(RuneArtPixels.Tokens.Panel));
         }

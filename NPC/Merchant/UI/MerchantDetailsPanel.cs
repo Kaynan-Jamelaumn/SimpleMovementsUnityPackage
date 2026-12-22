@@ -8,7 +8,9 @@ using UnityEngine.UI;
 /// The selected item in the shop window: icon, name, category, description, what it does, its value and price, stock
 /// or the amount owned, durability, a quantity selector (stackable items), the total, and the Buy / Sell button with the
 /// reason it is disabled ("Not enough gold", "No room in your bag"). Driven by the <see cref="MerchantWindow"/>; every
-/// field is optional for a prefab of your own.
+/// field is optional for a prefab of your own. An action button that paints itself from one colour
+/// (<see cref="IUITintable"/>, such as the generated one) takes the skin's buy or sell colour; else the
+/// <see cref="actionBackground"/> is tinted.
 /// </summary>
 [DisallowMultipleComponent]
 public class MerchantDetailsPanel : MonoBehaviour
@@ -27,6 +29,8 @@ public class MerchantDetailsPanel : MonoBehaviour
     [SerializeField] private TextMeshProUGUI statsText;
     [Tooltip("Value, price each, stock / owned, durability, weight.")]
     [SerializeField] private TextMeshProUGUI infoText;
+    [Tooltip("Lay the facts out as a table: one per line, the names in the skin's muted colour and the values lined up after them.")]
+    [SerializeField] private bool tableInfo;
 
     [Header("Quantity")]
     [SerializeField] private GameObject quantityRow;
@@ -71,6 +75,9 @@ public class MerchantDetailsPanel : MonoBehaviour
         actionLabel = actionText;
         actionBackground = actionBg;
     }
+
+    /// <summary>The generated panel's look (used by <see cref="MerchantUIBuilder"/>): the facts as a table.</summary>
+    public void ConfigureLook(bool factsAsTable) => tableInfo = factsAsTable;
 
     /// <summary>Connects the buttons to the window (once).</summary>
     public void Wire(MerchantWindow window)
@@ -145,19 +152,29 @@ public class MerchantDetailsPanel : MonoBehaviour
         {
             sb.Clear();
             string Money(int v) => currency != null ? currency.Format(v) : v.ToString();
-            sb.Append($"Value  {item.Price:0.##}\n");
-            sb.Append(buying ? "Price  " : "You get  ").Append(Money(e.UnitPrice)).Append(buying || e.Quantity <= 1 ? "" : " each").Append('\n');
+            string nameColor = "#" + ColorUtility.ToHtmlStringRGB(skin != null ? skin.mutedTextColor : Color.gray);
+            void Fact(string name, string value)
+            {
+                if (sb.Length > 0) sb.Append('\n');
+                if (tableInfo) sb.Append("<color=").Append(nameColor).Append('>').Append(name).Append("</color><pos=44%>").Append(value);
+                else sb.Append(name).Append("  ").Append(value);
+            }
+            Fact("Value", $"{item.Price:0.##}");
+            Fact(buying ? "Price" : "You get", Money(e.UnitPrice) + (buying || e.Quantity <= 1 ? "" : " each"));
             if (buying)
-                sb.Append(e.Unlimited ? "Stock  plenty" : $"Stock  {e.Quantity}").Append('\n');
+                Fact("Stock", e.Unlimited ? "plenty" : e.Quantity.ToString());
             else
-                sb.Append($"You have  {e.Quantity}{(e.FromHotbar ? "  (hotbar)" : "")}").Append('\n');
+                Fact("You have", $"{e.Quantity}{(e.FromHotbar ? "  (hotbar)" : "")}");
             if (!buying && e.Stack != null && item.MaxDurability > 1)
-                sb.Append($"Durability  {Mathf.RoundToInt(e.Stack.durability)} / {item.MaxDurability}\n");
+                Fact("Durability", $"{Mathf.RoundToInt(e.Stack.durability)} / {item.MaxDurability}");
             else if (buying && item.MaxDurability > 1)
-                sb.Append($"Durability  {item.MaxDurability}\n");
-            sb.Append($"Weight  {item.Weight:0.##}");
+                Fact("Durability", $"{item.MaxDurability}");
+            Fact("Weight", $"{item.Weight:0.##}");
             if (item.GridSize != Vector2Int.one)
-                sb.Append($"   ·   Size  {item.GridSize.x}×{item.GridSize.y}");
+            {
+                if (tableInfo) Fact("Size", $"{item.GridSize.x}×{item.GridSize.y}");
+                else sb.Append($"   ·   Size  {item.GridSize.x}×{item.GridSize.y}");
+            }
             infoText.text = sb.ToString();
         }
 
@@ -186,6 +203,10 @@ public class MerchantDetailsPanel : MonoBehaviour
         }
         if (actionButton != null) actionButton.interactable = quote.Succeeded && !busy;
         if (actionLabel != null) actionLabel.text = busy ? "…" : buying ? (quantity > 1 ? $"Buy {quantity}" : "Buy") : (quantity > 1 ? $"Sell {quantity}" : "Sell");
-        if (actionBackground != null) actionBackground.color = buying ? skin.buyButtonColor : skin.sellButtonColor;
+        Color actionColor = buying ? skin.buyButtonColor : skin.sellButtonColor;
+        if (actionButton != null && actionButton is IUITintable paints)
+            paints.Tint(actionColor);
+        else if (actionBackground != null)
+            actionBackground.color = actionColor;
     }
 }

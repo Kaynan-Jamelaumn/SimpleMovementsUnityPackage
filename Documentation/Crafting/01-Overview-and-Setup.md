@@ -176,6 +176,13 @@ change them are set in **Crafting Database → Simulation → Timing bars**.
 
 ## The window
 
+The window has the warm workshop look the Runebound windows share ([RuneMagic 12](../RuneMagic/12-The-Look.md)): a
+dark wood-brown sheet with honey-gold hairlines and cream text, its buttons lighting up softly under the pointer, and
+three cards side by side - what goes on the station, the work, what is seen. The title bar holds the station's name with
+its instruments under it, a small plaque with your rank in the open area's craft and how far you are to the next, the
+**Journal** and the close button (**×**). The world behind dims a little, and a click that misses the window never
+reaches the game. Everything is made from code: there is nothing to set up.
+
 * **Left** — your materials the station takes (with **Put**, or **All** for up to twenty at once — it reads **+20** when you
   have more — each still a piece of its own), and the pieces on the station: click one to work it; **Take** puts it in
   your inventory (a worked-piece item, or the finished item). Hot metal and hot ore must cool first, and a piece inside a
@@ -185,7 +192,9 @@ change them are set in **Crafting Database → Simulation → Timing bars**.
   (*"Finish cutting the tier of facets first."*). The parts fitted to an assembly are listed under it, indented: the areas that
   finish a part in place (**Grind**, **Sharpen**) can pick one — a blade in its hilt, a head on its haft — the others
   open on the assembly. The lists are updated in place, so a click is never lost while something heats or cools.
-* **Messages** — two lines under the work surface say what the station answered (a refusal says why; work your hands did
+* **Messages** — two lines under the work surface say what the station answered, after a small mark of their kind (a
+  check for something learnt; a warm diamond for a refusal, a question waiting for its second click and the arm getting
+  worse; a honey spark for the rest), fading in as they change (a refusal says why; work your hands did
   faster than real hands can is granted only in part, and says so: *"Too fast: 4 of those 6 strokes counted."*), what
   was learnt and when the arm gets worse; each stays long enough to read (6 s, longer for a long one) unless a newer one
   replaces it, and every one also goes into *What happened* (refusals dimmed), with what the station shows happening, in
@@ -392,8 +401,9 @@ Every stroke tires the arm (a full hammer blow most, a light stroke little) - a 
 it, a movement every tenth of a second, not by how often the screen samples it, so a fast display tires it no faster;
 it recovers slowly while you keep working and properly once you stop for a couple of seconds (about half the tiredness
 goes in twenty seconds). A bar at the end of the hint line under the work surface (and *Arms* in 3D) shows it - green
-while fresh, gold once it tires (from 35%), orange when it is heavy (60%), red and trembling when it is spent (85%), the
-steps its words change at - and when it gets worse the message line says how it feels, in the words of the work in hand
+while fresh, gold once it tires (from 35%), orange when it is heavy (60%), red and trembling when it is spent (85%;
+steady with **Reduce Camera Motion**), the steps its words change at - and when it gets worse the message line says
+how it feels, in the words of the work in hand
 (the blows of the hammer, the maul, the mallet; the hand's own work everywhere else: *"Your arm is tiring: the hand
 works lighter and less true."*). The arm is the player's for the session, at every station:
 closing the window does not rest it at once — it rests while the window is closed as it would at the bench. A tired
@@ -425,8 +435,12 @@ burying in the ashes, filling and dosing the vats are each a small action as abo
   ore is assayed, the assay's readout under it, an element a line; the assay kit's row with its **Assay** button only
   at a station that has the kit); what comes next; the fires, the furnace, the crucible, the tank, the oven and the
   vats; what just happened. At a test station also the numbers and the time buttons.
-* **Journal** (top right) — your mastery of each craft, metals, ores, heat colours, quenches, what you have made and
-  how, insights, recent work.
+* **Journal** (in the title bar) — opens as a book over the work: its sections down the left page (your mastery of each
+  craft, metals, ores, heat colours, quenches, what you have made and how, insights, recent work), the one chosen
+  written on the right page, which scrolls. **Back to the work**, the **Journal** button again or **Escape** closes the
+  book (**Escape** again closes the window).
+* **Controls** — an area's own controls sit under the work surface; an area that has more of them than fit there
+  scrolls them (the wheel over them, or their scrollbar), and each area opens at the top of its own.
 
 The player's hands tremble a little (more as they tire, less with practice): the same input never gives exactly the
 same blow, but the tremble is seeded, so replays stay exact.

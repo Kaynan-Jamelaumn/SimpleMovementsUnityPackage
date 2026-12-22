@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using RuneMagic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -28,6 +29,10 @@ using UnityEngine.UI;
 /// at the same station keeps them. The player's arm is theirs for the session: it is as tired as it was when the window
 /// closed, and rested since. The window scales down to fit a smaller or wider screen; at 1920 x 1080 the work surface
 /// is shown pixel for pixel.</para>
+/// <para>It wears the warm workshop look the Runebound windows share (<see cref="CraftStyle"/>, <see cref="RuneUI"/>):
+/// three wood-brown cards under a title bar that holds the practice in the open area's craft, the Journal and the close
+/// button (or Escape); the work surface sits in a brass-rimmed frame, what the station answers fades in under it, and the
+/// journal opens as a book of parchment over the window.</para>
 /// </summary>
 public class CraftStationUI : MonoBehaviour, IExclusivePanel
 {
@@ -73,12 +78,18 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
     private int quiet;
 
     private Canvas canvas;
+    private RuneWindow window;
     private RectTransform windowRect;
     private Vector2 fittedTo;
-    private TextMeshProUGUI title, subtitle, hint, lookText, statusText, logText, journalText, message, assayText, guideText;
-    private RectTransform materialList, pieceList, tabRow, craftRow, controls, journalPanel, testRow, guideRow, assayRow, armBar;
-    private Image armFill;
-    private Button takeButton, scrapButton, assayButton, turnButton, guideButton, clearButton;
+    private TextMeshProUGUI title, subtitle, hint, lookText, statusText, logText, journalText, assayText, guideText, practiceText;
+    /// <summary>What the station answered, under the work surface (it fades in as it changes, an icon for its tone).</summary>
+    private RuneMessage messageLine;
+    private RectTransform materialList, pieceList, tabRow, craftRow, controls, journalPanel, journalPages, testRow, guideRow, assayRow, armBar, practice;
+    private ScrollRect controlsScroll;
+    private RuneMeter armMeter;
+    private RuneFadeIn journalFade;
+    private int journalShown = -1;
+    private Button takeButton, scrapButton, assayButton, turnButton, guideButton, clearButton, journalButton;
     private CraftGuide.Step? guide;
     private int craftShown = -1;
     private CraftCanvasView view;
@@ -109,15 +120,26 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
 
     private const int Order = 58;
     public const int SurfaceWidth = 720, SurfaceHeight = 400;
-    /// <summary>The window at the reference resolution (1920 x 1080); it scales down to fit a smaller canvas.</summary>
-    private static readonly Vector2 WindowSize = new Vector2(1620f, 960f);
+    /// <summary>
+    /// The window at the reference resolution (1920 x 1080); it scales down to fit a smaller canvas. Inside its frame (34
+    /// units each side) the three cards and the two gaps between them take 1604: <see cref="LeftWidth"/>, the work card
+    /// (the surface's frame and <see cref="WorkPadding"/> on each side: 752) and <see cref="RightWidth"/>.
+    /// </summary>
+    private static readonly Vector2 WindowSize = new Vector2(1672f, 1010f);
+    private const float LeftWidth = 380f, RightWidth = 440f, CardGap = 16f;
+    private const int WorkPadding = 12;
     /// <summary>The dark frame round the work surface: the panel is the surface plus this on every side, so the drawing is shown pixel for pixel.</summary>
     private const float SurfaceInset = 4f;
     /// <summary>The most pieces "All" puts at once (each still a piece of its own); with more it says "+20".</summary>
     private const int PutAtOnce = 20;
     /// <summary>The arm's bar by its level (<see cref="CraftHands.Level"/>): fresh, tiring, heavy, spent - the steps its words change at.</summary>
-    private static readonly Color[] ArmColours = { new Color(0.45f, 0.85f, 0.5f), new Color(1f, 0.8f, 0.35f), new Color(1f, 0.58f, 0.3f), new Color(1f, 0.4f, 0.3f) };
+    private static readonly Color[] ArmColours = { RuneUI.Good, RuneUI.Accent, RuneUI.Warn, RuneUI.Bad };
     private static readonly string[] JournalTabs = { "Mastery", "Metals", "Ores", "Heat", "Quenching", "Made", "Insights", "Experiments" };
+    private static readonly RuneIcon[] JournalIcons =
+        { RuneIcon.Hammer, RuneIcon.Anvil, RuneIcon.Diamond, RuneIcon.Flame, RuneIcon.Drop, RuneIcon.Check, RuneIcon.Sparkle, RuneIcon.Quill };
+
+    /// <summary>The window's ink: cream, muted, faint, honey, good, warn, bad (<see cref="CraftStyle.Ink"/>).</summary>
+    private static RuneInk Ink => CraftStyle.Ink;
 
     public string PanelName => station != null ? "Crafting: " + station.DisplayName : "Crafting";
     public CraftStation Station => station;
@@ -185,7 +207,9 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
             if (!newVisit && reopen != null && reopen.Available(s)) SetMode(reopen);
             reopen = null;
         }
+        bool shown = canvas.gameObject.activeSelf;
         canvas.gameObject.SetActive(true);
+        if (!shown) window.Play(); // the window settles into place as it opens
         FitWindow();
         Register();
         Refresh(true);
@@ -325,8 +349,8 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
             Refresh(false);
             if (hint != null) hint.text = mode != null ? mode.Hint : "";
         }
-        if (message != null && message.text.Length > 0 && Time.unscaledTime > messageUntil)
-            message.text = "";
+        if (messageLine != null && messageLine.Current.Length > 0 && Time.unscaledTime > messageUntil)
+            messageLine.Show("");
         if (waits.Count > 0 && waits.Expire(Time.unscaledTimeAsDouble) > 0)
             Message(CraftAnswerWaits.NoAnswer, true);
     }
@@ -349,26 +373,24 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
 
     /// <summary>
     /// The arm at the end of the hint row: a bar that empties as it tires, coloured by how tired it is - green fresh, gold
-    /// tiring, orange heavy, red and trembling spent (<see cref="CraftHands.Level"/>, the steps its words change at); the
+    /// tiring, orange heavy, red and trembling spent (steady with reduced motion; <see cref="CraftHands.Level"/>, the steps its words change at); the
     /// words, in the open area's terms (<see cref="CraftMode.ArmWords"/>: blows or the hand's other work), go into the
     /// message row when it crosses into a worse state (it has to rest a little before they come again).
     /// </summary>
     private void ShowArm()
     {
-        if (armFill == null)
+        if (armMeter == null)
             return;
         float f = (float)Hands.fatigue;
-        RectTransform fill = armFill.rectTransform;
-        var reach = new Vector2(Mathf.Clamp01(1f - f), 1f);
-        if (fill.anchorMax != reach) fill.anchorMax = reach;
+        armMeter.Value = 1f - f;
         int now = CraftHands.Level(f);
         Color col = ArmColours[now];
-        if (armFill.color != col) armFill.color = col;
-        var shake = new Vector2(now >= 3 ? Mathf.Sin(Time.unscaledTime * 40f) * 1.5f : 0f, 0f);
+        if (armMeter.Color != col) armMeter.Color = col;
+        var shake = new Vector2(now >= 3 && !GameSettings.ReduceMotion ? Mathf.Sin(Time.unscaledTime * 40f) * 1.5f : 0f, 0f);
         if (armBar.anchoredPosition != shake) armBar.anchoredPosition = shake;
         int level = now;
         if (level < armLevel && f > CraftHands.LevelFrom(armLevel) - 0.1f) level = armLevel;
-        if (level > armLevel) Say($"<color=#ffb070>{mode?.ArmWords(level) ?? CraftHands.FeelingAt(level, false)}</color>", false, false);
+        if (level > armLevel) Say(Ink.Warn(mode?.ArmWords(level) ?? CraftHands.FeelingAt(level, false)), false, false, 0f, RuneMessage.Tone.Warn);
         armLevel = level;
     }
 
@@ -516,121 +538,176 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
 
         canvas = UITheme.Canvas("Craft Station", Order, transform);
         Transform c = canvas.transform;
-        Image backdrop = UITheme.Panel("Backdrop", c, new Color(0f, 0f, 0f, 0.35f), 0);
+        // The world behind dims a little and keeps the clicks that miss the window (none reaches the game).
+        Image backdrop = InventoryUIFactory.Panel("Backdrop", c, new Color(0.02f, 0.012f, 0.008f, 0.24f));
         InventoryUIFactory.Stretch(backdrop.rectTransform);
-        Image window = UITheme.Window("Window", c, WindowSize);
-        windowRect = window.rectTransform;
-        Transform w = window.transform;
+        window = RuneUI.Window(c, "Window", WindowSize, "", Hide, null, RuneIcon.Anvil);
+        windowRect = window.Root;
+        title = window.Title;
+        subtitle = window.Subtitle;
+        subtitle.enableAutoSizing = true; // a lapidary's whole kit still fits its line
+        subtitle.fontSizeMin = 11f;
+        subtitle.fontSizeMax = 15f;
+        window.Footer.gameObject.SetActive(false); // the station's buttons are in its cards
+        BuildTitleBar();
 
-        title = UITheme.Label(w, "", 28f, UITheme.Gold, TextAlignmentOptions.Left, FontStyles.Bold, "Title");
-        UITheme.Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -56f), new Vector2(-380f, -14f));
-        subtitle = UITheme.Label(w, "", 15f, UITheme.Muted, TextAlignmentOptions.Left, FontStyles.Normal, "Subtitle");
-        UITheme.Place(subtitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -82f), new Vector2(-380f, -54f));
-        TwoLines(subtitle, 15f); // a lapidary's whole kit and the practice still fit their row
-        RectTransform headerButtons = UITheme.Area("Header Buttons", w, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-360f, -64f), new Vector2(-24f, -18f));
-        InventoryUIFactory.Horizontal(headerButtons.gameObject, 10f).childForceExpandWidth = true;
-        UITheme.Button("Journal", headerButtons, "Journal", () => { journalOpen = !journalOpen; Refresh(true); }, UITheme.ButtonStyle.Primary, 0f, 42f);
-        UITheme.Button("Close", headerButtons, "Close", Hide, UITheme.ButtonStyle.Normal, 0f, 42f);
+        // Three cards side by side: what goes on the station, the work, what is seen.
+        InventoryUIFactory.Horizontal(window.Content.gameObject, CardGap);
 
         // Left: materials and pieces.
-        RectTransform left = Column(w, "Materials", 24f, 384f);
-        UITheme.Header(left, "Your materials");
-        materialList = UITheme.ScrollList("Material List", left, 300f, out _);
-        UITheme.Header(left, "On the station");
-        pieceList = UITheme.ScrollList("Piece List", left, 0f, out _);
+        RectTransform left = Card("Materials", LeftWidth, 0f, 14);
+        CraftStyle.Header(left, "Your materials", RuneIcon.Bag);
+        materialList = RuneUI.Scroll(left, "Material List", out _, 6f);
+        FixHeight(materialList, 300f);
+        CraftStyle.Header(left, "On the station", RuneIcon.Anvil);
+        pieceList = RuneUI.Scroll(left, "Piece List", out _, 4f);
         RectTransform pieceButtons = UITheme.Row("Piece Buttons", left, 38f, 8f);
         pieceButtons.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
-        takeButton = UITheme.Button("Take", pieceButtons, "Take", Take, UITheme.ButtonStyle.Primary, 0f, 38f);
-        turnButton = UITheme.Button("Turn", pieceButtons, "Turn over", () => Send(new CraftRequest(CraftRequestKind.Turn, selected)), UITheme.ButtonStyle.Normal, 0f, 38f);
-        scrapButton = UITheme.Button("Scrap", pieceButtons, "Scrap", Scrap, UITheme.ButtonStyle.Danger, 0f, 38f);
+        takeButton = RuneUI.CompactButton(pieceButtons, "Take", Take, RuneButtonKind.Primary, 0f, 38f, 16f);
+        turnButton = RuneUI.CompactButton(pieceButtons, "Turn over", () => Send(new CraftRequest(CraftRequestKind.Turn, selected)), RuneButtonKind.Secondary, 0f, 38f, 16f);
+        scrapButton = RuneUI.CompactButton(pieceButtons, "Scrap", Scrap, RuneButtonKind.Danger, 0f, 38f, 16f);
 
-        // Middle: the work areas. The column's inside is as wide as the surface panel (the 720 x 400 drawing and its
-        // frame), so the drawing is shown pixel for pixel at 1920 x 1080.
-        RectTransform mid = Column(w, "Work", 404f, 404f + SurfaceWidth + 2f * SurfaceInset + 24f, 6f);
+        // Middle: the work areas. The card's inside is exactly as wide as the surface's frame (the 720 x 400 drawing and a
+        // dark rim round it), so at 1920 x 1080 the drawing is shown pixel for pixel.
+        RectTransform mid = Card("Work", SurfaceWidth + 2f * SurfaceInset + 2f * WorkPadding, 0f, WorkPadding);
         // A workshop with many work areas groups them by craft: the crafts above, the areas of the one chosen below.
-        craftRow = UITheme.Row("Crafts", mid, 28f, 4f);
+        craftRow = UITheme.Row("Crafts", mid, 28f, 6f);
         craftRow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
-        tabRow = UITheme.Row("Tabs", mid, 32f, 4f);
+        tabRow = UITheme.Row("Tabs", mid, 32f, 6f);
         tabRow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
-        Image surfaceBack = UITheme.Panel("Surface", mid, new Color(0f, 0f, 0f, 0.5f), UITheme.RadiusSmall);
-        InventoryUIFactory.Size(surfaceBack, -1f, SurfaceHeight + 2f * SurfaceInset);
+        Image frame = RuneUI.Rounded("Surface", mid, RuneUI.Sunken, 8);
+        InventoryUIFactory.Size(frame, -1f, SurfaceHeight + 2f * SurfaceInset);
         var raw = new GameObject("Work Surface", typeof(RectTransform), typeof(RawImage));
-        raw.transform.SetParent(surfaceBack.transform, false);
+        raw.transform.SetParent(frame.transform, false);
         InventoryUIFactory.Stretch((RectTransform)raw.transform, SurfaceInset, SurfaceInset);
         view = raw.AddComponent<CraftCanvasView>();
         view.Build(SurfaceWidth, SurfaceHeight);
         view.Pointer += OnPointer;
-        // What the station answered (two lines, under the surface where the eyes are), then how the area is worked and the arm.
-        message = UITheme.Label(mid, "", 14f, UITheme.Gold, TextAlignmentOptions.Center, FontStyles.Normal, "Message");
-        InventoryUIFactory.Size(message, -1f, 30f);
-        TwoLines(message, 14f);
-        RectTransform hintRow = UITheme.Row("Hint", mid, 30f, 8f);
-        hint = UITheme.Label(hintRow, "", 13f, UITheme.Muted);
-        InventoryUIFactory.Size(hint, -1f, 30f, 1f);
+        RuneUI.OutlineOver(frame.transform, RuneUI.A(RuneUI.Amber, 0.5f), 8, 1.5f); // a thin brass rim, clear of the drawing
+        // What the station answered (up to two lines, under the surface where the eyes are), then how the area is worked
+        // and the arm.
+        messageLine = RuneUI.Message(mid, false, 34f);
+        messageLine.text.fontSizeMin = 11f;
+        messageLine.text.fontSizeMax = 15f;
+        messageLine.text.maxVisibleLines = 2;
+        CraftStyle.WarmTags(messageLine.text);
+        RectTransform hintRow = UITheme.Row("Hint", mid, 32f, 10f);
+        hintRow.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+        hint = CraftStyle.Label(hintRow, "", 13f);
+        InventoryUIFactory.Size(hint, -1f, 32f, 1f);
         TwoLines(hint, 13f);
         BuildArm(hintRow);
-        // The work area's own controls take the rest of the column and scroll when an area has more than fits under the
+        // The work area's own controls take the rest of the card and scroll when an area has more than fits under the
         // surface (a plain stack ran out of the bottom of the panel, over the window's edge).
-        controls = UITheme.ScrollList("Controls", mid, 0f, out _, new Color(0f, 0f, 0f, 0f), 0, 6f);
+        controls = RuneUI.Scroll(mid, "Controls", out controlsScroll, 6f);
 
         // Right: what is seen.
-        RectTransform right = Column(w, "Look", 404f + SurfaceWidth + 2f * SurfaceInset + 44f, 1596f);
-        UITheme.Header(right, "What you see");
-        RectTransform lookArea = UITheme.ScrollList("Look", right, 300f, out _);
-        lookText = UITheme.Label(lookArea, "", 15f, UITheme.Text);
+        RectTransform right = Card("Look", RightWidth, 1f, 14);
+        CraftStyle.Header(right, "What you see", RuneIcon.Eye);
+        RectTransform lookArea = RuneUI.Scroll(right, "Look", out _, 6f);
+        FixHeight(lookArea, 300f);
+        lookText = Paragraph(lookArea, 15f, RuneUI.Text);
         // What comes next for the piece picked, and a button to go to that work.
-        guideRow = UITheme.Row("Next", right, 34f, 8f);
-        guideText = UITheme.Label(guideRow, "", 13f, UITheme.Gold);
-        InventoryUIFactory.Size(guideText, -1f, 32f, 1f);
+        guideRow = UITheme.Row("Next", right, 36f, 8f);
+        guideRow.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+        guideText = CraftStyle.Label(guideRow, "", 13f, RuneUI.Accent);
+        InventoryUIFactory.Size(guideText, -1f, 34f, 1f);
         TwoLines(guideText, 13f);
-        guideButton = UITheme.Button("Go", guideRow, "Go", GoToGuide, UITheme.ButtonStyle.Primary, 64f, 30f);
+        guideButton = RuneUI.CompactButton(guideRow, "Go", GoToGuide, RuneButtonKind.Primary, 64f, 30f, 14f);
         // The assay kit (where the station has one): the readout goes under what the piece looks like, a line an element.
-        assayRow = UITheme.Row("Assay", right, 34f, 8f);
-        assayButton = UITheme.Button("Assay", assayRow, "Assay", () => Send(new CraftRequest(CraftRequestKind.Assay, selected)), UITheme.ButtonStyle.Normal, 120f, 32f);
-        assayText = UITheme.Label(assayRow, "", 12f, UITheme.Muted);
-        InventoryUIFactory.Size(assayText, -1f, 32f, 1f);
+        assayRow = UITheme.Row("Assay", right, 36f, 8f);
+        assayRow.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+        assayButton = RuneUI.CompactButton(assayRow, "Assay", () => Send(new CraftRequest(CraftRequestKind.Assay, selected)), RuneButtonKind.Secondary, 110f, 30f, 14f);
+        assayText = CraftStyle.Label(assayRow, "", 12f);
+        InventoryUIFactory.Size(assayText, -1f, 34f, 1f);
         TwoLines(assayText, 12f);
-        UITheme.Header(right, "The workshop");
-        RectTransform statusArea = UITheme.ScrollList("Status", right, 170f, out _);
-        statusText = UITheme.Label(statusArea, "", 13f, UITheme.Muted);
+        CraftStyle.Header(right, "The workshop", RuneIcon.Flame);
+        RectTransform statusArea = RuneUI.Scroll(right, "Status", out _, 6f);
+        FixHeight(statusArea, 170f);
+        statusText = Paragraph(statusArea, 13f, RuneUI.Muted);
         testRow = UITheme.Row("Test", right, 32f, 6f);
         testRow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
         foreach ((string label, float seconds) in new[] { ("+10 s", 10f), ("+1 min", 60f), ("+5 min", 300f), ("+30 min", 1800f) })
         {
             float s = seconds;
-            UITheme.Button(label, testRow, label, () => Send(new CraftRequest(CraftRequestKind.Wait) { a = s }), UITheme.ButtonStyle.Ghost, 0f, 30f);
+            RuneUI.CompactButton(testRow, label, () => Send(new CraftRequest(CraftRequestKind.Wait) { a = s }), RuneButtonKind.Soft, 0f, 30f, 13f);
         }
-        clearButton = UITheme.Button("Clear", testRow, "Clear all", ClearAll, UITheme.ButtonStyle.Danger, 0f, 30f);
-        UITheme.Header(right, "What happened");
-        RectTransform logArea = UITheme.ScrollList("Log", right, 0f, out _);
-        logText = UITheme.Label(logArea, "", 13f, UITheme.Muted);
+        clearButton = RuneUI.CompactButton(testRow, "Clear all", ClearAll, RuneButtonKind.Danger, 0f, 30f, 13f);
+        CraftStyle.Header(right, "What happened", RuneIcon.Clock);
+        RectTransform logArea = RuneUI.Scroll(right, "Log", out _, 6f);
+        logText = Paragraph(logArea, 13f, RuneUI.Muted);
 
-        // The journal, over the whole window.
-        Image jp = UITheme.Panel("Journal", w, UITheme.Surface, UITheme.RadiusLarge);
-        journalPanel = jp.rectTransform;
-        UITheme.Place(journalPanel, Vector2.zero, Vector2.one, new Vector2(20f, 20f), new Vector2(-20f, -96f));
-        RectTransform jcol = UITheme.Column("Column", jp.transform, 16, 10f);
-        InventoryUIFactory.Stretch(jcol);
-        RectTransform jtabs = UITheme.Row("Tabs", jcol, 40f, 8f);
-        jtabs.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
-        for (int i = 0; i < JournalTabs.Length; i++)
-        {
-            int index = i;
-            journalTabs.Add(UITheme.Button(JournalTabs[i], jtabs, JournalTabs[i], () => { journalTab = index; Refresh(true); }, UITheme.ButtonStyle.Tab, 0f, 40f));
-        }
-        RectTransform jlist = UITheme.ScrollList("Pages", jcol, 0f, out _);
-        journalText = UITheme.Label(jlist, "", 15f, UITheme.Text);
+        BuildJournal();
         journalPanel.gameObject.SetActive(false);
         canvas.gameObject.SetActive(false);
     }
 
-    private static RectTransform Column(Transform window, string name, float x0, float x1, float spacing = 8f)
+    /// <summary>
+    /// The title bar's own pieces, before the close button: the practice in the open area's craft on a small plaque, and the
+    /// Journal. A few embers drift up behind the title.
+    /// </summary>
+    private void BuildTitleBar()
     {
-        Image bg = UITheme.Panel(name, window, UITheme.Card, UITheme.Radius);
-        UITheme.Place(bg.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(x0, 24f), new Vector2(x1, -96f));
-        RectTransform col = UITheme.Column("Column", bg.transform, 12, spacing);
-        InventoryUIFactory.Stretch(col);
-        return col;
+        Transform bar = window.CloseButton.transform.parent;
+        int at = window.CloseButton.transform.GetSiblingIndex();
+
+        Image plaque = RuneUI.Rounded("Practice", bar, RuneUI.A(RuneUI.Sunken, 0.55f), RuneUI.RadiusChip);
+        RuneUI.OutlineOver(plaque.transform, RuneUI.A(RuneUI.Line, 0.14f), RuneUI.RadiusChip, 1f);
+        HorizontalLayoutGroup h = InventoryUIFactory.Horizontal(plaque.gameObject, 8f);
+        h.padding = new RectOffset(10, 12, 4, 4);
+        h.childForceExpandHeight = false;
+        InventoryUIFactory.Size(plaque, 380f, 34f, 0f);
+        RuneUI.Icon(plaque.transform, RuneIcon.Hammer, RuneUI.A(RuneUI.Accent, 0.85f), 16f);
+        practiceText = RuneUI.Label(plaque.transform, "", 14f, RuneUI.Text);
+        practiceText.textWrappingMode = TextWrappingModes.NoWrap;
+        practiceText.overflowMode = TextOverflowModes.Ellipsis;
+        practiceText.enableAutoSizing = true;
+        practiceText.fontSizeMin = 11f;
+        practiceText.fontSizeMax = 14f;
+        InventoryUIFactory.Size(practiceText, -1f, 26f, 1f);
+        practice = plaque.rectTransform;
+        practice.SetSiblingIndex(at);
+        practice.gameObject.SetActive(false); // shown while a work area is open
+
+        journalButton = RuneUI.Button(bar, "Journal", ToggleJournal, RuneButtonKind.Secondary, false, 140f, 38f, RuneIcon.Book);
+        journalButton.transform.SetSiblingIndex(at + 1);
+
+        // Embers over the title, as over a forge (none with reduced motion).
+        RectTransform embers = UITheme.Area("Embers", window.Sheet, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -118f), new Vector2(-24f, -10f));
+        embers.SetSiblingIndex(window.Content.parent.GetSiblingIndex()); // over the window's body, under its text
+        RuneMotes motes = embers.gameObject.AddComponent<RuneMotes>();
+        motes.count = 8;
+        motes.color = RuneUI.Ember;
+        motes.maxAlpha = 0.14f;
+    }
+
+    /// <summary>
+    /// A card of the window's content, <paramref name="width"/> wide (growing into any width left with
+    /// <paramref name="grow"/>) and as tall as the content; returns it (its children go top to bottom).
+    /// </summary>
+    private RectTransform Card(string name, float width, float grow, int padding)
+    {
+        RectTransform card = RuneUI.Card(window.Content, name, padding, 8f);
+        LayoutElement le = InventoryUIFactory.Size(card, width, -1f, grow);
+        if (grow > 0f) le.minWidth = 200f;
+        return card;
+    }
+
+    /// <summary>Gives a list made by <see cref="RuneUI.Scroll"/> a fixed height (by default it takes the free height).</summary>
+    private static void FixHeight(RectTransform list, float height)
+    {
+        LayoutElement le = list.parent.parent.GetComponent<LayoutElement>();
+        le.flexibleHeight = 0f;
+        le.minHeight = le.preferredHeight = height;
+    }
+
+    /// <summary>A block of rich text in a scrolling list: it wraps and takes the height of its text.</summary>
+    private static TextMeshProUGUI Paragraph(RectTransform list, float size, Color color, bool onPaper = false)
+    {
+        TextMeshProUGUI t = RuneUI.Paragraph(list, "", size, color);
+        t.lineSpacing = 2f;
+        CraftStyle.WarmTags(t, onPaper); // what the rest of the game colours in its own text, in the window's ink
+        return t;
     }
 
     /// <summary>A text of up to two lines that shrinks (down to 10 pt) to stay in its box, and ends in "..." if even that is not enough.</summary>
@@ -647,15 +724,75 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
     /// <summary>The arm at the end of the hint row: a small label and a bar that empties as it tires (see <see cref="ShowArm"/>).</summary>
     private void BuildArm(RectTransform row)
     {
-        TextMeshProUGUI label = UITheme.Label(row, "Arm", 11f, UITheme.Muted, TextAlignmentOptions.Right);
-        InventoryUIFactory.Size(label, 28f, 30f, 0f);
+        TextMeshProUGUI label = RuneUI.Label(row, "Arm", 12f, RuneUI.Faint, FontStyles.SmallCaps | FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+        label.characterSpacing = 2f;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        InventoryUIFactory.Size(label, 40f, 30f, 0f);
         RectTransform slot = InventoryUIFactory.Rect("Arm", row);
-        InventoryUIFactory.Size(slot, 90f, 30f, 0f);
-        Image back = UITheme.Panel("Bar", slot, new Color(0f, 0f, 0f, 0.6f), 3);
-        armBar = back.rectTransform;
+        InventoryUIFactory.Size(slot, 96f, 30f, 0f);
+        armMeter = RuneUI.Meter(slot, ArmColours[0], 8f);
+        armBar = (RectTransform)armMeter.transform;
         UITheme.Place(armBar, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, -4f), new Vector2(0f, 4f));
-        armFill = UITheme.Panel("Fill", armBar, ArmColours[0], 3);
-        UITheme.Place(armFill.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        armMeter.Snap(1f);
+    }
+
+    /// <summary>
+    /// The journal: an open book over the window's content - its sections on the left page, with the way back to the work,
+    /// and the chosen one written on the right page.
+    /// </summary>
+    private void BuildJournal()
+    {
+        journalPanel = InventoryUIFactory.Rect("Journal", window.Content);
+        journalPanel.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        InventoryUIFactory.Stretch(journalPanel);
+        CanvasGroup group = journalPanel.gameObject.AddComponent<CanvasGroup>();
+        journalFade = journalPanel.gameObject.AddComponent<RuneFadeIn>();
+        journalFade.group = group;
+        Image shade = RuneUI.Rounded("Shade", journalPanel, RuneUI.A(RuneUI.Base, 0.94f), RuneUI.RadiusCard);
+        shade.raycastTarget = true; // nothing under the book is clicked through it
+        InventoryUIFactory.Stretch(shade.rectTransform);
+        RectTransform book = InventoryUIFactory.Rect("Book", journalPanel);
+        InventoryUIFactory.Stretch(book, 40f, 10f);
+        RuneUI.Book(book, out RectTransform leftPage, out RectTransform rightPage, 0.62f, 1.38f);
+
+        TextMeshProUGUI heading = RuneUI.Label(leftPage, "Your journal", 24f, RuneUI.Heading, FontStyles.SmallCaps | FontStyles.Bold);
+        heading.characterSpacing = 3f;
+        heading.textWrappingMode = TextWrappingModes.NoWrap;
+        InventoryUIFactory.Size(heading, -1f, 34f, 1f);
+        RuneUI.Divider(leftPage, true);
+        for (int i = 0; i < JournalTabs.Length; i++)
+        {
+            int index = i;
+            RuneButton b = RuneUI.Row(leftPage, 40f, () => { journalTab = index; Refresh(true); }, true, 10f);
+            b.name = "Section " + JournalTabs[i];
+            b.icon = RuneUI.Icon(b.face, JournalIcons[i], Color.white, 18f);
+            b.label = RuneUI.Label(b.face, JournalTabs[i], 16f, Color.white);
+            InventoryUIFactory.Size(b.label, -1f, 28f, 1f);
+            b.Refresh();
+            journalTabs.Add(b);
+        }
+        RectTransform space = InventoryUIFactory.Rect("Space", leftPage);
+        InventoryUIFactory.Size(space, -1f, 0f, 1f).flexibleHeight = 1f;
+        RuneUI.Button(leftPage, "Back to the work", () => { journalOpen = false; Refresh(true); }, RuneButtonKind.Secondary, true, 0f, 40f, RuneIcon.ChevronLeft);
+
+        RuneUI.Bookmark(rightPage, 56f, 70f, RuneUI.A(RuneUI.Heading, 0.85f));
+        journalPages = RuneUI.Scroll(rightPage, "Pages", out _, 8f, true);
+        journalText = Paragraph(journalPages, 16f, RuneUI.Ink, true);
+        journalText.lineSpacing = 4f;
+    }
+
+    private void ToggleJournal()
+    {
+        journalOpen = !journalOpen;
+        Refresh(true);
+    }
+
+    /// <summary>Builds the window without opening it (Edit Mode tests); returns its canvas, inactive.</summary>
+    internal Canvas BuildForTests()
+    {
+        if (canvas == null)
+            Build();
+        return canvas;
     }
 
     // ------------------------------------------------------------------ modes
@@ -676,7 +813,15 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
             for (int i = controls.childCount - 1; i >= 0; i--)
                 Destroy(controls.GetChild(i).gameObject);
         if (mode != null && controls != null)
+        {
             mode.Build(controls);
+            CraftStyle.WarmAll(controls); // what an area built with the general theme's own helpers takes the workshop's ink
+        }
+        if (controls != null)
+        {
+            if (controlsScroll != null) controlsScroll.StopMovement();
+            controls.anchoredPosition = Vector2.zero; // an area opens at the top of its controls
+        }
         Practise();
         if (hint != null) hint.text = mode != null ? mode.Hint : "";
         tabSignature = null;
@@ -836,10 +981,10 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
     {
         if (confirm.Ask(key, Time.unscaledTime))
         {
-            if (message != null && message.text == question) message.text = ""; // answered
+            if (messageLine != null && messageLine.Current == question) messageLine.Show(""); // answered
             return true;
         }
-        Say(question, false, false, CraftConfirm.Window); // it stands as long as the question does
+        Say(question, false, false, CraftConfirm.Window, RuneMessage.Tone.Warn); // it stands as long as the question does
         return false;
     }
 
@@ -925,6 +1070,7 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         if (backToWindow)
         {
             canvas.gameObject.SetActive(true);
+            window.Play(); // back from the work place, the window settles into place again
             if (handsOn != null) mode?.TakeBackHandsOn(handsOn.Setup); // what the hands chose there comes back to the window's controls
             Refresh(true);
         }
@@ -951,10 +1097,10 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
     {
         if (string.IsNullOrEmpty(text))
             return;
-        Message(text);
+        Say(text, false, true, 0f, RuneMessage.Tone.Good); // a step forward: a check mark
     }
 
-    /// <summary>"Tailoring: Journeyman tailor, 46% · next Expert".</summary>
+    /// <summary>"Tailoring: Journeyman tailor, 46% to expert": the craft and its title in honey, the way to the next rank muted.</summary>
     private string PracticeText()
     {
         if (mode == null || station == null)
@@ -964,7 +1110,7 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         double m = CraftMastery.Of(Known, d, s);
         CraftRank r = CraftMastery.RankOf(m, s);
         string next = r < CraftRank.Master ? $", {CraftMastery.RankProgress(m, s) * 100:0}% to {CraftMastery.RankName(r + 1).ToLowerInvariant()}" : "";
-        return $"<color=#ffcc61>{CraftMastery.Name(d)}: {CraftMastery.Title(d, m, s)}</color>{next}";
+        return Ink.Accent($"{CraftMastery.Name(d)}: {CraftMastery.Title(d, m, s)}") + (next.Length > 0 ? Ink.Muted(next) : "");
     }
 
     /// <summary>
@@ -976,21 +1122,26 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
     /// <summary>A message; a refusal (<paramref name="refused"/>) is dimmed in "What happened".</summary>
     public void Message(string text, bool refused) => Say(text, refused, true);
 
-    private void Say(string text, bool refused, bool keep, float seconds = 0f)
+    /// <summary>
+    /// Shows <paramref name="text"/> under the work surface for <paramref name="seconds"/> (0: long enough to read it), with
+    /// the icon of its <paramref name="tone"/> (a refusal's is a warning's); <paramref name="keep"/> also puts it in "What
+    /// happened".
+    /// </summary>
+    private void Say(string text, bool refused, bool keep, float seconds = 0f, RuneMessage.Tone tone = RuneMessage.Tone.Info)
     {
-        if (message == null)
+        if (messageLine == null)
             return;
-        message.text = text ?? "";
+        messageLine.Show(text ?? "", refused ? RuneMessage.Tone.Warn : tone);
         messageUntil = Time.unscaledTime + (seconds > 0f ? seconds : CraftWindowRules.MessageSeconds(text));
         if (keep && !string.IsNullOrEmpty(text))
-            Log(refused ? $"<color=#7d838b>{text}</color>" : text);
+            Log(refused ? Ink.Faint(text) : text);
     }
 
     /// <summary>What the hands were told at a 3D work place: into "What happened" (a refusal dimmed), as the window's own messages go.</summary>
     private void OnLogged(string text, bool refused)
     {
         if (!string.IsNullOrEmpty(text))
-            Log(refused ? $"<color=#7d838b>{text}</color>" : text);
+            Log(refused ? Ink.Faint(text) : text);
     }
 
     /// <summary>A line in "What happened" (the same line twice in a row is kept once).</summary>
@@ -1086,8 +1237,12 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         CraftRules rules = station.Rules;
         CraftJournalData known = Known ?? new CraftJournalData();
         title.text = station.DisplayName;
-        subtitle.text = (station.IsTestStation ? "<color=#ffcc61>Test station</color> · every tool and instrument, free materials, the numbers shown" : InstrumentsText(station.Instruments))
-                        + (mode != null ? " · " + PracticeText() : "");
+        subtitle.text = station.IsTestStation ? Ink.Accent("Test station") + " · every tool and instrument, free materials, the numbers shown"
+            : InstrumentsText(station.Instruments);
+        // The practice in the open area's craft, on its plaque in the title bar.
+        bool practising = mode != null;
+        if (practice.gameObject.activeSelf != practising) practice.gameObject.SetActive(practising);
+        if (practising) practiceText.text = PracticeText();
         Practise();
         if (ws == null)
             return;
@@ -1106,12 +1261,12 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         var sb = new StringBuilder();
         if (p != null)
         {
-            sb.Append($"<b>{CraftLook.Name(rules, p, known)}</b>  <color=#9aa0a6>({LocationText(p)})</color>\n");
+            sb.Append($"<b>{CraftLook.Name(rules, p, known)}</b>  {Ink.Muted("(" + LocationText(p) + ")")}\n");
             foreach (string line in CraftLook.Describe(rules, p, known, station.Instruments, Dark, station.Reveals, ws))
                 sb.Append(line).Append('\n');
             if (assayed)
             {
-                sb.Append("<color=#9aa0a6>The assay:</color>\n");
+                sb.Append(Ink.Muted("The assay:")).Append('\n');
                 foreach (string line in station.AssayLines(selected, known))
                     sb.Append(line).Append('\n');
             }
@@ -1119,7 +1274,7 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
                 sb.Append(AssemblyText(ws, p, known));
         }
         else
-            sb.Append("<color=#9aa0a6>Pick a piece on the station to look at it and work it. Put materials from your inventory on the station first.</color>");
+            sb.Append(Ink.Muted("Pick a piece on the station to look at it and work it. Put materials from your inventory on the station first."));
         lookText.text = sb.ToString();
         // What comes next: the row stays in its place (the column never jumps); with no step it says so, dimmed, and has no Go.
         guide = CraftGuide.Next(station, p, known);
@@ -1128,14 +1283,13 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
             CraftGuide.Step g = guide.Value;
             CraftMode target = ModeKeyed(g.area);
             bool here = GuideHere(g);
-            string where = target == null ? "" : $" <color=#9aa0a6>({target.Title}{(g.place.Length > 0 ? " → " + target.PlaceTitle(g.place) : "")}{(here ? "" : ": not at this station")})</color>";
+            string where = target == null ? "" : $" <color={Ink.mutedHex}>({target.Title}{(g.place.Length > 0 ? " → " + target.PlaceTitle(g.place) : "")}{(here ? "" : ": not at this station")})</color>";
             guideText.text = $"Next: {g.text}{where}";
             guideButton.gameObject.SetActive(here);
         }
         else
         {
-            guideText.text = p != null ? "<color=#9aa0a6>Next: nothing in particular.</color>"
-                : "<color=#9aa0a6>Next: pick a piece to see what comes next for it.</color>";
+            guideText.text = Ink.Muted(p != null ? "Next: nothing in particular." : "Next: pick a piece to see what comes next for it.");
             guideButton.gameObject.SetActive(false);
         }
         // The assay kit's row, only where there is one (for the whole visit): its button for a metal, an ore or fasteners.
@@ -1161,12 +1315,20 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         mode?.Refresh();
         mode?.RefreshPractice();
 
-        journalPanel.gameObject.SetActive(journalOpen);
+        bool wasOpen = journalPanel.gameObject.activeSelf;
+        if (wasOpen != journalOpen) journalPanel.gameObject.SetActive(journalOpen);
+        UITheme.SetSelected(journalButton, journalOpen);
         if (journalOpen)
         {
             journalPanel.SetAsLastSibling();
+            if (!wasOpen) journalFade.Play(); // the book fades in over the work
             for (int i = 0; i < journalTabs.Count; i++) UITheme.SetSelected(journalTabs[i], i == journalTab);
-            journalText.text = JournalText(rules, known, journalTab);
+            journalText.text = JournalText(rules, known, journalTab, CraftStyle.PageInk);
+            if (!wasOpen || journalShown != journalTab)
+            {
+                journalShown = journalTab;
+                journalPages.anchoredPosition = Vector2.zero; // a section opens at its top
+            }
         }
     }
 
@@ -1244,7 +1406,7 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
             {
                 int captured = c;
                 string name = c == 99 ? "Assemble" : CraftMastery.Name((CraftDiscipline)c);
-                Button b = UITheme.Button(name, craftRow, name, () =>
+                RuneButton b = CraftStyle.Button(craftRow, name, () =>
                 {
                     craftShown = captured;
                     // the first area of that craft
@@ -1252,9 +1414,8 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
                         if (m.Available(station) && CraftOf(m) == captured) { SetMode(m); break; }
                     tabSignature = null;
                     Refresh(true);
-                }, UITheme.ButtonStyle.Tab, 0f, 26f);
-                TMP_Text t = b.GetComponentInChildren<TMP_Text>(true);
-                if (t != null) { t.enableAutoSizing = true; t.fontSizeMin = 9f; t.fontSizeMax = 13f; }
+                }, UITheme.ButtonStyle.Tab, 0f, 28f, 13f, null, 14); // the crafts are pills, the areas under them tabs
+                b.label.fontSizeMin = 9f;
                 UITheme.SetSelected(b, c == craftShown);
             }
         }
@@ -1265,9 +1426,8 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
             if (grouped && CraftOf(m) != craftShown) continue;
             first ??= m;
             CraftMode captured = m;
-            Button b = UITheme.Button(m.Title, tabRow, m.Title, () => { SetMode(captured); Refresh(true); }, UITheme.ButtonStyle.Tab, 0f, 30f);
-            TMP_Text t = b.GetComponentInChildren<TMP_Text>(true);
-            if (t != null) { t.enableAutoSizing = true; t.fontSizeMin = 9f; t.fontSizeMax = 14f; }
+            RuneButton b = CraftStyle.Button(tabRow, m.Title, () => { SetMode(captured); Refresh(true); }, UITheme.ButtonStyle.Tab, 0f, 32f, 14f);
+            b.label.fontSizeMin = 9f;
             UITheme.SetSelected(b, m == mode);
             tabButtons.Add(b);
         }
@@ -1306,7 +1466,7 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
             bool free = station.IsFreeSupply(row.item);
             int have = counts.TryGetValue(row.item, out int c) ? c : 0;
             string count = free ? "free" : have > 0 ? $"×{have}" : "";
-            string text = $"{row.item.Name} <color=#9aa0a6>{count}</color>";
+            string text = $"{row.item.Name} {Ink.Muted(count)}";
             if (row.label.text != text) row.label.text = text;
             bool many = !free && have > 1;
             if (row.all.gameObject.activeSelf != many) row.all.gameObject.SetActive(many);
@@ -1323,28 +1483,36 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         for (int i = materialList.childCount - 1; i >= 0; i--) Destroy(materialList.GetChild(i).gameObject);
         if (items.Count == 0)
         {
-            TextMeshProUGUI none = UITheme.Label(materialList, "Nothing in your inventory is worked here.", 13f, UITheme.Muted);
-            InventoryUIFactory.Size(none, -1f, 40f);
+            RuneUI.Empty(materialList, RuneIcon.Bag, "Nothing in your inventory is worked here.");
             return;
         }
         foreach (ItemSO item in items)
         {
-            RectTransform row = UITheme.Row(item.Name, materialList, 40f, 6f);
-            var icon = UITheme.Panel("Icon", row, new Color(1f, 1f, 1f, 0.06f), UITheme.RadiusSmall);
-            InventoryUIFactory.Size(icon, 36f, 36f, 0f);
-            if (item.Icon != null) { icon.sprite = item.Icon; icon.color = Color.white; }
-            TextMeshProUGUI label = UITheme.Label(row, item.Name, 14f, UITheme.Text);
-            InventoryUIFactory.Size(label, -1f, 38f, 1f);
+            // A small tile: the item's picture in a sunken well, its name and count, Put and All.
+            RectTransform row = RuneUI.Tile(materialList, 46f, false, 6f);
+            row.name = item.Name;
+            row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(6, 8, 5, 5);
+            Image well = RuneUI.Rounded("Icon", row, RuneUI.Sunken, 8);
+            InventoryUIFactory.Size(well, 36f, 36f, 0f);
+            if (item.Icon != null)
+            {
+                Image picture = RuneUI.Img("Picture", well.transform, item.Icon, Color.white);
+                picture.preserveAspect = true;
+                InventoryUIFactory.Stretch(picture.rectTransform, 3f, 3f);
+            }
+            TextMeshProUGUI label = RuneUI.Label(row, item.Name, 14f, RuneUI.Text);
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 11f;
+            label.fontSizeMax = 14f;
+            InventoryUIFactory.Size(label, -1f, 34f, 1f);
             ItemSO captured = item;
-            Button put = UITheme.Button("Put", row, "Put", () => Send(new CraftRequest(CraftRequestKind.PutItem) { item = captured, count = 1 }), UITheme.ButtonStyle.Normal, 60f, 34f);
-            TMP_Text t = put.GetComponentInChildren<TMP_Text>(true);
-            if (t != null) t.fontSize = 14f;
+            RuneUI.CompactButton(row, "Put", () => Send(new CraftRequest(CraftRequestKind.PutItem) { item = captured, count = 1 }), RuneButtonKind.Secondary, 54f, 30f, 14f);
             // all of them at once, up to twenty (each still a piece of its own): the count is read when it is clicked
-            Button putAll = UITheme.Button("All", row, "All", () => PutAll(captured), UITheme.ButtonStyle.Ghost, 48f, 34f);
-            TMP_Text ta = putAll.GetComponentInChildren<TMP_Text>(true);
-            if (ta != null) ta.fontSize = 13f;
+            RuneButton putAll = RuneUI.CompactButton(row, "All", () => PutAll(captured), RuneButtonKind.Soft, 48f, 30f, 13f);
             putAll.gameObject.SetActive(false);
-            materialRows.Add(new MaterialRow { item = item, label = label, all = putAll, allLabel = ta });
+            materialRows.Add(new MaterialRow { item = item, label = label, all = putAll, allLabel = putAll.label });
         }
     }
 
@@ -1377,7 +1545,7 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
             PieceRow row = pieceRows[i];
             Color glow = CraftMetallurgy.HeatColor(p.MaxTemperature, Dark);
             string swatch = glow.a > 0.05f ? $"<color=#{ColorUtility.ToHtmlStringRGB(glow)}>●</color> " : "";
-            string text = $"{swatch}{CraftLook.Name(station.Rules, p, known)}  <color=#9aa0a6>{LocationText(p)}</color>";
+            string text = $"{swatch}{CraftLook.Name(station.Rules, p, known)}  {Ink.Muted(LocationText(p))}";
             if (row.text != text)
             {
                 row.text = text;
@@ -1404,23 +1572,29 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         for (int i = pieceList.childCount - 1; i >= 0; i--) Destroy(pieceList.GetChild(i).gameObject);
         if (listed.Count == 0)
         {
-            TextMeshProUGUI none = UITheme.Label(pieceList, "Nothing on the station yet.", 13f, UITheme.Muted);
-            InventoryUIFactory.Size(none, -1f, 40f);
+            RuneUI.Empty(pieceList, RuneIcon.Anvil, "Nothing on the station yet.", false, "Put materials from your inventory on it to start.");
             return;
         }
         foreach ((CraftPiece p, int depth) in listed)
         {
             string id = p.id;
-            Button b = UITheme.Button(id, pieceList, "", () => Select(id), UITheme.ButtonStyle.ListItem, 0f, depth > 0 ? 30f : 38f);
-            TMP_Text t = b.GetComponentInChildren<TMP_Text>(true);
-            if (t != null)
-            {
-                t.alignment = TextAlignmentOptions.Left;
-                t.enableAutoSizing = true;
-                t.fontSizeMin = 10f;
-                t.fontSizeMax = depth > 0 ? 12f : 14f;
-                if (depth > 0) t.rectTransform.offsetMin = new Vector2(16f + 20f * depth, t.rectTransform.offsetMin.y); // a fitted part, under its assembly
-            }
+            // A row that lights up under the pointer and stays lit while its piece is picked; a fitted part sits under its
+            // assembly, indented, smaller and marked with a dot.
+            RuneButton b = RuneUI.Row(pieceList, depth > 0 ? 32f : 40f, () => Select(id), false, 6f);
+            b.name = id;
+            b.face.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(12 + 20 * depth, 10, 3, 3);
+            if (depth > 0) RuneUI.Icon(b.face, RuneIcon.Dot, RuneUI.A(RuneUI.Line, 0.45f), 8f);
+            float size = depth > 0 ? 13f : 14.5f;
+            TextMeshProUGUI t = RuneUI.Label(b.face, "", size, RuneUI.Text);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Ellipsis;
+            t.enableAutoSizing = true;
+            t.fontSizeMin = 10f;
+            t.fontSizeMax = size;
+            InventoryUIFactory.Size(t, -1f, depth > 0 ? 24f : 30f, 1f);
+            CraftStyle.WarmTags(t);
+            b.label = t; // coloured with the row: cream, faint while it cannot be picked
+            b.Refresh();
             pieceRows.Add(new PieceRow { id = id, depth = depth, button = b, label = t });
         }
     }
@@ -1471,7 +1645,7 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
             for (int i = 0; i < ws.Vats.Count; i++)
                 sb.Append($"Vat {i + 1}: {CraftLook.Vat(rules, ws.Vats[i], thermo, station.Reveals)}\n");
         if (station.Reveals)
-            sb.Append($"<color=#9aa0a6>Forge {ws.Forge.temperature:0} °C (fuel {ws.Forge.fuel:0.0}, air {ws.Forge.air:0.00}, level {ws.Forge.level:0.00}); " +
+            sb.Append($"<color={Ink.mutedHex}>Forge {ws.Forge.temperature:0} °C (fuel {ws.Forge.fuel:0.0}, air {ws.Forge.air:0.00}, level {ws.Forge.level:0.00}); " +
                       $"furnace {ws.Furnace.fire.temperature:0} °C, slag {ws.Furnace.slag:0} g, bloom {ws.Furnace.BloomMass:0} g, pool {ws.Furnace.PoolMass:0} g; " +
                       $"crucible {ws.Crucible.temperature:0} °C, {ws.Crucible.Mass:0} g; tank {ws.Quench.temperature:0} °C; time {CraftText.Clock(ws.Elapsed)}</color>");
         return sb.ToString();
@@ -1487,19 +1661,19 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         if (!asm.assembly.finished)
         {
             List<string> missing = CraftAssembly.Missing(ws, asm);
-            sb.Append(missing.Count > 0 ? "<color=#ffb070>Still to do:</color> " + string.Join(" ", missing) + "\n" : "<color=#7fd18c>Ready to finish.</color>\n");
+            sb.Append(missing.Count > 0 ? Ink.Warn("Still to do:") + " " + string.Join(" ", missing) + "\n" : Ink.Good("Ready to finish.") + "\n");
             return sb.ToString();
         }
         if (!station.IsInspected(asm.id))
         {
-            sb.Append("<color=#9aa0a6>Finished. Try it to see what it is worth - or take it, and try it later from your bag at a bench where such things are made.</color>\n");
+            sb.Append(Ink.Muted("Finished. Try it to see what it is worth - or take it, and try it later from your bag at a bench where such things are made.")).Append('\n');
             return sb.ToString();
         }
         CraftItemReport r = CraftEvaluator.Item(rules, ws, asm);
         // named as the player knows its metals and stones; every note on it, worded
-        sb.Append($"<color=#ffcc61>{CraftEvaluator.KnownName(rules, r, known)}: {r.Tier} work</color>\n");
+        sb.Append($"<color={Ink.accentHex}>{CraftEvaluator.KnownName(rules, r, known)}: {r.Tier} work</color>\n");
         List<string> parts = CraftEvaluator.KnownParts(rules, r, known);
-        if (parts.Count > 0) sb.Append($"<color=#9aa0a6>{string.Join("; ", parts)}</color>\n");
+        if (parts.Count > 0) sb.Append($"<color={Ink.mutedHex}>{string.Join("; ", parts)}</color>\n");
         foreach (string line in CraftEvaluator.InspectionLines(r)) sb.Append(line).Append('\n');
         if (d.IsWeaponLike)
             sb.Append($"Damage {r.DamageMin:0.#}-{r.DamageMax:0.#}, crit {r.CritChance * 100:0}% ×{r.CritMultiplier:0.##}, speed ×{r.AttackSpeed:0.00}" +
@@ -1507,13 +1681,14 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
         else
             sb.Append($"Defence {r.Defense:0.#}, magic defence {r.MagicDefense:0.#}, durability {r.Durability}, {r.Weight:0.##} kg\n");
         if (station.Reveals)
-            sb.Append($"<color=#9aa0a6>quality {r.Quality:0.000}: material {r.Material:0.00}, workmanship {r.Workmanship:0.00}, integrity {r.Integrity:0.00}, edge {r.Edge:0.00}, " +
+            sb.Append($"<color={Ink.mutedHex}>quality {r.Quality:0.000}: material {r.Material:0.00}, workmanship {r.Workmanship:0.00}, integrity {r.Integrity:0.00}, edge {r.Edge:0.00}, " +
                       $"heat {r.HeatTreatment:0.00}, assembly {r.Assembly:0.00}, protection {r.Protection:0.00}, balance {r.Balance:0} mm</color>\n");
         return sb.ToString();
     }
 
     // ------------------------------------------------------------------ the journal
-    private static string JournalText(CraftRules rules, CraftJournalData d, int tab)
+    /// <summary>The journal's section <paramref name="tab"/> (<see cref="JournalTabs"/>), in <paramref name="ink"/> (the parchment's).</summary>
+    private static string JournalText(CraftRules rules, CraftJournalData d, int tab, RuneInk ink)
     {
         var sb = new StringBuilder();
         switch (tab - 1)
@@ -1521,15 +1696,16 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
             case -1:
             {
                 CraftMasterySettings ms = rules.Settings?.mastery;
-                sb.Append("<b>Your practice, craft by craft</b> <color=#9aa0a6>(every finished piece teaches its craft - better work more - and so, slowly, does the work itself)</color>\n");
+                sb.Append(ink.Heading("Your practice, craft by craft")).Append(' ')
+                  .Append(ink.Muted("(every finished piece teaches its craft - better work more - and so, slowly, does the work itself)")).Append('\n');
                 foreach (CraftDiscipline c in CraftMastery.All)
                 {
                     if (c == CraftDiscipline.Alchemy) continue; // the alchemy station keeps its own journal
                     CraftMasteryNote n = CraftMastery.Note(d.mastery, c);
                     double m = CraftMastery.Level(n?.xp ?? 0, ms);
                     CraftRank r = CraftMastery.RankOf(m, ms);
-                    sb.Append($"\n<color=#ffcc61>{CraftMastery.Name(c)}</color>: {CraftMastery.Title(c, m, ms)} · {m * 100:0}%");
-                    if (r < CraftRank.Master) sb.Append($" <color=#9aa0a6>({CraftMastery.RankProgress(m, ms) * 100:0}% of the way to {CraftMastery.RankName(r + 1).ToLowerInvariant()})</color>");
+                    sb.Append('\n').Append(ink.Accent(CraftMastery.Name(c))).Append($": {CraftMastery.Title(c, m, ms)} · {m * 100:0}%");
+                    if (r < CraftRank.Master) sb.Append(' ').Append(ink.Muted($"({CraftMastery.RankProgress(m, ms) * 100:0}% of the way to {CraftMastery.RankName(r + 1).ToLowerInvariant()})"));
                     if (n != null && n.finished > 0) sb.Append($" · {n.finished} finished");
                     sb.Append('\n');
                     foreach (string line in CraftMastery.Benefits(c, m, ms, rules.Settings?.timing)) sb.Append($"   {line}\n");
@@ -1537,39 +1713,39 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
                 break;
             }
             case 0:
-                sb.Append("<b>Metals you know</b>\n");
+                sb.Append(ink.Heading("Metals you know")).Append('\n');
                 foreach (CraftClassNote n in d.classes)
                 {
                     CraftMaterialClass c = rules.Class(n.classId);
                     if (c == null) continue;
-                    sb.Append(n.identified ? $"<color=#ffcc61>{c.Name}</color>" : $"<color=#9aa0a6>{c.observation}</color>");
+                    sb.Append(n.identified ? ink.Accent(c.Name) : ink.Muted(c.observation));
                     sb.Append($" · worked {n.timesWorked}×{(n.assayed ? " · assayed" : "")}\n");
                     if (n.identified && !string.IsNullOrEmpty(c.description)) sb.Append($"   {c.description}\n");
                 }
                 if (d.elements.Count > 0)
                 {
-                    sb.Append("\n<b>Elements found by assay</b>\n");
+                    sb.Append('\n').Append(ink.Heading("Elements found by assay")).Append('\n');
                     foreach (string e in d.elements) sb.Append($"{rules.ElementName(e)}: {rules.Element(e)?.description}\n");
                 }
                 break;
             case 1:
-                sb.Append("<b>Ores</b>\n");
+                sb.Append(ink.Heading("Ores")).Append('\n');
                 foreach (CraftOreNote n in d.ores)
                 {
                     CraftOreDefinition o = rules.Ore(n.oreId);
                     if (o == null) continue;
-                    sb.Append(n.identified ? $"<color=#ffcc61>{o.Name}</color> - {o.description}\n" : $"<color=#9aa0a6>{o.observation}</color>\n");
+                    sb.Append(n.identified ? $"{ink.Accent(o.Name)} - {o.description}\n" : ink.Muted(o.observation) + "\n");
                     sb.Append($"   handled {n.timesHandled}×, smelted {n.timesSmelted}×\n");
                     foreach (string dep in n.deposits) sb.Append($"   {dep}\n");
                 }
                 break;
             case 2:
-                sb.Append("<b>Heat colours</b> (learnt by reading a pyrometer while they show)\n");
+                sb.Append(ink.Heading("Heat colours")).Append(' ').Append(ink.Muted("(learnt by reading a pyrometer while they show)")).Append('\n');
                 foreach (CraftHeatNote n in d.heats)
                     sb.Append(n.readings >= rules.Settings.readingsToLearnHeat ? $"{n.color}: about {n.min:0}-{n.max:0} °C\n" : $"{n.color}: read {n.readings}×\n");
                 break;
             case 3:
-                sb.Append("<b>Quenches</b>\n");
+                sb.Append(ink.Heading("Quenches")).Append('\n');
                 foreach (CraftQuenchNote n in d.quenches)
                 {
                     CraftMaterialClass c = rules.Class(n.classId);
@@ -1578,25 +1754,25 @@ public class CraftStationUI : MonoBehaviour, IExclusivePanel
                 }
                 break;
             case 4:
-                sb.Append("<b>What you have made</b>\n");
+                sb.Append(ink.Heading("What you have made")).Append('\n');
                 foreach (CraftDesignNote n in d.designs)
                 {
-                    sb.Append($"<color=#ffcc61>{n.name}</color> ×{n.timesMade} · best: {n.bestName} ({n.bestTier})\n");
+                    sb.Append($"{ink.Accent(n.name)} ×{n.timesMade} · best: {n.bestName} ({n.bestTier})\n");
                     foreach (string step in n.bestProcedure) sb.Append($"   {step}\n");
                 }
                 break;
             case 5:
-                sb.Append("<b>What you have understood</b>\n");
+                sb.Append(ink.Heading("What you have understood")).Append('\n');
                 foreach (string id in d.insights)
                     if (CraftJournal.Insights.TryGetValue(id, out string text)) sb.Append($"• {text}\n");
-                if (d.insights.Count == 0) sb.Append("<color=#9aa0a6>Nothing yet: mistakes teach the most.</color>\n");
+                if (d.insights.Count == 0) sb.Append(ink.Muted("Nothing yet: mistakes teach the most.")).Append('\n');
                 break;
             default:
-                sb.Append("<b>Recent work</b>\n");
+                sb.Append(ink.Heading("Recent work")).Append('\n');
                 for (int i = d.experiments.Count - 1; i >= 0; i--)
                 {
                     CraftExperiment e = d.experiments[i];
-                    sb.Append($"<color=#ffcc61>{e.name}</color> ({e.tier}, {e.quality * 100:0}%)\n");
+                    sb.Append($"{ink.Accent(e.name)} ({e.tier}, {e.quality * 100:0}%)\n");
                     foreach (string n in e.notes) sb.Append($"   {n}\n");
                 }
                 break;
