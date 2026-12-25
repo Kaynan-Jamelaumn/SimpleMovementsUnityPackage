@@ -5,11 +5,14 @@ namespace ProceduralDungeon
     /// <summary>
     /// A key lying somewhere on a floor. The first player to touch it picks it up for the whole party
     /// (<see cref="DungeonKeyRing"/>); the <see cref="DungeonLockedDoor"/> with the same id then opens for any of them.
+    /// Placed in a scene by hand it works the same way: it opens the doors with its <see cref="keyId"/>.
     /// </summary>
     public class DungeonKey : MonoBehaviour
     {
         [Tooltip("Name shown in messages.")]
         public string keyName = "Vault Key";
+        [Tooltip("For keys and doors placed by hand: the key opens every Locked Door with the same number (a generated dungeon numbers its own).")]
+        public int keyId;
         [Tooltip("How close a player must come to pick it up (meters).")]
         [Min(0.3f)] public float pickupDistance = 1.3f;
         [Tooltip("Spin and bob so it catches the eye.")]
@@ -35,10 +38,10 @@ namespace ProceduralDungeon
             if (DungeonNet.IsReplica(this) || DungeonPlayers.NearestAlive(transform.position, pickupDistance) == null)
                 return;
             DungeonInstance dungeon = tag != null ? tag.Dungeon : null;
-            DungeonKeyRing.Add(dungeon, tag != null ? tag.link : 0);
+            DungeonKeyRing.Add(dungeon, dungeon != null ? tag.link : keyId);
             if (dungeon != null)
                 dungeon.Stats.Bump(ref dungeon.Stats.keysFound);
-            DungeonMessages.Show(this, $"Found the {keyName}! A locked vault on this floor will open now.", true);
+            DungeonMessages.Show(this, $"Found the {keyName}!" + (dungeon != null ? " A locked vault on this floor will open now." : ""), true);
             DungeonNet.Publish(this, DungeonNet.Presence.Removed, null, DungeonNet.Channel.Presence);
             Destroy(gameObject);
         }

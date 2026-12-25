@@ -114,7 +114,7 @@ flowchart TD
     F --> G{"no outside cells?"}
     G -- yes --> O["kind → Opening"]
     G -- no --> H["Breach: Rubble next to built areas"]
-    H --> I["constructed (Corridor/Door/Secret):<br/>1 outside cell → Door kind<br/>doors on the first and last cell<br/>next to built, non-prefab rooms"]
+    H --> I["constructed (Corridor/Door/Secret):<br/>1 outside cell → Door kind<br/>doors on the first and last cell<br/>next to built, non-prefab rooms;<br/>wide corridors: double doors (two cells)"]
     I --> J["Secret: the end opening into the ordinary area<br/>becomes a hidden door (Secret flag)"]
     J --> K["Width ≥ 2: widen sideways<br/>(natural: noise-varied width)"]
 ```
@@ -166,8 +166,19 @@ What each rule achieves:
 | Shafts blocked (and their neighbours) | stair wells and drop shafts stay sealed except at their landings |
 | Wall hug +3 | corridors don't scrape along a room's wall before entering it |
 | Template sockets | template rooms are entered only through their door sockets, straight on |
+| Door cost (*Door Centering* 7) | a new doorway costs nothing in the middle of a straight wall, more towards its corners and next to other openings, so doors sit where a builder would put them; a corridor may take a detour for it |
 | Noise-weighted cost | tunnels meander around "hard rock" patches (noise at scale 0.14) |
 | 400 000-node cap | a hopeless search stops instead of freezing the worker |
+
+### Double doors and niches
+
+A wide built corridor gets a **double door** (*Double Doors*): the cell on the right-hand side of the way opens with the
+first, if it is plain wall with floor in front of and behind it and wall beyond. Where there is no room for the second
+half, the door stays single. `TileGrid.DoorTwin(cell)` gives a door's other half.
+
+After routing, straight stretches of built corridors get **niches** (`CorridorNiches`, *Niche Chance* 0.55 per corridor,
+one every *Niche Spacing* 5 cells): one cell deep, cut only where there is solid rock all round, mostly in facing pairs.
+Props with the *Niche* placement stand in them.
 
 ### Incidental openings
 
@@ -187,6 +198,9 @@ paths) then matches the carved floor.
 | Reuse Cost | 0.35 (0.05–1) | lower = more merging into existing corridors | — |
 | Max Connection Length | 60 | longest candidate used first for the tree and loops | — |
 | Secret Chance | 0.12 | loops turned into secret passages | — |
+| Double Doors | on | wide corridors end in doors two cells wide | — |
+| Door Centering | 7 (0–20) | how much doors keep to the middle of their wall (0 = wherever the corridor is shortest) | slightly longer corridors |
+| Niche Chance / Niche Spacing | 0.55 / 5 cells | niches along built corridors | — |
 | Caves › Tunnel Width / Tunnel Winding | 2–3 / 0.9 | tunnel width and wander | winding expands more nodes |
 
 ## 5. Example
@@ -212,6 +226,7 @@ Floors route in parallel.
 | Report: "could not route …" | the target is walled in by reserved cells or other rooms; the socket side is blocked | usually harmless (validation repairs reachability); check templates' socket sides |
 | Long parallel corridors | Reuse Cost high | lower it |
 | Corridors zig-zag | Turn Penalty low | raise it |
+| Doors in the corners of rooms | Door Centering 0 or low, or another room so close that the corridor can't get to the middle | raise it (4–10) |
 | No loops at all | Loop Chance low; small floors (few candidates with ≥ 3 hops) | raise Loop Chance / openness |
 | Too many dead ends / too few | Dead End Share | adjust it |
 | Secret doors in odd places | the hidden end is the one facing the ordinary area | expected; lower Secret Chance to reduce them |

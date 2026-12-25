@@ -85,7 +85,7 @@ The terrain's `EndlessTerrain` inspector also has *Add Portal Prefab* and recomm
 
 ## 4. Automated tests
 
-`Editor/Tests/DungeonGenerationTests.cs` (Edit Mode, **Window › General › Test Runner**). They compile only when the
+`Editor/Tests/DungeonGenerationTests.cs` and `DungeonFurnishingTests.cs` (Edit Mode, **Window › General › Test Runner**). They compile only when the
 Unity Test Framework is installed (`UNITY_INCLUDE_TESTS`).
 
 | Test | Checks |
@@ -102,6 +102,27 @@ Unity Test Framework is installed (`UNITY_INCLUDE_TESTS`).
 | `TowerIsOneContinuousSpiral` | tower dungeons: one spiral flight per pair of floors, each continuing the one above, one doorway per floor |
 | `JumpsAndChasmsHoldTogether` | islands and astral floors: a chasm with depth, every teleporter pair has two ends, every moving platform has a track between two ledges, traversable |
 | `SpecialRoomsGetTheirMechanics` | 60 large dungeons: cellar levers open secret doors, valves shut gas chambers, altar rewards have their altar, pit fights have a hidden champion, sleepers are in barracks |
+
+`DungeonFurnishingTests` (8 dungeon types × 3 seeds):
+
+| Test | Checks |
+|---|---|
+| `FurnitureIsNotInWallsDoorwaysOrOtherFurniture` | no solid prop of a built room reaches into a wall, a doorway or another solid prop |
+| `FurnitureNeverClosesAWay` | with every solid prop as an obstacle, every area is still reachable, and keys, chests and levers can be walked up to |
+| `ThingsOnWallsHaveAWallBehindThemAndHangingThingsACeiling` | torches, banners, paintings: rock right behind their back; chandeliers, stalactites, blades: not under a shaft |
+| `RoomsAreNotBare` | things per ordinary room, share of rooms with one or none, boss / entrance / exit / stairs / drop rooms with nothing |
+| `OrdinaryRoomsAreSomething` | rooms have purposes, and what makes them (beds, shelves, pews, weapons) |
+| `AnOlderPropTableStillFurnishesEveryRoom` | *Fill Missing Role Props* adds what an own table lacks, after its own entries |
+| `BossRoomsAreAmongTheBiggest` | most boss rooms are among their floor's three biggest |
+| `DoorsStandInTheMiddleOfWallsAndWideOnesAreWhole` | most doors sit mid-wall; double doors have two level halves |
+| `StairsAreLit` | a light in or near every stair landing |
+| `ThingsInCavesStandOnTheGround` | cave props stand on the real ground, not in the rock |
+| `NothingClosesAWayInCaves` | with every solid prop, chest and nest in the way (half a meter for whoever walks past), every cell of the caves is still reached |
+| `TexturesAreNotSqueezed` | cave floors: every triangle shows its texture at 0.5–1.05 of its size |
+| `NothingStandsBeforeAPortal` | the step before the entrance and exit portals is free over their whole width |
+| `HeightsAreWhereTheMeshIs` | `GridSurface` (what hangs from ceilings and stands on floors asks it) agrees with every floor and ceiling triangle to a centimeter |
+| `KeysPlacedByHandOpenDoorsWithTheirNumber` | keys and vault doors outside a generated dungeon belong together by their Key Id |
+| `TripwiresHitWhoeverTripsThem` | every wire has launchers, one of them right over it |
 
 ## 5. Verification done during development
 

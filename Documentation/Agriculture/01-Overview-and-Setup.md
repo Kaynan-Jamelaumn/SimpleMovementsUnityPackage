@@ -14,7 +14,10 @@
 4. Shape it and say what its soil is in the **Soil Field** inspector ([chapter 02](02-Defining-Soil-Areas.md)).
 5. *(Optional)* **Agriculture ▸ Create Water Source ▸ Well** (or a rain barrel, a river bank, a spring, an alchemical
    font...) next to it, and **Agriculture ▸ Create Growing Structure ▸ Greenhouse** with the field selected to cover it.
-6. Press Play, walk up to the soil and **Interact** (the prompt says *Tend*). In Play mode the Soil Field inspector has
+6. Press Play, walk up to the soil and work it: with a tool, seeds, a can or a material in hand, aim at the soil and
+   **Use** it; **Interact** works with the hands, and **holding Interact** opens the field window (the default *Both*
+   controls: [chapter 09](09-Working-Fields-in-the-World.md)). With the *Window* controls, Interact opens the window
+   (the prompt says *Tend*). In Play mode the Soil Field inspector has
    **Starter kit** (seeds, tools, instruments, a watering can and some materials for the local player) and buttons to
    skip six hours, a day or a week.
 
@@ -22,6 +25,9 @@ For multiplayer select the field and use **Agriculture ▸ Make Selected Field N
 NetSoilField; [chapter 07](07-Scripting-Editor-Multiplayer.md)).
 
 ## The field window
+
+*The window is one of three ways to work a field: see [chapter 09](09-Working-Fields-in-the-World.md) for working the
+soil in the world itself, and the **Controls** setting that chooses.*
 
 Interacting opens the field window (an exclusive panel of the player's inventory; walking away closes it). Nothing in
 it says what a plant needs or what is wrong with it — only what is seen and what instruments read.

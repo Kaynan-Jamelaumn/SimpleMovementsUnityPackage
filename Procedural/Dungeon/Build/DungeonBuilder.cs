@@ -255,6 +255,9 @@ namespace ProceduralDungeon
             // Hides what the walls block from the camera (no baking; does nothing on a server without graphics).
             if (root.GetComponent<DungeonOcclusionCuller>() == null)
                 root.AddComponent<DungeonOcclusionCuller>();
+            // Lights the lamps nearest to the camera only.
+            if (B.maxLampsLit > 0 && root.GetComponent<DungeonLampLimiter>() == null)
+                root.AddComponent<DungeonLampLimiter>().maxLit = B.maxLampsLit;
         }
 
         private IEnumerator BuildFloor(int f)
@@ -269,6 +272,19 @@ namespace ProceduralDungeon
             foreach (MeshBuffers chunk in data.Chunks)
             {
                 CreateMeshObject($"Chunk {chunk.Chunk.x},{chunk.Chunk.y}", geometry, chunk, null);
+                if (Tick())
+                    yield return null;
+            }
+            foreach (MeshBuffers frames in data.Frames)
+            {
+                GameObject go = CreateMeshObject($"Door Frames {frames.Chunk.x},{frames.Chunk.y}", geometry, frames, null);
+                go.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
+                if (Tick())
+                    yield return null;
+            }
+            foreach (MeshBuffers details in data.Details)
+            {
+                CreateVisualOnly($"Architecture {details.Chunk.x},{details.Chunk.y}", geometry, details, B.castShadows);
                 if (Tick())
                     yield return null;
             }
@@ -378,26 +394,44 @@ namespace ProceduralDungeon
             mesh.SetVertices(b.Vertices);
             mesh.SetNormals(b.Normals);
             mesh.SetUVs(0, b.Uvs);
+            const int hidden = (int)DungeonSurface.Hidden;
             var used = new List<int>();
             for (int s = 0; s < b.Triangles.Length; s++)
-                if (b.Triangles[s].Count > 0)
+                if (b.Triangles[s].Count > 0 && s != hidden)
                     used.Add(s);
+            int seen = used.Count;
+            if (b.Triangles[hidden].Count > 0)
+                used.Add(hidden);   // last, without a material: it is part of the collider, but nothing draws it
             mesh.subMeshCount = Mathf.Max(1, used.Count);
-            mats = new Material[used.Count];
+            mats = new Material[seen];
+            bool tangents = false;
             for (int i = 0; i < used.Count; i++)
             {
                 mesh.SetTriangles(b.Triangles[used[i]], i, false);
-                mats[i] = materials.BySurface[used[i]];
+                if (i >= seen)
+                    continue;
+                mats[i] = used[i] < (int)DungeonSurface.Count ? materials.BySurface[used[i]] : profile.Walls.Materials[used[i] - (int)DungeonSurface.Count];
+                tangents |= NeedsTangents(mats[i]);
             }
             mesh.RecalculateBounds();
-            if (profile.Theme != null)
+            if (tangents)
                 mesh.RecalculateTangents();
             createdMeshes.Add(mesh);
             return mesh;
         }
 
-        /// <summary>A mesh without a collider (water: players and mobs wade through it; the NavMesh ignores it).</summary>
-        private GameObject CreateVisualOnly(string name, Transform parent, MeshBuffers visual)
+        /// <summary>Has the material a normal map, or a shader that may have one (tangents take time to work out)?</summary>
+        private bool NeedsTangents(Material m)
+        {
+            if (profile.Theme == null || m == null)
+                return false;
+            if (!m.HasProperty("_BumpMap"))
+                return true;   // a shader of its own: it may use them
+            return m.GetTexture("_BumpMap") != null || (m.HasProperty("_DetailNormalMap") && m.GetTexture("_DetailNormalMap") != null);
+        }
+
+        /// <summary>A mesh without a collider (water: players and mobs wade through it; the walls' architecture). The NavMesh ignores it.</summary>
+        private GameObject CreateVisualOnly(string name, Transform parent, MeshBuffers visual, bool shadows = false)
         {
             var go = new GameObject(name);
             go.layer = B.geometryLayer;
@@ -406,7 +440,7 @@ namespace ProceduralDungeon
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterials = mats;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             var modifier = go.AddComponent<NavMeshModifier>();
             modifier.ignoreFromBuild = true;
             return go;
@@ -418,10 +452,13 @@ namespace ProceduralDungeon
             go.layer = B.geometryLayer;
             go.transform.SetParent(parent, false);
             Mesh mesh = ToMesh(visual, name, out Material[] mats);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterials = mats;
-            renderer.shadowCastingMode = B.castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            if (mats.Length > 0)
+            {
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = mats;
+                renderer.shadowCastingMode = B.castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            }
             // Cooked on a job thread with the collider's cooking options and assigned at the end of the floor
             // (see BuildFloor): nothing is cooked on the main thread, and no "missing pre-baked collision" warning.
             var mc = go.AddComponent<MeshCollider>();
@@ -449,6 +486,7 @@ namespace ProceduralDungeon
                 ScaleWallsToCeiling = profile.TileKit.ScaleWallsToCeiling,
                 Ceilings = B.buildCeilings,
                 DoorFrames = B.doorFrames,
+                DoubleDoorFrames = themeKit && t.doubleDoorFrame != null && !profile.HasRoomPieces,
             });
             RoomPiecesInfo[] cellPieces = RoomPiecesMap.Cells(profile, floor);
             foreach (TileKitItem item in items)
@@ -474,6 +512,7 @@ namespace ProceduralDungeon
                         case TileKitPiece.Wall: prefab = t.wallSegment; break;
                         case TileKitPiece.Ceiling: prefab = t.ceilingTile; break;
                         case TileKitPiece.DoorFrame: prefab = t.doorFrame; break;
+                        case TileKitPiece.DoubleDoorFrame: prefab = t.doubleDoorFrame; break;
                         default: prefab = t.pillar; break;
                     }
                 }
@@ -481,6 +520,8 @@ namespace ProceduralDungeon
                     continue;   // the generated geometry is there
                 GameObject go = pool.Get(prefab, parent, item.Position, Quaternion.Euler(0f, item.Yaw, 0f));
                 go.transform.localScale = Vector3.Scale(prefab.transform.localScale, scale);
+                if (item.Height > 0f)
+                    FitTo(go, item.Height);
                 pooledInstances.Add(go);
                 if (Tick())
                     yield return null;
@@ -554,9 +595,27 @@ namespace ProceduralDungeon
             DungeonTheme theme = profile.Theme;
             // Secret doors opened by a hidden lever (wine cellars) can't be found by searching.
             var leverDoors = new HashSet<int>();
+            // Doorways with a gate, a vault door or a shortcut door of their own.
+            var taken = new HashSet<int>();
             foreach (Placement p in layout.Placements)
-                if (p.Floor == floor.Index && p.Kind == PlacementKind.Lever && p.Entry == 0)
+            {
+                if (p.Floor != floor.Index)
+                    continue;
+                if (p.Kind == PlacementKind.Lever && p.Entry == 0)
                     leverDoors.Add(p.Link);
+                if (p.Kind == PlacementKind.Gate || p.Kind == PlacementKind.LockedDoor || p.Kind == PlacementKind.Shortcut || p.Kind == PlacementKind.ShiftingWall)
+                {
+                    var at = Vector2Int.FloorToInt(p.Cell);
+                    if (g.InBounds(at))
+                        taken.Add(g.Index(at));
+                }
+            }
+            int seed = layout.FloorBuildSeed(floor.Index);
+            // Every doorway that has a door: those first, a secret one's block too.
+            var hung = new HashSet<int>(taken);
+            for (int i = 0; i < g.Count; i++)
+                if (g.Type[i] == CellType.Door && g.Has(i, CellFlags.Secret))
+                    hung.Add(i);
             for (int i = 0; i < g.Count; i++)
             {
                 if (g.Type[i] != CellType.Door || g.Has(i, CellFlags.Prefab))
@@ -569,21 +628,16 @@ namespace ProceduralDungeon
                 if (g.Has(i, CellFlags.Secret))
                 {
                     GameObject door;
-                    float height = g.CeilingHeight[i] - g.FloorHeight[i] + 0.2f;
+                    float height = g.CeilingHeight[i] - g.FloorHeight[i];
                     if (theme != null && theme.secretDoor != null)
                     {
                         door = pool.Get(theme.secretDoor, parent, center, rot);
+                        FitTo(door, height);
                         pooledInstances.Add(door);
                     }
                     else
                     {
-                        door = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        door.name = "Secret Door";
-                        door.transform.SetParent(parent, false);
-                        door.transform.localPosition = center + Vector3.up * (height * 0.5f - 0.05f);
-                        door.transform.localRotation = rot;
-                        door.transform.localScale = new Vector3(cs * 1.02f, height, cs * 0.9f);
-                        door.GetComponent<Renderer>().sharedMaterial = materials.BySurface[(int)DungeonSurface.BuiltWall];
+                        door = SecretWall(parent, center, rot, height);
                     }
                     var secret = door.GetComponent<DungeonSecretDoor>();
                     if (secret == null)
@@ -601,16 +655,137 @@ namespace ProceduralDungeon
                         obstacle = door.AddComponent<NavMeshObstacle>();
                     obstacle.carving = true;
                     obstacle.shape = NavMeshObstacleShape.Box;
-                    obstacle.size = Vector3.one;
+                    var box = door.GetComponent<BoxCollider>();
+                    obstacle.center = box != null ? box.center : Vector3.up * (height * 0.5f);
+                    obstacle.size = box != null ? box.size : new Vector3(cs, height, cs * 0.9f);
                     continue;
                 }
 
-                if (theme != null && theme.door != null)
-                {
-                    GameObject leaf = pool.Get(theme.door, parent, center, rot);
-                    pooledInstances.Add(leaf);
-                }
+                // (No door between a corridor and a cave: its leaf would open into the rock.)
+                if (theme == null || g.Has(i, CellFlags.Organic) || taken.Contains(i) || OntoRock(g, i, passageNS))
+                    continue;
+                int twin = g.DoorTwin(i);
+                if (twin >= 0 && (twin < i || taken.Contains(twin) || OntoRock(g, twin, passageNS)))
+                    continue;   // (the pair has one door)
+                GameObject prefab = twin >= 0 ? theme.doubleDoor : theme.door;
+                if (prefab == null || PlacementRandom.Value(seed, 0x444F4F52, i, 0, 1) >= B.doorChance)
+                    continue;
+                // Two doorways one after the other: only the first has a door, their leaves would meet.
+                if (DoorAhead(g, hung, i, passageNS) || (twin >= 0 && DoorAhead(g, hung, twin, passageNS)))
+                    continue;
+                hung.Add(i);
+                if (twin >= 0)
+                    hung.Add(twin);
+                if (twin >= 0)
+                    center = new Vector3((g.Center(i).x + g.Center(twin).x) * 0.5f * cs, center.y, (g.Center(i).y + g.Center(twin).y) * 0.5f * cs);
+                AddDoor(prefab, parent, center, rot, g.DoorwayHeight(i, profile.Ceilings != null ? profile.Ceilings.doorHeight : 2.6f), floor.Index, i, seed);
             }
+        }
+
+        private static bool OntoRock(TileGrid g, int cell, bool passageNS)
+        {
+            int before = g.Neighbor(cell, passageNS ? 0 : 1), behind = g.Neighbor(cell, passageNS ? 2 : 3);
+            return (before >= 0 && g.Has(before, CellFlags.Organic)) || (behind >= 0 && g.Has(behind, CellFlags.Organic));
+        }
+
+        /// <summary>Is there a door already in the way of this one's leaf: within two cells along its passage, or beside that?</summary>
+        private static bool DoorAhead(TileGrid g, HashSet<int> hung, int cell, bool passageNS)
+        {
+            int x = g.X(cell), y = g.Y(cell);
+            for (int along = -2; along <= 2; along++)
+                for (int across = -1; across <= 1; across++)
+                {
+                    var at = passageNS ? new Vector2Int(x + across, y + along) : new Vector2Int(x + along, y + across);
+                    if (along != 0 && g.InBounds(at) && hung.Contains(g.Index(at)))
+                        return true;
+                }
+            return false;
+        }
+
+        /// <summary>An ordinary door that opens and closes, some of them left open. The same on the server and every client.</summary>
+        private void AddDoor(GameObject prefab, Transform parent, Vector3 center, Quaternion rot, float height, int floor, int cell, int seed)
+        {
+            // Turned either way round, so not every door has its hinges on the same side.
+            if (PlacementRandom.Value(seed, 0x444F4F52, cell, 0, 2) < 0.5f)
+                rot *= Quaternion.Euler(0f, 180f, 0f);
+            GameObject go = pool.Get(prefab, parent, center, rot);
+            pooledInstances.Add(go);
+            ScaleToCell(go, prefab);
+            FitTo(go, height);
+            var modifier = go.GetComponent<NavMeshModifier>();
+            if (modifier == null)
+                modifier = go.AddComponent<NavMeshModifier>();
+            modifier.ignoreFromBuild = true;
+            var door = go.GetComponentInChildren<DungeonDoor>();
+            if (door == null && go.GetComponentInChildren<Interactable>() == null)
+                door = go.AddComponent<DungeonDoor>();
+            DungeonNetIds.Assign(Instance, go, DungeonNetIds.ForSecretDoor(floor, cell), floor);
+            if (door != null && PlacementRandom.Value(seed, 0x444F4F52, cell, 0, 3) < 0.3f)
+                door.StartOpen(PlacementRandom.Value(seed, 0x444F4F52, cell, 0, 4) < 0.5f ? 1 : -1);
+        }
+
+        /// <summary>
+        /// A piece made to fit (<see cref="DungeonFit"/>) for another module size than the cells is made wider or narrower;
+        /// others keep the size they have.
+        /// </summary>
+        private void ScaleToCell(GameObject go, GameObject prefab)
+        {
+            float s = layout.CellSize / Mathf.Max(0.1f, profile.TileKit.ModuleSize);
+            if (Mathf.Abs(s - 1f) > 0.005f && prefab.GetComponent<DungeonFit>() != null)
+                go.transform.localScale = Vector3.Scale(prefab.transform.localScale, new Vector3(s, 1f, s));
+        }
+
+        /// <summary>A model with a <see cref="DungeonFit"/> is fitted to the height of its place.</summary>
+        private static void FitTo(GameObject go, float height)
+        {
+            var fit = go.GetComponent<DungeonFit>();
+            if (fit != null && height > 0.1f)
+                fit.Fit(height / Mathf.Max(0.01f, go.transform.localScale.y));
+        }
+
+        /// <summary>
+        /// The block of wall that hides a secret passage: the same material, its texture running on from the walls beside it,
+        /// with the theme's plinth at its foot - only a hair's breadth behind their faces.
+        /// </summary>
+        private GameObject SecretWall(Transform parent, Vector3 center, Quaternion rot, float height)
+        {
+            float cs = layout.CellSize;
+            var go = new GameObject("Secret Door") { layer = B.geometryLayer };
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = center;
+            go.transform.localRotation = rot;
+            var size = new Vector3(cs * 1.02f, height + 0.2f, cs - 0.03f);
+            // Laid out where it stands (textures follow the floor's coordinates), then moved to its own pivot.
+            bool turned = Mathf.Abs(Mathf.DeltaAngle(rot.eulerAngles.y, 90f)) < 1f || Mathf.Abs(Mathf.DeltaAngle(rot.eulerAngles.y, 270f)) < 1f;
+            Vector3 half = (turned ? new Vector3(size.z, size.y, size.x) : size) * 0.5f;
+            var block = new MeshBuffers { TextureScale = profile.TextureScale };
+            Vector3 middle = center + Vector3.up * (size.y * 0.5f - 0.05f);
+            block.Box(middle - half, middle + half, DungeonSurface.BuiltWall);
+            Quaternion back = Quaternion.Inverse(rot);
+            for (int k = 0; k < block.Vertices.Count; k++)
+            {
+                block.Vertices[k] = back * (block.Vertices[k] - center);
+                block.Normals[k] = back * block.Normals[k];
+            }
+            Mesh mesh = ToMesh(block, "Secret Door", out Material[] mats);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+            var box = go.AddComponent<BoxCollider>();
+            box.center = Vector3.up * (size.y * 0.5f - 0.05f);
+            box.size = size;
+            DungeonTheme theme = profile.Theme;
+            if (theme != null && theme.wallBase != null && profile.Walls.Base != null)
+                for (int side = 0; side < 2; side++)
+                {
+                    GameObject foot = Object.Instantiate(theme.wallBase, go.transform, false);
+                    foot.transform.localPosition = new Vector3(0f, 0f, (side == 0 ? 0.5f : -0.5f) * size.z);
+                    foot.transform.localRotation = Quaternion.Euler(0f, side * 180f, 0f);
+                    float s = cs / profile.Walls.ModuleSize;
+                    foot.transform.localScale = Vector3.Scale(theme.wallBase.transform.localScale, new Vector3(s, 1f, s));
+                    foreach (Collider c in foot.GetComponentsInChildren<Collider>())
+                        c.enabled = false;
+                }
+            return go;
         }
 
         // ------------------------------------------------------------------ floor mechanics
@@ -626,9 +801,18 @@ namespace ProceduralDungeon
             box.center = v.center;
             box.size = new Vector3(Mathf.Max(0.5f, v.size.x - 0.2f), v.size.y, Mathf.Max(0.5f, v.size.z - 0.2f));
             go.AddComponent<DungeonClimbable>();
+            var foot = new Vector3(v.center.x, v.min.y, v.center.z);
+            GameObject model = profile.Theme != null ? profile.Theme.climb : null;
+            if (model != null)
+            {
+                GameObject climb = pool.Get(model, go.transform, foot, Quaternion.identity);
+                pooledInstances.Add(climb);
+                FitTo(climb, v.size.y);
+                return;
+            }
             GameObject vines = primitives.ClimbingRoot(v.size.y, Mathf.Min(v.size.x, v.size.z));
             vines.transform.SetParent(go.transform, false);
-            vines.transform.localPosition = new Vector3(v.center.x, v.min.y, v.center.z);
+            vines.transform.localPosition = foot;
         }
 
         /// <summary>
@@ -785,7 +969,7 @@ namespace ProceduralDungeon
                 case PlacementKind.Teleporter:
                 {
                     bool painting = p.Entry == 1;
-                    prefab = theme != null && !painting ? theme.teleporter : null;
+                    prefab = theme == null ? null : painting ? theme.magicPainting : theme.teleporter;
                     entryName = painting ? "Magic Painting" : "Teleport Pad";
                     go = prefab != null ? pool.Get(prefab, parent, local, rot)
                         : Primitive(painting ? DungeonPrimitive.Painting : DungeonPrimitive.Teleporter, entryName, Color.white, 0f, painting ? -1 : index, parent, local, rot);
@@ -801,7 +985,10 @@ namespace ProceduralDungeon
                     break;
                 case PlacementKind.Tripwire:
                 {
-                    go = Primitive(DungeonPrimitive.Tripwire, "Tripwire", Color.white, layout.CellSize, index, parent, local, rot);
+                    prefab = theme != null ? theme.tripwire : null;
+                    go = prefab != null ? pool.Get(prefab, parent, local, rot) : Primitive(DungeonPrimitive.Tripwire, "Tripwire", Color.white, layout.CellSize, index, parent, local, rot);
+                    if (prefab != null)
+                        ScaleToCell(go, prefab);
                     var wire = go.GetComponent<DungeonTripwire>();
                     if (wire == null)
                         wire = go.AddComponent<DungeonTripwire>();
@@ -810,7 +997,8 @@ namespace ProceduralDungeon
                 }
                 case PlacementKind.ArrowLauncher:
                 {
-                    go = Primitive(DungeonPrimitive.DartTrap, "Arrow Launcher", Color.white, 0f, index, parent, local, rot);
+                    prefab = theme != null ? theme.arrowLauncher : null;
+                    go = prefab != null ? pool.Get(prefab, parent, local, rot) : Primitive(DungeonPrimitive.DartTrap, "Arrow Launcher", Color.white, 0f, index, parent, local, rot);
                     var trap = go.GetComponent<DungeonDartTrap>();
                     if (trap == null)
                         trap = go.AddComponent<DungeonDartTrap>();
@@ -825,11 +1013,12 @@ namespace ProceduralDungeon
                     break;
                 case PlacementKind.Lever:
                 {
-                    prefab = theme != null ? theme.lever : null;
+                    // Tier 1: no wall to hang on (a room over the void) - the one with a post, or a plain post down to the
+                    // floor, 1.1 m below (the height the population puts levers at).
+                    bool standing = p.Tier == 1;
+                    prefab = theme == null ? null : standing && theme.standingLever != null ? theme.standingLever : theme.lever;
                     go = prefab != null ? pool.Get(prefab, parent, local, rot) : Primitive(DungeonPrimitive.Lever, "Lever", Color.white, 0f, index, parent, local, rot);
-                    // Tier 1: no wall to hang on (a room over the void) - the stand-in gets a post down to the floor,
-                    // 1.1 m below (the height the population puts levers at).
-                    if (prefab == null && p.Tier == 1)
+                    if (standing && (theme == null || prefab != theme.standingLever))
                         primitives.AddPost(go, 1.1f);
                     var lever = go.GetComponent<DungeonLever>();
                     if (lever == null)
@@ -885,7 +1074,8 @@ namespace ProceduralDungeon
                         return null;
                     PropInfo e = profile.Props[p.Entry];
                     entryName = e.Name;
-                    prefab = e.Prefab;
+                    // (One of its versions, the same one on the server and every client.)
+                    prefab = e.Variants.Length > 1 ? e.Variants[(int)(PlacementRandom.Value(layout.FloorBuildSeed(p.Floor), 0x56415249, layout.PlacementId(index), 0, 1) * e.Variants.Length) % e.Variants.Length] : e.Prefab;
                     // Pendulums, logs, roots and stalactites reach the ceiling: the stand-in gets the room's height instead of a light range.
                     float range = HangsFromCeiling(e.Placeholder) ? CeilingAt(p) : e.LightRange;
                     go = prefab != null ? pool.Get(prefab, parent, local, rot) : Primitive(e.Placeholder, e.Name, e.LightColor, range, index, parent, local, rot);
@@ -893,6 +1083,8 @@ namespace ProceduralDungeon
                         primitives.GiveMechanics(go, e.Placeholder, range, index);   // a trap prefab without its script works anyway
                     if (p.Scale > 0f && Mathf.Abs(p.Scale - 1f) > 0.001f)
                         go.transform.localScale = go.transform.localScale * p.Scale;
+                    if (prefab != null)
+                        FitTo(go, CeilingAt(p));
                     e.Trap?.ApplyTo(go);
                     if (p.Link == PlacementLinks.TimedTrap)
                         DungeonPrimitives.PutOnCycle(go, index);   // it can't be walked around: it leaves a moment to pass
@@ -971,7 +1163,8 @@ namespace ProceduralDungeon
         }
 
         private static bool HangsFromCeiling(DungeonPrimitive kind) =>
-            kind == DungeonPrimitive.BladeTrap || kind == DungeonPrimitive.LogTrap || kind == DungeonPrimitive.GiantRoot || kind == DungeonPrimitive.Stalactite;
+            kind == DungeonPrimitive.BladeTrap || kind == DungeonPrimitive.LogTrap || kind == DungeonPrimitive.GiantRoot || kind == DungeonPrimitive.Stalactite ||
+            kind == DungeonPrimitive.Chandelier;
 
         /// <summary>
         /// A platform floating across a chasm along its connection's track (from the cell next to one ledge to the cell
@@ -1016,15 +1209,14 @@ namespace ProceduralDungeon
             return go;
         }
 
-        /// <summary>Floor-to-ceiling height at a placement's cell.</summary>
+        /// <summary>How far the ceiling is above a placement, right over it (in caves it is not level).</summary>
         private float CeilingAt(Placement p)
         {
             TileGrid g = layout.Floors[p.Floor].Grid;
             var cell = Vector2Int.FloorToInt(p.Cell);
             if (!g.InBounds(cell))
                 return 4f;
-            int i = g.Index(cell);
-            return g.CeilingHeight[i] - g.FloorHeight[i];
+            return GridSurface.Ceiling(g, g.Index(cell), p.Cell) - p.Height;
         }
 
         /// <summary>A gate, vault door or shortcut door filling its doorway (the theme's prefab or a stand-in).</summary>
@@ -1036,19 +1228,34 @@ namespace ProceduralDungeon
             {
                 case PlacementKind.Gate: prefab = theme != null ? theme.gate : null; kind = DungeonPrimitive.Gate; name = "Gate"; break;
                 case PlacementKind.LockedDoor: prefab = theme != null ? theme.lockedDoor : null; kind = DungeonPrimitive.LockedDoor; name = "Vault Door"; break;
-                case PlacementKind.ShiftingWall: prefab = null; kind = DungeonPrimitive.Debris; name = "Shifting Wall"; break;
+                case PlacementKind.ShiftingWall: prefab = theme != null ? theme.shiftingWall : null; kind = DungeonPrimitive.Debris; name = "Shifting Wall"; break;
                 default: prefab = theme != null ? theme.shortcutDoor : null; kind = DungeonPrimitive.None; name = "Shortcut Door"; break;
             }
             // Doorways run across the cell: the barrier spans it, facing along the passage.
             Quaternion across = rot;
             GameObject go;
+            float ceiling = CeilingAt(p), height = Mathf.Min(ceiling, Mathf.Max(3f, profile.Ceilings != null ? profile.Ceilings.doorHeight + 0.4f : 3.2f));
             if (prefab != null)
             {
+                if (p.Kind == PlacementKind.LockedDoor)
+                {
+                    // The two halves of a wide doorway have their hinges on the outer sides.
+                    TileGrid g = layout.Floors[p.Floor].Grid;
+                    var at = Vector2Int.FloorToInt(p.Cell);
+                    int twin = g.InBounds(at) ? g.DoorTwin(g.Index(at)) : -1;
+                    if (twin >= 0)
+                    {
+                        Vector2 beside = g.Center(twin) - g.Center(g.Index(at));
+                        if (Vector3.Dot(rot * Vector3.right, new Vector3(beside.x, 0f, beside.y)) < 0f)
+                            across = rot * Quaternion.Euler(0f, 180f, 0f);
+                    }
+                }
                 go = pool.Get(prefab, parent, local, across);
+                ScaleToCell(go, prefab);
+                FitTo(go, height);
             }
             else
             {
-                float height = Mathf.Min(CeilingAt(p), Mathf.Max(3f, profile.Ceilings != null ? profile.Ceilings.doorHeight + 0.4f : 3.2f));
                 go = primitives.Barrier(kind, name, layout.CellSize * 1.02f, height);
                 go.transform.SetParent(parent, false);
                 go.transform.localPosition = local;
@@ -1073,6 +1280,10 @@ namespace ProceduralDungeon
                         go.AddComponent<DungeonShortcutDoor>();
                     break;
             }
+            // A portcullis under a high ceiling would hang in the air: there it goes into the floor.
+            var barrier = go.GetComponent<DungeonBarrier>();
+            if (barrier != null && barrier.opens == DungeonBarrier.OpenMode.Rise && ceiling > height + 0.6f)
+                barrier.opens = DungeonBarrier.OpenMode.Sink;
             DungeonBarrier.PrepareForNavMesh(go);
             if (p.Kind == PlacementKind.Gate || p.Kind == PlacementKind.ShiftingWall)
             {

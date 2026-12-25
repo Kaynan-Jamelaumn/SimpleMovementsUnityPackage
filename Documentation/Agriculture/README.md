@@ -5,8 +5,9 @@ sections, the soil grid and its chemistry, water, weather, calendar and moon, pl
 diseases, instruments, what a player is told, the actions, skills, the trial plot, the built-in content),
 `Agriculture/Items/*` (seeds, produce, soil materials, farming tools, instruments, water containers),
 `Agriculture/Runtime/*` (the Soil Field component, the Agriculture Database, Plant Species assets, the farm clock and
-director, the player's knowledge, items made at runtime, water sources, growing structures, drawing), `Agriculture/UI/*`
-(the field window), `Networking/Runtime/Agriculture/NetSoilField.cs` (multiplayer), `CustomEditor/Agriculture/*` (the
+director, the player's knowledge, items made at runtime and their models, water sources, growing structures, drawing,
+working fields in the world), `Agriculture/UI/*` (the field window, the hints of the world way), `Agriculture/FruitTrees/*` (fruit trees and berry bushes out in the world),
+`Networking/Runtime/Agriculture/NetSoilField.cs` and `NetFruitTrees.cs` (multiplayer), `CustomEditor/Agriculture/*` (the
 Soil Field inspector and Scene view tools, menus, inspectors, validation, Edit Mode tests).
 
 A piece of the city is **soil** — real soil, made of cells that each have their own type, pH, twelve nutrients, organic
@@ -31,12 +32,23 @@ one hole, one watering at a time. Nothing tells them what a plant needs: they fi
   timer and must be picked within their window; dormancy, pruning, perennials that live for years.
 * **Seeds carry genes.** Every seed is its own: twelve traits, a vigour, sometimes a rare trait. Saved seeds pass on
   what their parents were; flowers pollinated by a neighbour cross; some crosses make new varieties.
+* **Worked in a window, in the world, or both.** The field window shows the bed from above, the plant up close and a
+  cut through the soil; or, like a farming game, the player works the soil itself with what is in hand - a hoe tills
+  rows, seeds are sown along them, a can pours, shears prune, the hands pick, cover and clear - and sees it all happen:
+  the plants' stages, their colour and droop, pests, worked rows, holes, stones, mulch and puddles. One setting chooses
+  for the whole game or field by field ([chapter 09](09-Working-Fields-in-the-World.md)).
 * **The player learns by doing.** Inspecting describes only what is seen ("The leaf edges are turning brown."), never
   why. Instruments read the soil — crude ones roughly, fine ones precisely. A notebook keeps what the player writes
   down. Seven skills (Agriculture, Botany, Herbalism, Plant Medicine, Alchemy, Magical Cultivation, Seed Breeding)
   sharpen the eye and the hands; they never give the answer.
 * **It is cheap.** Soil cells are worked out only when touched; plants are data drawn in batches (no GameObject per
   plant), updated about once a game hour within a per-frame budget ([chapter 07](07-Scripting-Editor-Multiplayer.md)).
+* **Fruit trees and berry bushes grow out in the world too.** Apple, pear, cherry, plum, peach, orange and lemon trees,
+  coconut palms and four berry bushes, placed by the terrain or by hand, live their year in the weather and the climate
+  where they stand: blossom, bees, frost, drought and gales; fruit that ripens, falls and rots or shrivels on the bush;
+  players pick, pick up windfalls and shake ([chapter 08](08-Fruit-Trees-and-Berry-Bushes.md)). So do fantasy fruit
+  trees (moonfruit, emberfruit, starfruit, gemfruit) and a nature pack of wild herbs, flowers, mushrooms that come up
+  after rain, and vegetables.
 * **It joins the rest of the game:** produce is food, crafting material or an alchemy ingredient, with its own quality
   per copy; seeds, materials and tools are items (assets or made at runtime); experience feeds the character; the whole
   system runs server-authoritative in a network session.
@@ -50,6 +62,8 @@ one hole, one watering at a time. Nothing tells them what a plant needs: they fi
 | [05 — Knowledge, Instruments and Skills](05-Knowledge-Instruments-and-Skills.md) | What a player is told and what never, every instrument and its precision, the notebook, the skills |
 | [06 — Authoring Species and Materials](06-Authoring-Species-and-Materials.md) | The Agriculture Database, Plant Species assets field by field, the trial plot, the built-in species, soil materials, hybrids, items |
 | [07 — Scripting, Editor Tools, Multiplayer, Performance and Tests](07-Scripting-Editor-Multiplayer.md) | The API, the menus, the network component, how it stays light, the Edit Mode tests |
+| [08 — Fruit Trees and Berry Bushes in the World](08-Fruit-Trees-and-Berry-Bushes.md) | Setup, a tree's year, weather and climate, picking and shaking, the component, many trees and saving, multiplayer, the API, tests |
+| [09 — Working Fields in the World](09-Working-Fields-in-the-World.md) | The controls (window, world, both), aiming, what each item in hand and the hands do, what is shown, seeing the plants' stages and the soil up close, the items' models, multiplayer, troubleshooting |
 
 ```mermaid
 flowchart LR
@@ -71,7 +85,9 @@ flowchart LR
     SF --> GRID
     DB --> PLANT
     GRID <--> PLANT
+    HANDS["Field hands<br/>aim · item in hand · hands"]
     WIN --> ACT --> GRID
+    HANDS --> ACT
     ACT --> PLANT
     OBS --> WIN
     DIR --> PLANT

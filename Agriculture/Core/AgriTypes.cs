@@ -397,6 +397,33 @@ public enum FarmActionKind
     HarvestPlant,
 }
 
+/// <summary>How players work a field (<see cref="AgriSettings.controls"/>, or a field's own choice).</summary>
+public enum FarmControls
+{
+    /// <summary>
+    /// The field window: Interact opens it, and everything is done there - the bed from above, the plant up close, a
+    /// cut through the soil, and a button for each piece of work.
+    /// </summary>
+    Window,
+    /// <summary>
+    /// In the world: aim at the soil or a plant and work it with what is in hand (Use: a hoe tills, seeds are sown, a
+    /// can pours), or with the hands (Interact: pick, cover, pull up, look). No window.
+    /// </summary>
+    World,
+    /// <summary>Both: the world way, and holding Interact opens the field window - each player works as they like.</summary>
+    Both,
+}
+
+/// <summary>A field's own choice of controls (Soil Field > Controls).</summary>
+public enum FieldControls
+{
+    /// <summary>As the Agriculture settings say (<see cref="AgriSettings.controls"/>).</summary>
+    FromSettings,
+    Window,
+    World,
+    Both,
+}
+
 /// <summary>How a plant is drawn.</summary>
 public enum PlantShape
 {

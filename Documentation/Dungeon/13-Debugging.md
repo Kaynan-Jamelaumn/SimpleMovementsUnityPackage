@@ -64,6 +64,11 @@ style override) and the profile. Read the seed from `DungeonInstance.Seed`, or t
 | **Very long stairs** | stair wells span most of a floor | tall presets raise the effective floor spacing (Cathedral ≈ 26 m) | inspector's effective spacing | raise *Max Stair Slope*, lower *Height Scale*, or use Tall instead of Cathedral |
 | **No special rooms** | only boss/treasure/arena rooms | the profile's Roles list predates them | Roles list | *Add Special Rooms* on the profile, or apply a Dungeon Type |
 | **Special rooms empty** | no furniture | own prop table and *Fill Missing Role Props* off | Population › Fill Missing Role Props | turn it on, or *Add Missing Built-in Props* on the table |
+| **Rooms sparser than expected** | few things in ordinary rooms | the profile keeps its saved *Max Placements Per Floor* (500); Purposes ▸ Chance low | Preview › Placements | raise it to 700; Chance 0.8 |
+| **No doors in the doorways** | open archways everywhere | the theme has no *Door* (and *Double Door*); Door Chance 0 | Theme › Door | assign them |
+| **Things float or stick in the wall** | own prefabs only | pivot not at the middle of the base, front not +Z | the prefab | fix the pivot; the size is measured by itself |
+| **Chandelier or pendulum in the ceiling / too low** | own prefabs only | no `DungeonFit` (Hang) on it | the prefab | add it: Height = the ceiling it was made for |
+| **Lamps go dark in the distance** | torches far away are unlit | the lamp limiter | Build › Max Lamps Lit | raise it, 0 = all lit |
 | **Room doors won't open** | players locked in | the room's event is running: mobs still alive (some may be out of sight), or a puzzle unsolved | `DungeonRoomEvent` / `DungeonPuzzle` state in the inspector | kill the remaining mobs; the gates also reopen when no living player has been in the room for *Leave Grace* (4 s), e.g. after a wipe |
 | **Vault door won't open** | "Locked. The Vault Key must be somewhere on this floor." | the floor's key not yet picked up | Preview › Placements (key dot) | find the key; it is always reachable without the vault |
 | **Shortcut door won't open** | "It doesn't open from this side." | it opens only from its far side | — | expected: reach it from the other side |

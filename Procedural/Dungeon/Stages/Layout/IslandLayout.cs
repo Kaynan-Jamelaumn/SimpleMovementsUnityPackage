@@ -191,7 +191,7 @@ namespace ProceduralDungeon
             float platform = astral ? ast.platformShare : isl.platformShare;
             if (roll < portal)
             {
-                int ca = PadCell(g, a.Area, b.Center), cb = PadCell(g, b.Area, a.Center);
+                int ca = PadCell(floor, a.Area, b.Center), cb = PadCell(floor, b.Area, a.Center);
                 if (ca >= 0 && cb >= 0)
                 {
                     floor.PresetLinks.Add(new PresetLink { A = a.Area.Id, B = b.Area.Id, Kind = ConnectionKind.Portal, CellA = ca, CellB = cb });
@@ -210,16 +210,20 @@ namespace ProceduralDungeon
             floor.PresetLinks.Add(new PresetLink { A = a.Area.Id, B = b.Area.Id, Kind = ConnectionKind.Bridge, Width = width });
         }
 
-        /// <summary>A cell for a teleport pad: inside the area, a little towards its partner, away from the edge.</summary>
-        private static int PadCell(TileGrid g, Area area, Vector2 toward)
+        /// <summary>
+        /// A cell for a teleport pad: inside the area, a little towards its partner, away from the edge and from the pads and
+        /// platforms that are there already (-1 when there is no room for another one).
+        /// </summary>
+        private static int PadCell(FloorLayout floor, Area area, Vector2 toward)
         {
+            TileGrid g = floor.Grid;
             Vector2 dir = (toward - area.Center).normalized;
             Vector2 target = area.Center + dir * Mathf.Sqrt(area.Cells.Count / Mathf.PI) * 0.45f;
             int best = -1;
             float bestScore = float.MaxValue;
             foreach (int c in area.Cells)
             {
-                if (g.Has(c, CellFlags.Landing) || EdgeCell(g, c))
+                if (g.Has(c, CellFlags.Landing) || EdgeCell(g, c) || floor.NearJump(c, 2))
                     continue;
                 float d = (g.Center(c) - target).sqrMagnitude;
                 if (d < bestScore)
@@ -241,7 +245,7 @@ namespace ProceduralDungeon
 
         /// <summary>
         /// A straight track across the chasm between the two areas' closest facing edge cells (axis-aligned, so the
-        /// platform docks squarely): every cell between must be chasm.
+        /// platform docks squarely): every cell between must be chasm, and no other platform's track.
         /// </summary>
         private static bool TryTrack(TileGrid g, Area a, Area b, out int dockA, out int dockB, out List<int> track)
         {
@@ -255,14 +259,13 @@ namespace ProceduralDungeon
                 {
                     var cells = new List<int>();
                     int cur = g.Neighbor(c, d);
-                    while (cur >= 0 && g.IsChasm(cur) && cells.Count < 24)
+                    while (cur >= 0 && g.IsChasm(cur) && !g.Has(cur, CellFlags.Reserved) && cells.Count < 24)
                     {
                         cells.Add(cur);
                         cur = g.Neighbor(cur, d);
                     }
                     if (cur < 0 || !inB.Contains(cur) || cells.Count < 2 || cells.Count >= bestLen)
                         continue;
-                    // The platform is a cell wide: the cells beside the track must not be other islands' ground.
                     bestLen = cells.Count;
                     dockA = c;
                     dockB = cur;

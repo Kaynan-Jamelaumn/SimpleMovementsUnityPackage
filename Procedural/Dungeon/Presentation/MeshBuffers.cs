@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -18,7 +19,9 @@ namespace ProceduralDungeon
         Liquid = 8,
         /// <summary>The dark bottom of a chasm or the void (unlit).</summary>
         Void = 9,
-        Count = 10,
+        /// <summary>Only collides: a face whose look comes from a model (the pier under a theme's pillar).</summary>
+        Hidden = 10,
+        Count = 11,
     }
 
     /// <summary>
@@ -31,15 +34,19 @@ namespace ProceduralDungeon
         public readonly List<Vector3> Vertices = new List<Vector3>();
         public readonly List<Vector3> Normals = new List<Vector3>();
         public readonly List<Vector2> Uvs = new List<Vector2>();
-        public readonly List<int>[] Triangles = new List<int>[(int)DungeonSurface.Count];
+        /// <summary>One list per surface; after those, one per material of the theme's architecture pieces (see <see cref="WallKitInfo.Materials"/>).</summary>
+        public readonly List<int>[] Triangles;
         /// <summary>Which chunk of the floor this is (in chunks).</summary>
         public Vector2Int Chunk;
         public float TextureScale = 3f;
 
         private readonly Dictionary<long, int> weld = new Dictionary<long, int>();
+        // Smooth points used by faces whose texture runs along another direction: the extra vertex, and the point's first one.
+        private readonly List<(int vertex, int first)> twins = new List<(int vertex, int first)>();
 
-        public MeshBuffers()
+        public MeshBuffers(int extraMaterials = 0)
         {
+            Triangles = new List<int>[(int)DungeonSurface.Count + extraMaterials];
             for (int i = 0; i < Triangles.Length; i++)
                 Triangles[i] = new List<int>();
         }
@@ -57,40 +64,55 @@ namespace ProceduralDungeon
             }
         }
 
-        private Vector2 Uv(Vector3 p, Vector3 normal)
+        /// <summary>How the texture lies on a face: 0 = from above, 1 = along z, 2 = along x (walls; height is vertical).</summary>
+        private static int UvAxis(Vector3 normal)
+        {
+            if (Mathf.Abs(normal.y) > 0.6f)
+                return 0;
+            // A little in favour of x: the two halves of a wall at 45 degrees must agree.
+            return Mathf.Abs(normal.x) > Mathf.Abs(normal.z) * 1.02f ? 1 : 2;
+        }
+
+        private Vector2 Uv(Vector3 p, int axis)
         {
             float s = 1f / Mathf.Max(0.01f, TextureScale);
-            if (Mathf.Abs(normal.y) > 0.6f)
-                return new Vector2(p.x * s, p.z * s);
-            // Walls: along the wall horizontally, height vertically.
-            float u = Mathf.Abs(normal.x) > Mathf.Abs(normal.z) ? p.z : p.x;
-            return new Vector2(u * s, p.y * s);
+            return axis == 0 ? new Vector2(p.x * s, p.z * s) : new Vector2((axis == 1 ? p.z : p.x) * s, p.y * s);
         }
 
         private int Vertex(Vector3 p, Vector3 normal, DungeonSurface surface, bool smooth)
         {
+            int axis = UvAxis(normal);
             if (smooth)
             {
-                long key = Key(p, (int)surface);
+                long point = Point(p, surface), key = point | ((long)axis << 56);
                 if (weld.TryGetValue(key, out int existing))
                 {
                     Normals[existing] += normal;
                     return existing;
                 }
+                // Where a rounded wall turns, the texture starts anew along the other direction: with one vertex for both
+                // sides it would be squeezed into (or smeared over) the face between them. The two still shade as one.
+                int first = int.MaxValue;
+                for (int other = 0; other < 3; other++)
+                    if (other != axis && weld.TryGetValue(point | ((long)other << 56), out int twin) && twin < first)
+                        first = twin;
+                if (first != int.MaxValue)
+                    twins.Add((Vertices.Count, first));
                 weld[key] = Vertices.Count;
             }
             Vertices.Add(p);
             Normals.Add(normal);
-            Uvs.Add(Uv(p, normal));
+            Uvs.Add(Uv(p, axis));
             return Vertices.Count - 1;
         }
 
-        private static long Key(Vector3 p, int surface)
+        /// <summary>A point of a surface as a number (to 1/256 m); bits 56 and 57 are free for the texture's direction.</summary>
+        private static long Point(Vector3 p, DungeonSurface surface)
         {
             unchecked
             {
                 long x = Mathf.RoundToInt(p.x * 256f), y = Mathf.RoundToInt(p.y * 256f), z = Mathf.RoundToInt(p.z * 256f);
-                return (x & 0xFFFFF) | ((y & 0xFFFF) << 20) | ((z & 0xFFFFF) << 36) | ((long)surface << 56);
+                return (x & 0xFFFFF) | ((y & 0xFFFF) << 20) | ((z & 0xFFFFF) << 36) | ((long)surface << 58);
             }
         }
 
@@ -189,9 +211,36 @@ namespace ProceduralDungeon
             Quad(p1, p5, p7, p3, surface, false, Vector3.right);
         }
 
+        /// <summary>
+        /// Buffers that meet along lines (a floor's chunks) shade as one there: a smooth point that several of them have
+        /// gets the normals of all its faces. Called before <see cref="FinishNormals"/>.
+        /// </summary>
+        public static void JoinNormals(IReadOnlyList<MeshBuffers> buffers, Func<Vector3, bool> onALine)
+        {
+            const long NoAxis = ~(3L << 56);
+            var sums = new Dictionary<long, Vector3>();
+            var shared = new List<(MeshBuffers buffer, int vertex, long point)>();
+            foreach (MeshBuffers m in buffers)
+                foreach (KeyValuePair<long, int> k in m.weld)
+                    if (onALine(m.Vertices[k.Value]))
+                    {
+                        long point = k.Key & NoAxis;
+                        sums.TryGetValue(point, out Vector3 sum);
+                        sums[point] = sum + m.Normals[k.Value];
+                        shared.Add((m, k.Value, point));
+                    }
+            foreach ((MeshBuffers buffer, int vertex, long point) in shared)
+                buffer.Normals[vertex] = sums[point];
+        }
+
         /// <summary>Normalizes the accumulated normals of welded vertices.</summary>
         public void FinishNormals()
         {
+            foreach ((int vertex, int first) in twins)
+                Normals[first] += Normals[vertex];
+            foreach ((int vertex, int first) in twins)
+                Normals[vertex] = Normals[first];
+            twins.Clear();
             for (int i = 0; i < Normals.Count; i++)
             {
                 Vector3 n = Normals[i];
@@ -206,6 +255,13 @@ namespace ProceduralDungeon
     {
         public int Floor;
         public readonly List<MeshBuffers> Chunks = new List<MeshBuffers>();
+        /// <summary>
+        /// The doorways' frames, per chunk: they collide, but stay out of the NavMesh - between their posts a doorway one
+        /// cell wide would be too narrow for an ordinary agent, and mobs could not leave their rooms.
+        /// </summary>
+        public readonly List<MeshBuffers> Frames = new List<MeshBuffers>();
+        /// <summary>The theme's architecture (plinths, pilasters, cornices, arches, door frames...), per chunk; only seen, never collided with.</summary>
+        public readonly List<MeshBuffers> Details = new List<MeshBuffers>();
         /// <summary>Water surface of a flooded floor (built without a collider), or null.</summary>
         public MeshBuffers Liquid;
         /// <summary>The bottom of the floor's chasm (with a collider that catches fallers, kept out of the NavMesh), or null.</summary>

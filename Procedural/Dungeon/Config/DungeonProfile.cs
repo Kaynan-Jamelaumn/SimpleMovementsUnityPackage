@@ -95,6 +95,8 @@ namespace ProceduralDungeon
         [Header("Roles")]
         [Tooltip("Special rooms: which areas become Boss, Treasure, Rest, Arena, Shrine, Secret (or your Custom tags), where, and how many. The Default Roles button restores a sensible set (boss required on the last floor).")]
         public List<RoleRule> roles = DefaultRoles();
+        [Tooltip("What the ordinary built rooms are: storerooms, guardrooms, quarters, dining rooms, studies, chapels, burial rooms, workshops, collapsed rooms - so most rooms tell what they were for. The furniture comes from the Prop table (entries with that Area Tag) or the built-in set.")]
+        public PurposeSettings purposes = new PurposeSettings();
 
         [Header("Special rooms, mechanics and floor modifiers")]
         [Tooltip("Room events: locked boss / arena / guardian rooms, ambush waves, crypts where the dead rise, elite mobs, vault keys, puzzle plates and shortcut doors.")]

@@ -66,6 +66,8 @@ namespace ProceduralDungeon
         /// seed, the same on the server and every client.
         /// </summary>
         Formation = 1 << 18,
+        /// <summary>A niche in a corridor's wall, one cell deep (statues, urns, lights stand in it).</summary>
+        Niche = 1 << 19,
     }
 
     public enum AreaKind : byte
@@ -351,6 +353,31 @@ namespace ProceduralDungeon
         BackWall,
         /// <summary>Anywhere off the walking route between the floor's way in and way out (hazards that shouldn't block it).</summary>
         OffPath,
+        /// <summary>In rows on both sides of an aisle from the way in to the focal wall (sarcophagi, pews).</summary>
+        Rows,
+        /// <summary>Beside the room's tables, facing them (chairs, benches).</summary>
+        BesideTables,
+        /// <summary>In pairs on both sides of the room's centrepiece - its throne, altar... - or of the middle of the focal wall.</summary>
+        Flanking,
+        /// <summary>On the walls of corridors, one every Spacing cells, on alternating sides (torches).</summary>
+        CorridorWall,
+        /// <summary>In the niches of corridors (statues, urns, candles).</summary>
+        Niche,
+    }
+
+    /// <summary>How several of one prop are arranged in a built room.</summary>
+    public enum PropPattern : byte
+    {
+        /// <summary>What suits the thing (by its Placeholder): shelves and beds in rows, torches and banners evenly spread, crates heaped in a corner, vines scattered.</summary>
+        Auto,
+        /// <summary>At random places.</summary>
+        Scattered,
+        /// <summary>Evenly round the room, the left side mirroring the right.</summary>
+        Spread,
+        /// <summary>Side by side along a wall, or half on each of two facing walls.</summary>
+        Row,
+        /// <summary>Close together in a corner.</summary>
+        Heap,
     }
 
     /// <summary>Built-in stand-ins used when a table entry or theme slot has no prefab.</summary>
@@ -436,6 +463,30 @@ namespace ProceduralDungeon
         StarMote,
         DragonBones,
         Debris,
+        Rug,
+        Chandelier,
+        Chair,
+        StorageShelf,
+        Sacks,
+        Urn,
+        Workbench,
+        Hearth,
+        BurialShelf,
+        Carpet,
+        /// <summary>A tapering pillar with glowing runes and a crystal floating above it.</summary>
+        Obelisk,
+        /// <summary>A standing stone with glowing runes.</summary>
+        Runestone,
+        /// <summary>A magic circle drawn on the floor in light; walked over.</summary>
+        MagicCircle,
+        /// <summary>A glowing orb above a stand.</summary>
+        ArcaneOrb,
+        /// <summary>An open book floating above a lectern.</summary>
+        FloatingBook,
+        /// <summary>Rocks lying in a cave.</summary>
+        Boulder,
+        /// <summary>Stalagmites grown from a cave's floor.</summary>
+        Stalagmite,
     }
 
     /// <summary>A floor-wide twist rolled per floor: changes the light, the props and the hazards of the whole floor.</summary>

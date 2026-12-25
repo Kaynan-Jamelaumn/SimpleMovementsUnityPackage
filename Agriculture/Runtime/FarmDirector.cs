@@ -123,6 +123,9 @@ public class FarmDirector : MonoBehaviour
         {
             nextPresence = t + 1f;
             CheckPresence(s, t);
+            // Window, World or Both: the controls can be changed while playing (settings, a field's own, code).
+            for (int i = 0; i < fields.Count; i++)
+                if (fields[i] != null && fields[i].isActiveAndEnabled) fields[i].SyncControls();
         }
         RunCatchUps(s);
         for (int i = fields.Count - 1; i >= 0; i--)

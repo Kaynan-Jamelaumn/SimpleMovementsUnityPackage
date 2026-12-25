@@ -23,6 +23,12 @@ namespace ProceduralDungeon
                 IsOpen = true;
         }
 
+        public override void Open()
+        {
+            IsOpen = true;
+            base.Open();
+        }
+
         protected override void Update()
         {
             base.Update();
@@ -35,8 +41,7 @@ namespace ProceduralDungeon
             toPlayer.y = 0f;
             if (Vector3.Dot(toPlayer, transform.forward) > 0.1f)
             {
-                IsOpen = true;
-                SetClosed(false);
+                Open();
                 DungeonInstance d = Dungeon;
                 if (d != null)
                     d.Stats.Bump(ref d.Stats.shortcutsOpened);

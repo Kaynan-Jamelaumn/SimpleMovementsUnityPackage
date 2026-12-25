@@ -27,7 +27,8 @@ namespace ProceduralDungeon
                     continue;
                 if (c.Kind == ConnectionKind.Portal)
                 {
-                    bool painting = floor.Areas[c.A].Role == AreaRole.Gallery || floor.Areas[c.B].Role == AreaRole.Gallery;
+                    // (Paintings need a wall at both ends: on an island over the void there are pads.)
+                    bool painting = (floor.Areas[c.A].Role == AreaRole.Gallery || floor.Areas[c.B].Role == AreaRole.Gallery) && WallSide(c.DoorA) >= 0 && WallSide(c.DoorB) >= 0;
                     int pair = floor.Index * 10000 + c.Id + 1;
                     AddPad(c.DoorA, pair, painting);
                     AddPad(c.DoorB, pair, painting);
@@ -49,18 +50,11 @@ namespace ProceduralDungeon
         private void AddPad(int cell, int pair, bool painting)
         {
             Vector2 pos = CellPos(cell);
-            float yaw = 0f;
-            if (painting)
-            {
-                // On the wall, facing into the room.
-                int side = WallSide(cell);
-                if (side >= 0)
-                {
-                    pos += (Vector2)((Dir4)side).Delta() * 0.45f;
-                    yaw = ((Dir4)side).Opposite().Yaw();
-                }
-            }
-            int index = Add(PlacementKind.Teleporter, PlacementTable.None, painting ? 1 : 0, cell, pos, yaw, 0f, -1, 1f, 0, 1f);
+            float yaw = 0f, lift = 0f;
+            // A painting hangs on the wall, facing into the room.
+            if (painting && !ByTheWall(cell, new Piece(p.PaintingBox, 1f, 0f, DungeonPrimitive.Painting), null, false, out pos, out yaw, out lift))
+                OnSide(cell, WallSide(cell), p.PaintingBox, 1.5f, out pos, out yaw);
+            int index = Add(PlacementKind.Teleporter, PlacementTable.None, painting ? 1 : 0, cell, pos, yaw, lift, -1, 1f, 0, 1f);
             Placement pl = placements[index];
             pl.Link = pair;
             placements[index] = pl;
@@ -188,25 +182,48 @@ namespace ProceduralDungeon
             if (spawn == null)
                 return;
             int count = Mathf.Max(1, M.nestsPerRoom.Random(Features));
-            var cells = new List<int>();
-            foreach (int c in area.Cells)
-                if (!Blocked(c) && !NearDoor(c) && wall[c] >= 1.5f)
-                    cells.Add(c);
+            var cells = new List<int>(area.Cells);
             Features.Shuffle(cells);
             var chosen = new List<Vector2>();
-            foreach (int c in cells)
-            {
-                if (chosen.Count >= count || Full)
-                    break;
-                Vector2 pos = CellPos(c);
-                bool clear = !occupied.AnyWithin(pos, 1.5f);
-                foreach (Vector2 o in chosen)
-                    clear &= (o - pos).sqrMagnitude >= 16f;
-                if (!clear)
-                    continue;
-                Add(PlacementKind.Nest, PlacementTable.Encounters, spawn.Index, c, pos, Features.Range(0f, 360f), 0f, -1, 1f, spawn.Tier, 1.4f);
-                chosen.Add(pos);
-            }
+            RoomFrame frame = FrameOf(area);
+            var what = new Piece(p.NestBox, 1f, 0f, DungeonPrimitive.Nest);
+            // With room around them; the only one of a narrow or crowded room where it just fits (in a cave: on its wall).
+            for (int pass = 0; pass < 2 && chosen.Count == 0; pass++)
+                foreach (int c in cells)
+                {
+                    if (chosen.Count >= (pass == 0 ? count : 1) || Full)
+                        break;
+                    if (Blocked(c) || NearDoor(c) || wall[c] < (pass == 0 ? 1.5f : 1f))
+                        continue;
+                    Vector2 pos = CellPos(c);
+                    bool clear = !occupied.AnyWithin(pos, pass == 0 ? 1.5f : 0.8f);
+                    foreach (Vector2 o in chosen)
+                        clear &= (o - pos).sqrMagnitude >= 16f;
+                    if (!clear)
+                        continue;
+                    // Nobody has to break a nest to get past it.
+                    float yaw = Features.Range(0f, 360f), lift = 0f;
+                    if (frame != null)
+                    {
+                        if (!frame.Fits(ThingAt(what.Box, pos, Mathf.Round(yaw / 90f) * 90f, 1f, 0f)))
+                            continue;
+                    }
+                    else if (pass == 1 && ByTheWall(c, what, null, false, out Vector2 beside, out float facing, out lift))
+                    {
+                        pos = beside;
+                        yaw = facing;
+                    }
+                    else
+                    {
+                        if (!StandsFree(what, pos, yaw, 0f, out float ground) || !KeepsWay(what, pos, yaw))
+                            continue;
+                        lift = ground - g.FloorHeight[c];
+                    }
+                    Add(PlacementKind.Nest, PlacementTable.Encounters, spawn.Index, c, pos, yaw, lift, -1, 1f, spawn.Tier, 1.4f);
+                    if (frame == null)
+                        Stood(what, pos, yaw);
+                    chosen.Add(pos);
+                }
         }
 
         /// <summary>Each blood / cursed altar gets a hidden reward next to it, revealed when the altar's price is paid.</summary>
@@ -270,9 +287,12 @@ namespace ProceduralDungeon
                     continue;
                 var hash = new SpatialHash2D<int>(2f);
                 hash.Add(CellPos(door), 0, 3f);   // not right next to the door it opens
-                if (!FindSpot(area.Cells, PropPlacement.WallAdjacent, hash, 3f, 0f, out int cell, out Vector2 pos, out float yaw))
+                float lift = LeverHeight;
+                if (!LeverSpot(area, null, CellPos(door), 4f, out int cell, out Vector2 pos, out float yaw) &&
+                    !LeverSpot(area, null, CellPos(door), 1.5f, out cell, out pos, out yaw) &&
+                    !FindSpot(area.Cells, PropPlacement.WallAdjacent, Lever, hash, 3f, 0f, out cell, out pos, out yaw, out lift))
                     continue;
-                int index = Add(PlacementKind.Lever, PlacementTable.None, 0, cell, pos, yaw, 1.1f, -1, 1f, 0, 0.6f);
+                int index = Add(PlacementKind.Lever, PlacementTable.None, 0, cell, pos, yaw, lift, -1, 1f, 0, 0.6f);
                 Placement pl = placements[index];
                 pl.Link = door;
                 placements[index] = pl;
@@ -280,9 +300,14 @@ namespace ProceduralDungeon
             }
             // One barrel hides a stash (the barrels that are broken may find it).
             LootInfo entry = PickLoot(area, 1);
-            if (entry != null && FindSpot(area.Cells, PropPlacement.Corner, loot, 2f, 0f, out int stash, out Vector2 spos, out float syaw))
+            RoomFrame frame = FrameOf(area);
+            int stash = -1;
+            Vector2 spos = default;
+            float syaw = 0f, slift = 0f;
+            if (entry != null && ((frame != null && LootSpot(entry, frame, false, null, out stash, out spos, out syaw)) ||
+                                  FindSpot(area.Cells, PropPlacement.Corner, new Piece(entry.Box, 1f, 0f, entry.Placeholder), loot, 2f, 0f, out stash, out spos, out syaw, out slift)))
             {
-                int index = Add(PlacementKind.Loot, PlacementTable.Loot, entry.Index, stash, spos, syaw, 0f, -1, 1f, entry.Tier, 0.8f);
+                int index = Add(PlacementKind.Loot, PlacementTable.Loot, entry.Index, stash, spos, syaw, slift, -1, 1f, entry.Tier, 0.8f);
                 SetDormant(index, 0);
                 Placement pl = placements[index];
                 pl.Link = PlacementLinks.BarrelStash;
@@ -309,13 +334,20 @@ namespace ProceduralDungeon
             var none = new SpatialHash2D<int>(2f);
             List<int> far = FarEnd(area);
             // On a wall at the far end with room around it; in a crowded room, any free cell against a wall.
-            bool onWall = FindSpot(far, PropPlacement.WallAdjacent, none, 0f, 0f, out int cell, out Vector2 pos, out float yaw) ||
-                          FindSpot(area.Cells, PropPlacement.WallAdjacent, none, 0f, 0f, out cell, out pos, out yaw) ||
-                          WallSpot(far, out cell, out pos, out yaw) || WallSpot(area.Cells, out cell, out pos, out yaw);
+            float lift = LeverHeight;
+            bool onWall = LeverSpot(area, far, default, 0f, out int cell, out Vector2 pos, out float yaw) ||
+                          LeverSpot(area, null, default, 0f, out cell, out pos, out yaw) ||
+                          FindSpot(far, PropPlacement.WallAdjacent, Lever, none, 0f, 0f, out cell, out pos, out yaw, out lift) ||
+                          FindSpot(area.Cells, PropPlacement.WallAdjacent, Lever, none, 0f, 0f, out cell, out pos, out yaw, out lift);
+            if (!onWall)
+            {
+                lift = LeverHeight;
+                onWall = WallSpot(far, out cell, out pos, out yaw) || WallSpot(area.Cells, out cell, out pos, out yaw);
+            }
             // A room without walls (an island over the void): the valve stands on a post (Tier 1 tells the builder).
             if (onWall || PostSpot(area, far, out cell, out pos, out yaw) || PostSpot(area, area.Cells, out cell, out pos, out yaw))
             {
-                int index = Add(PlacementKind.Lever, PlacementTable.None, 1, cell, pos, yaw, 1.1f, -1, 1f, onWall ? 0 : 1, 0.6f);
+                int index = Add(PlacementKind.Lever, PlacementTable.None, 1, cell, pos, yaw, lift, -1, 1f, onWall ? 0 : 1, 0.6f);
                 Placement pl = placements[index];
                 pl.Link = area.Id;
                 placements[index] = pl;
@@ -339,11 +371,22 @@ namespace ProceduralDungeon
                 if (side < 0)
                     continue;
                 cell = c;
-                pos = CellPos(c) + (Vector2)((Dir4)side).Delta() * 0.3f;
-                yaw = ((Dir4)side).Opposite().Yaw();
+                OnSide(c, side, LeverBox, LeverHeight, out pos, out yaw);
                 return true;
             }
             return false;
+        }
+
+        /// <summary>On the wall right beside a cell's middle, whatever that wall is like (in its middle without a wall).</summary>
+        private void OnSide(int cell, int side, in PropBox box, float height, out Vector2 pos, out float yaw)
+        {
+            pos = CellPos(cell);
+            yaw = 0f;
+            if (side < 0)
+                return;
+            float distance = Rock.At(cell, (Dir4)side, height) - (Mathf.Clamp(box.Back, 0f, 0.4f) + 0.01f) / Cs;
+            pos += (Vector2)((Dir4)side).Delta() * Mathf.Clamp(distance, 0f, 0.49f);
+            yaw = ((Dir4)side).Opposite().Yaw();
         }
 
         /// <summary>A free cell for something that stands by itself, facing the middle of the room. The first of <paramref name="cells"/> that fits.</summary>
@@ -473,7 +516,10 @@ namespace ProceduralDungeon
 
         // ------------------------------------------------------------------ tripwires
 
-        /// <summary>Tripwires across long corridors, each firing arrows from the walls of the next few cells.</summary>
+        /// <summary>
+        /// Tripwires across long corridors, each firing arrows from the walls: right over the wire (they hit whoever trips
+        /// it) and in the next few cells (whoever comes along or runs on).
+        /// </summary>
         private void PlaceTraps()
         {
             foreach (Connection c in floor.Connections)
@@ -485,17 +531,32 @@ namespace ProceduralDungeon
                 List<int> path = RoutePart(c.Cells);
                 if (path.Count < 8)
                     continue;
-                int t = Features.Range(path.Count / 3, Mathf.Max(path.Count / 3 + 1, path.Count * 2 / 3));
-                int wire = path[t];
-                if (Blocked(wire) || NearDoor(wire) || g.Has(wire, CellFlags.Locked))
-                    continue;
-                Dir4 along = Dir4Util.FromDelta(g.X(path[t + 1]) - g.X(path[t - 1]), g.Y(path[t + 1]) - g.Y(path[t - 1]));
-
-                // Where its arrows come from: the walls of the next few cells, both ways.
-                var launchers = new List<(int cell, Dir4 side)>();
-                for (int k = 1; k <= 5 && launchers.Count < 3; k++)
+                // Somewhere in the middle third where the corridor runs straight, best with a wall at both ends of the wire
+                // (in a wide passage one would just walk round it).
+                int from = path.Count / 3, count = Mathf.Max(1, path.Count * 2 / 3 - from);
+                int first = Features.Range(from, from + count), t = -1, held = 0;
+                for (int k = 0; k < count && held < 2; k++)
                 {
-                    foreach (int idx in new[] { t + k, t - k })
+                    int i = from + (first - from + k) % count, at = path[i];
+                    if (path[i + 1] - at != at - path[i - 1] || Blocked(at) || NearDoor(at) || g.Has(at, CellFlags.Locked))
+                        continue;
+                    Dir4 way = Dir4Util.FromDelta(g.X(at) - g.X(path[i - 1]), g.Y(at) - g.Y(path[i - 1]));
+                    int walls = (g.IsRock(g.Neighbor(at, (int)way.Right())) ? 1 : 0) + (g.IsRock(g.Neighbor(at, (int)way.Left())) ? 1 : 0);
+                    if (walls <= held)
+                        continue;
+                    held = walls;
+                    t = i;
+                }
+                if (t < 0)
+                    continue;
+                int wire = path[t];
+                Dir4 along = Dir4Util.FromDelta(g.X(wire) - g.X(path[t - 1]), g.Y(wire) - g.Y(path[t - 1]));
+
+                // Where its arrows come from: the wall at the wire, then those of the next few cells, both ways.
+                var launchers = new List<(int cell, Dir4 side)>();
+                for (int k = 0; k <= 5 && launchers.Count < 3; k++)
+                {
+                    foreach (int idx in k == 0 ? new[] { t } : new[] { t + k, t - k })
                     {
                         if (idx < 0 || idx >= path.Count || launchers.Count >= 3)
                             continue;
@@ -524,8 +585,9 @@ namespace ProceduralDungeon
                 placements[index] = pl;
                 foreach ((int cell, Dir4 side) in launchers)
                 {
-                    Vector2 pos = CellPos(cell) + (Vector2)side.Delta() * 0.45f;
-                    int li = Add(PlacementKind.ArrowLauncher, PlacementTable.None, -1, cell, pos, side.Opposite().Yaw(), 0f, group, 1f, 0, 0.3f);
+                    // Its back on the wall's face.
+                    OnSide(cell, (int)side, p.LauncherBox, (p.LauncherBox.Min.y + p.LauncherBox.Max.y) * 0.5f, out Vector2 pos, out float yaw);
+                    int li = Add(PlacementKind.ArrowLauncher, PlacementTable.None, -1, cell, pos, yaw, 0f, group, 1f, 0, 0.3f);
                     Placement lp = placements[li];
                     lp.Link = group;
                     placements[li] = lp;

@@ -511,7 +511,7 @@ public static class AgricultureEditors
                 AssetDatabase.CreateAsset(asset, path);
             }
             if (asset.Prefab == null)
-                SetPrefab(asset, SaveModel(asset, PlantArt.Template("amend:" + a.id, PrimitiveType.Cube, a.color, new Vector3(0.25f, 0.3f, 0.18f))));
+                SetPrefab(asset, SaveModel(asset, FarmToolArt.Amendment(a)));
             if (!db.amendments.Contains(asset)) db.amendments.Add(asset);
             EditorUtility.SetDirty(asset);
             made.Add(asset);
@@ -662,6 +662,7 @@ public static class AgricultureEditors
                 }
                 r.sharedMaterial = mat;
             }
+            SaveParts(copy, folder);
             // Not '??': in the Editor a missing component is a fake null that '??' would keep.
             ItemPickable pick = copy.GetComponent<ItemPickable>();
             if (pick == null) pick = copy.AddComponent<ItemPickable>();
@@ -672,6 +673,59 @@ public static class AgricultureEditors
         finally
         {
             Object.DestroyImmediate(copy);
+        }
+    }
+
+    /// <summary>
+    /// The parts of a model made at runtime (<see cref="FarmToolArt"/>: their meshes and materials are not assets) are
+    /// saved once each, beside the item models, and shared by every model that uses them.
+    /// </summary>
+    private static void SaveParts(GameObject copy, string folder)
+    {
+        var meshes = new Dictionary<Mesh, Mesh>();
+        var mats = new Dictionary<Material, Material>();
+        foreach (MeshFilter mf in copy.GetComponentsInChildren<MeshFilter>(true))
+        {
+            Mesh mesh = mf.sharedMesh;
+            if (mesh == null || EditorUtility.IsPersistent(mesh)) continue;
+            if (!meshes.TryGetValue(mesh, out Mesh saved))
+            {
+                string meshPath = $"{SMAssetsEditor.Folder(SMAssets.AgricultureModels + "/Parts")}/{SMAssetsEditor.CleanFileName(string.IsNullOrEmpty(mesh.name) ? "Part" : mesh.name)}.asset";
+                saved = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+                if (saved == null)
+                {
+                    saved = Object.Instantiate(mesh);
+                    saved.name = Path.GetFileNameWithoutExtension(meshPath);
+                    saved.hideFlags = HideFlags.None;
+                    AssetDatabase.CreateAsset(saved, meshPath);
+                }
+                meshes[mesh] = saved;
+            }
+            mf.sharedMesh = saved;
+        }
+        foreach (Renderer r in copy.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] list = r.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < list.Length; i++)
+            {
+                Material m = list[i];
+                if (m == null || EditorUtility.IsPersistent(m)) continue;
+                if (!mats.TryGetValue(m, out Material saved))
+                {
+                    string matPath = $"{SMAssetsEditor.Folder(SMAssets.AgricultureModels + "/Parts")}/{SMAssetsEditor.CleanFileName(string.IsNullOrEmpty(m.name) ? "Material" : m.name)}.mat";
+                    saved = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (saved == null)
+                    {
+                        saved = new Material(m) { name = Path.GetFileNameWithoutExtension(matPath), hideFlags = HideFlags.None };
+                        AssetDatabase.CreateAsset(saved, matPath);
+                    }
+                    mats[m] = saved;
+                }
+                list[i] = saved;
+                changed = true;
+            }
+            if (changed) r.sharedMaterials = list;
         }
     }
 

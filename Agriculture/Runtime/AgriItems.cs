@@ -53,7 +53,7 @@ public static class AgriItems
                 PlantSpeciesData d = db.Species(key);
                 if (d == null) return null;
                 var s = ScriptableObject.CreateInstance<SeedItemSO>();
-                s.Setup(d, PlantArt.SeedIcon(d), PlantArt.Template("seed", PrimitiveType.Cube, new Color(0.72f, 0.6f, 0.42f), new Vector3(0.12f, 0.08f, 0.08f)), id);
+                s.Setup(d, PlantArt.SeedIcon(d), FarmToolArt.SeedPouch(d), id);
                 item = s;
                 break;
             }
@@ -62,8 +62,7 @@ public static class AgriItems
                 PlantSpeciesData d = db.Species(key);
                 if (d == null) return null;
                 ProduceSpec p = d.Produce;
-                GameObject model = PlantArt.Template("produce:" + d.id, p.part == ProducePart.Root ? PrimitiveType.Capsule : PrimitiveType.Sphere, p.colorRipe,
-                    Vector3.one * Mathf.Clamp(p.pieceSize * 1.6f, 0.05f, 0.35f));
+                GameObject model = FarmToolArt.Produce(d);
                 bool food = (p.uses & PlantUses.Food) != 0 && p.nutrition > 0f;
                 if (food)
                 {
@@ -84,7 +83,7 @@ public static class AgriItems
                 SoilAmendmentData a = db.Amendment(key);
                 if (a == null) return null;
                 var s = ScriptableObject.CreateInstance<SoilAmendmentSO>();
-                s.Setup(a, PlantArt.AmendmentIcon(a), PlantArt.Template("amend:" + a.id, PrimitiveType.Cube, a.color, new Vector3(0.25f, 0.3f, 0.18f)), id);
+                s.Setup(a, PlantArt.AmendmentIcon(a), FarmToolArt.Amendment(a), id);
                 item = s;
                 break;
             }
@@ -93,7 +92,7 @@ public static class AgriItems
                 FarmToolPreset p = AgriDefaults.Tools().Find(t => t.id == key);
                 if (p == null) return null;
                 var s = ScriptableObject.CreateInstance<FarmToolSO>();
-                s.Setup(p, PlantArt.ToolIcon(p.kind), PlantArt.Template("tool:" + p.kind, PrimitiveType.Cylinder, new Color(0.55f, 0.4f, 0.25f), new Vector3(0.05f, 0.5f, 0.05f)), id);
+                s.Setup(p, PlantArt.ToolIcon(p.kind), FarmToolArt.Tool(p.kind), id);
                 item = s;
                 break;
             }
@@ -102,7 +101,7 @@ public static class AgriItems
                 InstrumentPreset p = AgriDefaults.Instruments().Find(t => t.id == key);
                 if (p == null) return null;
                 var s = ScriptableObject.CreateInstance<SoilInstrumentSO>();
-                s.Setup(p, PlantArt.InstrumentIcon(p.kind), PlantArt.Template("instr:" + p.kind, PrimitiveType.Cube, new Color(0.75f, 0.6f, 0.3f), new Vector3(0.15f, 0.08f, 0.2f)), id);
+                s.Setup(p, PlantArt.InstrumentIcon(p.kind), FarmToolArt.Instrument(p.kind), id);
                 item = s;
                 break;
             }
@@ -111,7 +110,7 @@ public static class AgriItems
                 ContainerPreset p = AgriDefaults.Containers().Find(t => t.id == key);
                 if (p == null) return null;
                 var s = ScriptableObject.CreateInstance<WaterContainerSO>();
-                s.Setup(p, PlantArt.ContainerIcon(p), PlantArt.Template("water:" + p.id, PrimitiveType.Cylinder, new Color(0.5f, 0.6f, 0.55f), new Vector3(0.25f, 0.18f, 0.25f)), id);
+                s.Setup(p, PlantArt.ContainerIcon(p), FarmToolArt.Container(p), id);
                 item = s;
                 break;
             }

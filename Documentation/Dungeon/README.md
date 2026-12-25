@@ -20,8 +20,8 @@ that stage.
 | 05 | [Connectivity and Corridors](05-Connectivity-and-Corridors.md) | Gabriel graph, spanning tree, loops, dead ends, connection kinds, A* corridor router, doors, secret passages |
 | 06 | [Roles and Templates](06-Roles-and-Templates.md) | dungeon graph, main path, progress, difficulty, role rules, relaxation, room templates |
 | 07 | [Carve, Validate and Analyse](07-Carve-Validate-Analysis.md) | template fitting, routing order, floor heights, ceilings (presets, size bonus, vaults, auto floor spacing), validation and repair, distance fields, chokepoints |
-| 08 | [Population](08-Population.md) | portals and player spawn, bosses, elites, encounter budgets, packs, ambush waves, loot tiers, special-room loot, props and placement rules |
-| 09 | [Meshing and Build](09-Meshing-and-Build.md) | blocky and marching-squares meshing, stairs and drops, water, tile kit, colliders, NavMesh, barriers, mobs, materials, pooling |
+| 08 | [Population](08-Population.md) | portals and player spawn, bosses, elites, encounter budgets, packs, ambush waves, loot tiers, special-room loot, furnished rooms, what ordinary rooms are, props and placement rules |
+| 09 | [Meshing and Build](09-Meshing-and-Build.md) | blocky and marching-squares meshing, stairs and drops, water, tile kit, architecture on generated walls, colliders, NavMesh, barriers, mobs, materials, pooling |
 | 10 | [Runtime, Session and Portals](10-Runtime-Session-Portals.md) | world portal → dungeon → world, world pause, atmosphere, floor streaming, respawns, hazards, secret doors, gameplay API |
 | 11 | [Editor Tools and Testing](11-Editor-Tools-and-Testing.md) | Dungeon Preview, setup menus, portal validation, inspectors, tests, verification results |
 | 12 | [Configuration Reference](12-Configuration-Reference.md) | every setting with ranges, effects, performance and status |
@@ -51,6 +51,8 @@ that stage.
 | How do nests, cursed altars, levers, gas, sleeping barracks, roamers, shifting walls and tripwires work? | 15 §3–5 |
 | How does the generator guarantee every room is reachable? | 07 §4 |
 | How are mobs, loot and props placed? How are portals placed? | 08 |
+| Why is this room a storeroom / chapel / guardroom? How do I get more of them? | 08 §6, 12 §7b |
+| How do I use my own walls, doors, chests and furniture? | 08 §6–7 (prop table), 09 §5–5b (walls), 15 §7 (theme slots) |
 | How does the grid become meshes, colliders and a NavMesh? | 09 |
 | What runs on worker threads and what on the main thread? | 01 §6, 09 §7 |
 | How do I read dungeon data from gameplay code? | 10 §7 |

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace ProceduralDungeon
 {
@@ -69,24 +70,43 @@ namespace ProceduralDungeon
 
     /// <summary>
     /// The keys a party has found in a dungeon (shared by every player in it), by key id. Cleared with the dungeon.
+    /// <para>Keys and doors placed in a scene by hand belong to no dungeon (null here): they share one ring, by their Key Id,
+    /// until another scene is loaded.</para>
     /// </summary>
     public static class DungeonKeyRing
     {
         private static readonly Dictionary<DungeonInstance, HashSet<int>> Keys = new Dictionary<DungeonInstance, HashSet<int>>();
+        private static readonly HashSet<int> Loose = new HashSet<int>();
 
-        /// <summary>A key was picked up (dungeon, key id).</summary>
+        /// <summary>A key was picked up (dungeon, or null for one placed by hand; key id).</summary>
         public static event Action<DungeonInstance, int> KeyAdded;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => Keys.Clear();
+        private static void ResetStatics()
+        {
+            Keys.Clear();
+            Loose.Clear();
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (mode == LoadSceneMode.Single)
+                Loose.Clear();
+        }
 
         public static bool Has(DungeonInstance dungeon, int key) =>
-            dungeon != null && Keys.TryGetValue(dungeon, out HashSet<int> set) && set.Contains(key);
+            dungeon == null ? Loose.Contains(key) : Keys.TryGetValue(dungeon, out HashSet<int> set) && set.Contains(key);
 
         public static void Add(DungeonInstance dungeon, int key)
         {
             if (dungeon == null)
+            {
+                if (Loose.Add(key))
+                    KeyAdded?.Invoke(null, key);
                 return;
+            }
             if (!Keys.TryGetValue(dungeon, out HashSet<int> set))
                 Keys[dungeon] = set = new HashSet<int>();
             if (set.Add(key))

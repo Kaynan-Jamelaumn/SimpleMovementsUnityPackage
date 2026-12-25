@@ -181,13 +181,15 @@ namespace ProceduralDungeon
         }
 
         /// <summary>
-        /// One gate per way into the area: in the doorway when the way in is a door, else on the room's own edge cell.
-        /// Null when a way in can't take a gate (stairs, an occupied cell) or there are too many.
+        /// One gate per way into the area: in the doorway when the way in is a door, else on the room's own edge cell. Both
+        /// halves of a double door get one, but count as one way in. Null when a way in can't take a gate (stairs, an
+        /// occupied cell) or there are too many.
         /// </summary>
         private List<(int cell, Dir4 along)> GateCells(Area area, bool doorways)
         {
             var result = new List<(int, Dir4)>();
             var taken = new HashSet<int>();
+            int ways = 0;
             foreach (int c in area.Cells)
             {
                 for (int d = 0; d < 4; d++)
@@ -204,9 +206,11 @@ namespace ProceduralDungeon
                         continue;
                     if (g.Has(cell, CellFlags.Occupied | CellFlags.Landing | CellFlags.Locked))
                         return null;
+                    if (cell != nb || !taken.Contains(g.DoorTwin(nb)))
+                        ways++;
                     taken.Add(cell);
                     result.Add((cell, (Dir4)d));
-                    if (result.Count > M.maxGatesPerRoom)
+                    if (ways > M.maxGatesPerRoom)
                         return null;
                 }
             }
@@ -353,7 +357,7 @@ namespace ProceduralDungeon
                 else if (pl.Kind == PlacementKind.Nest)
                     nested.Add(pl.Area);
                 DungeonPrimitive kind = PlaceholderOf(pl);
-                if (!pl.Dormant && (kind == DungeonPrimitive.Barrel || kind == DungeonPrimitive.Crate || kind == DungeonPrimitive.WineBarrel))
+                if (!pl.Dormant && (kind == DungeonPrimitive.Barrel || kind == DungeonPrimitive.Crate || kind == DungeonPrimitive.WineBarrel || kind == DungeonPrimitive.Urn))
                     breakable.Add(pl.Area);
                 else if ((kind == DungeonPrimitive.BloodAltar || kind == DungeonPrimitive.CursedAltar) && pl.Link != 0)
                     altars.Add((pl.Area, pl.Link));
@@ -621,8 +625,9 @@ namespace ProceduralDungeon
             Features.Shuffle(options);
             foreach (Connection c in options)
             {
-                int door = c.DoorA >= 0 ? c.DoorA : c.DoorB;
-                if (g.Type[door] != CellType.Door || g.Has(door, CellFlags.Occupied | CellFlags.Locked | CellFlags.Secret))
+                // (One leaf: a double door's other half would stay open.)
+                int door = c.DoorA >= 0 && g.DoorTwin(c.DoorA) < 0 ? c.DoorA : c.DoorB;
+                if (door < 0 || g.Type[door] != CellType.Door || g.DoorTwin(door) >= 0 || g.Has(door, CellFlags.Occupied | CellFlags.Locked | CellFlags.Secret))
                     continue;
                 // The two sides of the doorway along its passage.
                 int sideA = -1, sideB = -1;

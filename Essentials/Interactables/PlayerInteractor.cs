@@ -165,6 +165,10 @@ public class PlayerInteractor : MonoBehaviour
     public Camera Camera => cam != null ? cam : Camera.main;
     public InventoryManager Inventory => inventory != null ? inventory : (inventory = InventoryManager.For(this));
     public string InputSource => interactInput != null ? interactInput.Source : "not bound yet";
+    /// <summary>The Interact input is held down right now (a target that tells a tap from a hold reads it).</summary>
+    public bool InteractHeld => interactInput != null && interactInput.Held;
+    /// <summary>The key or button of Interact for the device in use ("E", "Y"), as the prompt shows it.</summary>
+    public string InteractKey => KeyLabel();
     public string ClickSource => clickInput != null ? clickInput.Source : clickToInteract ? "not bound yet" : "off";
     /// <summary>Reach of the older interaction objects (doors, items, storage) handled through <see cref="LegacyInteractableTarget"/>.</summary>
     public float LegacyRange => legacyRange;
@@ -674,6 +678,8 @@ public class PlayerInteractor : MonoBehaviour
 
     private static Vector3 SightPoint(IInteractable t, Vector3 fallback)
     {
+        if (t is IInteractionAnchor anchor)
+            return anchor.SightPoint;
         Transform tr = TargetTransform(t);
         Collider col = tr != null ? tr.GetComponentInChildren<Collider>() : null;
         if (col == null || !col.enabled)
@@ -684,6 +690,8 @@ public class PlayerInteractor : MonoBehaviour
     /// <summary>The top of the target's collider (where the prompt goes), else its point.</summary>
     private static Vector3 TopOf(IInteractable t, Vector3 fallback)
     {
+        if (t is IInteractionAnchor anchor)
+            return anchor.PromptPoint;
         Transform tr = TargetTransform(t);
         Collider col = tr != null ? tr.GetComponentInChildren<Collider>() : null;
         if (col == null || !col.enabled)

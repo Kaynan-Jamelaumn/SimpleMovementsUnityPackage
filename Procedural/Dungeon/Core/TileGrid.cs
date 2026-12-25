@@ -87,6 +87,32 @@ namespace ProceduralDungeon
         /// <summary>A walkway over a chasm.</summary>
         public bool IsBridge(int index) => IsWalkable(index) && (Flags[index] & CellFlags.Chasm) != 0;
 
+        /// <summary>
+        /// The top of the wall on one side of an open cell (above the floor's base) where it ends below the ceiling - a ruined
+        /// wall, the façade of a building in a street; 0 where it goes all the way up.
+        /// </summary>
+        public float WallTop(int cell, int side)
+        {
+            int beyond = Neighbor(cell, side);
+            if (RoofHeight == null || beyond < 0 || !Has(beyond, CellFlags.Roofed) || Has(cell, CellFlags.Roofed))
+                return 0f;
+            // (Roofs slope from one cell to the next.)
+            float top = RoofHeight[beyond];
+            for (int d = 1; d <= 3; d += 2)
+            {
+                int beside = Neighbor(beyond, (side + d) & 3);
+                if (beside >= 0 && Has(beside, CellFlags.Roofed))
+                    top = Mathf.Min(top, RoofHeight[beside]);
+            }
+            return top;
+        }
+
+        /// <summary>
+        /// How high the doorway in a cell is, to the top of its frame (meters): up to the ceiling of the passage through the
+        /// wall, but in a tall building no higher than doors are; there the wall goes on above it.
+        /// </summary>
+        public float DoorwayHeight(int cell, float doorHeight) => Mathf.Min(CeilingHeight[cell] - FloorHeight[cell], doorHeight + 0.4f);
+
         /// <summary>Allocates the roof and sky heights (undercity buildings).</summary>
         public void EnsureRoofs()
         {
@@ -139,6 +165,41 @@ namespace ProceduralDungeon
                 if (IsWalkable(Neighbor(index, d)))
                     count++;
             return count;
+        }
+
+        /// <summary>
+        /// The other half of a double door: the door cell right beside this one across the same passage, or -1 for a single
+        /// door (two doors one behind the other are two single doors).
+        /// </summary>
+        public int DoorTwin(int index)
+        {
+            if (index < 0 || Type[index] != CellType.Door)
+                return -1;
+            for (int d = 0; d < 4; d++)
+            {
+                int other = Neighbor(index, d);
+                if (other < 0 || Type[other] != CellType.Door)
+                    continue;
+                int a = (d + 1) & 3, b = (d + 3) & 3;
+                if (IsWalkable(Neighbor(index, a)) && IsWalkable(Neighbor(index, b)) && IsWalkable(Neighbor(other, a)) && IsWalkable(Neighbor(other, b)))
+                    return other;
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// The ceiling jumps between these two neighbouring open cells - a wall above the lower one - instead of sloping from
+        /// one height to the other: where two built spaces of different height meet (a hall and the passage into it, a
+        /// doorway, a niche). Within one room, in caves and under an open sky it never does.
+        /// </summary>
+        public bool CeilingStep(int a, int b)
+        {
+            if (!IsWalkable(a) || !IsWalkable(b))
+                return false;
+            const CellFlags soft = CellFlags.Organic | CellFlags.Outdoor | CellFlags.Roofed | CellFlags.Prefab | CellFlags.Chasm;
+            if (((Flags[a] | Flags[b]) & soft) != 0 || Mathf.Abs(CeilingHeight[a] - CeilingHeight[b]) < 0.2f)
+                return false;
+            return Area[a] != Area[b] || Type[a] != Type[b] || ((Flags[a] ^ Flags[b]) & CellFlags.Niche) != 0;
         }
 
         /// <summary>Solid cells among the 8 neighbours (outside the grid counts as solid).</summary>

@@ -9,7 +9,8 @@ namespace ProceduralDungeon
     /// works out its structure: the main path from the entrance to the exit, how deep and how far along that path
     /// every area is, which areas are dead ends and hubs. Then it gives areas their roles by the profile's rules -
     /// required roles first, each placed in the area that best fits its constraints (floor, progress, dead end /
-    /// main path / hub, size, style) - and assigns templates for roles that have them.
+    /// main path / hub, size, style) - and assigns templates for roles that have them. The built rooms that are left get
+    /// an everyday purpose (<see cref="RoomPurposes"/>).
     /// </summary>
     public sealed class RolesStage : IDungeonStage
     {
@@ -114,6 +115,7 @@ namespace ProceduralDungeon
             }
 
             AssignRoles(ctx, graph);
+            RoomPurposes.Assign(ctx);
         }
 
         private static Graph BuildGraph(DungeonLayout layout)
@@ -266,6 +268,8 @@ namespace ProceduralDungeon
                                 ctx.Fail($"Required role '{rule.Name}' has no suitable area on floor {f}.");
                             break;
                         }
+                        if (rule.Size == SizePreference.Large)
+                            Grow(floor, area, Mathf.Max(rule.MinCells, rule.Placement == RolePlacement.EndOfMainPath ? BossCells : HallCells));
                         Give(ctx, floor, area, rule, rng);
                         total++;
                     }
@@ -274,6 +278,99 @@ namespace ProceduralDungeon
                     ctx.Fail($"Required role '{rule.Name}' was not placed (check its floor limits).");
             }
         }
+
+        /// <summary>The cells a boss's room, and the other rooms that ask for a large one (arenas, throne rooms), try to have.</summary>
+        private const int BossCells = 72, HallCells = 56;
+        /// <summary>
+        /// The rock a growing room leaves between itself and everything else: room for a passage and its walls - or, where
+        /// that is not to be had, just the wall.
+        /// </summary>
+        private const int GrowMargin = 3, TightMargin = 1;
+
+        /// <summary>
+        /// Lets a small room grow into the rock around it until it has <paramref name="target"/> cells: a boss deserves a
+        /// hall. The room is stretched, row by row, in the direction that keeps it closest to square, so it keeps its shape.
+        /// Only plain built rooms grow (no templates, no pillared halls, no caves), and only before the passages are carved.
+        /// </summary>
+        private static void Grow(FloorLayout floor, Area area, int target)
+        {
+            TileGrid g = floor.Grid;
+            if (area.Cells.Count >= target || area.Fixed || area.TemplateIndex >= 0 || area.Kind != AreaKind.Room || area.Style == ZoneStyle.Cavern)
+                return;
+            RectInt b = area.Bounds;
+            for (int y = b.yMin; y < b.yMax; y++)
+                for (int x = b.xMin; x < b.xMax; x++)
+                    if (g.Has(g.Index(x, y), CellFlags.Pillar | CellFlags.Roofed | CellFlags.Outdoor | CellFlags.Chasm | CellFlags.Organic))
+                        return;
+
+            var added = new List<int>();
+            int margin = GrowMargin;
+            while (area.Cells.Count < target)
+            {
+                // Along the shorter side first; the other way when there is no room.
+                b = area.Bounds;
+                bool tallFirst = b.height <= b.width, grown = false;
+                for (int turn = 0; turn < 4 && !grown; turn++)
+                {
+                    bool tall = turn < 2 == tallFirst;
+                    if (tall ? b.height >= b.width * 2 : b.width >= b.height * 2)
+                        continue;
+                    Dir4 d = tall ? (turn % 2 == 0 ? Dir4.North : Dir4.South) : (turn % 2 == 0 ? Dir4.East : Dir4.West);
+                    grown = Stretch(floor, area, d, margin, added);
+                }
+                if (!grown)
+                {
+                    if (margin == TightMargin)
+                        return;
+                    margin = TightMargin;
+                    continue;
+                }
+                foreach (int c in added)
+                {
+                    g.SetFloor(c, area.Id, false);
+                    area.Cells.Add(c);
+                }
+                area.RecomputeBounds(g);
+            }
+        }
+
+        /// <summary>The cells a room gains when its half towards <paramref name="d"/> moves out by one cell; false if something is in the way.</summary>
+        private static bool Stretch(FloorLayout floor, Area area, Dir4 d, int margin, List<int> added)
+        {
+            TileGrid g = floor.Grid;
+            RectInt b = area.Bounds, inside = floor.Spec.Footprint;
+            Vector2Int step = d.Delta();
+            int middle = d.IsVertical() ? b.yMin + (b.height - 1) / 2 : b.xMin + (b.width - 1) / 2;
+            added.Clear();
+            foreach (int c in area.Cells)
+            {
+                int x = g.X(c), y = g.Y(c), at = d.IsVertical() ? y : x;
+                if ((step.x + step.y > 0) ? at < middle : at > middle)
+                    continue;   // (the half that stays)
+                int nx = x + step.x, ny = y + step.y;
+                if (!g.InBounds(nx, ny))
+                    return false;
+                int n = g.Index(nx, ny);
+                if (g.Area[n] == area.Id && g.IsWalkable(n))
+                    continue;
+                if (!g.IsCarvable(n) || !g.IsRock(n) || !inside.Contains(new Vector2Int(nx, ny)))
+                    return false;
+                for (int oy = -margin; oy <= margin; oy++)
+                    for (int ox = -margin; ox <= margin; ox++)
+                    {
+                        if (!g.InBounds(nx + ox, ny + oy))
+                            continue;
+                        int o = g.Index(nx + ox, ny + oy);
+                        if (g.Type[o] != CellType.Solid && g.Area[o] != area.Id)
+                            return false;
+                    }
+                added.Add(n);
+            }
+            return added.Count > 0;
+        }
+
+        /// <summary>How many of the main path's last rooms may become "the end of the main path".</summary>
+        private const int EndRooms = 6;
 
         /// <summary>Best free area for a rule. <paramref name="relax"/> drops constraints: 1 progress, 2 placement, 3 style, 4 size.</summary>
         private static Area Choose(FloorLayout floor, RoleRuleInfo rule, DungeonRandom rng, int relax)
@@ -298,10 +395,11 @@ namespace ProceduralDungeon
                 return a;
             }
 
-            // End of the main path: the last free main-path area before the floor's departure.
+            // End of the main path: one of the last free main-path areas before the floor's departure - the grandest of
+            // them, and the later the better: a boss holds court in the hall before the exit, not in the closet beside it.
             if (rule.Placement == RolePlacement.EndOfMainPath && relax < 2)
             {
-                Area bestEnd = null;
+                var ends = new List<Area>();
                 foreach (Area a in floor.Areas)
                 {
                     if (!Free(a) || !a.OnMainPath)
@@ -310,8 +408,21 @@ namespace ProceduralDungeon
                         continue;
                     if (relax < 4 && a.Cells.Count < rule.MinCells)
                         continue;
-                    if (bestEnd == null || a.Progress > bestEnd.Progress)
-                        bestEnd = a;
+                    ends.Add(a);
+                }
+                ends.Sort((a, b) => a.Progress != b.Progress ? b.Progress.CompareTo(a.Progress) : a.Id.CompareTo(b.Id));
+                Area bestEnd = null;
+                float bestEndScore = 0f;
+                for (int k = 0; k < ends.Count && k < EndRooms; k++)
+                {
+                    if (k > 0 && ends[k].Progress < 0.5f * (1f + ends[0].Progress) - 0.25f)
+                        break;   // (too far from the end)
+                    float score = Mathf.Min(ends[k].Cells.Count / Mathf.Max(1f, averageCells), 4f) * Mathf.Pow(0.8f, k);
+                    if (bestEnd == null || score > bestEndScore)
+                    {
+                        bestEnd = ends[k];
+                        bestEndScore = score;
+                    }
                 }
                 if (bestEnd != null || relax < 1)
                     return bestEnd;
@@ -341,6 +452,9 @@ namespace ProceduralDungeon
                     case SizePreference.Medium: sizeScore = 1f / (1f + Mathf.Abs(Mathf.Log(Mathf.Max(0.05f, ratio)))); break;
                     default: sizeScore = 1f; break;
                 }
+                // A shrine or a fountain in a closet only when there is nothing better (treasure and secrets may hide in one).
+                if (rule.MinCells <= 0 && a.Cells.Count < 16 && rule.Size != SizePreference.Small && rule.Role != AreaRole.Treasure && rule.Role != AreaRole.Secret)
+                    sizeScore *= 0.25f;
                 float score = Mathf.Max(0.001f, rule.Weight) * sizeScore * (0.6f + 0.8f * rng.Value());
                 if (rule.Templates.Length > 0)
                     score *= 1.5f;

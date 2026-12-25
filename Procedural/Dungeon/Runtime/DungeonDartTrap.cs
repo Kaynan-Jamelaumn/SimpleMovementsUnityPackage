@@ -30,6 +30,8 @@ namespace ProceduralDungeon
         public bool triggeredOnly;
         [Tooltip("Darts per trigger.")]
         [Min(1)] public int volley = 1;
+        [Tooltip("Optional. What it shoots (an arrow, a bolt): pivot at its middle, pointing along +z. Only shown - its colliders are removed. Empty = a thin dart in the trap's own material.")]
+        public GameObject dart;
 
         private struct Dart
         {
@@ -127,13 +129,26 @@ namespace ProceduralDungeon
 
         private void Fire(float lift = 0f)
         {
-            GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(visual.GetComponent<Collider>());
+            GameObject visual;
+            if (dart != null)
+            {
+                visual = Instantiate(dart);
+                foreach (Collider c in visual.GetComponentsInChildren<Collider>(true))
+                {
+                    c.enabled = false;   // (gone only at the end of the frame: it must not stop itself until then)
+                    Destroy(c);
+                }
+            }
+            else
+            {
+                visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(visual.GetComponent<Collider>());
+                visual.transform.localScale = new Vector3(0.04f, 0.04f, 0.35f);
+                if (material != null)
+                    visual.GetComponent<Renderer>().sharedMaterial = material;
+            }
             visual.name = "Dart";
-            visual.transform.localScale = new Vector3(0.04f, 0.04f, 0.35f);
             visual.transform.rotation = transform.rotation;
-            if (material != null)
-                visual.GetComponent<Renderer>().sharedMaterial = material;
             Vector3 muzzle = Muzzle + Vector3.up * lift;
             darts.Add(new Dart { visual = visual.transform, position = muzzle, travelled = 0f });
             visual.transform.position = muzzle;

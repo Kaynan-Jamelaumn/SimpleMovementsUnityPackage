@@ -36,7 +36,8 @@ namespace ProceduralDungeon.EditorTools
         {
             return new PropEntry
             {
-                name = p.Name, kind = p.Kind, placeholder = p.Placeholder, placement = p.Placement, roles = new List<AreaRole>(p.Roles),
+                name = p.Name, kind = p.Kind, placeholder = p.Placeholder, placement = p.Placement, pattern = p.Pattern,
+                roles = new List<AreaRole>(p.Roles),
                 areaTag = p.AreaTag, styles = p.Styles, mainPath = p.MainPath, modifiers = p.Modifiers, chance = p.Chance, perArea = p.PerArea,
                 perHundredCells = p.PerHundredCells, spacing = p.Spacing, awayFromMobs = p.AwayFromMobs, progress = p.Progress,
                 minFloor = p.MinFloor, maxFloor = p.MaxFloor, heightOffset = p.HeightOffset, scale = p.Scale,

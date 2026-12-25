@@ -82,6 +82,10 @@ namespace ProceduralDungeon
                 ctx.Warn($"Floor {floor.Index}: repaired access to {unreachable} ({fix.Cells.Count} cells carved).");
             }
 
+            if (JoinCutOffParts(floor, out bool filled))
+                repairs++;
+            if (filled && repairs == 0)
+                LayoutUtil.RebuildAreaCells(floor);
             if (repairs > 0)
             {
                 CarveStage.RecordIncidentalOpenings(floor);
@@ -96,9 +100,94 @@ namespace ProceduralDungeon
                 ctx.Fail($"Floor {floor.Index}: the departure cell isn't walkable.");
         }
 
+        /// <summary>The largest part of a room that is filled up when it is cut off (cells, or as a share of the room).</summary>
+        private const int SmallPart = 11;
+        private const float SmallShare = 0.35f;
+
         /// <summary>
-        /// Doors need a wall on each side and a way through; otherwise they become open floor. Outdoors (undercity streets)
-        /// and over a chasm there are no doors.
+        /// A stair shaft that goes through a room can cut a part of it off. A small part becomes rock again; a big one is
+        /// joined to the rest by a way round the shaft. Returns whether anything was carved.
+        /// </summary>
+        private static bool JoinCutOffParts(FloorLayout floor, out bool filled)
+        {
+            TileGrid g = floor.Grid;
+            filled = false;
+            bool carved = false;
+            int[] reach = floor.Flood(floor.ArrivalCell);
+            for (int i = 0; i < g.Count; i++)
+            {
+                if (reach[i] >= 0 || !g.IsWalkable(i) || g.Area[i] < 0)
+                    continue;
+                Area area = floor.Areas[g.Area[i]];
+                bool keep = area.Fixed;
+                var part = new List<int>();
+                int[] own = Flood(g, i);
+                for (int c = 0; c < own.Length; c++)
+                {
+                    if (own[c] < 0)
+                        continue;
+                    part.Add(c);
+                    reach[c] = int.MaxValue;   // looked at
+                    keep |= g.Has(c, CellFlags.Landing | CellFlags.Prefab | CellFlags.Locked | CellFlags.Secret) || (g.Area[c] >= 0 && g.Area[c] != area.Id);
+                }
+                bool small = part.Count <= SmallPart || part.Count < area.Cells.Count * SmallShare;
+                List<int> way = small && !keep ? null : WayRound(g, part, reach);
+                if (way != null)
+                {
+                    bool natural = g.Has(i, CellFlags.Organic);
+                    foreach (int c in way)
+                        g.SetFloor(c, area.Id, natural);
+                    carved = true;
+                }
+                else if (!keep)
+                {
+                    foreach (int c in part)
+                        g.SetSolid(c);
+                    filled = true;
+                }
+            }
+            return carved;
+        }
+
+        /// <summary>The rock cells of the shortest way from a cut-off part to what can be reached, or null.</summary>
+        private static List<int> WayRound(TileGrid g, List<int> part, int[] reach)
+        {
+            var from = new Dictionary<int, int>();
+            var queue = new Queue<int>();
+            foreach (int c in part)
+            {
+                from[c] = -1;
+                queue.Enqueue(c);
+            }
+            while (queue.Count > 0)
+            {
+                int c = queue.Dequeue();
+                for (int d = 0; d < 4; d++)
+                {
+                    int nb = g.Neighbor(c, d);
+                    if (nb < 0 || from.ContainsKey(nb))
+                        continue;
+                    if (g.IsWalkable(nb))
+                    {
+                        if (reach[nb] < 0 || reach[nb] == int.MaxValue)
+                            continue;
+                        var way = new List<int>();
+                        for (int k = c; from[k] >= 0; k = from[k])
+                            way.Add(k);
+                        return way;
+                    }
+                    if (!g.IsRock(nb) || !g.IsCarvable(nb) || g.Has(nb, CellFlags.Pillar | CellFlags.Roofed))
+                        continue;
+                    from[nb] = c;
+                    queue.Enqueue(nb);
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Doors need a wall on each side (or the other half of a double door, itself framed) and a way through; otherwise
+        /// they become open floor. Outdoors (undercity streets) and over a chasm there are no doors.
         /// </summary>
         public static void FixDoors(TileGrid g)
         {
@@ -108,8 +197,8 @@ namespace ProceduralDungeon
                     continue;
                 bool n = g.IsWalkable(g.Neighbor(i, 0)), e = g.IsWalkable(g.Neighbor(i, 1));
                 bool s = g.IsWalkable(g.Neighbor(i, 2)), w = g.IsWalkable(g.Neighbor(i, 3));
-                bool framedNS = n && s && g.IsRock(g.Neighbor(i, 1)) && g.IsRock(g.Neighbor(i, 3));
-                bool framedEW = e && w && g.IsRock(g.Neighbor(i, 0)) && g.IsRock(g.Neighbor(i, 2));
+                bool framedNS = n && s && Framed(g, i, 1) && Framed(g, i, 3);
+                bool framedEW = e && w && Framed(g, i, 0) && Framed(g, i, 2);
                 if (g.Has(i, CellFlags.Outdoor | CellFlags.Chasm))
                     framedNS = framedEW = false;
                 if (!framedNS && !framedEW)
@@ -118,6 +207,15 @@ namespace ProceduralDungeon
                     g.Clear(i, CellFlags.Secret);
                 }
             }
+        }
+
+        /// <summary>Is there wall on that side of a door - at once, or behind the other half of a double door?</summary>
+        private static bool Framed(TileGrid g, int door, int side)
+        {
+            int nb = g.Neighbor(door, side);
+            if (g.IsRock(nb))
+                return true;
+            return nb >= 0 && g.Type[nb] == CellType.Door && g.DoorTwin(door) == nb && g.IsRock(g.Neighbor(nb, side)) && g.IsRock(g.Neighbor(door, (side + 2) & 3));
         }
 
         /// <summary>

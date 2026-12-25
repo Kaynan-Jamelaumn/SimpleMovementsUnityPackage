@@ -83,6 +83,8 @@ flowchart TD
 ```
 
 **Openness and complexity:** "Large" and "Hall" have a positive *openness bias*, so open floors get more big rooms.
+**Symmetry:** the parts of a cross, an L or a T are given widths that can be centred exactly, so a room's left side
+mirrors its right wherever its shape allows it.
 "Closet" and "Small" have a negative bias, so closed floors get more small rooms. Complexity nudges the other way.
 
 ### Room shapes (`RoomShapes.Generate`)
@@ -95,7 +97,7 @@ flowchart TD
 | Cross | 0.5 | 5 | — |
 | Circle / ellipse | 0.6 | 5 | — |
 | Composite | 1 | 5 | overlapping rectangles |
-| Pillared hall | 0.5 | 8 | adds `Pillar` cells (solid pillars inside the room) |
+| Pillared hall | 0.5 | 8 | adds `Pillar` cells: rows along the longer side, the same distance from both walls and both ends (a nave with an aisle on each side; four rows in very wide halls), a ring of them in big round rooms |
 | Ruined | 0 | 4 | eroded outline (Hybrid ruins zones use it with *Ruins Erosion*) |
 | Octagon | 0.7 | 6 | a rectangle with its corners cut |
 | Ring (cloister) | 0.25 (×2 for halls) | 9 | floor all round a solid core; the core is `Pillar` (never carved) |

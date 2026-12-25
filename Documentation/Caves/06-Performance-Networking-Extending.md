@@ -97,5 +97,5 @@ are assigned and its NavMesh is baked, then creatures, `OnFullyBuilt` once (not 
 the dungeon is cleared. Exceptions in a session are logged and never stop the build.
 
 The cave's own pieces are reusable as well: `CaveRockMesh` (seeded boulders, stalagmites, columns, crystals, collider
-prisms), `CaveWalls.WallPoint` (where a cave wall is drawn), `CaveMouthBuilder` (rock passages), `CaveTransition` (a
+prisms), the dungeon's `RockFace` (where a cave wall is drawn), `CaveMouthBuilder` (rock passages), `CaveTransition` (a
 fade with a caption), `CavePassage` (a trigger with a fade that sends players through a portal).

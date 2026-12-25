@@ -89,9 +89,9 @@ For every cavern chamber and natural tunnel the planner:
    *Vein Spread*. Every deposit keeps *Spacing* (1.7 cells) from all others.
 
 A wall deposit faces out of its wall at a height a pick swings at (*Wall Height* 0.25–1.35 m, never above the ceiling).
-At build time it is set on the exact wall the mesher draws: `CaveWalls.WallPoint` repeats the mesher's contour rule (a
-point jittered along the line between the cell centres by a position hash of the level's build seed), so it is the same
-on the server and on every client. A floor deposit is a mound of rock on open ground.
+At build time it is set on the exact wall the mesher draws: `RockFace` (in `Procedural/Dungeon/Presentation`) is the one
+rule both use (a point jittered along the line between the cell centres by a position hash of the level's number, and how
+far the rock leans at that height), so it is the same on the server and on every client. A floor deposit is a mound of rock on open ground.
 
 Each deposit is a `Placement` of kind **Resource**: `Entry` = its resource (index in the table), `Link` = its seam (20
 bits, kept in every lump), `Group` = its vein, `Wave` = wall (1) or floor (0), `Scale` = its size, `Tier` = its rarity.

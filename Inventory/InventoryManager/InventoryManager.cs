@@ -319,6 +319,16 @@ public partial class InventoryManager : MonoBehaviour, IPointerDownHandler, IPoi
     /// <summary>The selected hotbar slot (the item in hand).</summary>
     public int SelectedHotbarIndex => hotbar.Selected;
 
+    /// <summary>
+    /// The use item / attack action this inventory listens to (null when it has none: the left mouse button then, if
+    /// Mouse Fallback is on). Systems that take the click over for a while (a field worked in the world, while the item
+    /// in hand is aimed at its soil) read the same input.
+    /// </summary>
+    public InputAction UseItemAction => useItemAction;
+
+    /// <summary>Without a use action, the left mouse button uses the item in hand.</summary>
+    public bool UsesMouseFallback => useItemAction == null && mouseFallback;
+
     /// <summary>The player's combat entity (null without a player).</summary>
     public CombatEntity PlayerEntity => player != null ? CombatEntity.Resolve(player) : null;
 

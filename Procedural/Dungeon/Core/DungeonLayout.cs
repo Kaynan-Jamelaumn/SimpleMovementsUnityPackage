@@ -76,6 +76,19 @@ namespace ProceduralDungeon
 
         public bool IsReachable(int cell) => DistanceFromArrival != null && cell >= 0 && DistanceFromArrival[cell] >= 0;
 
+        /// <summary>Is there a teleport pad, a magic painting or a platform's landing within <paramref name="range"/> cells?</summary>
+        public bool NearJump(int cell, int range)
+        {
+            bool Near(int end) => end >= 0 && Mathf.Max(Mathf.Abs(Grid.X(end) - Grid.X(cell)), Mathf.Abs(Grid.Y(end) - Grid.Y(cell))) <= range;
+            foreach (PresetLink l in PresetLinks)
+                if (l.Kind.IsJump() && (Near(l.CellA) || Near(l.CellB)))
+                    return true;
+            foreach (Connection c in Connections)
+                if (c.Kind.IsJump() && !c.Failed && (Near(c.DoorA) || Near(c.DoorB)))
+                    return true;
+            return false;
+        }
+
         /// <summary>
         /// Drops areas without cells and renumbers the rest (grid, anchors and presets follow). Only valid before
         /// connections exist - layout strategies call it after merging or pruning areas.
@@ -261,7 +274,7 @@ namespace ProceduralDungeon
         /// </summary>
         public List<int> PlacementIds;
 
-        /// <summary>The seed of floor <paramref name="floor"/>'s visual detail (cave wall jitter).</summary>
+        /// <summary>The seed of floor <paramref name="floor"/>'s visual detail (which models are used, which doorways have a door, rock formations).</summary>
         public int FloorBuildSeed(int floor) =>
             FloorBuildSeeds != null && floor >= 0 && floor < FloorBuildSeeds.Length ? FloorBuildSeeds[floor] : AttemptSeed * 31 + floor;
 

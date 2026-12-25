@@ -76,6 +76,7 @@ namespace ProceduralCaves
                 return result;
             float cs = layout.CellSize;
             int seed = layout.FloorBuildSeed(floorIndex);
+            var walls = new RockFace(g, floorIndex, wallRoughness, 0f, cs);   // where the dungeon mesher draws them
             Color hue = CrystalHues[(int)(PlacementRandom.Hash(seed, SaltWallCrystal, 0, 0, 99) % (uint)CrystalHues.Length)];
             result.CrystalColor = hue;
             chunkCells = Mathf.Max(4, chunkCells);
@@ -196,7 +197,7 @@ namespace ProceduralCaves
                 if (wallSide < 0 || g.Has(c, CellFlags.Occupied | CellFlags.Landing | CellFlags.Locked) || g.Type[c] == CellType.Door)
                     continue;
                 var delta = ((Dir4)wallSide).Delta();
-                Vector2 wallAt = CaveWalls.WallPoint(g, cs, seed, wallRoughness, x, y, x + delta.x, y + delta.y);
+                Vector2 wallAt = walls.Foot(x, y, delta.x, delta.y);
                 var inward = new Vector3(-delta.x, 0f, -delta.y);
                 if (IsGrotto(c) && R(x, y, SaltWallCrystal, 0) < fs.grottoCrystalsPerHundredCells / 100f * 3f)
                 {

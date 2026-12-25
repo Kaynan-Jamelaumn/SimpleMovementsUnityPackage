@@ -38,6 +38,7 @@ namespace ProceduralDungeon
                 case TileKitPiece.Wall: return wallSegment;
                 case TileKitPiece.Ceiling: return ceilingTile;
                 case TileKitPiece.DoorFrame: return doorFrame;
+                case TileKitPiece.DoubleDoorFrame: return null;
                 default: return pillar;
             }
         }
@@ -76,6 +77,7 @@ namespace ProceduralDungeon
                 case TileKitPiece.Wall: return Wall;
                 case TileKitPiece.Ceiling: return Ceiling;
                 case TileKitPiece.DoorFrame: return DoorFrame;
+                case TileKitPiece.DoubleDoorFrame: return false;
                 default: return Pillar;
             }
         }

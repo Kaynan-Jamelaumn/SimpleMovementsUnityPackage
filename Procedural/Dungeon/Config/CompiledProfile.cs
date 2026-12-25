@@ -109,6 +109,8 @@ namespace ProceduralDungeon
         public AreaRole[] Roles = new AreaRole[0];
         /// <summary>A prefab gets the placeholder's mechanics when it has none.</summary>
         public bool AddMechanics = true;
+        /// <summary>The room it takes (its prefab measured, or the stand-in's size).</summary>
+        public PropBox Box;
     }
 
     public sealed class PropInfo
@@ -119,6 +121,8 @@ namespace ProceduralDungeon
         public bool HasPrefab;
         public DungeonPrimitive Placeholder;
         public PropPlacement Placement;
+        /// <summary>How several are arranged in a built room (Auto = by the placeholder).</summary>
+        public PropPattern Pattern;
         public AreaRole[] Roles;
         public string AreaTag;
         public ZoneMask Styles;
@@ -136,6 +140,10 @@ namespace ProceduralDungeon
         public Color LightColor;
         public float LightRange;
         public GameObject Prefab;
+        /// <summary>The prefab and its other versions (empty = no prefab); see <see cref="PropEntry.variants"/>.</summary>
+        public GameObject[] Variants = new GameObject[0];
+        /// <summary>The room it takes at scale 1 (its prefabs measured, or the stand-in's size).</summary>
+        public PropBox Box;
         /// <summary>What a breakable / chest prop drops (null = the defaults).</summary>
         public ItemDropTable DropTable;
         /// <summary>A prefab gets the placeholder's mechanics when it has none.</summary>
@@ -198,6 +206,7 @@ namespace ProceduralDungeon
         public ConnectionSettings Connections;
         public LinkSettings Links;
         public PopulationSettings Population;
+        public PurposeSettings Purposes;
         public ValidationSettings Validation;
         public BuildSettings Build;
         public CeilingSettings Ceilings;
@@ -213,8 +222,12 @@ namespace ProceduralDungeon
 
         public bool HasTileKit;
         public readonly TileKitInfo TileKit = new TileKitInfo();
+        /// <summary>The theme's architecture pieces for generated walls (never null; <see cref="WallKitInfo.IsUsed"/>).</summary>
+        public WallKitInfo Walls = new WallKitInfo();
         /// <summary>Some template or role has its own building pieces.</summary>
         public bool HasRoomPieces;
+        /// <summary>The room the theme's portals and nest take (or their stand-ins).</summary>
+        public PropBox EntranceBox, ExitBox, NestBox, LauncherBox, PaintingBox;
         /// <summary>Meters per texture repeat on generated meshes.</summary>
         public float TextureScale = 3f;
         /// <summary>Custom stages from the profile (their Run is called on the worker thread).</summary>
@@ -298,6 +311,7 @@ namespace ProceduralDungeon
                 Connections = DeepCopy.Copy(profile.connections) ?? new ConnectionSettings(),
                 Links = DeepCopy.Copy(profile.links) ?? new LinkSettings(),
                 Population = DeepCopy.Copy(profile.population) ?? new PopulationSettings(),
+                Purposes = DeepCopy.Copy(profile.purposes) ?? new PurposeSettings(),
                 Validation = DeepCopy.Copy(profile.validation) ?? new ValidationSettings(),
                 Build = DeepCopy.Copy(profile.build) ?? new BuildSettings(),
                 Ceilings = DeepCopy.Copy(profile.ceilings) ?? new CeilingSettings(),
@@ -311,6 +325,9 @@ namespace ProceduralDungeon
             foreach (FloorStyle style in styleValues)
                 c.StyleSpacing[(int)style] = profile.EffectiveFloorSpacing(style);
             c.HasTileKit = profile.theme != null && profile.theme.HasTileKit;
+            // (Not in front of the tile kit's walls: those bring their own.)
+            if (c.Build.architecture && !(c.HasTileKit && c.Build.useTileKit))
+                c.Walls = WallKitInfo.From(profile.theme, c.Warnings);
             if (profile.theme != null)
             {
                 DungeonTheme t = profile.theme;
@@ -500,6 +517,7 @@ namespace ProceduralDungeon
                         DropTable = e.dropTable,
                         Roles = e.roles != null ? e.roles.ToArray() : new AreaRole[0],
                         AddMechanics = e.addMechanics,
+                        Box = PropBox.Measure(e.prefab, null, e.placeholder, e.placement, 0f),
                     });
                 }
             }
@@ -514,13 +532,17 @@ namespace ProceduralDungeon
                 {
                     if (e == null)
                         continue;
+                    GameObject[] versions = Versions(e.prefab, e.variants);
                     c.Props.Add(new PropInfo
                     {
                         Index = c.Props.Count,
                         Name = e.name,
                         Kind = e.kind,
-                        HasPrefab = e.prefab != null,
-                        Prefab = e.prefab,
+                        HasPrefab = versions.Length > 0,
+                        Prefab = versions.Length > 0 ? versions[0] : null,
+                        Variants = versions,
+                        Box = PropBox.Measure(e.prefab, versions, e.placeholder, e.placement, e.heightOffset),
+                        Pattern = e.pattern,
                         Placeholder = e.placeholder,
                         Placement = e.placement,
                         Roles = e.roles != null ? e.roles.ToArray() : new AreaRole[0],
@@ -567,6 +589,13 @@ namespace ProceduralDungeon
                 }
             }
 
+            DungeonTheme look = profile.theme;
+            c.EntranceBox = PropBox.Measure(look != null ? look.entrancePortal : null, null, DungeonPrimitive.EntrancePortal, PropPlacement.BackWall, 0f);
+            c.ExitBox = PropBox.Measure(look != null ? look.exitPortal : null, null, DungeonPrimitive.ExitPortal, PropPlacement.BackWall, 0f);
+            c.NestBox = PropBox.Measure(look != null ? look.nest : null, null, DungeonPrimitive.Nest, PropPlacement.Anywhere, 0f);
+            c.PaintingBox = PropBox.Measure(look != null ? look.magicPainting : null, null, DungeonPrimitive.Painting, PropPlacement.WallAdjacent, 0f);
+            c.LauncherBox = PropBox.Measure(look != null ? look.arrowLauncher : null, null, DungeonPrimitive.DartTrap, PropPlacement.CorridorWall, 0f);
+
             if (temporary)
             {
                 if (Application.isPlaying)
@@ -575,6 +604,19 @@ namespace ProceduralDungeon
                     UnityEngine.Object.DestroyImmediate(profile);
             }
             return c;
+        }
+
+        /// <summary>An entry's prefab and its variants, without gaps.</summary>
+        private static GameObject[] Versions(GameObject prefab, List<GameObject> variants)
+        {
+            var list = new List<GameObject>();
+            if (prefab != null)
+                list.Add(prefab);
+            if (variants != null)
+                foreach (GameObject v in variants)
+                    if (v != null && !list.Contains(v))
+                        list.Add(v);
+            return list.ToArray();
         }
     }
 

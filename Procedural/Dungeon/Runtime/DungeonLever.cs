@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Events;
 
 namespace ProceduralDungeon
 {
@@ -7,6 +8,8 @@ namespace ProceduralDungeon
     /// A lever on a wall. Pulling it either opens a secret door (the wine cellar's hidden room: the door in cell
     /// <see cref="DungeonSpawned.link"/> of its floor, which can't be found by searching) or shuts a gas chamber's
     /// valve (the <see cref="DungeonGasCloud"/> of area <see cref="DungeonSpawned.link"/>). Once.
+    /// <para>Placed in a scene by hand it only raises <see cref="onPulled"/>: hook up what it moves there. With Uses 0 it can
+    /// be pulled again and again, and its handle goes down and up.</para>
     /// </summary>
     public class DungeonLever : DungeonInteractable
     {
@@ -16,22 +19,29 @@ namespace ProceduralDungeon
         public LeverAction action = LeverAction.OpenSecretDoor;
         [Tooltip("The handle that tilts when pulled (child named \"Handle\" by default).")]
         public Transform handle;
+        [Tooltip("Raised each time it is pulled. For a lever placed by hand: what it moves, for example Open or Toggle of a gate, or Open of a secret door.")]
+        public UnityEvent onPulled = new UnityEvent();
 
         public static event Action<DungeonLever> AnyPulled;
 
-        private float pulled = -1f;
+        /// <summary>Pulled down (one that can be used again goes up with the next pull).</summary>
+        public bool IsDown => (TimesUsed & 1) != 0;
+
+        private Quaternion up = Quaternion.identity;
 
         private void Start()
         {
             if (handle == null)
                 handle = transform.Find("Handle");
+            if (handle != null)
+                up = handle.localRotation;
         }
 
         protected override void Update()
         {
             base.Update();
-            if (pulled >= 0f && handle != null)
-                handle.localRotation = Quaternion.Slerp(handle.localRotation, Quaternion.Euler(-40f, 0f, 0f), Time.deltaTime * 8f);
+            if (TimesUsed > 0 && handle != null)
+                handle.localRotation = Quaternion.Slerp(handle.localRotation, IsDown ? Quaternion.Euler(-40f, 0f, 0f) : up, Time.deltaTime * 8f);
         }
 
         public override string PromptVerb => action == LeverAction.CloseGasValve ? "Shut" : "Pull";
@@ -42,9 +52,16 @@ namespace ProceduralDungeon
         {
             var tag = GetComponent<DungeonSpawned>();
             DungeonInstance d = Dungeon;
-            if (tag == null || d == null)
-                return false;
-            pulled = Time.time;
+            if (tag != null && d != null)
+                PullIn(d, tag);
+            onPulled.Invoke();
+            AnyPulled?.Invoke(this);
+            return true;
+        }
+
+        /// <summary>What it does in a generated dungeon.</summary>
+        private void PullIn(DungeonInstance d, DungeonSpawned tag)
+        {
             if (action == LeverAction.OpenSecretDoor)
             {
                 DungeonSecretDoor door = d.SecretDoorAt(tag.floor, tag.link);
@@ -64,17 +81,8 @@ namespace ProceduralDungeon
                 }
                 DungeonMessages.Show(this, "The valve groans shut. The gas stops.", true);
             }
-            AnyPulled?.Invoke(this);
-            return true;
         }
 
         protected override void OnUsedUp() { }
-
-        /// <summary>A client's copy: the server pulled it (the handle tilts).</summary>
-        protected override void OnNetState(int state, byte[] payload)
-        {
-            if (state > 0 && pulled < 0f)
-                pulled = Time.time;
-        }
     }
 }

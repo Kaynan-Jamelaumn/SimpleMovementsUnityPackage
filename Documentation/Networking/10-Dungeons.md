@@ -148,7 +148,7 @@ server and every client (`DungeonNetIds`):
 | What | Id |
 |---|---|
 | A placement's object (chest, door, gate, key, lever, shrine, herb, rest point, altar, breakable, portal, teleporter, trap...) | its index in the server's layout placements (`ForPlacement`) |
-| A secret door | `ForSecretDoor(floor, cell)` |
+| A secret door, an ordinary door | `ForSecretDoor(floor, cell)` (a doorway holds one or the other) |
 | A climb | `ForLink(link id)` |
 | A floor's own mechanics | `ForFloor(floor)` (reserved, see below) |
 
@@ -186,8 +186,9 @@ Only then does it call `NetInteract(player)`, which runs the object's normal ser
 | Object | Server | Clients |
 |---|---|---|
 | Dungeon portals | trigger acts on the server only | shown; trigger ignored |
-| Gates, vault doors, shortcut doors, shifting walls (`DungeonBarrier`) | decide; `SetClosed` publishes 1/0 | follow the state (an old state is applied at once); no unlocking or opening of their own |
+| Gates, vault doors, shortcut doors, shifting walls (`DungeonBarrier`) | decide; `SetClosed` publishes 1 (closed) or 0 / 2 (open; which way its leaves swing) | follow the state (an old state is applied at once); no unlocking or opening of their own |
 | Secret doors | searching and levers open them; publish 1 | sink when told |
+| Ordinary doors (`DungeonDoor`) | players' Interact and mobs open and close them; publish closed / open and to which side | swing when told |
 | Chests | open (hold-to-use or request); loot dropped as networked world items | lid opens on the published state |
 | All `DungeonInteractable`s (shrines, herbs, rest points, altars, map tables, levers, nests, breakables) | used by hold-to-use (server positions) or validated requests; publish the number of uses | show it: used-up look, lever handle, map known, nest shrinking or destroyed, barrel shattered |
 | Rest points | revive fallen participants with health in sessions (`CombatEntity.Revive(fraction)`, replicated by the status module); single player keeps `Revive()` | the revived players' health arrives through the status module |
@@ -232,7 +233,7 @@ Only then does it call `NetInteract(player)`, which runs the object's normal ser
    the debugger).
 4. Open a chest from the client with the Interact key: the lid opens on both machines and the loot appears on the
    ground for both. Walk to the stairs: the floor below is built on the client before you reach the first step.
-5. Have the host pick up a vault key: the key vanishes on the client and the vault door sinks on both.
+5. Have the host pick up a vault key: the key vanishes on the client and the vault door opens on both.
 6. Join a third client later and walk it into the same run's scene (for example through a party portal). It gets every
    floor and state so far.
 7. Edit Mode tests: `GameNet.Tests.DungeonNetTests`. They cover the codec round trip, server and client meshes being

@@ -39,3 +39,25 @@ public interface IInteractable
     /// <summary>It became (or stopped being) the target of <paramref name="interactor"/>: show or hide a highlight.</summary>
     void OnFocusChanged(PlayerInteractor interactor, bool focused);
 }
+
+/// <summary>
+/// An interactable every machine builds on its own and that asks the server itself (a fruit tree of the terrain, named
+/// by its own key): in a network session the interaction relay leaves it to <see cref="IInteractable.Interact"/> on this
+/// machine instead of naming it to the server, and it sends its own request.
+/// </summary>
+public interface ISelfRelayedInteractable
+{
+}
+
+/// <summary>
+/// An interactable whose prompt and line of sight follow a point that moves - the spot aimed at in a field worked in
+/// the world - instead of the top of its collider (which covers the whole field).
+/// </summary>
+public interface IInteractionAnchor
+{
+    /// <summary>Where the prompt is drawn (world; the Player Interactor's prompt height offset is added above it).</summary>
+    Vector3 PromptPoint { get; }
+
+    /// <summary>The point the line-of-sight check looks at (world).</summary>
+    Vector3 SightPoint { get; }
+}

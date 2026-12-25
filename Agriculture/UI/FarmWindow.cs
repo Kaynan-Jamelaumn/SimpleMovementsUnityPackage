@@ -33,7 +33,7 @@ public class FarmWindow : MonoBehaviour, IExclusivePanel
     private Canvas canvas;
     private TextMeshProUGUI title, subtitle, spotText, readingText, message, toolsInfo, waterInfo, selectedInfo, portionsLabel, pruneLabel, overlayTitle;
     private RectTransform seedList, materialList, instrumentList, overlayList;
-    private GameObject overlay;
+    private GameObject overlay, overlayShade;
     private TMP_InputField labelInput, noteInput;
     private CraftCanvasView view;
     private Button bedTab, plantTab, soilTab;
@@ -52,6 +52,8 @@ public class FarmWindow : MonoBehaviour, IExclusivePanel
     private bool inspectWanted, waiting;
     private string listSignature = "";
     private bool notebookOpen, skillsOpen;
+    /// <summary>Opened for the notebook alone (from the field, worked in the world): leaving the notebook closes the window.</summary>
+    private bool notebookOnly;
     private readonly List<(int id, Vector2 at, float r)> pieceHits = new List<(int, Vector2, float)>();
 
     private const int Width = 512, Height = 512, Order = 59;
@@ -88,10 +90,26 @@ public class FarmWindow : MonoBehaviour, IExclusivePanel
             instance.readingText.text = "";
             instance.lastNote = "";
         }
+        instance.notebookOnly = false;
+        instance.overlayShade.SetActive(false);
         instance.canvas.gameObject.SetActive(true);
         instance.Register();
         instance.inspectWanted = true;
         instance.Refresh();
+    }
+
+    /// <summary>
+    /// Opens the player's notebook (and skills) for <paramref name="f"/>, as from the window's Notebook button: for a
+    /// field worked in the world, which has no window of its own to open it from. Leaving the notebook closes it all.
+    /// </summary>
+    public static void ShowNotebook(SoilField f, CombatEntity p)
+    {
+        if (f == null || p == null) return;
+        Show(f, p);
+        if (instance == null || instance.soilField != f) return;
+        instance.notebookOnly = true;
+        instance.overlayShade.SetActive(true);
+        instance.OpenOverlay(true);
     }
 
     /// <summary>Closes the window if it shows <paramref name="f"/>.</summary>
@@ -189,7 +207,9 @@ public class FarmWindow : MonoBehaviour, IExclusivePanel
         player = null;
         waiting = false;
         notebookOpen = skillsOpen = false;
+        notebookOnly = false;
         if (overlay != null) overlay.SetActive(false);
+        if (overlayShade != null) overlayShade.SetActive(false);
     }
 
     private void Register()
@@ -229,13 +249,24 @@ public class FarmWindow : MonoBehaviour, IExclusivePanel
 
     public void ClosePanel()
     {
-        if (notebookOpen || skillsOpen)
+        if ((notebookOpen || skillsOpen) && !notebookOnly)
         {
             notebookOpen = skillsOpen = false;
             overlay.SetActive(false);
             return;
         }
         Hide();
+    }
+
+    private void CloseOverlay()
+    {
+        if (notebookOnly)
+        {
+            Hide();
+            return;
+        }
+        notebookOpen = skillsOpen = false;
+        overlay.SetActive(false);
     }
 
     // ------------------------------------------------------------------ building
@@ -387,6 +418,11 @@ public class FarmWindow : MonoBehaviour, IExclusivePanel
 
     private void BuildOverlay(Transform w)
     {
+        // Behind the notebook opened alone: the window's work is not offered (its field is worked in the world).
+        Image shade = UITheme.Panel("Overlay Shade", w, new Color(0.03f, 0.035f, 0.05f, 0.96f), UITheme.RadiusLarge);
+        InventoryUIFactory.Stretch(shade.rectTransform);
+        overlayShade = shade.gameObject;
+        overlayShade.SetActive(false);
         Image o = UITheme.Panel("Overlay", w, UITheme.SurfaceRaised, UITheme.RadiusLarge);
         UITheme.Place(o.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-460f, -380f), new Vector2(460f, 380f));
         overlay = o.gameObject;
@@ -395,7 +431,7 @@ public class FarmWindow : MonoBehaviour, IExclusivePanel
         RectTransform top = UITheme.Row("Overlay Top", col, 44f, 8f);
         overlayTitle = UITheme.Label(top, "Notebook", 24f, UITheme.Text, TextAlignmentOptions.Left, FontStyles.Bold);
         InventoryUIFactory.Size(overlayTitle, -1f, 40f, 1f);
-        UITheme.Button("Overlay Close", top, "Back", () => { notebookOpen = skillsOpen = false; overlay.SetActive(false); }, UITheme.ButtonStyle.Normal, 110f, 40f);
+        UITheme.Button("Overlay Close", top, "Back", CloseOverlay, UITheme.ButtonStyle.Normal, 110f, 40f);
         overlayList = UITheme.ScrollList("Overlay List", col, 560f, out _);
         RectTransform input = UITheme.Row("Note Input", col, 46f, 8f);
         noteInput = UITheme.Input("Note", input, "Write a note...", 600, 44f);

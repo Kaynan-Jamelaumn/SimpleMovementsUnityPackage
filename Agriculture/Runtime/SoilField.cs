@@ -68,6 +68,10 @@ public class SoilField : MonoBehaviour, IInteractable
 
     [Header("Interaction")]
     public bool interactable = true;
+    [Tooltip("How players work this field: as the Agriculture settings say (Controls), or its own way. Window: the field window. " +
+             "World: in the world with the item in hand (Use) and the hands (Interact). Both: the world way, and holding Interact " +
+             "opens the window.")]
+    public FieldControls controls = FieldControls.FromSettings;
     public int interactionPriority = 3;
     [Tooltip("Metres beyond the outline a player can stand and still work the field.")]
     [Min(0f)] public float extraReach = 0.6f;
@@ -131,6 +135,13 @@ public class SoilField : MonoBehaviour, IInteractable
 
     public string DisplayName { get => string.IsNullOrWhiteSpace(displayName) ? "Field" : displayName; set => displayName = value; }
     public AgriSettings Settings => AgricultureDatabase.Instance.Settings;
+
+    /// <summary>How players work this field: its own choice, else the Agriculture settings'.</summary>
+    public FarmControls Controls => controls == FieldControls.FromSettings ? Settings.controls : (FarmControls)((int)controls - 1);
+    /// <summary>Worked in the world (World or Both): the item in hand and the hands, aimed at the soil and the plants.</summary>
+    public bool WorkedInWorld => Controls != FarmControls.Window;
+    /// <summary>Has a field window (Window or Both).</summary>
+    public bool HasWindow => Controls != FarmControls.World;
     public bool RulesHere => Net != null ? Net.RunsRules : !GameNet.NetAuthority.IsNetworked || GameNet.NetAuthority.IsServer;
     public FieldState State
     {
@@ -915,18 +926,50 @@ public class SoilField : MonoBehaviour, IInteractable
     // ------------------------------------------------------------------ interaction
     private void EnsureTrigger()
     {
-        if (!interactable || transform.Find("Soil Field Trigger") != null) return;
-        Rect r = layout.Bounds();
-        var go = new GameObject("Soil Field Trigger") { layer = 2 }; // Ignore Raycast: only the interaction prompt sees it
-        go.transform.SetParent(transform, false);
-        var box = go.AddComponent<BoxCollider>();
-        box.isTrigger = true;
-        box.center = new Vector3(r.center.x, 0.5f, r.center.y);
-        box.size = new Vector3(Mathf.Max(0.5f, r.width), 1.4f, Mathf.Max(0.5f, r.height));
-        var point = new GameObject("Interaction Point");
-        point.transform.SetParent(transform, false);
-        point.transform.localPosition = new Vector3(r.center.x, 0.8f, r.center.y);
-        interactionPoint = point.transform;
+        if (!interactable) return;
+        if (trigger == null)
+        {
+            Transform found = transform.Find("Soil Field Trigger");
+            if (found != null) trigger = found.gameObject;
+        }
+        if (trigger == null)
+        {
+            Rect r = layout.Bounds();
+            var go = new GameObject("Soil Field Trigger") { layer = 2 }; // Ignore Raycast: only the interaction prompt sees it
+            go.transform.SetParent(transform, false);
+            var box = go.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.center = new Vector3(r.center.x, 0.5f, r.center.y);
+            box.size = new Vector3(Mathf.Max(0.5f, r.width), 1.4f, Mathf.Max(0.5f, r.height));
+            var point = new GameObject("Interaction Point");
+            point.transform.SetParent(transform, false);
+            point.transform.localPosition = new Vector3(r.center.x, 0.8f, r.center.y);
+            interactionPoint = point.transform;
+            trigger = go;
+        }
+        SyncControls();
+    }
+
+    private GameObject trigger;
+    private SoilFieldHands hands;
+
+    /// <summary>The target of the hands where the field is worked in the world (World or Both controls), else null.</summary>
+    public SoilFieldHands Hands => hands != null && hands.isActiveAndEnabled ? hands : null;
+
+    /// <summary>
+    /// Follows the field's controls: Window - its own trigger, so the Player Interactor's Interact opens the window; World
+    /// and Both - the hands' target in its place (<see cref="SoilFieldHands"/>), so Interact uses the hands where the
+    /// player aims (Both opens the window on a held Interact, see <see cref="FieldHands"/>). Cheap: called every frame
+    /// for the fields near the player.
+    /// </summary>
+    public void SyncControls()
+    {
+        if (trigger == null || !Application.isPlaying) return;
+        bool world = interactable && WorkedInWorld;
+        if (world && hands == null) hands = SoilFieldHands.Create(this, layout.Bounds());
+        if (trigger.activeSelf == world) trigger.SetActive(!world);
+        if (hands != null && hands.gameObject.activeSelf != world) hands.gameObject.SetActive(world);
+        if (world) FieldHands.Ensure();
     }
 
     public string InteractionName => DisplayName;
@@ -970,6 +1013,12 @@ public class SoilField : MonoBehaviour, IInteractable
     {
         reason = "";
         if (!interactable) return false;
+        if (!HasWindow)
+        {
+            // Worked in the world only: no window opens (a request for one, from any machine, is refused here).
+            reason = "Work this soil with what you hold";
+            return false;
+        }
         CombatEntity player = PlayerOf(interactor);
         if (player == null) return false;
         if (DistanceFromOutline(player.transform.position) > Settings.workRange + extraReach)
@@ -1499,12 +1548,22 @@ public sealed class WorldWeatherSource : IAgriClimateSource
             cached = AgriEnvironment.Climate(s, time);
             return cached;
         }
-        WeatherState w = ws.WeatherAt(field.transform.position);
+        cached = FromWorld(ws.WeatherAt(field.transform.position), time, s);
+        return cached;
+    }
+
+    /// <summary>
+    /// A Weather System's weather (<paramref name="w"/>, at farm time <paramref name="time"/>) as the plants feel it: its
+    /// rain, snow and hail as rain, the season's warmth added when Seasons On World Weather is on, the sun's light by the
+    /// day's clock. Fields and fruit trees read the world's weather through this.
+    /// </summary>
+    public static AgriWeather FromWorld(WeatherState w, double time, AgriSettings s)
+    {
         var date = new AgriDate(time, s);
         float hour = WorldTime.HasClock ? WorldTime.Hour : date.Hour;
         float sunrise = WorldTime.HasClock ? WorldTime.SunriseHour : date.Sunrise, sunset = WorldTime.HasClock ? WorldTime.SunsetHour : date.Sunset;
         float clouds = Mathf.Clamp01(w.Clouds + 0.3f * w.Fog + 0.2f * w.Dust);
-        cached = new AgriWeather
+        var weather = new AgriWeather
         {
             temperature = w.Temperature + (s.seasonsOnWorldWeather ? AgriEnvironment.SeasonOffset(date.Season) : 0f),
             humidity = Mathf.Clamp01(w.Humidity),
@@ -1514,7 +1573,7 @@ public sealed class WorldWeatherSource : IAgriClimateSource
             light = AgriEnvironment.Sunlight(hour, sunrise, sunset, clouds),
             storm = w.IsStormy,
         };
-        cached.day = cached.light > 0f;
-        return cached;
+        weather.day = weather.light > 0f;
+        return weather;
     }
 }

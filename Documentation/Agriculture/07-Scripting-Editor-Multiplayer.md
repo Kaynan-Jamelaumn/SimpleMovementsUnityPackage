@@ -235,3 +235,10 @@ up.").
 * **The component**: a client's picture carries the plants but not the soil's chemistry nor the genes; a picture may
   carry only the plants (or only the soil); a picture of another field is refused; a client copy is dropped when the
   session ends; a field accepts work only within reach — and a plant named by id must be within reach too.
+
+`CustomEditor/Agriculture/FieldWorkTests.cs` — working a field in the world ([chapter 09](09-Working-Fields-in-the-World.md)):
+what each thing in hand does to the spot (a hoe tills rows, a shovel lifts a plant but digs bare soil, shears cut the way
+the plant grows, a brush takes pollen then gives it, stakes run out, seeds are sown in rows, a can pours until empty,
+materials are spread, put around or used on plants); what the hands do (pick only what can be picked, cover seeds, fill
+holes, clear away the dead, root crops come up whole and grain wants a sickle, pests are picked off only when seen); the
+refusals say only what is seen (never a cause or a number); the requests carry the spot, the plant and the amount.

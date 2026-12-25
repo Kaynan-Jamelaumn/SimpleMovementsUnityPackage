@@ -44,8 +44,8 @@ namespace ProceduralDungeon
 
     /// <summary>
     /// Turns a <see cref="DungeonProfile"/> into one kind of dungeon by setting its floor styles, openness and
-    /// complexity, room sizes and shapes, ceilings, connections, stairs and drops, special rooms, mechanics and floor
-    /// modifiers - and, for a theme, its colours and atmosphere. Tables (mobs, loot, props), the theme reference and the
+    /// complexity, room sizes and shapes, ceilings, connections, stairs and drops, special rooms, what the ordinary rooms
+    /// are (storerooms, guardrooms, burial rooms...), mechanics and floor modifiers - and, for a theme, its colours and atmosphere. Tables (mobs, loot, props), the theme reference and the
     /// build settings are kept. Use it from code or with the profile inspector's Dungeon Type menu.
     /// </summary>
     public static class DungeonTypes
@@ -99,6 +99,7 @@ namespace ProceduralDungeon
             p.islands = fresh.islands;
             p.den = fresh.den;
             p.astral = fresh.astral;
+            p.purposes = fresh.purposes;
             p.overrideLastFloorStyle = false;
             p.lastFloorStyle = fresh.lastFloorStyle;
             p.roles = DungeonProfile.DefaultRoles();
@@ -122,6 +123,7 @@ namespace ProceduralDungeon
                     Boost(p, AreaRole.Gambling, 0.4f);
                     Boost(p, AreaRole.GasChamber, 0.3f);
                     Remove(p, AreaRole.Garden, AreaRole.Armory, AreaRole.Laboratory, AreaRole.Kitchen, AreaRole.Greenhouse, AreaRole.Barracks);
+                    Rooms(p, storeroom: 0.4f, guardroom: 0.2f, quarters: 0f, dining: 0f, study: 0.3f, chapel: 1.5f, burial: 3f, workshop: 0f, collapsed: 1f);
                     break;
 
                 case DungeonType.DeepCaves:
@@ -160,6 +162,7 @@ namespace ProceduralDungeon
                     Boost(p, AreaRole.MapRoom, 0.4f);
                     Boost(p, AreaRole.Colosseum, 0.35f);
                     Remove(p, AreaRole.Garden, AreaRole.Greenhouse, AreaRole.Nest);
+                    Rooms(p, storeroom: 1.2f, guardroom: 2f, quarters: 1.5f, dining: 1f, study: 0.4f, chapel: 0.4f, burial: 0f, workshop: 0.8f, collapsed: 0.2f);
                     break;
 
                 case DungeonType.Labyrinth:
@@ -183,6 +186,7 @@ namespace ProceduralDungeon
                     Boost(p, AreaRole.GasChamber, 0.4f);
                     p.mechanics.tripwireChance = 0.3f;
                     p.mechanics.shiftingChance = 0.6f;
+                    Rooms(p, storeroom: 1.2f, guardroom: 0.8f, quarters: 0.3f, dining: 0.2f, study: 0.6f, chapel: 0.5f, burial: 1.2f, workshop: 0.4f, collapsed: 1f);
                     break;
 
                 case DungeonType.SunkenTemple:
@@ -200,6 +204,7 @@ namespace ProceduralDungeon
                     Boost(p, AreaRole.Vault, 0.5f);
                     Boost(p, AreaRole.Gambling, 0.4f);
                     Remove(p, AreaRole.Armory, AreaRole.Prison, AreaRole.Barracks, AreaRole.Kitchen);
+                    Rooms(p, storeroom: 0.6f, guardroom: 0.4f, quarters: 0.3f, dining: 0.2f, study: 0.8f, chapel: 2f, burial: 1f, workshop: 0.2f, collapsed: 1f);
                     break;
 
                 case DungeonType.VolcanicForge:
@@ -214,6 +219,7 @@ namespace ProceduralDungeon
                     Boost(p, AreaRole.MiniBoss, 0.55f);
                     Boost(p, AreaRole.Colosseum, 0.4f);
                     Remove(p, AreaRole.Garden, AreaRole.Library, AreaRole.Greenhouse, AreaRole.WineCellar);
+                    Rooms(p, storeroom: 1.2f, guardroom: 1f, quarters: 0.5f, dining: 0.4f, study: 0.2f, chapel: 0.1f, burial: 0.1f, workshop: 3f, collapsed: 0.6f);
                     break;
 
                 case DungeonType.Cathedral:
@@ -234,6 +240,7 @@ namespace ProceduralDungeon
                     Boost(p, AreaRole.Throne, 0.5f);
                     Boost(p, AreaRole.Gallery, 0.6f);
                     Remove(p, AreaRole.Prison, AreaRole.Laboratory, AreaRole.Garden, AreaRole.Barracks, AreaRole.Nest, AreaRole.GasChamber);
+                    Rooms(p, storeroom: 0.7f, guardroom: 0.4f, quarters: 0.6f, dining: 0.6f, study: 1f, chapel: 1.6f, burial: 0.8f, workshop: 0.2f, collapsed: 0.2f);
                     break;
 
                 case DungeonType.Prison:
@@ -252,6 +259,7 @@ namespace ProceduralDungeon
                     Boost(p, AreaRole.Kitchen, 0.4f);
                     Boost(p, AreaRole.GasChamber, 0.45f);
                     Remove(p, AreaRole.Garden, AreaRole.Shrine, AreaRole.Greenhouse, AreaRole.Gallery);
+                    Rooms(p, storeroom: 1f, guardroom: 2f, quarters: 0.6f, dining: 0.6f, study: 0.2f, chapel: 0.2f, burial: 0.3f, workshop: 0.5f, collapsed: 0.5f);
                     break;
 
                 case DungeonType.FrozenDepths:
@@ -263,6 +271,7 @@ namespace ProceduralDungeon
                     Boost(p, AreaRole.Ambush, 0.45f);
                     Boost(p, AreaRole.Shrine, 0.5f);
                     Remove(p, AreaRole.Garden, AreaRole.Laboratory, AreaRole.Library, AreaRole.Greenhouse, AreaRole.Kitchen, AreaRole.WineCellar);
+                    Rooms(p, storeroom: 1f, guardroom: 0.8f, quarters: 0.8f, dining: 0.5f, study: 0.3f, chapel: 0.5f, burial: 0.8f, workshop: 0.3f, collapsed: 1.2f);
                     break;
 
                 case DungeonType.OvergrownRuins:
@@ -281,6 +290,7 @@ namespace ProceduralDungeon
                     // The roots of a giant tree run through the floors: vines to climb up and down.
                     p.links.climbChance = 0.45f;
                     Remove(p, AreaRole.Prison, AreaRole.Armory, AreaRole.Barracks);
+                    Rooms(p, storeroom: 0.6f, guardroom: 0.5f, quarters: 0.5f, dining: 0.5f, study: 0.5f, chapel: 0.8f, burial: 0.6f, workshop: 0.4f, collapsed: 2f);
                     break;
 
                 case DungeonType.Tower:
@@ -297,6 +307,7 @@ namespace ProceduralDungeon
                     Boost(p, AreaRole.Armory, 0.5f);
                     Boost(p, AreaRole.Throne, 0.5f);
                     Remove(p, AreaRole.Garden, AreaRole.Nest, AreaRole.Colosseum, AreaRole.GasChamber);
+                    Rooms(p, storeroom: 0.9f, guardroom: 1.2f, quarters: 1.4f, dining: 1f, study: 1.3f, chapel: 0.3f, burial: 0f, workshop: 0.9f, collapsed: 0.2f);
                     break;
 
                 case DungeonType.Undercity:
@@ -313,6 +324,7 @@ namespace ProceduralDungeon
                     Boost(p, AreaRole.MapRoom, 0.5f);
                     Boost(p, AreaRole.Colosseum, 0.35f);
                     p.mechanics.roamerChance = 0.55f;
+                    Rooms(p, storeroom: 1.2f, guardroom: 0.5f, quarters: 1.5f, dining: 1.2f, study: 0.7f, chapel: 0.3f, burial: 0.1f, workshop: 1.5f, collapsed: 0.8f);
                     break;
 
                 case DungeonType.FungalHive:
@@ -492,6 +504,22 @@ namespace ProceduralDungeon
             m.overgrown = overgrown;
             m.darkness = darkness;
             m.frozen = frozen;
+        }
+
+        /// <summary>Sets what the ordinary rooms are (see <see cref="PurposeSettings"/>).</summary>
+        private static void Rooms(DungeonProfile p, float storeroom, float guardroom, float quarters, float dining, float study, float chapel, float burial,
+            float workshop, float collapsed)
+        {
+            PurposeSettings r = p.purposes;
+            r.storeroom = storeroom;
+            r.guardroom = guardroom;
+            r.quarters = quarters;
+            r.dining = dining;
+            r.study = study;
+            r.chapel = chapel;
+            r.burial = burial;
+            r.workshop = workshop;
+            r.collapsed = collapsed;
         }
 
         /// <summary>Makes a role more likely (chance) and optionally more numerous per floor.</summary>

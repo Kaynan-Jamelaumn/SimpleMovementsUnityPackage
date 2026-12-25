@@ -65,7 +65,7 @@ namespace ProceduralDungeon
         public const int FloorMechanicBase = 0x20000000;
         /// <summary>Ids from here on are vertical links (climbs).</summary>
         public const int LinkBase = 0x30000000;
-        /// <summary>Largest grid cell index a secret door id can hold.</summary>
+        /// <summary>Largest grid cell index a (secret) door id can hold.</summary>
         public const int MaxCell = (1 << 20) - 1;
         /// <summary>Largest floor index an id can hold.</summary>
         public const int MaxFloor = 255;
@@ -73,7 +73,10 @@ namespace ProceduralDungeon
         /// <summary>The id of the object built for placement <paramref name="placementId"/> (its index in the server's layout).</summary>
         public static int ForPlacement(int placementId) => placementId >= 0 && placementId < SecretDoorBase ? placementId : -1;
 
-        /// <summary>The id of the secret door in cell <paramref name="cell"/> of floor <paramref name="floor"/> (-1 when out of range).</summary>
+        /// <summary>
+        /// The id of the secret door, or of the ordinary door, in cell <paramref name="cell"/> of floor
+        /// <paramref name="floor"/> (-1 when out of range): a doorway has only one of them.
+        /// </summary>
         public static int ForSecretDoor(int floor, int cell) =>
             floor >= 0 && floor <= MaxFloor && cell >= 0 && cell <= MaxCell ? SecretDoorBase + (floor << 20) + cell : -1;
 

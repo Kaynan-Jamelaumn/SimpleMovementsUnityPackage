@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ProceduralDungeon
@@ -15,15 +16,33 @@ namespace ProceduralDungeon
         [Min(0.5f)] public float rearm = 5f;
         [Tooltip("Crouched players step over it without setting it off.")]
         public bool sneakOver = true;
+        [Tooltip("For a wire placed by hand: the arrow launchers it sets off (a generated dungeon groups its own).")]
+        public List<DungeonDartTrap> launchers = new List<DungeonDartTrap>();
 
         public event System.Action<DungeonTripwire> Tripped;
 
         private float readyAt;
+        private Transform wire;
+        private bool wireKnown;
         private new DungeonSpawned tag;
+
+        /// <summary>The child named "Wire" (a prefab's own, or the stand-in's) is only there while the trap is armed.</summary>
+        private void ShowWire(bool armed)
+        {
+            if (!wireKnown)
+            {
+                wireKnown = true;
+                wire = transform.Find("Wire");
+            }
+            if (wire != null && wire.gameObject.activeSelf != armed)
+                wire.gameObject.SetActive(armed);
+        }
 
         private void Update()
         {
-            if (Time.time < readyAt)
+            bool armed = Time.time >= readyAt;
+            ShowWire(armed);
+            if (!armed)
                 return;
             foreach (CombatEntity p in DungeonPlayers.Each)
             {
@@ -44,20 +63,25 @@ namespace ProceduralDungeon
             if (tag == null)
                 tag = GetComponent<DungeonSpawned>();
             Tripped?.Invoke(this);
-            if (tag == null || tag.Dungeon == null)
-                return;
             int fired = 0;
-            foreach (DungeonSpawned s in tag.Dungeon.Spawned(PlacementKind.ArrowLauncher))
-            {
-                if (s.floor != tag.floor || s.link != tag.link)
-                    continue;
-                var trap = s.GetComponent<DungeonDartTrap>();
+            foreach (DungeonDartTrap trap in launchers)
                 if (trap != null)
                 {
                     trap.Trigger();
                     fired++;
                 }
-            }
+            if (tag != null && tag.Dungeon != null)
+                foreach (DungeonSpawned s in tag.Dungeon.Spawned(PlacementKind.ArrowLauncher))
+                {
+                    if (s.floor != tag.floor || s.link != tag.link)
+                        continue;
+                    var trap = s.GetComponent<DungeonDartTrap>();
+                    if (trap != null)
+                    {
+                        trap.Trigger();
+                        fired++;
+                    }
+                }
             if (fired > 0)
                 DungeonMessages.Show(this, "*click*");
         }

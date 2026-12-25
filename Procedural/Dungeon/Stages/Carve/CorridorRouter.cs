@@ -8,7 +8,8 @@ namespace ProceduralDungeon
     /// <summary>
     /// Routes and carves one connection with A* over the floor grid. Corridors prefer straight lines (turn penalty),
     /// merge into existing corridors (cheap to reuse), keep clear of other areas and shafts (a corridor may only open
-    /// into the two areas it joins), enter template rooms only through their sockets, and get doors at their ends.
+    /// into the two areas it joins), enter template rooms only through their sockets, and get doors at their ends. Doors
+    /// keep to the middle of their wall, away from corners and from other doors; wide corridors get double doors.
     /// Tunnels wander (noise-weighted costs) and vary in width. One router per floor (it owns its search buffers).
     /// </summary>
     public sealed class CorridorRouter
@@ -46,6 +47,8 @@ namespace ProceduralDungeon
             public HashSet<int> OutsideA, OutsideB;
             public RectInt TargetBounds;
             public bool Natural;
+            /// <summary>Cells the doorway takes (2 = a double door: the cell on the right-hand side of the way goes with it).</summary>
+            public int DoorWidth = 1;
             /// <summary>Repairs: any reached cell is a target.</summary>
             public Func<int, bool> TargetPredicate;
         }
@@ -59,6 +62,7 @@ namespace ProceduralDungeon
                 B = b.Id,
                 Natural = c.Kind == ConnectionKind.Tunnel || c.Kind == ConnectionKind.Breach,
                 TargetBounds = b.Bounds,
+                DoorWidth = DoubleDoor(c) ? 2 : 1,
             };
             List<int> sources = EntryCells(a, out ends.OutsideA, out _);
             List<int> targets = EntryCells(b, out ends.OutsideB, out ends.TargetDirection);
@@ -147,7 +151,8 @@ namespace ProceduralDungeon
                 {
                     if (e.TargetDirection != null && e.TargetDirection.TryGetValue(to, out int needed) && needed != dir)
                         return -1f;
-                    return 1f;
+                    // Coming in through a wall opens a doorway there; through a door that is there already, it doesn't.
+                    return 1f + (g.Type[from] == CellType.Door ? 0f : DoorCost(floor.Areas[ta], to, (dir + 2) & 3, (dir + 1) & 3, e));
                 }
                 if (e.TargetPredicate != null)
                     return 1f;   // repairs: reached areas end the search, unreached ones are walked through
@@ -217,6 +222,8 @@ namespace ProceduralDungeon
             float cost = 1f + extra;
             if (hug && !leaving)
                 cost += WallHugPenalty;
+            else if (leaving && fromArea == e.A)
+                cost += DoorCost(floor.Areas[fromArea], from, dir, (dir + 1) & 3, e);
             if (e.Natural)
             {
                 int x = to % g.Width, y = to / g.Width;
@@ -225,6 +232,49 @@ namespace ProceduralDungeon
             }
             return cost;
         }
+
+        /// <summary>
+        /// What a doorway costs at a cell of a built room, in the wall on its <paramref name="dir"/> side: nothing in the
+        /// middle of a straight wall, more towards its corners and next to other openings (a wall is as long as its
+        /// unbroken part), a little more where the wall isn't one of the room's outer ones. A double door also takes the
+        /// cell on the <paramref name="twin"/> side.
+        /// </summary>
+        private float DoorCost(Area area, int cell, int dir, int twin, Ends e)
+        {
+            float strength = cs.doorCentering;
+            if (strength <= 0f || e.Natural || area.Style == ZoneStyle.Cavern || g.Has(cell, CellFlags.Organic) || (area.TemplateIndex >= 0 && area.TemplateApplied))
+                return 0f;
+            int near = WallRun(area.Id, cell, dir, (twin + 2) & 3), far = WallRun(area.Id, cell, dir, twin);
+            int spare = e.DoorWidth - 1;
+            if (far < spare)
+                return strength + 1f;   // no room for the other half: a single door in the corner
+            far -= spare;
+            int want = Mathf.Min(3, (near + far) / 2);
+            int have = Mathf.Min(near, far);
+            float cost = have >= want ? 0f : strength * (want - have) / want;
+            cost += 0.12f * Mathf.Abs(near - far);
+            int x = g.X(cell), y = g.Y(cell);
+            RectInt b = area.Bounds;
+            bool outer = dir == 0 ? y == b.yMax - 1 : dir == 1 ? x == b.xMax - 1 : dir == 2 ? y == b.yMin : x == b.xMin;
+            return outer ? cost : cost + strength * 0.25f;
+        }
+
+        /// <summary>Cells of unbroken wall from a cell sideways (<paramref name="step"/>), the wall being on the <paramref name="dir"/> side.</summary>
+        private int WallRun(int area, int cell, int dir, int step)
+        {
+            int n = 0;
+            for (int c = g.Neighbor(cell, step); c >= 0 && g.Area[c] == area && g.IsWalkable(c); c = g.Neighbor(c, step))
+            {
+                int wall = g.Neighbor(c, dir);
+                if (wall >= 0 && g.Type[wall] != CellType.Solid)
+                    break;
+                n++;
+            }
+            return n;
+        }
+
+        /// <summary>Does the connection get double doors (a wide built corridor)?</summary>
+        private bool DoubleDoor(Connection c) => cs.doubleDoors && c.Width >= 2 && (c.Kind == ConnectionKind.Corridor || c.Kind == ConnectionKind.Door);
 
         /// <summary>
         /// Cells a route may start from / end in. Plain areas: every cell. Template areas: their socket cells only,
@@ -337,6 +387,8 @@ namespace ProceduralDungeon
             }
 
             // Width.
+            bool twoLeaves = DoubleDoor(c);
+            int corridorEnd = outsideCells.Count - 1;
             if (c.Width >= 2 && outsideCells.Count >= 3)
             {
                 for (int k = 1; k < outsideCells.Count - 1; k++)
@@ -355,8 +407,66 @@ namespace ProceduralDungeon
                         TryWiden(g.Neighbor(cell, (int)forward.Right()), c, e, natural);
                     if (width >= 3)
                         TryWiden(g.Neighbor(cell, (int)forward.Left()), c, e, natural);
+                    // Round a left turn, the outer corner as well, so the corridor keeps its width.
+                    Dir4 came = Dir4Util.FromDelta(g.X(cell) - g.X(outsideCells[k - 1]), g.Y(cell) - g.Y(outsideCells[k - 1]));
+                    if (width >= 2 && !natural && came.Left() == forward)
+                    {
+                        int side = g.Neighbor(cell, (int)came.Right());
+                        TryWiden(side, c, e, false);
+                        if (side >= 0)
+                            TryWiden(g.Neighbor(side, (int)came), c, e, false);
+                    }
                 }
             }
+
+            // Double doors: the second leaf on the right-hand side of the way, where the corridor is wide.
+            if (twoLeaves && constructed)
+            {
+                if (outsideCells.Count == 1 && e.A >= 0 && e.B >= 0)
+                {
+                    int only = outsideCells[0];
+                    for (int d = 0; d < 4; d++)
+                        if (g.Type[only] == CellType.Door && AreaAt(g.Neighbor(only, d)) == e.B && AreaAt(g.Neighbor(only, (d + 2) & 3)) == e.A)
+                        {
+                            SecondLeaf(only, d, c, e.A, e.B);
+                            break;
+                        }
+                }
+                else if (outsideCells.Count >= 3)
+                {
+                    if (c.DoorA >= 0)
+                        SecondLeaf(outsideCells[0], (int)Dir4Util.FromDelta(g.X(outsideCells[1]) - g.X(outsideCells[0]), g.Y(outsideCells[1]) - g.Y(outsideCells[0])), c, e.A, -1);
+                    if (c.DoorB >= 0)
+                        SecondLeaf(outsideCells[corridorEnd], (int)Dir4Util.FromDelta(g.X(outsideCells[corridorEnd]) - g.X(outsideCells[corridorEnd - 1]), g.Y(outsideCells[corridorEnd]) - g.Y(outsideCells[corridorEnd - 1])), c, -1, e.B);
+                }
+            }
+        }
+
+        private int AreaAt(int cell) => cell >= 0 && g.IsWalkable(cell) ? g.Area[cell] : -1;
+
+        /// <summary>
+        /// Opens the cell on the right of a door (walking <paramref name="dir"/>) as its other half: it must be plain wall
+        /// with floor in front of and behind it - of the given areas, or corridor where none is given - and wall beyond.
+        /// </summary>
+        private void SecondLeaf(int door, int dir, Connection c, int behind, int ahead)
+        {
+            if (g.Type[door] != CellType.Door || g.Has(door, CellFlags.Secret))
+                return;
+            int right = (dir + 1) & 3;
+            int cell = g.Neighbor(door, right);
+            if (cell < 0 || g.Type[cell] != CellType.Solid || !g.IsCarvable(cell))
+                return;
+            int back = g.Neighbor(cell, (dir + 2) & 3), front = g.Neighbor(cell, dir), beyond = g.Neighbor(cell, right);
+            if (back < 0 || front < 0 || beyond < 0 || !g.IsWalkable(back) || !g.IsWalkable(front) || !g.IsRock(beyond) || !g.IsRock(g.Neighbor(door, (dir + 3) & 3)))
+                return;
+            // A corridor side must be this corridor (or one it runs into), never another room or a door.
+            if ((behind >= 0 ? g.Area[back] != behind : g.Area[back] >= 0) || (ahead >= 0 ? g.Area[front] != ahead : g.Area[front] >= 0))
+                return;
+            if (g.Type[back] != CellType.Floor || g.Type[front] != CellType.Floor || g.Has(back, CellFlags.Organic) || g.Has(front, CellFlags.Organic))
+                return;
+            Open(cell, c, false);
+            c.Cells.Add(cell);
+            MakeDoor(cell);
         }
 
         private bool IsDoorable(Area area, int cell)

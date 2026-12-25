@@ -2,7 +2,7 @@
 
 **Scripts:** `Stages/Roles/RolesStage.cs`, `Config/DungeonSettings.cs` (`RoleRule`), `Config/DungeonProfile.cs`
 (`DefaultRoles`), `Config/RoomTemplate.cs`, `Stages/Layout/GridMazeLayout.cs` (`TemplateStamper` / `TemplateStamp`),
-`Stages/Carve/CarveStage.cs` (`FitTemplates`).
+`Stages/Carve/CarveStage.cs` (`FitTemplates`), `Stages/Roles/RoomPurposes.cs`.
 
 ---
 
@@ -100,6 +100,16 @@ Garden and Throne — each optional, 20–40% per floor. Their rules, contents a
 | The **Guardian** role rule (role *MiniBoss*; called "Guardian (Mini Boss)" in new profiles): a room with one elite that locks until it dies | DungeonProfile ▸ Roles ▸ the rule named *Guardian* — lower its Chance / Per Floor, or delete it |
 | **Throne** rooms also place an elite (on the throne) | DungeonProfile ▸ Roles ▸ *Throne* |
 | The **roaming mini boss**: an elite that wanders the floor, independent of roles | DungeonProfile ▸ Mechanics ▸ *Roaming, shifting floors, traps* ▸ **Roamer Chance** (0.35 per floor by default; 0 = never) |
+
+**A boss gets a hall.** *End Of Main Path* looks at the last six free rooms of the main path (not too far from the end)
+and takes the grandest of them, the later the better. A built room picked by a rule with *Size* = **Large** then grows
+into the rock around it, before any corridor is carved: a boss's room to 72 cells, the others (guardian, arena, throne, pit
+fight) to 56, as far as there is space (three cells of rock are left to its neighbours, or one where that is not to be had). Shrines,
+fountains and other rooms without a size of their own avoid closets under 16 cells when there is something better.
+
+**Ordinary rooms** (no role) get an everyday purpose at the end of this stage — storeroom, guardroom, quarters, dining
+room, study, chapel, burial room, workshop, collapsed room — as their *Tag*; see
+[08 §6](08-Population.md#what-ordinary-rooms-are-roompurposes).
 
 Anchor areas already carry roles from stage 2: Entrance, Exit, StairsUp, StairsDown, DropSource, DropLanding.
 Catacomb galleries (area kind Corridor) never take a role.

@@ -99,6 +99,8 @@ namespace ProceduralDungeon
                 case RoomShape.Diamond: m = Diamond(w, h); break;
                 default: m = Rect(w, h); break;
             }
+            if (shape == RoomShape.Circle || shape == RoomShape.Octagon)
+                PillarRing(m, rng);
             KeepLargestComponent(m);
             if (shape == RoomShape.Ring)
                 RestoreCore(m);
@@ -107,6 +109,9 @@ namespace ProceduralDungeon
             m.Shape = shape;
             return m;
         }
+
+        /// <summary>A part's width made exactly centrable in the whole (both odd or both even), so the plan is symmetric.</summary>
+        private static int Centred(int part, int whole) => ((whole - part) & 1) == 0 ? part : part + 1 <= whole - 2 ? part + 1 : Mathf.Max(1, part - 1);
 
         private static ShapeMask Rect(int w, int h)
         {
@@ -135,6 +140,7 @@ namespace ProceduralDungeon
             var m = new ShapeMask(w, h);
             int barH = Mathf.Clamp(Mathf.RoundToInt(h * rng.Range(0.3f, 0.45f)), 2, h - 2);
             int stemW = Mathf.Clamp(Mathf.RoundToInt(w * rng.Range(0.3f, 0.5f)), 2, w);
+            stemW = Centred(stemW, w);
             int stemX = (w - stemW) / 2;
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
@@ -147,6 +153,8 @@ namespace ProceduralDungeon
             var m = new ShapeMask(w, h);
             int barH = Mathf.Clamp(Mathf.RoundToInt(h * rng.Range(0.38f, 0.55f)), 2, h);
             int barW = Mathf.Clamp(Mathf.RoundToInt(w * rng.Range(0.38f, 0.55f)), 2, w);
+            barH = Centred(barH, h);
+            barW = Centred(barW, w);
             int bx = (w - barW) / 2, by = (h - barH) / 2;
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
@@ -198,21 +206,82 @@ namespace ProceduralDungeon
             return m;
         }
 
+        /// <summary>
+        /// A hall with rows of pillars along its longer side, the same distance from both walls and both ends: a nave
+        /// between the rows and an aisle on each side (four rows in very wide halls).
+        /// </summary>
         private static ShapeMask PillaredHall(int w, int h, DungeonRandom rng)
         {
             ShapeMask m = Rect(w, h);
-            int step = rng.Range(3, 5);
-            int margin = 2;
-            for (int y = margin; y < h - margin; y += step)
+            bool along = h > w || (h == w && rng.Chance(0.5f));   // the rows run north-south
+            int width = along ? w : h, length = along ? h : w;
+            // Two cells of aisle behind the pillars, and at least two between the rows.
+            int aisle = width >= 12 && rng.Chance(0.5f) ? 3 : 2;
+            var rows = new List<int> { aisle, width - 1 - aisle };
+            if (width >= 17)
             {
-                for (int x = margin; x < w - margin; x += step)
+                int inner = aisle + (width - 1 - 2 * aisle) / 3;
+                rows.Add(inner);
+                rows.Add(width - 1 - inner);
+            }
+            foreach (int along0 in EvenSteps(length, rng.Range(3, 5)))
+                foreach (int across in rows)
+                    PutPillar(m, along ? across : along0, along ? along0 : across);
+            return m;
+        }
+
+        /// <summary>
+        /// Positions along a side of <paramref name="length"/> cells, about <paramref name="step"/> apart, the same distance
+        /// from both ends (two or more cells where there is room).
+        /// </summary>
+        private static List<int> EvenSteps(int length, int step)
+        {
+            var list = new List<int>();
+            foreach (int s in new[] { step, 3, 4, 5, 2 })
+            {
+                for (int margin = 2; margin <= 3; margin++)
                 {
-                    int i = x + y * w;
-                    m.Floor[i] = false;
-                    m.Pillar[i] = true;
+                    int span = length - 1 - 2 * margin;
+                    if (span < s || span % s != 0)
+                        continue;
+                    for (int y = margin; y <= length - 1 - margin; y += s)
+                        list.Add(y);
+                    return list;
                 }
             }
-            return m;
+            list.Add(2);
+            if (length - 3 > 3)
+                list.Add(length - 3);
+            return list;
+        }
+
+        private static void PutPillar(ShapeMask m, int x, int y)
+        {
+            int i = x + y * m.W;
+            if (x < 1 || y < 1 || x >= m.W - 1 || y >= m.H - 1 || !m.Floor[i])
+                return;
+            m.Floor[i] = false;
+            m.Pillar[i] = true;
+        }
+
+        /// <summary>A ring of pillars round the middle of a big round room (four, or eight in the biggest).</summary>
+        private static void PillarRing(ShapeMask m, DungeonRandom rng)
+        {
+            int side = Mathf.Min(m.W, m.H);
+            if (side < 11 || !rng.Chance(0.6f))
+                return;
+            // From the middle: on a circle at about 60 % of the room's radius (an even side has its middle between two cells).
+            int Offset(float share) => Mathf.RoundToInt(side * share - ((side & 1) == 0 ? 0.5f : 0f));
+            bool eight = side >= 15;
+            int far = Offset(eight ? 0.286f : 0.22f), near = eight ? Offset(0.119f) : far;
+            int x0 = (m.W - side) / 2, y0 = (m.H - side) / 2, last = side - 1, mid = last / 2, half = last - mid;
+            foreach (int a in new[] { mid - far, half + far })
+                foreach (int b in new[] { mid - near, half + near })
+                {
+                    PutPillar(m, x0 + a, y0 + b);
+                    if (near != far)
+                        PutPillar(m, x0 + b, y0 + a);
+                }
         }
 
         private static ShapeMask Ruined(int w, int h, DungeonRandom rng, float erosion)
@@ -310,6 +379,8 @@ namespace ProceduralDungeon
             ShapeMask m = rng.Chance(0.5f) ? Octagon(w, h) : Rect(w, h);
             int coreW = Mathf.Clamp(Mathf.RoundToInt(w * rng.Range(0.3f, 0.42f)), 2, w - 6);
             int coreH = Mathf.Clamp(Mathf.RoundToInt(h * rng.Range(0.3f, 0.42f)), 2, h - 6);
+            coreW = Centred(coreW, w);
+            coreH = Centred(coreH, h);
             int x0 = (w - coreW) / 2, y0 = (h - coreH) / 2;
             for (int y = y0; y < y0 + coreH; y++)
                 for (int x = x0; x < x0 + coreW; x++)

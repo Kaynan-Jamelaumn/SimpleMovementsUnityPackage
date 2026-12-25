@@ -70,7 +70,7 @@ entrances in the open scenes and the terrain's settings.
 | Folder | Contents |
 |---|---|
 | `Procedural/Caves/Config/` | `CaveMiningStage` (the stage asset), `CaveSettings` (depth, deposits, chambers, formations, creatures, persistence, passages), `CaveResourceTable`, `CaveDefaults` (built-in resources, the cave profile and theme, cave names) |
-| `Procedural/Caves/Generation/` | Plain data, worker threads: `CaveRules`, `CaveMiningPlanner`, `CaveFormationMesher`, `CaveRockMesh` and `CaveWalls` (seeded rock shapes, the mesher's wall rule) |
+| `Procedural/Caves/Generation/` | Plain data, worker threads: `CaveRules`, `CaveMiningPlanner`, `CaveFormationMesher`, `CaveRockMesh` (seeded rock shapes) |
 | `Procedural/Caves/Runtime/` | `CaveBuildSession` (builds a cave's part of the dungeon), `CaveInstance`, `CaveDeposit`, `CaveDepositArt`, `CaveDeepDweller`, `CaveStore`, `CaveEntrance`, `CavePassage`, `CaveTransition`, `CaveMouthBuilder`, `CaveMaterials` |
 | `Procedural/Caves/World/` | `CaveEntranceSettings`, `CaveSitePlanner`, `CaveEntranceSpawner` (one per terrain chunk) |
 | `Procedural/Dungeon/Build/DungeonBuildExtensions.cs` | The generic build-extension API custom stages use (`IDungeonBuildExtension`, `IDungeonBuildSession`, `DungeonBuildContext`) |

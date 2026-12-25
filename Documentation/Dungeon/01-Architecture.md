@@ -161,7 +161,8 @@ classDiagram
 **Cell types** (`CellType`): `Solid` (rock), `Floor`, `Door`, `Link` (stair well or drop shaft).
 
 **Cell flags** (`CellFlags`, several per cell): `Organic` (cave), `Reserved` (keep solid), `NoCeiling` (under a
-drop), `Corridor`, `Prefab`, `Secret`, `Chokepoint`, `MainPath`, `Landing`, `Pillar`, `Rubble`, `Occupied`, `Pit`.
+drop), `Corridor`, `Prefab`, `Secret`, `Chokepoint`, `MainPath`, `Landing`, `Pillar`, `Rubble`, `Occupied`, `Pit`,
+`Niche` (a corridor's niche), `Chasm`, `Roofed`, `Outdoor`.
 
 **Grid coordinates:** index = `x + y · Width`. +x is east, +y is north (world +z). Cell centre = `(x + 0.5, y + 0.5) ×
 CellSize`. Floor *f* sits at `BaseY = −f × FloorSpacing` under the dungeon root (floor 0 is the top floor). All floors
@@ -310,21 +311,21 @@ portal's position. The dungeon is built far below the world (default origin y = 
 
 | Folder | Scripts | Role |
 |---|---|---|
-| `Core/` | `DungeonEnums`, `DungeonElements` (Area, Connection, VerticalLink, Anchor, FloorSpec), `DungeonLayout` (FloorLayout, Placement, GenerationReport), `TileGrid`, `DungeonRandom`, `DungeonRequest` | the data model |
+| `Core/` | `DungeonEnums`, `DungeonElements` (Area, Connection, VerticalLink, Anchor, FloorSpec), `DungeonLayout` (FloorLayout, Placement, GenerationReport), `TileGrid`, `DungeonRandom`, `DungeonRequest`, `PropBox` (the room a prop takes) | the data model |
 | `Config/` | `DungeonProfile`, `DungeonSettings` (all setting groups), `DungeonTheme`, `RoomTemplate`, `DungeonEncounterTable`, `DungeonLootTable`, `DungeonPropTable`, `DungeonDefaults`, `SpawnableMobImport`, `CompiledProfile` | authoring assets and their thread-safe compiled copy |
 | `Pipeline/` | `DungeonPipeline` (IDungeonStage, DungeonContext, StageSlot), `DungeonStageAsset` | stage runner, retries, custom stages |
 | `Stages/Planning/` | `MacroPlanStage` (+ AnchorPlanner) | stage 1 |
 | `Stages/Layout/` | `LayoutStage` (+ AnchorAreas, LayoutUtil), `RoomScatterLayout`, `BspLayout`, `CaveLayout` (CaveField), `HybridLayout`, `GridMazeLayout` (+ TemplateStamper), `RoomShapes` | stage 2 |
 | `Stages/Connect/` | `ConnectivityStage` | stage 3 |
-| `Stages/Roles/` | `RolesStage` | stage 4 |
-| `Stages/Carve/` | `CarveStage` (+ HeightPass), `CorridorRouter` | stage 5 |
+| `Stages/Roles/` | `RolesStage`, `RoomPurposes` (what ordinary rooms are) | stage 4 |
+| `Stages/Carve/` | `CarveStage` (+ HeightPass), `CorridorRouter`, `CarveFeatures` (niches, crossings) | stage 5 |
 | `Stages/Validate/` | `ValidateStage` | stage 6 |
 | `Stages/Analysis/` | `AnalysisStage` | stage 7 |
-| `Stages/Population/` | `PopulationStage` (FloorPopulator) | stage 8 |
-| `Presentation/` | `DungeonMeshing`, `DungeonMesher`, `LinkMesher`, `MeshBuffers`, `TileKitPlanner` | mesh data (worker thread) |
+| `Stages/Population/` | `PopulationStage` (FloorPopulator), `PopulationFurnishing` + `RoomFrame` (built rooms), `PopulationCaves` (natural rock), `PopulationFeatures`, `PopulationRooms` | stage 8 |
+| `Presentation/` | `DungeonMeshing`, `DungeonMesher`, `LinkMesher`, `MeshBuffers`, `TileKitPlanner`, `RockFace` (where natural walls stand), `GridSurface` (exact floor and ceiling heights), `WallPlan` + `WallKit` + `WallDetails` (architecture on generated walls) | mesh data (worker thread) |
 | `Build/` | `DungeonBuilder`, `DungeonMaterials`, `DungeonObjectPool`, `DungeonPrimitives` | scene objects (main thread) |
-| `Runtime/` | `DungeonManager` (+ DungeonWorkers), `DungeonSession` (+ DungeonWorldPause, DungeonAtmosphere), `DungeonInstance`, `DungeonPortal`, `DungeonFloorStreamer`, `DungeonRespawnDirector`, `DungeonHazard`, `DungeonSecretDoor`, `DungeonFlicker`, `DungeonSpawned` | play-time behaviour |
-| `Editor/` | `DungeonPreviewWindow`, `DungeonPreviewTexture`, `DungeonInspectors`, `DungeonSetupMenu`, `PortalSetupMenu`, `PortalEditor`, `RangeDrawers`, `Tests/DungeonGenerationTests` | tools |
+| `Runtime/` | `DungeonManager` (+ DungeonWorkers), `DungeonSession` (+ DungeonWorldPause, DungeonAtmosphere), `DungeonInstance`, `DungeonPortal`, `DungeonFloorStreamer`, `DungeonRespawnDirector`, `DungeonHazard`, `DungeonSecretDoor`, `DungeonDoor` (+ `DungeonDoorLeaves`), `DungeonFit`, `DungeonMotion`, `DungeonLampLimiter`, `DungeonFlicker`, `DungeonSpawned` | play-time behaviour |
+| `Editor/` | `DungeonPreviewWindow`, `DungeonPreviewTexture`, `DungeonInspectors`, `DungeonSetupMenu`, `PortalSetupMenu`, `PortalEditor`, `RangeDrawers`, `Tests/DungeonGenerationTests`, `Tests/DungeonFurnishingTests` | tools |
 | `Procedural/Common/` | `BinaryHeap`, `DistanceField`, `GraphBuilders`, `GridPathfinder`, `SpatialHash2D`, `UnionFind` | shared algorithms |
 | `Essentials/Portal.cs` | world portal | entry point from the open world |
 | `RoomBehaviour.cs` | old room prefab script | kept for legacy room prefabs (used through a legacy `RoomTemplate`) |

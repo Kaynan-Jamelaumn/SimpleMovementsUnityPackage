@@ -1,7 +1,8 @@
 # Dungeon 08 — Population: Portals, Spawn, Mobs, Loot and Props
 
 **Scripts:** `Stages/Population/PopulationStage.cs` (`PopulationStage`, `FloorPopulator`),
-`Config/DungeonEncounterTable.cs`, `Config/DungeonLootTable.cs`, `Config/DungeonPropTable.cs`,
+`PopulationFurnishing.cs` + `RoomFrame.cs` (built rooms), `PopulationCaves.cs` (natural rock), `PopulationFeatures.cs`,
+`PopulationRooms.cs`, `Stages/Roles/RoomPurposes.cs`, `Core/PropBox.cs`, `Config/DungeonEncounterTable.cs`, `Config/DungeonLootTable.cs`, `Config/DungeonPropTable.cs`,
 `Config/DungeonDefaults.cs`, `Config/SpawnableMobImport.cs`, `Common/SpatialHash2D.cs`.
 
 ---
@@ -38,18 +39,23 @@ flowchart TD
     R --> RC["ReserveCrossings: teleport pads, magic paintings,<br/>moving platforms on their connections"]
     RC --> F["PlaceBosses: a boss encounter in each Boss area"]
     F --> EL["PlaceElites: the toughest allowed mob in<br/>Guardian and Throne rooms (scaled, tier +1)"]
-    EL --> G["PlaceEncounters: mob packs from per-area budgets<br/>+ corridor wanderers (never on bridges); ambush rooms and pit fights<br/>split into waves; barracks soldiers put to sleep"]
-    G --> H["PlaceLoot: treasure, boss, secret, special rooms,<br/>dead ends, rooms"]
+    EL --> C1["Furnish, round 1: what each built room is about<br/>(throne, altar, tables, the rug under them)"]
+    C1 --> H["PlaceLoot: treasure, boss, secret, special rooms,<br/>dead ends, rooms"]
     H --> RF["PlaceRoomFixtures: nests, the wine cellar's lever and barrel stash,<br/>the gas chamber's cloud and valve"]
-    RF --> I["PlaceProps: every prop entry by its rule<br/>(roles, area tags, floor modifier filter, fewer lights on dark floors)"]
+    RF --> C2["Furnish, rounds 2 and 3: chairs, lights, shelves, banners;<br/>then crates and barrels that may stand anywhere"]
+    C2 --> G["PlaceEncounters: mob packs from per-area budgets<br/>+ corridor wanderers (never on bridges); ambush rooms and pit fights<br/>split into waves; barracks soldiers put to sleep"]
+    G --> C3["Furnish, round 4: what lies about (bones, herbs, floor traps);<br/>LightStairs: torches along the stairs"]
+    C3 --> I["PlaceProps: caves, corridors, doorways - every prop entry by its rule<br/>(roles, area tags, floor modifier filter, fewer lights on dark floors)"]
     I --> MC["PlaceMechanics: keys and locked doors, puzzle plates,<br/>room controllers and gates, the shortcut door,<br/>altar rewards, shifting walls, a roaming mini-boss"]
     MC --> TR["PlaceTraps: tripwires and arrow launchers in long corridors"]
-    TR --> J["stop anywhere once Max Placements Per Floor (500)"]
+    TR --> J["stop anywhere once Max Placements Per Floor (700)"]
     J --> K["after all floors: no PlayerSpawn → ctx.Fail"]
 ```
 
 **Order matters.** Portals and the spawn claim their cells first, the lock cells and crossings are reserved, then
-bosses, elites, packs, loot, room fixtures, props and the mechanics. The newer rooms and mechanics are described in
+bosses and elites. Rooms are furnished *before* the packs arrive, so a mob never stands in a table, and each round goes
+through all rooms before the next begins, so no room stays empty because another used up the floor's limit. With
+*Arrange Furniture* off, the older order is used: packs, loot, room fixtures, then all props scattered by their rules. The newer rooms and mechanics are described in
 [15](15-Types-Special-Rooms-Mechanics.md) and [16](16-Towers-Cities-Hives-Chasms.md). Spacing checks
 use three `SpatialHash2D` indexes (occupied, mobs, loot), so later items keep clear of earlier ones.
 
@@ -57,18 +63,17 @@ use three `SpatialHash2D` indexes (occupied, mobs, loot), so later items keep cl
 
 ```mermaid
 flowchart TD
-    A["arrival (or departure) area"] --> B["openings = area cells next to anything outside<br/>(doors, corridors, other areas, shafts)"]
-    B --> C["candidate cells: not blocked, not near a door,<br/>1 ≤ wall distance < 1.6, a solid 4-neighbour (a wall)"]
-    C --> D["score = min distance² to any opening<br/>− 0.15 × distance² to the room centre"]
-    D --> E["portal cell = best score<br/>(the middle of the back wall)"]
-    E --> F["portal pushed 0.25 cells into the wall,<br/>facing into the room"]
+    A["arrival (or departure) area"] --> R{"built room with a wall<br/>long enough for the portal?"}
+    R -- yes --> F["the wall you face when you come in (the focal wall):<br/>its middle, back against it, facing the room"]
+    R -- "no (caves, round rooms)" --> C["the clear place farthest from the ways in,<br/>near the rock but free of it, facing the middle"]
     F --> G{"entrance?"}
+    C --> G
     G -- yes --> H["spawn: free cell nearest to 2.6 cells in front,<br/>wall distance ≥ 1.4"]
     G -- no --> I["exit portal only"]
 ```
 
 The player therefore arrives **in front of the entrance portal, facing into the room**, as far as possible from the
-room's exits. The entrance portal leads back to the world, and the exit portal completes the dungeon or goes deeper.
+room's exits. The step before a portal (1.8 × 1.5 m) stays free of furniture. The entrance portal leads back to the world, and the exit portal completes the dungeon or goes deeper.
 
 ## 4. Encounters — mobs and bosses
 
@@ -177,56 +182,147 @@ networked items.
 
 ## 6. Props
 
+### Built rooms are furnished, caves are scattered
+
+With **Arrange Furniture** on (Population), a built room is furnished the way people would have done it.
+`RoomFrame` works out its straight walls, its ways in and its **focal wall** (the one you look at when you come in);
+each prop entry then gets its place by its *Placement* and *Pattern*:
+
+| What | Where it goes |
+|---|---|
+| Center | the middle of the room, facing the way in; several (dining tables) in a line along the room |
+| Back Wall | the middle of the focal wall (thrones, a hearth, a chapel's statue) |
+| Flanking | in pairs left and right of the centrepiece, or of the middle of the focal wall |
+| Beside Tables | chairs and benches along the tables' sides, facing them |
+| Rows | on both sides of an aisle from the door to the focal wall (pews, sarcophagi, a carpet along it) |
+| Wall Adjacent | by *Pattern*: **Row** (shelves, racks, beds: side by side, backs to the wall), **Spread** (torches, banners, paintings: evenly round the room, the left side mirroring the right), **Scattered** (vines) |
+| Corner | **Heap** (crates, barrels, sacks: one in the corner, the rest beside it, a little askew) or in pairs, the corners beside the focal wall first (statues, braziers, pillars) |
+| Anywhere | here and there, mostly beside a wall or a piece of furniture; square things lie square with the room |
+
+*Pattern* = **Auto** picks what suits the entry's *Placeholder*, so an entry with a prefab of yours needs no setting as
+long as its placeholder says what it is.
+
+**Nothing overlaps and nothing is in the way.** Every prop has a `PropBox`: the room it takes, measured from its
+prefab's meshes when the profile is compiled (built-in stand-ins have fixed ones). Its body says how it counts: *Solid*
+(stands in the way), *Flat* (plates, bones), *Wall* (hangs on a wall), *Hanging* (chandeliers), *Cover* (rugs: others may
+stand on it). A solid thing never touches another, never stands in a doorway or a wall, and is only placed where every
+way into the room stays joined to every other, and chests, levers and altars can still be walked up to. What hangs on
+walls needs a straight piece of wall as wide as it is (a round room may have none: then it is left out). Mobs keep
+*Mob Furniture Clearance* from the furniture.
+
+**In caves** (`PopulationCaves`) things stand on the ground as it really is there, and lean on or hang from the rock as
+it is really drawn: `RockFace` is the one rule for both ([09](09-Meshing-and-Build.md)). Crystals, mushrooms, roots and
+boulders grow a little out of it. Nothing solid - a prop, a chest, a nest - goes where it would close a way: all cells
+round it must stay joined by ways that pass it at half a meter or more. Stalactites and the like keep away from the shafts
+people fall through.
+
+### What ordinary rooms are (`RoomPurposes`)
+
+Rooms without a role get a **purpose** at the end of the Roles stage: an *Area Tag* that the furniture of that kind of
+room asks for. **Purposes** on the profile holds the share of rooms that get one (*Chance*, 0.8) and the weight of each;
+most dungeon types set their own weights.
+
+| Purpose (area tag) | Mostly | Furniture |
+|---|---|---|
+| Storeroom | small rooms, dead ends, off the main path | shelves, stacked crates and barrels, sacks |
+| Guardroom | on the main path | a table with stools, weapon racks, a banner |
+| Quarters | medium rooms | beds in a row, a rug, a small table with a chair, a shelf |
+| Dining | 28 cells and more | long tables with benches, a hearth, a chandelier, barrels |
+| Study | off the main path | bookshelves, a desk with a chair on a rug, candles |
+| Chapel | 25 cells and more, vaulted rooms | pews in rows before a statue, a carpet, candles, banners |
+| Burial | later in the dungeon, catacombs | sarcophagi in rows, urns, candles, cobwebs |
+| Workshop | medium and big rooms | workbenches, a table, shelves, crates |
+| Collapsed | ruins | fallen stones, rubble, bones, cobwebs |
+
+The style of the floor changes the weights too (catacombs: burial rooms; citadels: guardrooms and quarters), and the
+same purpose becomes less likely each time it is used on a floor. An **ambush** room gets an ordinary purpose as well, so
+it looks like any other room, and the rooms above and below a hole in the floor are always *Collapsed*.
+
+### Corridors, niches and stairs
+
+Built corridors have torches on their walls (*Corridor Wall*: one every *Spacing* cells, on alternating sides, clear of
+doors), and some have **niches** (Connections ▸ *Niche Chance*, *Niche Spacing*) with a statue, an urn or candles in them
+(*Niche*). Stairs get the same torches, each at its height above the step it hangs over. What only lies about (bones)
+lies beside the wall, not in the way.
+
+### How entries are used
+
 ```mermaid
 flowchart TD
     A["each prop entry"] --> B{"floor range ok and<br/>Modifiers allow the floor's modifier?"}
     B -- no --> X["skip"]
-    B -- yes --> C{"placement: Corridor, Transition or Chokepoint?"}
+    B -- yes --> C{"placement: Corridor, Corridor Wall,<br/>Transition or Chokepoint?"}
     C -- yes --> D["for each routed connection:<br/>style from kind (Tunnel = Cavern, Breach = Ruins, else Built)<br/>Transition only on Breaches<br/>progress = average of both ends, main-path filter"]
-    C -- no --> E["for each area: template allows it,<br/>roles, area tag, styles, progress, main-path filter<br/>Dead End needs a leaf"]
+    C -- no --> E["for each area: template allows it,<br/>roles, area tag, styles, progress, main-path filter<br/>Dead End needs a leaf; storage (crates, barrels) without a role<br/>or tag keeps out of rooms of state and quiet"]
     D --> U["PlaceUnit(cells)"]
     E --> U
     U --> F{"rand < Chance?"}
     F -- no --> X
-    F -- yes --> G["count = Per Area roll + Per Hundred Cells × cells / 100<br/>(fraction → +1 by chance)<br/>Lights on dark floors × Dark Light Share,<br/>except boss, rest and shrine rooms"]
-    G --> H["FindSpot × count (stops when none fits)"]
+    F -- yes --> G["count = Per Area roll + Per Hundred Cells × cells / 100<br/>(fraction → +1 by chance)<br/>Lights on dark floors × Dark Light Share,<br/>except boss, rest and shrine rooms<br/>× the floor's share when it would pass its limit"]
+    G --> K{"built room and<br/>Arrange Furniture?"}
+    K -- yes --> L["by Placement and Pattern (table above)"]
+    K -- no --> H["FindSpot × count (stops when none fits)"]
 ```
 
-### FindSpot rules (micro)
+### FindSpot rules (micro) — caves, corridors, and all rooms with *Arrange Furniture* off
 
 | Placement | Cell must be | Position / facing |
 |---|---|---|
-| **Anywhere**, **Dead End** | wall distance ≥ 1.4, not near a door | ±0.15 jitter, random yaw |
-| **Wall Adjacent** | wall distance < 1.6, a solid 4-neighbour, not near a door | pushed 0.3 towards the wall, facing away from it |
-| **Corner** | two perpendicular solid neighbours, not near a door | pushed 0.25 into the corner, facing out of it |
-| **Center** | wall distance ≥ 2 (sorted: most central first) | random yaw |
-| **Corridor** | `Corridor` flag, not near a door | random yaw |
+| **Anywhere**, **Dead End** | wall distance ≥ 1.4, not near a door | near its middle, on the ground there, random yaw |
+| **Wall Adjacent** | wall distance < 1.6, a solid 4-neighbour, not near a door | its back at the wall (in caves: at the rock as it is drawn), facing straight out of it |
+| **Corner** | two perpendicular solid neighbours, not near a door | pushed into the corner, facing out of it |
+| **Center** | wall distance ≥ 2 (sorted: most central first) | on the ground there, random yaw |
+| **Corridor** | `Corridor` flag, not a niche, not near a door | along the corridor; what only lies about: beside its wall, random yaw |
 | **Doorway** | next to a door | facing the door |
-| **Chokepoint** | `Chokepoint` flag | random yaw |
-| **Transition** | `Rubble` flag (where caves meet built structure) | random yaw |
-| **Back Wall** | wall distance < 1.6, a solid 4-neighbour, not near a door (most central first) | pushed 0.3 into the wall, facing the room's middle |
+| **Chokepoint** | `Chokepoint` flag | along the passage |
+| **Transition** | `Rubble` flag (where caves meet built structure) | on the ground there, random yaw |
+| **Back Wall** | wall distance < 1.6, a solid 4-neighbour, not near a door (farthest from the ways in first) | its back at the wall, facing out of it |
 | **Off Path** | not main path, not a chokepoint, wall distance ≥ 1.4, not near a door | random yaw (hazards that must never block the way) |
+| **Corridor Wall** | along built corridors, on the wall | every *Spacing* cells, alternating sides, facing across |
+| **Niche** | a corridor's niche | in its middle, facing the corridor; at most one thing per niche |
+| **Rows**, **Beside Tables**, **Flanking** | only in arranged rooms | see the table above |
 
-Every spot must also be ≥ *Spacing* from others of the same entry, ≥ *Away From Mobs* from mobs, ≥ 0.9 from any other
-placement, and not a door, landing or occupied cell.
+Every spot must also be ≥ *Spacing* from others of the same entry, ≥ *Away From Mobs* from mobs, clear of any other
+placement, and not a door, landing or occupied cell. Spikes, lava and other traps that never rest are not placed where
+the way squeezes through one cell (*Time Unavoidable Traps*).
 
 ### Built-in defaults (`DungeonDefaults`)
 
+Anywhere:
+
+| Entry | Kind | Placement | Styles | Per area | Per 100 cells | Spacing | Chance |
+|---|---|---|---|---|---|---|---|
+| Wall Torch | Light | Wall Adjacent (1.9 m up) | Built, Ruins | 1 | 1.8 | 6 | 1 |
+| Glow Crystal | Light | Wall Adjacent | Cavern | 0–1 | 1.4 | 7 | 0.9 |
+| Barrel | Decoration | Corner | Built | 0–2 | 0 | 1.5 | 0.55 |
+| Crate | Decoration | Wall Adjacent | Built, Ruins | 0–2 | 0.3 | 2 | 0.5 |
+| Bones | Decoration | Anywhere | Cavern, Ruins | 0–1 | 0.7 | 4 | 0.6 |
+| Mushrooms | Decoration | Wall Adjacent | Cavern | 0–2 | 1.2 | 3 | 0.7 |
+| Rubble | Decoration | Transition | all | 1–3 | 0 | 1.2 | 1 |
+| Spike Trap | Hazard | Corridor (progress 0.15–1) | Built, Ruins | 1 | 0 | 6 | 0.2 |
+| Corridor Darts | Hazard | Corridor (progress 0.3–1) | Built, Ruins | 1 | 0 | 8 | 0.12 |
+| Old Runestones | Light | Wall Adjacent | Cavern, Ruins | 0 | 0.5 | 8 | 0.35 |
+| Hall Chandelier | Light | Center | Built | 0 | 1.1 | 5 | 0.75 |
+| Wall Banners | Decoration | Wall Adjacent | Built | 0–2 | 1 | 3 | 0.35 |
+| Corridor Bones | Decoration | Corridor | Built, Ruins | 1 | 0 | 8 | 0.2 |
+| Swinging Log | Hazard | Corridor (progress 0.25–1) | all | 1 | 0 | 10 | 0.1 |
+| Stalactites | Decoration | Anywhere | Cavern | 0–3 | 1 | 3 | 0.5 |
+| Stalagmites | Decoration | Off Path | Cavern | 0–2 | 1.2 | 2.5 | 0.75 |
+| Boulders | Decoration | Wall Adjacent | Cavern | 0–2 | 1.4 | 2.5 | 0.85 |
+| Corridor Torches | Light | Corridor Wall (1.9 m up) | Built, Ruins | 1 | 0 | 8 | 0.85 |
+| Niche Statues | Decoration | Niche | all | 1 | 0 | 0 | 0.7 |
+| Niche Urns | Decoration | Niche | all | 1 | 0 | 0 | 0.6 |
+| Niche Candles | Light | Niche | all | 1 | 0 | 0 | 0.5 |
+
+Special rooms (by role):
+
 | Entry | Kind | Placement | Styles | Per area | Per 100 cells | Spacing | Chance | Roles |
 |---|---|---|---|---|---|---|---|---|
-| Wall Torch | Light | Wall Adjacent (1.9 m up) | Built, Ruins | 1 | 1.8 | 6 | 1 | — |
-| Glow Crystal | Light | Wall Adjacent | Cavern | 0–1 | 1.4 | 7 | 0.9 | — |
-| Brazier | Light | Corner | all | 2–4 | 0 | 4 | 1 | Arena, Boss, Entrance |
-| Barrel | Decoration | Corner | Built | 0–2 | 0 | 1.5 | 0.55 | — |
-| Crate | Decoration | Wall Adjacent | Built, Ruins | 0–2 | 0.3 | 2 | 0.5 | — |
-| Bones | Decoration | Anywhere | Cavern, Ruins | 0–1 | 0.7 | 4 | 0.6 | — |
-| Mushrooms | Decoration | Wall Adjacent | Cavern | 0–2 | 1.2 | 3 | 0.7 | — |
-| Rubble | Decoration | Transition | all | 1–3 | 0 | 1.2 | 1 | — |
+| Brazier | Light | Corner | all | 2–4 | 0 | 4 | 1 | Arena, Boss, Entrance, Mini Boss, Throne |
 | Altar | Point Of Interest | Center | all | 1 | 0 | 2 | 1 | Shrine |
 | Fountain | Point Of Interest | Center | all | 1 | 0 | 2 | 1 | Rest |
 | Bookshelf | Interactable | Wall Adjacent | Built | 1–3 | 0 | 2 | 0.8 | Secret, Treasure, Shrine |
-| Spike Trap | Hazard | Corridor (progress 0.15–1) | Built, Ruins | 1 | 0 | 6 | 0.2 | — |
-| Pillar | Decoration | Corner | Built | 4 | 0 | 2 | 0.35 | Arena, Boss |
+| Pillar | Decoration | Corner | Built | 4 | 0 | 2 | 0.6 | Arena, Boss |
 | Library Shelves | Decoration | Wall Adjacent | Built, Ruins | 3–5 | 3 | 1.6 | 1 | Library |
 | Reading Table | Decoration | Center | all | 1–2 | 0 | 3 | 1 | Library, Laboratory, Prison |
 | Candles | Light | Anywhere | all | 2–3 | 0.5 | 2.5 | 1 | Library, Crypt, Shrine |
@@ -243,14 +339,13 @@ placement, and not a door, landing or occupied cell.
 | Garden Mushrooms | Decoration | Anywhere | all | 2–4 | 1 | 2 | 1 | Garden |
 | Healing Herbs | Interactable | Anywhere | all | 1–2 | 0 | 3 | 1 | Garden |
 | Throne | Point Of Interest | Back Wall | all | 1 | 0 | 4 | 1 | Throne |
-| Banners | Decoration | Wall Adjacent | Built, Ruins | 2–4 | 0 | 2.5 | 1 | Throne, Boss, Armory |
+| Banners | Decoration | Wall Adjacent | Built, Ruins | 2–4 | 0 | 2.5 | 1 | Throne, Boss, Mini Boss, Armory |
 | Statue | Decoration | Corner | all | 2–4 | 0 | 3 | 1 | Throne, Shrine, Puzzle, Vault |
 | Treasure Pedestal | Decoration | Center | all | 1–2 | 0 | 2.5 | 1 | Vault |
 | Spike Floor | Hazard | Anywhere | all | 2 | 7 | 1.6 | 1 | Trap Room |
 | Fire Jet | Hazard | Anywhere | all | 1 | 5 | 2.2 | 1 | Trap Room |
 | Blade Pendulum | Hazard | Center | all | 1–2 | 0 | 4 | 1 | Trap Room |
 | Dart Wall | Hazard | Wall Adjacent | all | 1–3 | 0 | 3 | 1 | Trap Room |
-| Corridor Darts | Hazard | Corridor (progress 0.3–1) | Built, Ruins | 1 | 0 | 8 | 0.12 | — |
 | Egg Sacs | Decoration | Anywhere | all | 2–4 | 1 | 2 | 1 | Nest |
 | Gnawed Bones | Decoration | Anywhere | all | 1–3 | 0 | 2 | 1 | Nest, Gas Chamber |
 | Blood Altar | Interactable | Back Wall | all | 1 | 0 | 4 | 1 | Gambling |
@@ -268,7 +363,7 @@ placement, and not a door, landing or occupied cell.
 | Barracks Rack | Decoration | Wall Adjacent | all | 1–2 | 0 | 2 | 1 | Barracks |
 | Spectators | Decoration | Wall Adjacent | all | 3–6 | 2 | 3.4 | 1 | Colosseum |
 | Arena Braziers | Light | Corner | all | 2–4 | 0 | 3 | 1 | Colosseum |
-| Arena Banners | Decoration | Wall Adjacent | all | 2–4 | 0 | 3 | 1 | Colosseum |
+| Arena Banners | Decoration | Wall Adjacent | all | 2–4 | 0 | 3 | 1 | Colosseum, Arena |
 | Planters | Decoration | Wall Adjacent | all | 2–4 | 2 | 2.2 | 1 | Greenhouse |
 | Rare Herbs | Interactable | Anywhere | all | 1–2 | 0 | 3 | 1 | Greenhouse |
 | Poisonous Plants | Hazard | Anywhere | all | 2–4 | 2 | 2 | 1 | Greenhouse |
@@ -280,10 +375,84 @@ placement, and not a door, landing or occupied cell.
 | Chart Shelves | Decoration | Wall Adjacent | all | 1–2 | 0 | 2 | 1 | Map Room |
 | Map Room Candles | Light | Corner | all | 1–2 | 0 | 2 | 1 | Map Room |
 | Gas Vents | Decoration | Anywhere | all | 2–4 | 2 | 2.5 | 1 | Gas Chamber |
-| Swinging Log | Hazard | Corridor (progress 0.25–1) | all | 1 | 0 | 10 | 0.1 | — |
-| Stalactites | Decoration | Anywhere | Cavern | 0–3 | 1 | 3 | 0.5 | — |
+| Reading Chairs | Decoration | Beside Tables | all | 2–4 | 0 | 0 | 1 | Library, Prison |
+| Library Rug | Decoration | Center | Built | 1 | 0 | 3 | 0.9 | Library, Map Room, Gallery |
+| Throne Carpet | Decoration | Rows | Built, Ruins | 6–8 | 0 | 0 | 1 | Throne |
+| Crypt Urns | Decoration | Corner | all | 2–4 | 0 | 0.6 | 0.9 | Crypt |
+| Treasure Gold | Decoration | Corner | all | 1–3 | 0 | 1.5 | 0.9 | Treasure, Vault |
+| Kitchen Shelves | Decoration | Wall Adjacent | all | 1–2 | 0 | 1.7 | 1 | Kitchen |
+| Flour Sacks | Decoration | Corner | all | 1–3 | 0 | 0.8 | 0.8 | Kitchen |
+| Barracks Table | Decoration | Center | all | 1 | 0.8 | 3 | 0.9 | Barracks |
+| Barracks Stools | Decoration | Beside Tables | all | 2–4 | 1.5 | 0 | 1 | Barracks |
+| Resting Benches | Decoration | Wall Adjacent | all | 2 | 1.5 | 3 | 1 | Rest |
+| Resting Plants | Decoration | Corner | Built | 2–4 | 0 | 3 | 0.8 | Rest |
+| Portal Braziers | Light | Flanking | all | 2 | 0 | 0 | 0.95 | Exit |
+| Boss Statues | Decoration | Wall Adjacent | Built, Ruins | 2–4 | 1 | 4 | 0.85 | Boss |
+| Boss Rubble | Decoration | Wall Adjacent | all | 0–2 | 1 | 4 | 0.6 | Boss |
+| Summoning Circle | Light | Center | all | 1 | 0 | 4 | 0.7 | Boss, Mini Boss |
+| Battle Remains | Decoration | Anywhere | all | 1–3 | 1.2 | 3 | 0.9 | Boss, Mini Boss, Arena, Colosseum |
+| Guardian Statues | Decoration | Wall Adjacent | Built, Ruins | 2–3 | 1 | 3 | 0.9 | Mini Boss |
+| Arena Weapons | Decoration | Wall Adjacent | all | 1–3 | 1 | 3 | 0.9 | Arena, Colosseum |
+| Arena Crates | Decoration | Corner | all | 1–3 | 1 | 0.9 | 0.7 | Arena |
+| Landing Statues | Decoration | Corner | Built, Ruins | 0–2 | 1.5 | 3 | 0.75 | Entrance, Exit, Stairs Up, Stairs Down |
+| Landing Benches | Decoration | Wall Adjacent | Built, Ruins | 0–1 | 1.5 | 3 | 0.7 | Entrance, Exit, Stairs Up, Stairs Down |
+| Landing Urns | Decoration | Corner | Built, Ruins | 1–3 | 0 | 0.6 | 0.7 | Entrance, Exit, Stairs Up, Stairs Down |
+| Landing Banners | Decoration | Wall Adjacent | Built | 1–2 | 1.5 | 2.5 | 0.75 | Entrance, Exit, Stairs Up, Stairs Down |
+| Portal Runestones | Light | Wall Adjacent | all | 2–3 | 1 | 3 | 0.9 | Entrance, Exit |
+| Obelisks | Light | Corner | all | 2–4 | 0 | 3 | 0.6 | Mini Boss, Exit |
+| Runestones | Light | Corner | all | 1–2 | 0.5 | 3 | 0.7 | Shrine, Puzzle |
+| Floating Books | Light | Wall Adjacent | all | 1 | 0.8 | 3 | 0.7 | Library, Laboratory, Secret |
+| Arcane Orbs | Light | Corner | all | 1–2 | 0 | 3 | 0.8 | Laboratory, Map Room |
+| Ritual Circle | Light | Center | all | 1 | 0 | 4 | 0.9 | Gambling |
 
-Floor style props (*Area Tag* set, so only in areas the newer layouts tag):
+Ordinary rooms (by purpose, see above):
+
+| Entry | Kind | Placement | Per area | Per 100 cells | Spacing | Chance | Area tag |
+|---|---|---|---|---|---|---|---|
+| Storage Shelves | Decoration | Wall Adjacent | 1–3 | 3 | 1.7 | 1 | Storeroom |
+| Stacked Crates | Decoration | Corner | 2–4 | 3 | 0.9 | 0.9 | Storeroom |
+| Stored Barrels | Decoration | Corner | 1–4 | 2 | 0.8 | 0.85 | Storeroom |
+| Grain Sacks | Decoration | Corner | 1–3 | 0 | 0.8 | 0.7 | Storeroom |
+| Guard Table | Decoration | Center | 1 | 1.2 | 3 | 1 | Guardroom |
+| Guard Stools | Decoration | Beside Tables | 2–4 | 3 | 0 | 1 | Guardroom |
+| Guard Weapons | Decoration | Wall Adjacent | 1–2 | 1.5 | 2 | 1 | Guardroom |
+| Guard Banner | Decoration | Back Wall | 1 | 0 | 2 | 0.7 | Guardroom |
+| Guard Supplies | Decoration | Corner | 1–2 | 2 | 0.9 | 0.6 | Guardroom |
+| Beds | Decoration | Wall Adjacent | 1–3 | 3 | 1.4 | 1 | Quarters |
+| Bedroom Rug | Decoration | Center | 1 | 0 | 3 | 0.8 | Quarters |
+| Bedroom Table | Decoration | Wall Adjacent | 1 | 0 | 3 | 0.6 | Quarters |
+| Bedroom Chair | Decoration | Beside Tables | 1 | 0 | 0 | 1 | Quarters |
+| Bedroom Shelf | Decoration | Wall Adjacent | 1 | 0 | 2 | 0.6 | Quarters |
+| Dining Tables | Decoration | Center | 1 | 1.5 | 3.5 | 1 | Dining |
+| Dining Benches | Decoration | Beside Tables | 2 | 3 | 0 | 1 | Dining |
+| Hearth | Light | Back Wall | 1 | 0 | 4 | 0.85 | Dining |
+| Dining Chandelier | Light | Center | 1 | 0 | 4 | 0.8 | Dining |
+| Dining Barrels | Decoration | Corner | 1–3 | 0 | 0.8 | 0.8 | Dining |
+| Study Shelves | Decoration | Wall Adjacent | 2–3 | 2 | 1.6 | 1 | Study |
+| Study Rug | Decoration | Center | 1 | 0 | 3 | 0.9 | Study |
+| Desk | Decoration | Center | 1 | 0 | 3 | 1 | Study |
+| Desk Chair | Decoration | Beside Tables | 1 | 0 | 0 | 1 | Study |
+| Study Candles | Light | Anywhere | 1–2 | 0 | 2.5 | 1 | Study |
+| Chapel Statue | Decoration | Back Wall | 1 | 0 | 3 | 1 | Chapel |
+| Chapel Carpet | Decoration | Rows | 4–7 | 0 | 0 | 0.8 | Chapel |
+| Pews | Decoration | Rows | 4 | 6 | 0 | 1 | Chapel |
+| Chapel Candles | Light | Flanking | 2 | 0 | 0 | 1 | Chapel |
+| Chapel Banners | Decoration | Wall Adjacent | 2 | 2 | 2.5 | 0.75 | Chapel |
+| Tombs | Decoration | Rows | 2 | 4 | 0 | 1 | Burial |
+| Burial Urns | Decoration | Corner | 2–3 | 0 | 0.6 | 0.9 | Burial |
+| Burial Candles | Light | Anywhere | 1–2 | 1 | 2.5 | 1 | Burial |
+| Burial Cobwebs | Decoration | Corner (2.2 m up) | 1–2 | 0 | 2 | 0.8 | Burial |
+| Workbenches | Decoration | Wall Adjacent | 1–2 | 1.5 | 2.2 | 1 | Workshop |
+| Workshop Table | Decoration | Center | 1 | 0 | 3 | 0.7 | Workshop |
+| Workshop Shelves | Decoration | Wall Adjacent | 1–2 | 1 | 1.7 | 1 | Workshop |
+| Workshop Crates | Decoration | Corner | 1–3 | 0 | 0.9 | 0.9 | Workshop |
+| Fallen Stones | Decoration | Anywhere | 1–3 | 3 | 2.2 | 1 | Collapsed |
+| Collapsed Rubble | Decoration | Wall Adjacent | 1–3 | 2 | 1.8 | 1 | Collapsed |
+| Old Bones | Decoration | Anywhere | 0–2 | 0 | 2 | 0.8 | Collapsed |
+| Old Cobwebs | Decoration | Corner (2.2 m up) | 1–3 | 0 | 2 | 0.9 | Collapsed |
+
+Floor style props (*Area Tag* set, so only in areas those layouts tag; *Gallery* and *Niche* are the galleries and burial
+niches of catacombs):
 
 | Entry | Kind | Placement | Per area | Per 100 cells | Spacing | Chance | Area tag |
 |---|---|---|---|---|---|---|---|
@@ -302,6 +471,14 @@ Floor style props (*Area Tag* set, so only in areas the newer layouts tag):
 | Brood Fungus | Light | Wall Adjacent | 1–3 | 1 | 3 | 1 | Brood |
 | Star Motes | Light | Anywhere | 1–3 | 1 | 4 | 1 | Platform |
 | Island Crystals | Light | Wall Adjacent | 0–2 | 1 | 4 | 0.6 | Island |
+| Gallery Burial Shelves | Decoration | Wall Adjacent | 1–2 | 7 | 2.6 | 1 | Gallery |
+| Gallery Urns | Decoration | Wall Adjacent | 0–1 | 1.5 | 3 | 0.6 | Gallery |
+| Gallery Bones | Decoration | Anywhere | 0–1 | 2 | 4 | 0.7 | Gallery |
+| Gallery Cobwebs | Decoration | Corner (2.2 m up) | 1–3 | 0 | 2 | 0.7 | Gallery |
+| Niche Burial Shelves | Decoration | Wall Adjacent | 1–2 | 4 | 2.6 | 0.9 | Niche |
+| Niche Burial Urns | Decoration | Corner | 1–3 | 0 | 0.6 | 0.7 | Niche |
+| Niche Burial Candles | Light | Anywhere | 1 | 0 | 2.5 | 0.7 | Niche |
+| Niche Cobwebs | Decoration | Corner (2.2 m up) | 1–2 | 0 | 2 | 0.7 | Niche |
 
 Floor modifier props (*Modifiers* set, so only on those floors):
 
@@ -315,11 +492,14 @@ Floor modifier props (*Modifiers* set, so only on those floors):
 | Dark Cobwebs | Decoration | Corner (2.2 m up) | all | 0–2 | 0 | 2 | 0.6 | Darkness |
 | Giant Roots | Decoration | Off Path | all | 0–1 | 0.8 | 6 | 0.7 | Overgrown |
 
-**Fill Missing Role Props** (on by default): when a profile has its own prop table, every special room (Library,
-Armory, Prison, Crypt, Laboratory, Garden, Throne, Trap Room, Vault, Shrine, Rest, Nest, Gambling, Kitchen, Gallery,
-Barracks, Colosseum, Greenhouse, Wine Cellar, Map Room, Gas Chamber), every floor style tag (Street, Plaza, Ruin, Den,
-Hive, Brood, Platform, Island), the swinging logs and every floor modifier that the table has no entry for gets the
-built-in entries above, so new rooms are never empty with an older table.
+**Fill Missing Role Props** (on by default): when a profile has its own prop table, whatever that table has no entry for
+gets the built-in entries above, so rooms are never empty with an older table: every special room (Library, Armory,
+Prison, Crypt, Laboratory, Garden, Throne, Trap Room, Vault, Shrine, Rest, Nest, Gambling, Kitchen, Gallery, Barracks,
+Colosseum, Greenhouse, Wine Cellar, Map Room, Gas Chamber), the boss, mini-boss and arena rooms, the entrance, exit and
+stairs, every purpose of ordinary rooms, every floor style tag (Street, Plaza, Ruin, Den, Hive, Brood, Platform, Island,
+Gallery, Niche), corridor lights (with the table's own torch prefab), things for niches, the swinging logs and every floor
+modifier. What it adds has no prefab, so it shows the built-in stand-ins: **Add Missing Built-in Props** on the table
+writes the entries into it, where you can give them prefabs.
 
 Default loot: Chest (weight 1, tier 0, wall), Ornate Chest (0.5, tier 1, progress ≥ 0.4), Urn (0.7, tier 0, corner,
 built/ruins). They drop from the Item Drop Manager's Chest / Breakable tables until you give them tables of their own.
@@ -348,7 +528,7 @@ tier 1), Placeholder Boss (boss, cost 10, tier 2).
 |---|---|
 | **Encounter** (`DungeonEncounterTable`) | Name, Prefab (NavMeshAgent of the profile's agent type), Placeholder, Boss, Weight, Cost, Pack Size, Pack Radius, Min/Max Floor, Progress, Styles, Roles (empty = any area except Entrance, Rest and landings), Clearance, Tier. The inspector's **Import** copies the world's `SpawnableMob` list (prefab, weight, rarity, pack behaviour; biome and height preferences don't apply underground). |
 | **Loot** (`DungeonLootTable`) | Name, Prefab, Placeholder, Add Mechanics, **Drop Table**, **Roles**, Weight, Tier, Progress, Styles, Placement, Min/Max Floor |
-| **Prop** (`DungeonPropTable`) | Name, Kind, Prefab, Placeholder, Add Mechanics, **Trap** (overrides), **Drop Table** (breakables), Placement, Roles, Area Tag, Styles, Modifiers, Main Path (Any / Only / Off), Chance, Per Area, Per Hundred Cells, Spacing, Away From Mobs, Progress, Min/Max Floor, Height Offset, Scale, Light Colour/Range (primitives) |
+| **Prop** (`DungeonPropTable`) | Name, Kind, Prefab, **Variants** (more versions of it; each placed one gets one of them, the same on the server and all clients), Placeholder, **Pattern** (how several are arranged), Add Mechanics, **Trap** (overrides), **Drop Table** (breakables), Placement, Roles, Area Tag, Styles, Modifiers, Main Path (Any / Only / Off), Chance, Per Area, Per Hundred Cells, Spacing, Away From Mobs, Progress, Min/Max Floor, Height Offset, Scale, Light Colour/Range (primitives) |
 
 Profile › Population also has *Default Loot*, *Default Props* and *Placeholder Mobs* (use the built-ins when a table
 is missing or a mob has no prefab).
@@ -368,8 +548,10 @@ small mobs.
 ## 9. Performance
 
 Linear in cells × entries per floor, with spatial hashes for the spacing tests. Floors run in parallel.
-*Max Placements Per Floor* (500) caps the worst case, which matters for the build step as each placement becomes a
-GameObject.
+*Max Placements Per Floor* (700) caps the worst case, which matters for the build step as each placement becomes a
+GameObject. A floor whose rooms would hold more gets a little less of everything (first fewer crates and bones, then
+fewer shelves) instead of empty rooms at the end of the list; mobs, chests, keys and traps keep a quarter of the limit
+for themselves.
 
 ## 10. Debugging
 
@@ -386,3 +568,8 @@ Dungeon Preview: **Placements** toggle (dots per placement), hover to read an ar
 | A special room is empty | own prop table without entries for it and *Fill Missing Role Props* off | turn it on, or **Add Missing Built-in Props** on the table |
 | Boss/puzzle loot not visible | it is dormant until the room's event completes | kill the boss / solve the puzzle |
 | Torches too dense | Per Hundred Cells high, Spacing low | lower density / raise spacing |
+| My prefab stands half in the wall or away from it | its pivot is not at the middle of its base, or its front is not +Z | fix the pivot (the prefab is measured with its own size, so it then fits by itself) |
+| My shelves stand alone instead of in a row | *Pattern* is Auto and the *Placeholder* is something else | set the Placeholder to what it is (Bookshelf), or Pattern to Row |
+| Fewer props than the entries ask for | no free place that keeps the ways through the room open, or the floor is near its limit | bigger rooms; raise Max Placements Per Floor |
+| Ordinary rooms look plain | Purposes ▸ Chance low, or a prop table without entries for them and *Fill Missing Role Props* off | raise it / turn it on |
+| I want the old random scatter back | — | Population ▸ Arrange Furniture off, Purposes ▸ Chance 0 |

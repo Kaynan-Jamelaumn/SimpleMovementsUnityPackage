@@ -18,6 +18,8 @@ namespace ProceduralDungeon
     /// Vertex heights are shared across squares (edge midpoints average the cells on both sides), so floors and
     /// ceilings are continuous: slopes in caves and ramps in corridors need no extra geometry. Stair wells, drop shafts
     /// and prefab rooms are left empty for their own builders.
+    /// <para>Where built spaces of different height meet - a hall and the passage into it, a doorway, a niche - the ceiling
+    /// steps down with a wall above the opening (<see cref="TileGrid.CeilingStep"/>).</para>
     /// <para>Chasms (islands, the void): no floor, cliffs from each island's edge down to the chasm's dark bottom (its
     /// own mesh, which catches fallers), rock walls from the bottom up to the ceiling, thin slabs for bridges.</para>
     /// <para>Roofed cells (undercity buildings) are built in two layers: below, the rooms and walls; above, the roof and
@@ -43,13 +45,14 @@ namespace ProceduralDungeon
             public float WallRoughness = 0.3f;
             /// <summary>Cave wall bulge (meters).</summary>
             public float WallBulge = 0.3f;
-            public int Seed;
             public float DoorHeight = 2.6f;
             /// <summary>Flooded floors: water height above the floor's base; NaN = no water.</summary>
             public float WaterLevel = float.NaN;
+            /// <summary>The theme's architecture: where it has a pillar or a door frame, only what collides is generated (see <see cref="WallDetails"/>).</summary>
+            public WallKitInfo Walls;
         }
 
-        private const float Skirt = 0.25f;
+        private const float Skirt = RockFace.Skirt;
         /// <summary>Thickness of a bridge's slab over a chasm (meters).</summary>
         private const float BridgeThickness = 0.35f;
 
@@ -71,7 +74,11 @@ namespace ProceduralDungeon
             public TileGrid G;
             public Options O;
             public float Cs;
+            /// <summary>Where the walls of caves stand.</summary>
+            public RockFace Rock;
             public Dictionary<Vector2Int, MeshBuffers> Chunks;
+            /// <summary>Door frames, per chunk (built separately: they collide but don't narrow the NavMesh).</summary>
+            public Dictionary<Vector2Int, MeshBuffers> Frames;
             /// <summary>The chasm's bottom (built separately: its collider stays out of the NavMesh).</summary>
             public MeshBuffers Void;
 
@@ -81,6 +88,9 @@ namespace ProceduralDungeon
             public readonly Sample[] Samples = new Sample[4];
             public readonly bool[] Skip = new bool[4], SkipCeiling = new bool[4];
             public readonly float[] EdgeFloor = new float[4], EdgeCeiling = new float[4], EdgeBottom = new float[4];
+            /// <summary>Per corner of a square: the ceiling jumps between it and the next one; the ceiling at the square's centre on its side.</summary>
+            public readonly bool[] Step = new bool[4];
+            public readonly float[] CornerCeiling = new float[4];
             public readonly Vector3[] FloorCorners = new Vector3[4], CeilingCorners = new Vector3[4];
             public readonly bool[] RoofOpen = new bool[4], RoofRoofed = new bool[4], RoofSky = new bool[4], RoofHole = new bool[4];
             public readonly bool[] RoofInterior = new bool[4], RoofStreet = new bool[4];
@@ -99,7 +109,9 @@ namespace ProceduralDungeon
                 G = floor.Grid,
                 O = options,
                 Cs = options.CellSize,
+                Rock = new RockFace(floor.Grid, floor.Index, options.WallRoughness, options.WallBulge, options.CellSize),
                 Chunks = new Dictionary<Vector2Int, MeshBuffers>(),
+                Frames = new Dictionary<Vector2Int, MeshBuffers>(),
             };
             TileGrid g = ctx.G;
             ctx.Void = new MeshBuffers { TextureScale = options.TextureScale };
@@ -109,6 +121,8 @@ namespace ProceduralDungeon
 
             if (options.DoorFrames)
                 BuildDoorFrames(ctx);
+            if (HasPillarModel(ctx))
+                BuildPillarCells(ctx);
 
             var data = new FloorMeshData { Floor = floor.Index };
             if (!float.IsNaN(options.WaterLevel))
@@ -118,17 +132,29 @@ namespace ProceduralDungeon
                 ctx.Void.FinishNormals();
                 data.Void = ctx.Void;
             }
-            var keys = new List<Vector2Int>(ctx.Chunks.Keys);
+            Finish(ctx, ctx.Chunks, data.Chunks);
+            Finish(ctx, ctx.Frames, data.Frames);
+            return data;
+        }
+
+        /// <summary>The chunks that hold something, in a fixed order; rock goes on smoothly from one to the next.</summary>
+        private static void Finish(Ctx c, Dictionary<Vector2Int, MeshBuffers> chunks, List<MeshBuffers> into)
+        {
+            var keys = new List<Vector2Int>(chunks.Keys);
             keys.Sort((a, b) => a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));
             foreach (Vector2Int k in keys)
+                if (!chunks[k].IsEmpty)
+                    into.Add(chunks[k]);
+            // Chunks meet on lines through the centres of cells (see ChunkFor).
+            float size = Mathf.Max(4, c.O.ChunkCells) * c.Cs, half = 0.5f * c.Cs;
+            bool OnALine(float at)
             {
-                MeshBuffers m = ctx.Chunks[k];
-                if (m.IsEmpty)
-                    continue;
-                m.FinishNormals();
-                data.Chunks.Add(m);
+                float q = (at + half) / size;
+                return Mathf.Abs(q - Mathf.Round(q)) * size < 0.01f;
             }
-            return data;
+            MeshBuffers.JoinNormals(into, v => OnALine(v.x) || OnALine(v.z));
+            foreach (MeshBuffers m in into)
+                m.FinishNormals();
         }
 
         // ------------------------------------------------------------------ samples
@@ -167,25 +193,7 @@ namespace ProceduralDungeon
         }
 
         /// <summary>A square is natural when every open corner is a cave cell and nothing in it is a hole or roofless.</summary>
-        private static bool SquareOrganic(Ctx c, int sx, int sy)
-        {
-            bool anyOpen = false;
-            for (int k = 0; k < 4; k++)
-            {
-                int x = sx + (k == 1 || k == 2 ? 1 : 0), y = sy + (k >= 2 ? 1 : 0);
-                Sample s = Classify(c, x, y);
-                if (s == Sample.Hole || s == Sample.Pit || s == Sample.Chasm || Flag(c, x, y, CellFlags.Roofed))
-                    return false;
-                if (s == Sample.Open)
-                {
-                    anyOpen = true;
-                    int i = x + y * c.G.Width;
-                    if (!c.G.Has(i, CellFlags.Organic) || c.G.Has(i, CellFlags.NoCeiling) || c.G.Type[i] == CellType.Door)
-                        return false;
-                }
-            }
-            return anyOpen;
-        }
+        private static bool SquareOrganic(Ctx c, int sx, int sy) => c.Rock.Natural(sx, sy);
 
         private static Vector3 CornerPos(Ctx c, int x, int y, float height) => new Vector3((x + 0.5f) * c.Cs, height, (y + 0.5f) * c.Cs);
 
@@ -196,19 +204,18 @@ namespace ProceduralDungeon
 
         private static float CeilH(Ctx c, int x, int y) => c.G.CeilingHeight[x + y * c.G.Width];
 
-        /// <summary>Hash noise in [0,1) for a lattice point (stable across chunks and threads).</summary>
-        private static float Hash01(int seed, int a, int b, int stream) => PlacementRandom.Value(seed, 0x6D657368, a, b, stream);
-
         // ------------------------------------------------------------------ squares
 
-        private static MeshBuffers ChunkFor(Ctx c, int sx, int sy)
+        private static MeshBuffers ChunkFor(Ctx c, int sx, int sy) => ChunkFor(c, c.Chunks, sx, sy);
+
+        private static MeshBuffers ChunkFor(Ctx c, Dictionary<Vector2Int, MeshBuffers> chunks, int sx, int sy)
         {
             int cs = Mathf.Max(4, c.O.ChunkCells);
             var key = new Vector2Int(Mathf.FloorToInt((sx + 1) / (float)cs), Mathf.FloorToInt((sy + 1) / (float)cs));
-            if (!c.Chunks.TryGetValue(key, out MeshBuffers m))
+            if (!chunks.TryGetValue(key, out MeshBuffers m))
             {
                 m = new MeshBuffers { Chunk = key, TextureScale = c.O.TextureScale };
-                c.Chunks[key] = m;
+                chunks[key] = m;
             }
             return m;
         }
@@ -268,6 +275,10 @@ namespace ProceduralDungeon
         /// <summary>Samples that contribute to a vertex height: open cells, and pits and chasms for ceilings.</summary>
         private static bool Counts(Sample s, bool ceiling) => s == Sample.Open || (ceiling && (s == Sample.Pit || s == Sample.Chasm));
 
+        /// <summary>The ceiling jumps between two corners of a square (see <see cref="TileGrid.CeilingStep"/>).</summary>
+        private static bool Steps(Ctx c, int[] cx, int[] cy, int a, int b) =>
+            c.G.InBounds(cx[a], cy[a]) && c.G.InBounds(cx[b], cy[b]) && c.G.CeilingStep(c.G.Index(cx[a], cy[a]), c.G.Index(cx[b], cy[b]));
+
         /// <summary>A corner with the chasm's bottom below it: open chasm, or a bridge over it.</summary>
         private static bool OverChasm(Ctx c, int[] cx, int[] cy, Sample[] s, int k) =>
             s[k] == Sample.Chasm || (s[k] == Sample.Open && Flag(c, cx[k], cy[k], CellFlags.Chasm));
@@ -320,9 +331,39 @@ namespace ProceduralDungeon
                 eC[k] = EdgeHeight(c, cx, cy, s, k, (k + 1) & 3, true);
             }
 
+            // Where built spaces of different height meet, each side keeps its own ceiling up to the edge.
+            bool[] step = c.Step;
+            float[] cC = c.CornerCeiling;
+            bool steps = false;
+            for (int k = 0; k < 4; k++)
+            {
+                step[k] = Steps(c, cx, cy, k, (k + 1) & 3);
+                steps |= step[k];
+                cC[k] = mC;
+            }
+            bool across02 = Steps(c, cx, cy, 0, 2), across13 = Steps(c, cx, cy, 1, 3);
+            steps |= across02 || across13;
+            if (steps)
+                for (int k = 0; k < 4; k++)
+                {
+                    if (!Counts(s[k], true))
+                        continue;
+                    float sum = CeilH(c, cx[k], cy[k]);
+                    int count = 1;
+                    for (int o = 1; o < 4; o++)
+                    {
+                        int j = (k + o) & 3;
+                        if (!Counts(s[j], true) || (o == 1 ? step[k] : o == 3 ? step[j] : (k & 1) == 0 ? across02 : across13))
+                            continue;
+                        sum += CeilH(c, cx[j], cy[j]);
+                        count++;
+                    }
+                    cC[k] = sum / count;
+                }
+
             // Whole square open and alike: one quad per surface.
             bool allOpen = s[0] == Sample.Open && s[1] == Sample.Open && s[2] == Sample.Open && s[3] == Sample.Open;
-            bool sameStyle = allOpen && !skip[0] && !skip[1] && !skip[2] && !skip[3] &&
+            bool sameStyle = allOpen && !steps && !skip[0] && !skip[1] && !skip[2] && !skip[3] &&
                              !skipCeiling[0] && !skipCeiling[1] && !skipCeiling[2] && !skipCeiling[3];
             bool organic0 = Organic(c, cx[0], cy[0]);
             bool outdoor0 = Flag(c, cx[0], cy[0], CellFlags.Outdoor);
@@ -348,7 +389,10 @@ namespace ProceduralDungeon
                 m.Quad(f[0], f[1], f[2], f[3], fs, organic0, Vector3.up);
                 if (c.O.Ceilings && !anyNoCeiling)
                 {
-                    m.Quad(cl[0], cl[1], cl[2], cl[3], ce, organic0, Vector3.down);
+                    if (GridSurface.FoldsAcross(cl[0].y, cl[1].y, cl[2].y, cl[3].y))
+                        m.Quad(cl[1], cl[2], cl[3], cl[0], ce, organic0, Vector3.down);
+                    else
+                        m.Quad(cl[0], cl[1], cl[2], cl[3], ce, organic0, Vector3.down);
                     return;
                 }
             }
@@ -393,10 +437,11 @@ namespace ProceduralDungeon
 
                 if (c.O.Ceilings && !skipCeiling[k] && !c.G.Has(cx[k] + cy[k] * c.G.Width, CellFlags.NoCeiling))
                 {
-                    var ca = new Vector3(a.x, CeilH(c, cx[k], cy[k]), a.y);
-                    var cb = new Vector3(b.x, eC[k], b.y);
-                    var cmm = new Vector3(M.x, mC, M.y);
-                    var cd = new Vector3(d.x, eC[prev], d.y);
+                    float own = CeilH(c, cx[k], cy[k]);
+                    var ca = new Vector3(a.x, own, a.y);
+                    var cb = new Vector3(b.x, step[k] ? own : eC[k], b.y);
+                    var cmm = new Vector3(M.x, cC[k], M.y);
+                    var cd = new Vector3(d.x, step[prev] ? own : eC[prev], d.y);
                     m.Quad(ca, cb, cmm, cd, organic || outdoor ? DungeonSurface.CaveCeiling : DungeonSurface.BuiltCeiling, organic, Vector3.down);
                 }
             }
@@ -411,6 +456,19 @@ namespace ProceduralDungeon
                 else if (s[n] == Sample.Open && s[k] == Sample.Solid)
                     open = n;
                 BridgeFoot(c, m, cx, cy, s, k, n, E(k), M, eF[k], mF, eB[k], mB);
+                if (step[k])
+                {
+                    // The wall above an opening: from the lower ceiling up to the higher one, seen from the higher side.
+                    float ck = CeilH(c, cx[k], cy[k]), cn = CeilH(c, cx[n], cy[n]);
+                    int high = ck > cn ? k : n, low = ck > cn ? n : k;
+                    if (c.O.SkipBuiltWalls || (PiecesAt(c, cx[high], cy[high]) is RoomPiecesInfo hp && hp.Wall))
+                        continue;   // (the tile kit's walls)
+                    Vector2 at = E(k), up = P(high) - (P(k) + P(n)) * 0.5f;
+                    m.Quad(new Vector3(at.x, Mathf.Min(ck, cn), at.y), new Vector3(M.x, Mathf.Min(cC[low], cC[high]), M.y),
+                        new Vector3(M.x, cC[high] + Skirt, M.y), new Vector3(at.x, Mathf.Max(ck, cn) + Skirt, at.y),
+                        DungeonSurface.BuiltWall, false, new Vector3(up.x, 0f, up.y));
+                    continue;
+                }
                 if (open < 0)
                 {
                     ChasmWall(c, m, cx, cy, s, k, n, E(k), M, eF[k], mF, eC[k], mC, eB[k], mB);
@@ -419,10 +477,13 @@ namespace ProceduralDungeon
                 bool organic = Organic(c, cx[open], cy[open]);
                 if (!organic && (c.O.SkipBuiltWalls || (PiecesAt(c, cx[open], cy[open]) is RoomPiecesInfo wp && wp.Wall)))
                     continue;
+                int solid = open == k ? n : k;
+                if (HasPillarModel(c) && c.G.InBounds(cx[solid], cy[solid]) && WallPlan.IsLonePillar(c.G, c.G.Index(cx[solid], cy[solid])))
+                    continue;   // (the theme's pillar stands there: see BuildPillarCells)
                 Vector2 e = E(k);
                 Vector2 toOpen = P(open) - (P(k) + P(n)) * 0.5f;
                 var facing = new Vector3(toOpen.x, 0f, toOpen.y);
-                float f0 = eF[k], f1 = mF, c0 = eC[k], c1 = mC;
+                float f0 = eF[k], f1 = mF, c0 = eC[k], c1 = cC[open];
                 var b0 = new Vector3(e.x, f0 - Skirt, e.y);
                 var b1 = new Vector3(M.x, f1 - Skirt, M.y);
                 var t1 = new Vector3(M.x, c1 + Skirt, M.y);
@@ -481,11 +542,15 @@ namespace ProceduralDungeon
                 s[other] == Sample.Solid || Organic(c, cx[other], cy[other]) ? DungeonSurface.CaveWall : DungeonSurface.BuiltWall, false, facing);
         }
 
-        /// <summary>The deepest chasm bottom within three cells of a bridge cell (a bridge stores its deck height, not the bottom).</summary>
+        /// <summary>
+        /// The chasm's bottom under a bridge cell (a bridge stores its deck height): the highest one within three cells.
+        /// Never the deepest: under the bridge there may be a room of the floor below, which <see cref="ChasmDepth"/> keeps
+        /// the chasm round it clear of.
+        /// </summary>
         private static float ChasmBottomNear(Ctx c, int x, int y)
         {
             TileGrid g = c.G;
-            float bottom = float.MaxValue;
+            float bottom = float.MinValue;
             for (int dy = -3; dy <= 3; dy++)
                 for (int dx = -3; dx <= 3; dx++)
                 {
@@ -493,9 +558,9 @@ namespace ProceduralDungeon
                         continue;
                     int i = g.Index(x + dx, y + dy);
                     if (g.IsChasm(i))
-                        bottom = Mathf.Min(bottom, g.FloorHeight[i]);
+                        bottom = Mathf.Max(bottom, g.FloorHeight[i]);
                 }
-            return bottom == float.MaxValue ? -6f : bottom;
+            return bottom == float.MinValue ? -6f : bottom;
         }
 
         // ------------------------------------------------------------------ roofed squares (undercity buildings)
@@ -627,38 +692,14 @@ namespace ProceduralDungeon
 
         // ------------------------------------------------------------------ natural squares
 
-        /// <summary>Contour point on the sample edge from corner a to corner b (one open, one solid), jittered for rough rock.</summary>
+        /// <summary>
+        /// Contour point on the sample edge from corner a to corner b (one open, one solid), jittered for rough rock (see
+        /// <see cref="RockFace"/>). Always worked out from the open cell, so both squares sharing this edge get the same point.
+        /// </summary>
         private static Vector2 ContourPoint(Ctx c, int[] cx, int[] cy, Sample[] s, int a, int b)
         {
-            // Canonical direction (from the lower-left sample), so both squares sharing this edge compute the same point.
-            int lo = a, hi = b;
-            if (cy[a] > cy[b] || (cy[a] == cy[b] && cx[a] > cx[b]))
-            {
-                lo = b;
-                hi = a;
-            }
-            Vector2 pa = new Vector2((cx[lo] + 0.5f) * c.Cs, (cy[lo] + 0.5f) * c.Cs);
-            Vector2 pb = new Vector2((cx[hi] + 0.5f) * c.Cs, (cy[hi] + 0.5f) * c.Cs);
-            float t = 0.5f;
-            if (c.O.WallRoughness > 0f && SharedEdgeOrganic(c, cx[a], cy[a], cx[b], cy[b]))
-            {
-                int ex = cx[a] + cx[b], ey = cy[a] + cy[b];
-                float r = Mathf.Clamp(c.O.WallRoughness, 0f, 0.45f);
-                t = 0.5f + (Hash01(c.O.Seed, ex, ey, 3) - 0.5f) * 2f * r;
-            }
-            return Vector2.Lerp(pa, pb, t);
-        }
-
-        /// <summary>Both squares sharing the sample edge (a)-(b) are natural (so the edge point may move).</summary>
-        private static bool SharedEdgeOrganic(Ctx c, int ax, int ay, int bx, int by)
-        {
-            if (ay == by)
-            {
-                int x = Mathf.Min(ax, bx);
-                return SquareOrganic(c, x, ay - 1) && SquareOrganic(c, x, ay);
-            }
-            int y = Mathf.Min(ay, by);
-            return SquareOrganic(c, ax - 1, y) && SquareOrganic(c, ax, y);
+            int open = s[a] == Sample.Open ? a : b, solid = open == a ? b : a;
+            return c.Rock.Foot(cx[open], cy[open], cx[solid] - cx[open], cy[solid] - cy[open]);
         }
 
         private static void MarchingSquare(Ctx c, MeshBuffers m, int sx, int sy, int[] cx, int[] cy, Sample[] s)
@@ -668,7 +709,8 @@ namespace ProceduralDungeon
 
             // Polygons of open ground (counter-clockwise), and the cuts where walls go.
             // Points carry "free": whether both squares sharing the point are natural (so the wall may bulge there -
-            // a point shared with a straight built wall must stay put, or a sliver would open between them).
+            // a point shared with a straight built wall must stay put, or a sliver would open between them) and the passage
+            // is more than one cell wide.
             // (The lists are the floor's working lists, reused for every natural square.)
             List<List<(Vector2 p, float f, float ce, bool free)>> polygons = c.Polygons;
             List<((Vector2 p, float f, float ce, bool free) from, (Vector2 p, float f, float ce, bool free) to)> cuts = c.Cuts;
@@ -688,9 +730,9 @@ namespace ProceduralDungeon
             (Vector2, float, float, bool) Edge(int k)
             {
                 int n = (k + 1) & 3;
-                int open = s[k] == Sample.Open ? k : n;
+                int open = s[k] == Sample.Open ? k : n, solid = open == k ? n : k;
                 return (ContourPoint(c, cx, cy, s, k, n), FloorH(c, cx[open], cy[open]), CeilH(c, cx[open], cy[open]),
-                    SharedEdgeOrganic(c, cx[k], cy[k], cx[n], cy[n]));
+                    c.Rock.Leans(cx[open], cy[open], cx[solid] - cx[open], cy[solid] - cy[open]));
             }
 
             if (saddle)
@@ -774,15 +816,11 @@ namespace ProceduralDungeon
 
             Vector3 Bulge(Vector2 p, float y, bool free)
             {
-                if (c.O.WallBulge <= 0f || !free)
-                    return new Vector3(p.x, y, p.y);
-                int kx = Mathf.RoundToInt(p.x * 8f), kz = Mathf.RoundToInt(p.y * 8f);
-                float dx = (Hash01(c.O.Seed, kx, kz, 7) - 0.5f) * 2f * c.O.WallBulge;
-                float dz = (Hash01(c.O.Seed, kx, kz, 8) - 0.5f) * 2f * c.O.WallBulge;
-                return new Vector3(p.x + dx, y, p.y + dz);
+                Vector2 lean = free ? c.Rock.Lean(p) : Vector2.zero;
+                return new Vector3(p.x + lean.x, y, p.y + lean.y);
             }
 
-            float midA = Mathf.Lerp(from.f, from.ce, 0.45f), midB = Mathf.Lerp(to.f, to.ce, 0.45f);
+            float midA = Mathf.Lerp(from.f, from.ce, RockFace.BulgeRow), midB = Mathf.Lerp(to.f, to.ce, RockFace.BulgeRow);
             var b0 = new Vector3(from.p.x, from.f - Skirt, from.p.y);
             var b1 = new Vector3(to.p.x, to.f - Skirt, to.p.y);
             Vector3 m0 = Bulge(from.p, midA, from.free), m1 = Bulge(to.p, midB, to.free);
@@ -816,6 +854,58 @@ namespace ProceduralDungeon
             return m;
         }
 
+        // ------------------------------------------------------------------ pillars that are models
+
+        private static bool HasPillarModel(Ctx c) => c.O.Walls != null && c.O.Walls.Pillar != null && c.G.RoofHeight == null;
+
+        /// <summary>
+        /// Where a pillar of the theme's stands free in a room: the floor and the ceiling go on under and over it, and a box
+        /// as wide as its foot collides.
+        /// </summary>
+        private static void BuildPillarCells(Ctx c)
+        {
+            TileGrid g = c.G;
+            PieceMesh pillar = c.O.Walls.Pillar;
+            float scale = c.Cs / c.O.Walls.ModuleSize;
+            float hx = Mathf.Min(pillar.Bounds.extents.x * scale, c.Cs * 0.5f), hz = Mathf.Min(pillar.Bounds.extents.z * scale, c.Cs * 0.5f);
+            for (int i = 0; i < g.Count; i++)
+            {
+                if (!WallPlan.IsLonePillar(g, i))
+                    continue;
+                MeshBuffers m = ChunkFor(c, g.X(i), g.Y(i));
+                Vector2 centre = g.Center(i);
+                float low = float.MaxValue, high = float.MinValue, sumF = 0f, sumC = 0f;
+                bool ceiling = c.O.Ceilings;
+                for (int d = 0; d < 4; d++)
+                {
+                    int nb = g.Neighbor(i, d);
+                    Vector2 edge = centre + (Vector2)((Dir4)d).Delta() * 0.5f;
+                    float f = GridSurface.Floor(g, nb, edge), ce = GridSurface.Ceiling(g, nb, edge);
+                    low = Mathf.Min(low, f);
+                    high = Mathf.Max(high, ce);
+                    sumF += f * 0.25f;
+                    sumC += ce * 0.25f;
+                    ceiling &= !g.Has(nb, CellFlags.NoCeiling);
+                }
+                Vector3 At(Vector2 p, float y) => new Vector3(p.x * c.Cs, y, p.y * c.Cs);
+                for (int d = 0; d < 4; d++)
+                {
+                    // The quarter between this side and the next one round.
+                    var a = (Dir4)d;
+                    Dir4 b = a.Right();
+                    int na = g.Neighbor(i, (int)a), nb = g.Neighbor(i, (int)b);
+                    Vector2 ea = centre + (Vector2)a.Delta() * 0.5f, eb = centre + (Vector2)b.Delta() * 0.5f, corner = ea + (Vector2)b.Delta() * 0.5f;
+                    m.Quad(At(centre, sumF), At(ea, GridSurface.Floor(g, na, ea)), At(corner, GridSurface.Floor(g, na, corner)), At(eb, GridSurface.Floor(g, nb, eb)),
+                        DungeonSurface.BuiltFloor, false, Vector3.up);
+                    if (ceiling)
+                        m.Quad(At(centre, sumC), At(ea, GridSurface.Ceiling(g, na, ea)), At(corner, GridSurface.Ceiling(g, na, corner)), At(eb, GridSurface.Ceiling(g, nb, eb)),
+                            DungeonSurface.BuiltCeiling, false, Vector3.down);
+                }
+                Vector2 world = centre * c.Cs;
+                m.Box(new Vector3(world.x - hx, low - Skirt, world.y - hz), new Vector3(world.x + hx, high, world.y + hz), DungeonSurface.Hidden);
+            }
+        }
+
         // ------------------------------------------------------------------ door frames
 
         private static void BuildDoorFrames(Ctx c)
@@ -836,22 +926,38 @@ namespace ProceduralDungeon
                 float post = Mathf.Min(0.22f, cs * 0.15f);
                 float depth = Mathf.Min(0.35f, cs * 0.3f);
                 Vector3 center = new Vector3((x + 0.5f) * cs, floor, (y + 0.5f) * cs);
-                MeshBuffers m = ChunkFor(c, x, y);
+                MeshBuffers m = ChunkFor(c, c.Frames, x, y);
 
-                // Posts against the side walls, a lintel, and a header up to the ceiling.
+                // Posts against the side walls, a lintel, and a header up to the ceiling. The halves of a double door share one
+                // frame: no post between them.
+                int twin = g.DoorTwin(i);
+                // (Where the theme has a frame, this one only collides.)
+                bool model = c.O.Walls != null && (twin >= 0 ? c.O.Walls.DoubleDoorFrame : c.O.Walls.DoorFrame) != null && !g.Has(i, CellFlags.Organic);
+                DungeonSurface surface = model ? DungeonSurface.Hidden : DungeonSurface.Trim;
+                // Above the frame in a tall building: the wall goes on up to the ceiling.
+                float frameTop = floor + g.DoorwayHeight(i, c.O.DoorHeight);
+                bool wallAbove = model && ceiling > frameTop + 0.05f;
                 if (passageNS)
                 {
                     float x0 = x * cs, x1 = (x + 1) * cs, z0 = center.z - depth * 0.5f, z1 = center.z + depth * 0.5f;
-                    m.Box(new Vector3(x0, floor - 0.05f, z0), new Vector3(x0 + post, doorTop, z1), DungeonSurface.Trim);
-                    m.Box(new Vector3(x1 - post, floor - 0.05f, z0), new Vector3(x1, doorTop, z1), DungeonSurface.Trim);
-                    m.Box(new Vector3(x0, doorTop, z0), new Vector3(x1, ceiling + Skirt, z1), DungeonSurface.Trim, true);
+                    if (twin < 0 || twin != g.Neighbor(i, 3))
+                        m.Box(new Vector3(x0, floor - 0.05f, z0), new Vector3(x0 + post, doorTop, z1), surface);
+                    if (twin < 0 || twin != g.Neighbor(i, 1))
+                        m.Box(new Vector3(x1 - post, floor - 0.05f, z0), new Vector3(x1, doorTop, z1), surface);
+                    m.Box(new Vector3(x0, doorTop, z0), new Vector3(x1, wallAbove ? frameTop : ceiling + Skirt, z1), surface, true);
+                    if (wallAbove)
+                        m.Box(new Vector3(x0, frameTop - 0.02f, z0), new Vector3(x1, ceiling + Skirt, z1), DungeonSurface.BuiltWall);
                 }
                 else
                 {
                     float z0 = y * cs, z1 = (y + 1) * cs, x0 = center.x - depth * 0.5f, x1 = center.x + depth * 0.5f;
-                    m.Box(new Vector3(x0, floor - 0.05f, z0), new Vector3(x1, doorTop, z0 + post), DungeonSurface.Trim);
-                    m.Box(new Vector3(x0, floor - 0.05f, z1 - post), new Vector3(x1, doorTop, z1), DungeonSurface.Trim);
-                    m.Box(new Vector3(x0, doorTop, z0), new Vector3(x1, ceiling + Skirt, z1), DungeonSurface.Trim, true);
+                    if (twin < 0 || twin != g.Neighbor(i, 2))
+                        m.Box(new Vector3(x0, floor - 0.05f, z0), new Vector3(x1, doorTop, z0 + post), surface);
+                    if (twin < 0 || twin != g.Neighbor(i, 0))
+                        m.Box(new Vector3(x0, floor - 0.05f, z1 - post), new Vector3(x1, doorTop, z1), surface);
+                    m.Box(new Vector3(x0, doorTop, z0), new Vector3(x1, wallAbove ? frameTop : ceiling + Skirt, z1), surface, true);
+                    if (wallAbove)
+                        m.Box(new Vector3(x0, frameTop - 0.02f, z0), new Vector3(x1, ceiling + Skirt, z1), DungeonSurface.BuiltWall);
                 }
             }
         }

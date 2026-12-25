@@ -192,10 +192,13 @@ Reusing the generator's own placements keeps respawns under the same rules: neve
 |---|---|---|
 | **DungeonPortal** | on trigger enter by the player (after *Arm Delay*): `DungeonSession.UsePortal` → Return To World / Complete Dungeon / Next Dungeon | action, Player Tag, Arm Delay 1.5 s |
 | **DungeonSecretDoor** | a wall block that sinks into the floor when the player stays within *Search Distance* for *Hold Time* (only when *Searchable*: a wine cellar's lever door is not), or when `Open()` is called; carves the NavMesh only while closed | Searchable on, Search Distance 1.8 m, Hold Time 1.5 s, Open Speed 1.2 m/s; `Opened` event |
+| **DungeonDoor** | an ordinary door: the *Interact* key opens and closes it, it swings away from whoever opens it, mobs open it too and it falls shut behind them; a player without a Player Interactor opens it by walking up to it | Open Angle 95°, Swing Time 0.65 s, Mobs Open on, Mob Distance 1.9 m, Closes Behind Mobs on, Close After 0 (stays open), sounds |
 | **DungeonHazard** | while a character it affects (players by default, by Combat Entity) stays in the trigger: a hit every *Interval* through the combat system, plus `onHit` and static `AnyHit(hazard, target, damage)`. Constant, or Cycle (dangerous only while active; "Active" children shown then) | Damage 10, Interval 1 s, Spike Rise 0.25, Timing, Active / Inactive Seconds, Phase Offset, Damage Type, Element |
 | **Room mechanics** | gates, vault doors and keys, shortcut doors, puzzles and plates, blade and dart traps, swinging logs, tripwires, rest fountains, shrines, chests, herbs, nests, altars, breakable barrels, levers, gas, map tables, sleepers, roamers, shifting walls, spectators, per-floor atmosphere | see [15 §5](15-Types-Special-Rooms-Mechanics.md#5-mechanics--runtime) |
 | **Floor mechanics** | chasm falls, moving platforms, teleporters, climbing vines, astral gravity flips | see [16](16-Towers-Cities-Hives-Chasms.md) |
 | **DungeonFlicker** | flame-like light intensity | Amount 0.25, Speed 7 |
+| **DungeonLampLimiter** | on the dungeon root: keeps only the lamps nearest to the camera lit (Build ▸ *Max Lamps Lit*); lights of anything players use are never touched | Max Lit 28, Farthest 48 m, Fade Speed 2.5 |
+| **DungeonMotion** | on a model's renderer: turns, floats and swells it while a camera sees it (crystals, runes, orbs) | Spin, Bob, Bob Time, Swell, Swell Time |
 | **DungeonSpawned** | on every spawned object: kind, floor, area, tier, group, placement index, entry name, link, order (asleep / roaming / champion), `Dungeon`, `Area`; `Destroyed` event | set by the builder |
 
 ## 7. Gameplay API (`DungeonInstance`)

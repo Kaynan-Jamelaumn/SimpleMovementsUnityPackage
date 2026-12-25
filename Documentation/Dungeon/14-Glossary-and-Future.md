@@ -26,7 +26,12 @@
 | **Room event** | a room that locks its gates until its fight (or ambush waves) ends, or a pressure-plate puzzle |
 | **Dormant placement** | something built hidden and revealed by its room's event (ambush waves, rewards) |
 | **Elite** | a guardian/throne mob: the toughest allowed encounter, scaled up, tier +1 |
-| **Barrier** | a gate, vault door or shortcut door that slides into the floor (`DungeonBarrier`) |
+| **Barrier** | a gate, vault door or shortcut door that sinks, rises or swings open (`DungeonBarrier`) |
+| **Purpose** | what an ordinary room is (storeroom, guardroom, chapel…): its area tag, by which it is furnished |
+| **Focal wall** | the wall you face when you come into a room; thrones, hearths and portals stand at its middle |
+| **Prop box** | the room a prop takes, measured from its prefab; keeps furniture out of walls, doors and each other |
+| **Architecture** | the theme's plinths, pilasters, arches and windows that dress generated walls |
+| **Rock face** | the one rule for where natural cave walls stand, shared by the mesher and the population stage |
 | **Key ring** | the keys a party has found in a dungeon, shared by all players |
 | **Shortcut** | a loop door that only opens from its far side |
 | **Citadel** | a floor style: a central keep, rings of rooms and corner towers |
@@ -79,8 +84,8 @@
 | Roles | main path, progress, difficulty, 6 classic + 22 special-room rules, hidden rooms, area hints, per-role ceiling height and vaults, custom roles/tags, templates, relaxation | — | — | — |
 | Heights | cave relief, slope limit, domed cave ceilings, built ceilings, Height Scale, size bonus, vaulted ceilings, presets, auto floor spacing | — | — | ramps inside built rooms |
 | Validation | reachability with repairs, doors, landings, sizes, retries | — | — | — |
-| Population | portals, spawn, bosses, elites, budgets, packs, ambush waves, pit fights and champions, sleepers, roamers, corridor wanderers, loot tiers, special-room loot, 11 prop placements, modifier and area-tag props, defaults, locks with reachability checks, keys, puzzles, shortcuts, crossings, nests, altar rewards, levers, gas, shifting walls, tripwires | — | — | — |
-| Meshing/Build | blocky + marching squares, stairs, drops, climbs, spirals, water surface, chasms and the void, roofs, tile kit, prefab rooms, doors, secret doors, barriers, job-thread colliders, NavMesh, pooling, primitives | Mark Static (editor builds only) | — | LOD for dungeon meshes, occlusion culling data |
+| Population | portals, spawn, bosses, elites, budgets, packs, ambush waves, pit fights and champions, sleepers, roamers, corridor wanderers, loot tiers, special-room loot, 16 prop placements, arranged furniture, room purposes, corridor lights and niches, prefab versions, modifier and area-tag props, defaults, locks with reachability checks, keys, puzzles, shortcuts, crossings, nests, altar rewards, levers, gas, shifting walls, tripwires | — | — | — |
+| Meshing/Build | blocky + marching squares, stairs, drops, climbs, spirals, water surface, chasms and the void, roofs, tile kit, architecture on generated walls, prefab rooms, working doors and double doors, secret doors, barriers, job-thread colliders, NavMesh, pooling, primitives | Mark Static (editor builds only) | — | LOD for dungeon meshes, occlusion culling data |
 | Runtime | session, world pause, atmosphere, floor modifier atmosphere, floor streaming, respawns, hazards (constant / cycling), blade and dart traps, swinging logs, tripwires, secret doors, room events, pit fights, gates, keys and vault doors, puzzles, shortcuts, shrines, rest points (checkpoint), chests, herbs, nests, gambling altars, breakables, levers, gas, map and map overlay, sleepers, roamers, shifting walls, chasm falls, moving platforms, teleporters, climbing, gravity flips, run stats, messages, next-dungeon chains | — | — | saving dungeon state, multiplayer synchronisation, mobs using teleporters / platforms / climbs |
 | Tools | Preview (7 views incl. Ceilings), batch test, setup menus incl. Create Dungeon Type, height presets, Apply Dungeon Type, Add Special Rooms, Add Missing Built-in Props, portal validation, inspectors, tests | tests need the Test Framework | — | — |
 

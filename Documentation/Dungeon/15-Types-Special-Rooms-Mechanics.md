@@ -80,7 +80,7 @@ profile lacks) give areas these roles. Each is optional, with a chance per floor
 | **Vault** | 35%, a dead end, built / ruins | 3–5 loot, tier +2; pedestals, statues | **locked door**; its **key** lies elsewhere on the floor, preferably guarded |
 | **Trap Gauntlet** (`TrapRoom`) | 35%, off the main path | spike floors, fire jets, blade pendulums, dart walls (cycling, out of step) | reward (1–2, tier +1) at the far end |
 | **Puzzle** | 30%, off the main path, 6 m ceiling | 3–4 pressure plates, statues | plates light up in an order; step on them in that order to reveal the reward |
-| **Ambush** | 30%, on the main path | looks empty | doors lock on entry, mobs appear in 2–3 waves; reward after |
+| **Ambush** | 30%, on the main path | looks like any other room (it gets an ordinary purpose) | doors lock on entry, mobs appear in 2–3 waves; reward after |
 | **Library** | 30%, 7 m ceiling | shelves, reading tables, candles, cobwebs | 50%: a loot item |
 | **Armory** | 30% | weapon racks, armor stands, crates, banners | 1–2 loot |
 | **Prison** | 25%, off the main path | cages with remains, tables | more mobs; 50%: a loot item |
@@ -101,6 +101,10 @@ profile lacks) give areas these roles. Each is optional, with a chance per floor
 
 The classic roles gained mechanics too: the **Boss** room locks until the boss dies (and its loot appears then),
 **Arenas** lock until cleared, **Rest** fountains heal / revive / set a checkpoint, **Shrine** altars bless.
+
+They are furnished as well: boss rooms with statues along the walls, braziers, a summoning circle and what is left of
+earlier challengers; arenas with weapons, crates and banners; the entrance, the exit and the stairs with statues, urns,
+benches and banners, runestones beside the portals.
 
 Special rooms are furnished by the prop table's entries with that role. When the table has nothing for a role (or a
 floor modifier), the built-in props are added (**Population › Fill Missing Role Props**, on by default), so new rooms are
@@ -165,15 +169,17 @@ valve. All newer choices use the population's "Features" random stream.
   count as ways), and a wall with someone next to it keeps its state.
 - **Roaming mini-boss** (35% per floor): the toughest mob allowed, ×1.3, an elite, starting in a hub without an event;
   it patrols the middle of up to 5 rooms it can walk to.
-- **Tripwires** (15% per corridor of 8+ cells): a wire in the middle third of the corridor and up to 3 launchers in the
-  walls of the cells around it, shooting across.
+- **Tripwires** (15% per corridor of 8+ cells): a wire in the middle third of the corridor, in a straight stretch and
+  best between two walls, and up to 3 launchers on the walls: the first right over the wire, so its arrows hit whoever
+  trips it, the others over the next cells.
 
 ## 5. Mechanics — runtime
 
 | Component | Behaviour |
 |---|---|
 | `DungeonRoomEvent` | When a living player stands in its area: closes the area's gates (message "The doors slam shut!"), reveals ambush waves one after another ("Wave 2!"), and when every mob with a Combat Entity is dead opens the gates, reveals the hidden reward and counts the room as cleared. Placeholder mobs don't count. The doors close only while at least one of the room's living mobs is **inside** it (in the room or its doorways); if every remaining mob is outside (it chased a player out, or was pulled away before the doors closed) the doors open again after a second ("The enemies left the room - the doors open.") so nobody is locked in a room with nothing to kill, and close again when they come back. |
-| `DungeonGate`, `DungeonLockedDoor`, `DungeonShortcutDoor` (`DungeonBarrier`) | Sink into the floor to open. Closed: collider on, NavMeshObstacle carving. Never rise into someone standing in the doorway. Ignored by the NavMesh bake. |
+| `DungeonGate`, `DungeonLockedDoor`, `DungeonShortcutDoor` (`DungeonBarrier`) | Open by *Opens*: **Sink** into the floor, **Rise** into the ceiling (a portcullis) or **Swing** on their hinges (children named "Leaf…", away from whoever opens them). Closed: collider on, NavMeshObstacle carving. Never close on someone standing in the doorway. Ignored by the NavMesh bake. |
+| `DungeonDoor` | An ordinary door (the theme's Door / Double Door, on *Door Chance* of the doorways): Interact opens and closes it, away from you; mobs open it on their way and it falls shut behind them. |
 | `DungeonKey` | Spins and bobs; the first player within 1.3 m picks it up for the whole party (`DungeonKeyRing`, one per dungeon instance). |
 | `DungeonLockedDoor` | Opens for any player who comes within 2.2 m while the party holds its key; otherwise "Locked. The Vault Key must be somewhere on this floor." `Unlock()` opens it from code. Key and door share a link (floor × 1000 + the vault's area), so each key opens only its own door; the server decides and the door's state is replicated. |
 | `DungeonShortcutDoor` | Opens when a player comes within 2 m on its forward side ("A shortcut opens."); from the other side: "It doesn't open from this side." |
@@ -195,11 +201,29 @@ valve. All newer choices use the population's "Features" random stream.
 | `DungeonMapTable` + `DungeonMapOverlay` | Studying the table calls `DungeonInstance.RevealMap(floor)` and shows the map for 8 s. The overlay (added to the dungeon root) draws the current floor's map when it is revealed — rooms, corridors, special rooms, the chasm, the players — toggled with the **Map** key (an input action named "Map", created when missing: M / gamepad Select, rebindable). |
 | `DungeonSleeper` | Switches its mob's AI off with a "Zzz" glow; wakes it (and sleepers within 6 m) when a player comes within 5 m (1.6 m crouched) or it is hurt; the waking mob targets that player. |
 | `DungeonRoamer` | Sets its mob's patrol points (world positions) to the middle of reachable rooms; a stand-in walks the route with its own NavMeshAgent. |
-| `DungeonTripwire` + `DungeonDartTrap` (Triggered Only) | Crossing the wire (not crouched) fires every launcher of its group: 2 darts each across the corridor; re-arms after 5 s. |
+| `DungeonTripwire` + `DungeonDartTrap` (Triggered Only) | Crossing the wire (not crouched) fires every launcher of its group: 2 darts each across the corridor (*Dart* on the launcher takes an arrow model of yours); a child named "Wire" disappears until it re-arms after 5 s. |
 | `DungeonBladeTrap` (Forward Back) | Swinging logs in corridors: a log on two ropes swinging along the corridor, 14 damage and a shove. |
 | `DungeonShiftingWall` + `DungeonShiftingFloor` | The walls are barriers (sink to open, carve the NavMesh while closed); the floor controller reshuffles them (see §4). |
 | `DungeonSpectators` | The crowd's figures sway, and jump and cheer while the pit fight is on and after it is won. |
 | `DungeonRoomEvent` (Pit Fight) | Like an ambush, with "The crowd roars!", "The champion enters the arena!" and "Victory!". |
+
+**Placed by hand:** most of these also work in a scene without a generated dungeon — a hub, a hand-built dungeon, a quest
+room. Doors, chests, breakables, altars, shrines, fountains, secret walls and traps need nothing more. What belongs
+together is told in the Inspector:
+
+| Component | By hand |
+|---|---|
+| `DungeonKey`, `DungeonLockedDoor` | A key opens every locked door with the same **Key Id** (both 0 at first). Found keys are remembered until another scene is loaded. |
+| `DungeonLever` | **On Pulled**: what it moves — `Open`, `Close` or `Toggle` of a gate, `Open` of a secret door, anything of yours. Uses 0 = it can be pulled again and again (the handle goes down and up). |
+| `DungeonPressurePlate` | **On Pressed** and **On Released**; it glows while somebody stands on it. |
+| `DungeonGate` | Tick **Start Closed**; a lever, a plate or your code opens it (`Open()`, `Close()`, `Toggle()`). |
+| `DungeonTeleporter` | **Other End** on one of the two makes them a pair. |
+| `DungeonTripwire` | **Launchers**: the arrow launchers it sets off. |
+| `DungeonMovingPlatform` | **Waypoints**: its track (at least two points, in the space of its parent). |
+| `DungeonGamblingAltar` | Takes its price and raises `AnyPaid`; what it gives is up to you. |
+
+Portals, map tables, nests, room events and puzzles belong to a generated dungeon. In a network session only a generated
+dungeon is replicated: what is placed by hand runs on each machine by itself.
 
 **Messages:** `DungeonMessages.Show` shows short texts above the hotbar through the player's Inventory Manager and
 raises `DungeonMessages.Shown(text, important)` for your own UI.
@@ -226,8 +250,9 @@ every floor). The preview window shows each floor's modifier next to its style.
 
 ## 7. Customising
 
-- **Your own art:** theme slots Gate, Locked Door, Shortcut Door, Key, Pressure Plate, Teleporter, Moving Platform,
-  Lever, Nest, Liquid (water material) and Void Material;
+- **Your own art:** theme slots Door, Double Door, Gate, Locked Door, Shortcut Door, Key, Pressure Plate, Teleporter,
+  Magic Painting, Moving Platform, Lever, Standing Lever, Nest, Tripwire, Arrow Launcher, Shifting Wall, Climb, Liquid
+  (water material) and Void Material, and the architecture slots ([09 §5b](09-Meshing-and-Build.md));
   prop entries for the furniture and traps (the built-in names: Library Shelves, Weapon Rack, Cell Cage, Sarcophagus,
   Alchemy Table, Cauldron, Throne, Banners, Statue, Spike Floor, Fire Jet, Blade Pendulum, Dart Wall, Lava Pool, Spore
   Vent, Blood Altar, Cursed Altar, Map Table, Wine Barrels, Pots of Stew, Rare Herbs, Poisonous Plants, Spectators,

@@ -41,6 +41,7 @@ namespace ProceduralDungeon
                 }
 
                 RecordIncidentalOpenings(floor);
+                CorridorNiches.Add(ctx, floor);
                 LayoutUtil.RebuildAreaCells(floor);
                 GalleryPortals.Add(ctx, floor);
                 HeightPass.Apply(ctx, floor, rng);
@@ -139,7 +140,7 @@ namespace ProceduralDungeon
     /// <summary>
     /// Floor and ceiling heights (see <see cref="CarveStage"/>). Built rooms: the role's ceiling, else the template's,
     /// else Room / Hall Ceiling plus a bonus for big rooms; vaulted rooms rise towards their middle. Corridors: Corridor
-    /// Ceiling. Caves: domes from the distance to the walls. Every height is multiplied by Ceilings > Height Scale.
+    /// Ceiling; doorways as high as their doors. Caves: domes from the distance to the walls. Every height is multiplied by Ceilings > Height Scale.
     /// </summary>
     public static class HeightPass
     {
@@ -331,6 +332,11 @@ namespace ProceduralDungeon
                 else
                 {
                     height = rs.corridorCeiling * scale;
+                    // A doorway goes through the wall no higher than its door; a niche is lower than its corridor.
+                    if (g.Type[i] == CellType.Door && !g.Has(i, CellFlags.Roofed))
+                        height = Mathf.Min(height, cl.doorHeight + 0.4f);
+                    else if (g.Has(i, CellFlags.Niche))
+                        height = Mathf.Min(height, Mathf.Clamp(cl.doorHeight * 0.9f, 2.4f, 3.2f));
                 }
                 ceil[i] = h[i] + height;
             }

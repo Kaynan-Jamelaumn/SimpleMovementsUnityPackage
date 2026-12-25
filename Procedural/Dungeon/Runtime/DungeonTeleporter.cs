@@ -7,6 +7,7 @@ namespace ProceduralDungeon
     /// One end of a portal link between two areas of a floor (astral platforms, a gallery's magic painting): a pad you
     /// stand on, or a painting you step into. After a moment the player is sent to the other end (the teleporter of the
     /// same floor with the same <see cref="DungeonSpawned.link"/>), and can't be sent back for a short while.
+    /// Two placed in a scene by hand are a pair when one of them has the other as its <see cref="otherEnd"/>.
     /// </summary>
     public class DungeonTeleporter : MonoBehaviour
     {
@@ -20,6 +21,8 @@ namespace ProceduralDungeon
         [Min(0.3f)] public float radius = 0.9f;
         [Tooltip("Seconds before the same player can use a teleporter again.")]
         [Min(0f)] public float cooldown = 2.5f;
+        [Tooltip("For teleporters placed by hand: where it leads (a generated dungeon pairs its own). Set on one of the two it works both ways.")]
+        public DungeonTeleporter otherEnd;
 
         private static readonly Dictionary<CombatEntity, float> readyAt = new Dictionary<CombatEntity, float>();
         private readonly Dictionary<CombatEntity, float> held = new Dictionary<CombatEntity, float>();
@@ -29,17 +32,25 @@ namespace ProceduralDungeon
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => readyAt.Clear();
 
+        private void Start()
+        {
+            if (otherEnd != null && otherEnd.otherEnd == null)
+                otherEnd.otherEnd = this;
+        }
+
         /// <summary>Where a player arrives: on the pad, or a step in front of the painting.</summary>
         public Vector3 Arrival => style == Style.Pad ? transform.position + Vector3.up * 0.15f : transform.position + transform.forward * 1.3f + Vector3.up * 0.1f;
 
         /// <summary>The spot players stand on to use it.</summary>
         private Vector3 Spot => style == Style.Pad ? transform.position : transform.position + transform.forward * 0.8f;
 
-        /// <summary>The other end (the same pair id on the same floor), or null.</summary>
+        /// <summary>The other end (Other End, or the same pair id on the same floor), or null.</summary>
         public DungeonTeleporter Partner
         {
             get
             {
+                if (otherEnd != null)
+                    return otherEnd;
                 if (partner != null)
                     return partner;
                 if (tag == null)

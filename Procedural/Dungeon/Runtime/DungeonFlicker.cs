@@ -2,7 +2,10 @@ using UnityEngine;
 
 namespace ProceduralDungeon
 {
-    /// <summary>Makes a light flicker like a flame (torches, braziers).</summary>
+    /// <summary>
+    /// Makes a light flicker like a flame (torches, braziers). A model's flame can be given too: it dances to the same
+    /// beat (its pivot belongs at its foot).
+    /// </summary>
     [RequireComponent(typeof(Light))]
     public class DungeonFlicker : MonoBehaviour
     {
@@ -10,15 +13,23 @@ namespace ProceduralDungeon
         [Range(0f, 1f)] public float amount = 0.25f;
         [Tooltip("How fast it flickers.")]
         public float speed = 7f;
+        [Tooltip("Optional. The flame's own object (pivot at its foot): it grows and shrinks a little with the light.")]
+        public Transform flame;
+
+        /// <summary>Share of its brightness it burns with (a lamp fading out in the distance: see <see cref="DungeonLampLimiter"/>).</summary>
+        public float Dim { get; set; } = 1f;
 
         private Light target;
         private float baseIntensity;
         private float offset;
+        private Vector3 flameScale;
 
         private void Awake()
         {
             target = GetComponent<Light>();
             baseIntensity = target.intensity;
+            if (flame != null)
+                flameScale = flame.localScale;
         }
 
         // In Start, not Awake: the light is created before the builder puts it in place, and every torch read the same
@@ -32,7 +43,12 @@ namespace ProceduralDungeon
         private void Update()
         {
             float n = Mathf.PerlinNoise(offset, Time.time * speed);
-            target.intensity = baseIntensity * (1f - amount + amount * 2f * n);
+            target.intensity = baseIntensity * Dim * (1f - amount + amount * 2f * n);
+            if (flame != null)
+            {
+                float tall = 0.86f + 0.3f * n, wide = 1.05f - 0.12f * n;
+                flame.localScale = new Vector3(flameScale.x * wide, flameScale.y * tall, flameScale.z * wide);
+            }
         }
     }
 }

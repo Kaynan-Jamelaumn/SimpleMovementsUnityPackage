@@ -610,10 +610,27 @@ public class SoilFieldEditor : Editor
         settingsFold = EditorGUILayout.BeginFoldoutHeaderGroup(settingsFold, "Weather, look, interaction, saving");
         if (settingsFold)
         {
-            string[] names = { "useWorldWeather", "showSoil", "drawDistance", "detailDistance", "groundOffset", "followGround", "groundLayers", "plantShadows", "interactable", "interactionPriority", "extraReach", "saveToDisk" };
-            foreach (string n in names) EditorGUILayout.PropertyField(serializedObject.FindProperty(n));
+            string[] names = { "useWorldWeather", "showSoil", "drawDistance", "detailDistance", "groundOffset", "followGround", "groundLayers", "plantShadows", "interactable", "controls", "interactionPriority", "extraReach", "saveToDisk" };
+            foreach (string n in names)
+            {
+                EditorGUILayout.PropertyField(serializedObject.FindProperty(n));
+                if (n == "controls") EditorGUILayout.LabelField(ControlsNote(), EditorStyles.miniLabel);
+            }
         }
         EditorGUILayout.EndFoldoutHeaderGroup();
+    }
+
+    /// <summary>How players work this field, as its controls and the Agriculture settings say.</summary>
+    private string ControlsNote()
+    {
+        bool own = soilField.controls != FieldControls.FromSettings;
+        string from = own ? "" : " (the Agriculture settings)";
+        switch (soilField.Controls)
+        {
+            case FarmControls.Window: return "Worked in the field window: Interact opens it" + from;
+            case FarmControls.World: return "Worked in the world: Use with the item in hand, Interact with the hands; no window" + from;
+            default: return "Worked in the world; holding Interact opens the field window" + from;
+        }
     }
 
     private void RuntimeGUI()

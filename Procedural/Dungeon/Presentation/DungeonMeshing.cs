@@ -42,7 +42,6 @@ namespace ProceduralDungeon
                 TextureScale = profile.TextureScale,
                 WallRoughness = profile.Caves.wallRoughness,
                 WallBulge = profile.Caves.wallBulge,
-                Seed = layout.FloorBuildSeed(i),
                 DoorHeight = profile.Ceilings != null ? profile.Ceilings.doorHeight : 2.6f,
                 WaterLevel = floor.Spec.Modifier == FloorModifier.Flooded && profile.FloorModifiers != null ? profile.FloorModifiers.waterLevel : float.NaN,
                 SkipBuiltFloors = kit && kitInfo.HasFloor,
@@ -50,8 +49,21 @@ namespace ProceduralDungeon
                 SkipBuiltCeilings = kit && kitInfo.HasCeiling,
                 SkipBuiltDoorFrames = kit && kitInfo.HasDoorFrame,
                 CellPieces = profile.Build.useTileKit ? RoomPiecesMap.Cells(profile, floor) : null,
+                Walls = profile.Walls.IsUsed ? profile.Walls : null,
             };
             FloorMeshData data = DungeonMesher.Build(floor, options);
+            if (profile.Walls.IsUsed)
+                data.Details.AddRange(WallDetails.Build(floor, WallPlan.Of(floor, profile.Walls, layout.CellSize), profile.Walls, new WallDetails.Options
+                {
+                    CellSize = layout.CellSize,
+                    ChunkCells = profile.Build.meshChunkCells,
+                    TextureScale = profile.TextureScale,
+                    Ceilings = profile.Build.buildCeilings,
+                    DoorFrames = profile.Build.doorFrames,
+                    DoorHeight = options.DoorHeight,
+                    Seed = layout.FloorBuildSeed(i),
+                    CellPieces = options.CellPieces,
+                }));
             float newel = profile.Tower != null ? profile.Tower.newelRadius : 1.1f;
             foreach (VerticalLink link in layout.Links)
             {

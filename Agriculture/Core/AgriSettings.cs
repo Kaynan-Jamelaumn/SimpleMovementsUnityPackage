@@ -207,6 +207,13 @@ public class AgriSettings
     [Range(0f, 1f)] public float characterXpShare = 0.2f;
 
     [Header("Work")]
+    [Tooltip("How players work the soil. Window: the field window (Interact opens it). World: in the world itself - aim at the soil " +
+             "or a plant; Use works it with the item in hand (a hoe tills, seeds are sown, a can pours), Interact with the hands " +
+             "(pick, cover, pull up, look). Both: the world way, and holding Interact opens the window. A field can choose its own " +
+             "(Soil Field > Controls).")]
+    public FarmControls controls = FarmControls.Both;
+    [Tooltip("Both: how long Interact is held to open the field window, seconds (a tap uses the hands).")]
+    [Range(0.25f, 2f)] public float windowHoldSeconds = 0.6f;
     [Tooltip("How far from the player the hands reach, metres.")]
     [Range(0.5f, 6f)] public float workRange = 2.4f;
     [Tooltip("Longest a hold (digging, pouring) counts, seconds.")]

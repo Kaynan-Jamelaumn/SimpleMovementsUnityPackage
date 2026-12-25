@@ -594,6 +594,10 @@ namespace ProceduralDungeon
         public IntRange corridorWidth = new IntRange(1, 2);
         [Tooltip("Chance a corridor is wide (Corridor Width max), scaled by Openness.")]
         [Range(0f, 1f)] public float wideCorridorChance = 0.4f;
+        [Tooltip("Wide corridors get a double door (two cells wide) instead of a single one at their side.")]
+        public bool doubleDoors = true;
+        [Tooltip("How much doors keep to the middle of their wall and out of the room's corners (0 = wherever the corridor is shortest). Higher values accept longer corridors for it. Recommended 4-10.")]
+        [Range(0f, 20f)] public float doorCentering = 7f;
         [Tooltip("Extra cost per corridor turn (higher = straighter corridors, lower = more winding).")]
         public float turnPenalty = 2.5f;
         [Tooltip("Cost of walking an existing corridor (below 1 = corridors merge into junctions instead of running side by side).")]
@@ -602,6 +606,10 @@ namespace ProceduralDungeon
         public float maxConnectionLength = 60f;
         [Tooltip("Chance a loop connection between built rooms is hidden behind a secret door.")]
         [Range(0f, 1f)] public float secretChance = 0.12f;
+        [Tooltip("Chance a built corridor has niches in its walls (for statues, urns and lights: props with the Niche placement).")]
+        [Range(0f, 1f)] public float nicheChance = 0.55f;
+        [Tooltip("Cells between two niches along a corridor.")]
+        [Min(3)] public int nicheSpacing = 5;
     }
 
     [Serializable]
@@ -727,9 +735,44 @@ namespace ProceduralDungeon
         [Header("Special rooms")]
         [Tooltip("Special rooms (library, armory, prison, crypt, laboratory, garden, throne, traps, puzzles...) and floor modifiers that the Prop table has no props for get the built-in ones, so they are never empty. Off = only the table's props.")]
         public bool fillMissingRoleProps = true;
+        [Header("Furniture")]
+        [Tooltip("Furnish built rooms the way people would: the centrepiece in the middle or at the wall you face when you come in, torches and banners evenly round the room, shelves, racks and beds in rows with their backs right against the wall, crates heaped in a corner, benches at the tables - by the real size of each prefab, never overlapping, never in a doorway, never blocking a way through. Off = scattered at random, as in caves.")]
+        public bool arrangeFurniture = true;
+        [Tooltip("Furnished rooms only: mobs keep at least this far (cells) from furniture. Recommended 0.6-1.5.")]
+        [Range(0.3f, 3f)] public float mobFurnitureClearance = 0.8f;
         [Header("Limits")]
-        [Tooltip("Safety cap on placements (mobs, loot, props) per floor.")]
-        [Min(10)] public int maxPlacementsPerFloor = 500;
+        [Tooltip("Safety cap on placements (mobs, loot, props) per floor. A floor that would hold more gets a little less furniture in every room; mobs, chests, keys and traps have a quarter of the limit to themselves.")]
+        [Min(10)] public int maxPlacementsPerFloor = 700;
+    }
+
+    /// <summary>
+    /// What the ordinary built rooms of a dungeon are (the areas without a special role): each gets a purpose as its
+    /// <see cref="Area.Tag"/>, picked by its size and place - small dead ends make storerooms, long rooms dining rooms and
+    /// chapels - and the furniture that goes with it.
+    /// </summary>
+    [Serializable]
+    public class PurposeSettings
+    {
+        [Tooltip("Share of the ordinary built rooms that get a purpose. 0 = ordinary rooms stay plain (torches, a few crates).")]
+        [Range(0f, 1f)] public float chance = 0.8f;
+        [Tooltip("Relative chance of a STOREROOM: shelves, crates, barrels, sacks. Mostly small rooms and dead ends. Area tag 'Storeroom'.")]
+        [Min(0f)] public float storeroom = 1f;
+        [Tooltip("Relative chance of a GUARDROOM: a table with stools, weapon racks, a banner. Mostly on the main route. Area tag 'Guardroom'.")]
+        [Min(0f)] public float guardroom = 0.8f;
+        [Tooltip("Relative chance of QUARTERS: beds, a rug, a small table. Area tag 'Quarters'.")]
+        [Min(0f)] public float quarters = 0.8f;
+        [Tooltip("Relative chance of a DINING ROOM: long tables with benches, a hearth, a chandelier. Bigger rooms. Area tag 'Dining'.")]
+        [Min(0f)] public float dining = 0.6f;
+        [Tooltip("Relative chance of a STUDY: bookshelves, a desk on a rug, candles. Area tag 'Study'.")]
+        [Min(0f)] public float study = 0.5f;
+        [Tooltip("Relative chance of a CHAPEL: pews before a statue, candles, banners. Area tag 'Chapel'.")]
+        [Min(0f)] public float chapel = 0.5f;
+        [Tooltip("Relative chance of a BURIAL ROOM: sarcophagi in rows, urns, candles, cobwebs. Area tag 'Burial'.")]
+        [Min(0f)] public float burial = 0.4f;
+        [Tooltip("Relative chance of a WORKSHOP: workbenches, shelves, crates. Area tag 'Workshop'.")]
+        [Min(0f)] public float workshop = 0.5f;
+        [Tooltip("Relative chance of a COLLAPSED room: fallen stones, bones, cobwebs. Area tag 'Collapsed'.")]
+        [Min(0f)] public float collapsed = 0.35f;
     }
 
     [Serializable]
@@ -884,6 +927,12 @@ namespace ProceduralDungeon
         public bool useTileKit = true;
         [Tooltip("Door frames at door cells.")]
         public bool doorFrames = true;
+        [Tooltip("Dress generated walls with the theme's architecture pieces (plinths, pilasters, cornices, arches...) when the theme has them.")]
+        public bool architecture = true;
+        [Tooltip("Share of the ordinary doorways that have a door (the theme's Door); the others are open archways. Which ones is picked per dungeon.")]
+        [Range(0f, 1f)] public float doorChance = 0.65f;
+        [Tooltip("The most torches, braziers and other lamps lit at the same time: the ones nearest to the camera (their light fades in and out). 0 = all of them. Real-time lights are what a dungeon costs most.")]
+        [Range(0, 128)] public int maxLampsLit = 28;
         [Tooltip("Mark generated geometry static (for batching) when built in the editor (Preview). Ignored in Play mode.")]
         public bool markStatic = true;
         [Tooltip("Keep the generated layouts and meshes of this many recently built dungeons of this profile in memory: going " +

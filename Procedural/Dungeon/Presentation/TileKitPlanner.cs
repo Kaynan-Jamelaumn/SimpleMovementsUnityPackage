@@ -10,6 +10,8 @@ namespace ProceduralDungeon
         Ceiling,
         DoorFrame,
         Pillar,
+        /// <summary>One frame for a doorway two cells wide.</summary>
+        DoubleDoorFrame,
     }
 
     /// <summary>One modular piece to place (floor-local position, yaw, scale).</summary>
@@ -20,6 +22,8 @@ namespace ProceduralDungeon
         public float Yaw;
         public Vector3 Scale;
         public int Cell;
+        /// <summary>Door frames: the height of the doorway (a <see cref="DungeonFit"/> is fitted to it).</summary>
+        public float Height;
     }
 
     /// <summary>
@@ -37,6 +41,8 @@ namespace ProceduralDungeon
             public bool ScaleWallsToCeiling = true;
             public bool Ceilings = true;
             public bool DoorFrames = true;
+            /// <summary>There is a frame for doorways two cells wide (else each half gets its own).</summary>
+            public bool DoubleDoorFrames;
         }
 
         public static List<TileKitItem> Plan(FloorLayout floor, Options o)
@@ -83,10 +89,24 @@ namespace ProceduralDungeon
                 for (int d = 0; d < 4; d++)
                 {
                     int nb = g.Neighbor(i, d);
-                    if (nb >= 0 && g.Type[nb] != CellType.Solid)
-                        continue;   // open, shaft or prefab: no wall
                     var dir = (Dir4)d;
                     Vector2Int delta = dir.Delta();
+                    if (nb >= 0 && g.Type[nb] != CellType.Solid)
+                    {
+                        // Open, shaft or prefab: no wall - but above a lower opening (a doorway, the passage into a hall)
+                        // it goes on from that ceiling up to this one.
+                        float above = ceilH - g.CeilingHeight[nb];
+                        if (above > 0f && g.CeilingStep(i, nb))
+                            items.Add(new TileKitItem
+                            {
+                                Piece = TileKitPiece.Wall,
+                                Position = center + new Vector3(delta.x * cs * 0.5f, g.CeilingHeight[nb], delta.y * cs * 0.5f),
+                                Yaw = dir.Opposite().Yaw(),
+                                Scale = new Vector3(s, above / Mathf.Max(0.01f, o.WallPrefabHeight), 1f),
+                                Cell = i,
+                            });
+                        continue;
+                    }
                     float height = o.ScaleWallsToCeiling ? (ceilH - floorH) / Mathf.Max(0.01f, o.WallPrefabHeight) : 1f;
                     items.Add(new TileKitItem
                     {
@@ -101,7 +121,24 @@ namespace ProceduralDungeon
                 if (o.DoorFrames && g.Type[i] == CellType.Door && !g.Has(i, CellFlags.Secret))
                 {
                     bool passageNS = g.IsWalkable(g.Neighbor(i, 0)) && g.IsWalkable(g.Neighbor(i, 2));
-                    items.Add(new TileKitItem { Piece = TileKitPiece.DoorFrame, Position = center + Vector3.up * floorH, Yaw = passageNS ? 0f : 90f, Scale = new Vector3(s, 1f, s), Cell = i });
+                    int twin = o.DoubleDoorFrames ? g.DoorTwin(i) : -1;
+                    if (twin >= 0 && twin < i)
+                        continue;   // (the pair has one frame)
+                    if (twin >= 0)
+                    {
+                        var other = new Vector3((g.X(twin) + 0.5f) * cs, 0f, (g.Y(twin) + 0.5f) * cs);
+                        passageNS = g.Y(twin) == y;
+                        center = (center + other) * 0.5f;
+                    }
+                    items.Add(new TileKitItem
+                    {
+                        Piece = twin >= 0 ? TileKitPiece.DoubleDoorFrame : TileKitPiece.DoorFrame,
+                        Position = center + Vector3.up * floorH,
+                        Yaw = passageNS ? 0f : 90f,
+                        Scale = new Vector3(s, 1f, s),
+                        Cell = i,
+                        Height = ceilH - floorH,
+                    });
                 }
             }
             return items;

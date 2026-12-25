@@ -5,22 +5,39 @@ using UnityEngine.AI;
 namespace ProceduralDungeon
 {
     /// <summary>
-    /// Something that blocks a doorway and sinks into the floor to open it: room gates, vault doors, shortcut doors. While
+    /// Something that blocks a doorway and gets out of the way to open it: room gates, vault doors, shortcut doors. It sinks
+    /// into the floor, rises into the ceiling (a portcullis) or swings open on its hinges (<see cref="opens"/>). While
     /// closed its collider blocks and its NavMeshObstacle carves the NavMesh (mobs path round it); open, neither does. It
-    /// never rises while someone stands in it. The NavMesh is baked without it (NavMeshModifier: ignore from build).
+    /// never closes on someone standing in it. The NavMesh is baked without it (NavMeshModifier: ignore from build).
     /// <para>Network sessions: the server's barriers decide; every <see cref="SetClosed"/> is published and a client's copy
     /// follows it (<see cref="ApplyNetState"/>) - its subclasses make no decision there.</para>
     /// </summary>
     public abstract class DungeonBarrier : MonoBehaviour, IDungeonNetState
     {
-        [Tooltip("How far it sinks to open (meters). 0 = its collider's height.")]
+        public enum OpenMode
+        {
+            Sink,
+            Rise,
+            Swing,
+        }
+
+        [Tooltip("How it opens: Sink into the floor, Rise into the ceiling (a portcullis), or Swing: its children named \"Leaf...\" (pivot at the hinge) swing open, away from the player who opens it.")]
+        public OpenMode opens = OpenMode.Sink;
+        [Tooltip("How far it sinks or rises to open (meters). 0 = its collider's height.")]
         [Min(0f)] public float travel;
         [Tooltip("Opening / closing speed (meters per second).")]
         [Min(0.1f)] public float speed = 3f;
+        [Tooltip("Swing: how far the leaves open (degrees).")]
+        [Range(30f, 170f)] public float openAngle = 100f;
 
         public bool IsClosed { get; private set; }
 
         private Vector3 raised;
+        // 0 closed .. 1 open, what is seen; which way the leaves swing (1 = towards its +z side).
+        private float open;
+        private int towards = 1;
+        private bool settled;
+        private DungeonDoorLeaves leaves;
         private bool initialized;
         private Collider[] colliders;
         private NavMeshObstacle obstacle;
@@ -56,8 +73,27 @@ namespace ProceduralDungeon
             PrepareForNavMesh(gameObject);
             obstacle = GetComponent<NavMeshObstacle>();
             IsClosed = closed;
-            transform.localPosition = closed ? raised : raised + Vector3.down * travel;
+            open = closed ? 0f : 1f;
+            Show();
             Apply(closed);
+        }
+
+        private void Show()
+        {
+            switch (opens)
+            {
+                case OpenMode.Swing:
+                    if (leaves == null)
+                        leaves = new DungeonDoorLeaves(transform);
+                    leaves.Set(open * open * (3f - 2f * open) * openAngle * towards);
+                    break;
+                case OpenMode.Rise:
+                    transform.localPosition = raised + Vector3.up * (travel * open);
+                    break;
+                default:
+                    transform.localPosition = raised + Vector3.down * (travel * open);
+                    break;
+            }
         }
 
         /// <summary>
@@ -105,7 +141,30 @@ namespace ProceduralDungeon
             {
                 obstacle.center = box.center;
                 obstacle.size = box.size;
+                return;
             }
+            // Its colliders are on its children (door leaves): an obstacle round all of them.
+            var bounds = new Bounds();
+            bool any = false;
+            foreach (BoxCollider part in go.GetComponentsInChildren<BoxCollider>(true))
+            {
+                if (part.isTrigger)
+                    continue;
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 corner = part.center + Vector3.Scale(part.size * 0.5f, new Vector3((k & 1) == 0 ? -1f : 1f, (k & 2) == 0 ? -1f : 1f, (k & 4) == 0 ? -1f : 1f));
+                    corner = go.transform.InverseTransformPoint(part.transform.TransformPoint(corner));
+                    if (any)
+                        bounds.Encapsulate(corner);
+                    else
+                        bounds = new Bounds(corner, Vector3.zero);
+                    any = true;
+                }
+            }
+            if (!any)
+                return;
+            obstacle.center = bounds.center;
+            obstacle.size = bounds.size;
         }
 
         /// <summary>Closes or opens it (animated).</summary>
@@ -113,7 +172,28 @@ namespace ProceduralDungeon
         {
             Initialize(closed);
             IsClosed = closed;
-            DungeonNet.Publish(this, closed ? 1 : 0);
+            settled = false;
+            if (!closed && opens == OpenMode.Swing)
+            {
+                CombatEntity player = DungeonPlayers.NearestAlive(transform.position, 4f);
+                towards = player != null && transform.InverseTransformPoint(player.transform.position).z > 0f ? -1 : 1;
+            }
+            DungeonNet.Publish(this, closed ? 1 : towards > 0 ? 0 : 2);
+        }
+
+        /// <summary>Opens it (for buttons and events: a lever's On Pulled, a pressure plate's On Pressed).</summary>
+        public virtual void Open() => SetClosed(false);
+
+        /// <summary>Closes it (for buttons and events).</summary>
+        public void Close() => SetClosed(true);
+
+        /// <summary>Opens it when it is closed, closes it when it is open (for buttons and events).</summary>
+        public void Toggle()
+        {
+            if (IsClosed)
+                Open();
+            else
+                Close();
         }
 
         /// <summary>
@@ -122,9 +202,12 @@ namespace ProceduralDungeon
         /// </summary>
         public void ApplyNetState(int state, byte[] payload)
         {
-            bool closed = state != 0;
+            bool closed = state == 1;
+            if (!closed)
+                towards = state == 2 ? -1 : 1;
             Initialize(closed);
             IsClosed = closed;
+            settled = false;
             OnNetState(closed);
         }
 
@@ -138,16 +221,17 @@ namespace ProceduralDungeon
 
         protected virtual void Update()
         {
-            if (!initialized)
+            if (!initialized || settled)
                 return;
-            Vector3 target = raised + (IsClosed ? Vector3.zero : Vector3.down * travel);
-            // Never rise into someone standing in the doorway: wait until it's clear.
-            if (IsClosed && transform.localPosition != target && Occupied())
+            float target = IsClosed ? 0f : 1f;
+            // Never close on someone standing in the doorway: wait until it's clear.
+            if (IsClosed && open > 0f && Occupied())
                 return;
-            transform.localPosition = Vector3.MoveTowards(transform.localPosition, target, speed * Time.deltaTime);
-            bool blocking = IsClosed && (transform.localPosition - target).sqrMagnitude < 0.5f * 0.5f + (travel * 0.5f) * (travel * 0.5f) &&
-                            transform.localPosition.y > raised.y - travel * 0.5f;
-            Apply(blocking);
+            // (A swinging door takes a second.)
+            open = Mathf.MoveTowards(open, target, Time.deltaTime * (opens == OpenMode.Swing ? 1f : speed / Mathf.Max(0.1f, travel)));
+            Show();
+            Apply(IsClosed && open < 0.5f);
+            settled = open == target;
         }
 
         private void Apply(bool blocking)

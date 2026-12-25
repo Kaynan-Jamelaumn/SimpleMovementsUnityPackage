@@ -20,7 +20,7 @@ Stages 5–7 turn the plan into a **finished, measured floor**:
 ```mermaid
 flowchart TD
     A["CarveStage, stream 'Carve' + floor"] --> B["FitTemplates: role templates stamped into their areas<br/>(see 06 §5)"]
-    B --> C["route connections (tree first, then cheapest)<br/>with CorridorRouter (see 05 §3); jumps (portals, platforms) are not routed;<br/>repairs over a chasm become bridges"]
+    B --> C["route connections (tree first, then cheapest)<br/>with CorridorRouter (see 05 §3); jumps (portals, platforms) are not routed;<br/>repairs over a chasm become bridges;<br/>then niches along built corridors"]
     C --> D["RecordIncidentalOpenings:<br/>tunnels brushing other chambers → Opening connections"]
     D --> E["RebuildAreaCells; GalleryPortals: a gallery's magic painting"]
     E --> F["HeightPass.Apply: floor heights, ceilings<br/>(capped by the floor's own MaxCeiling; chasm sky, outdoor sky,<br/>undercity interiors and roofs, hive domes)"]
@@ -67,6 +67,9 @@ flowchart TD
   thrones 10 m vaulted, arenas and guardian rooms 8 m, shrines 7 m vaulted, libraries 7 m, crypts 6 m vaulted.
 - **Height Scale** multiplies every one of these heights at once: 1.5 = everything 50% taller.
 - **Headroom:** every ceiling is at least Min Headroom (2.6 m) above its floor.
+- **Ceilings step down at openings:** a doorway goes through the wall no higher than its door (Door Height + 0.4 m), a
+  niche is lower than its corridor, and where a hall meets a passage the wall goes on above the opening
+  (`TileGrid.CeilingStep`). Tall rooms therefore keep whole walls above their doors.
 - **Room between floors:** `MaxCeiling = max(2.5, FloorSpacing − cave floor amplitude − Rock Between Floors)`. With
   **Auto Floor Spacing** (on by default) the generator raises Floor Spacing until the tallest ceiling the profile can
   produce fits (`DungeonProfile.TallestCeiling`, `EffectiveFloorSpacing`), so nothing is cut down — stairs simply get
@@ -101,8 +104,9 @@ amplitude (1.1 m) and Rock Between Floors (0.8 m) = 14.4 m → floors 14.5 m apa
 flowchart TD
     A["ValidateStage, per floor"] --> B{"arrival cell walkable?"}
     B -- no --> FAIL["ctx.Fail → retry"]
-    B -- yes --> C["FixDoors: a door needs walkable cells on two opposite sides<br/>and walls on the other two, else it becomes floor<br/>(secret flag removed)"]
-    C --> D["flood fill from the arrival (4-connected)"]
+    B -- yes --> C["FixDoors: a door needs walkable cells on two opposite sides<br/>and walls on the other two (or the other half of a double door),<br/>else it becomes floor (secret flag removed)"]
+    C --> C2["JoinCutOffParts: a part of a room cut off by a stair shaft<br/>becomes rock again (up to 11 cells or 35 % of the room)<br/>or is joined to the rest by a way round the shaft"]
+    C2 --> D["flood fill from the arrival (4-connected)"]
     D --> E{"an area with no reached cell?"}
     E -- no --> H["done with repairs"]
     E -- yes --> F{"Repair Unreachable on and<br/>repairs < Max Repairs Per Floor (16)?"}

@@ -11,8 +11,11 @@ using UnityEngine.Rendering;
 /// <item><b>The plants</b>: no GameObject per plant. Every plant is a few instances of shared low-poly meshes (stems,
 /// leaves, crowns, blades, fruit, flowers, pests, stakes), coloured from a shared palette by how the plant looks, drawn
 /// with GPU instancing in batches of up to 1023. The lists are rebuilt only when a plant looks different.</item>
-/// <item>Nothing is drawn beyond the field's Draw Distance; fruit and pests only within its Detail Distance; nothing while
-/// the field's realm is hidden (the hub city while the local player is out in the world).</item>
+/// <item><b>The soil up close</b> (within the Detail Distance): what the work left - rows of worked soil, holes with their
+/// dug earth beside them, stones, mulch straw, puddles, heaps of a material not yet worked in - and the stakes and labels
+/// of the plants. Rebuilt when the soil changes, the camera moves on, or every few seconds.</item>
+/// <item>Nothing is drawn beyond the field's Draw Distance; fruit, pests and the soil's details only within its Detail
+/// Distance; nothing while the field's realm is hidden (the hub city while the local player is out in the world).</item>
 /// </list>
 /// </summary>
 [DisallowMultipleComponent]
@@ -48,6 +51,15 @@ public class SoilFieldView : MonoBehaviour
     private readonly List<Batch> order = new List<Batch>();
     private static readonly Matrix4x4[] chunk = new Matrix4x4[1023];
     private bool instancing = true;
+    // The soil's details near the camera (their own lists: the plants' are rebuilt on their own).
+    private readonly Dictionary<long, Batch> detailBatches = new Dictionary<long, Batch>();
+    private readonly List<Batch> detailOrder = new List<Batch>();
+    private static readonly Dictionary<int, Material> detailMaterials = new Dictionary<int, Material>();
+    private int detailSoilSeen = -1, detailPlantsSeen = -1, detailCount;
+    private float detailTimer, detailRadius = 10f;
+    private Vector3 detailCamera = new Vector3(float.MaxValue, 0f, 0f);
+    private const int MaxDetails = 12000;
+    private const float DetailCells = 6000f; // about how many cells round the camera get their details
 
     public void Bind(SoilField f)
     {
@@ -207,6 +219,23 @@ public class SoilFieldView : MonoBehaviour
             plantTimer = 0f;
             BuildPlants();
         }
+        if (near && cam != null)
+        {
+            detailTimer += Time.unscaledDeltaTime;
+            Vector3 camLocal = transform.InverseTransformPoint(cam.transform.position);
+            bool changed = field.State.Grid.Version != detailSoilSeen || field.State.PlantVersion != detailPlantsSeen;
+            Vector3 step = camLocal - detailCamera;
+            step.y = 0f;
+            bool moved = step.sqrMagnitude > detailRadius * detailRadius * 0.04f;
+            if ((changed && detailTimer > 0.4f) || moved || detailTimer > 6f)
+            {
+                detailTimer = 0f;
+                detailCamera = camLocal;
+                detailSoilSeen = field.State.Grid.Version;
+                detailPlantsSeen = field.State.PlantVersion;
+                BuildDetails(camLocal);
+            }
+        }
         Draw(near);
     }
 
@@ -215,7 +244,14 @@ public class SoilFieldView : MonoBehaviour
         ShadowCastingMode shadows = field.plantShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
         Matrix4x4 root = transform.localToWorldMatrix;
         int layer = gameObject.layer;
-        foreach (Batch b in order)
+        DrawList(order, near, root, layer, shadows);
+        // The soil's details never cast shadows: they lie on it.
+        if (near) DrawList(detailOrder, true, root, layer, ShadowCastingMode.Off);
+    }
+
+    private void DrawList(List<Batch> list, bool near, Matrix4x4 root, int layer, ShadowCastingMode shadows)
+    {
+        foreach (Batch b in list)
         {
             if (b.count == 0 || b.material == null || (b.detail && !near)) continue;
             if (instancing && SystemInfo.supportsInstancing && b.material.enableInstancing)
@@ -235,6 +271,171 @@ public class SoilFieldView : MonoBehaviour
             }
         }
     }
+
+    // ---------------------------------------------------------------- the soil up close
+    private static readonly Color StoneColor = new Color(0.58f, 0.56f, 0.52f);
+    private static readonly Color StrawColor = new Color(0.82f, 0.72f, 0.45f);
+    private static readonly Color PuddleColor = new Color(0.32f, 0.4f, 0.46f);
+    private static readonly Color HoleColor = new Color(0.1f, 0.075f, 0.05f);
+    private static readonly Color StakeColor = new Color(0.62f, 0.5f, 0.32f);
+    private static readonly Color TwineColor = new Color(0.8f, 0.7f, 0.48f);
+    private static readonly Color TagColor = new Color(0.93f, 0.91f, 0.84f);
+
+    /// <summary>What the work left on the soil within the Detail Distance of <paramref name="camLocal"/> (field-local), and the plants' stakes and labels.</summary>
+    private void BuildDetails(Vector3 camLocal)
+    {
+        foreach (Batch b in detailOrder) b.count = 0;
+        detailCount = 0;
+        FieldState st = field.State;
+        SoilGrid g = st.Grid;
+        float cell = g.CellSize;
+        float[] v = g.Values;
+        // Small things are only seen close by: as far as about DetailCells cells round the camera.
+        float reach = Mathf.Clamp(Mathf.Sqrt(DetailCells * cell * cell / Mathf.PI), 6f, Mathf.Max(6f, Mathf.Min(field.detailDistance, 20f)));
+        detailRadius = reach;
+        int x0 = Mathf.Max(0, Mathf.FloorToInt((camLocal.x - reach - g.Origin.x) / cell));
+        int x1 = Mathf.Min(g.Width - 1, Mathf.FloorToInt((camLocal.x + reach - g.Origin.x) / cell));
+        int y0 = Mathf.Max(0, Mathf.FloorToInt((camLocal.z - reach - g.Origin.y) / cell));
+        int y1 = Mathf.Min(g.Height - 1, Mathf.FloorToInt((camLocal.z + reach - g.Origin.y) / cell));
+        for (int gy = y0; gy <= y1 && detailCount < MaxDetails; gy++)
+        for (int gx = x0; gx <= x1 && detailCount < MaxDetails; gx++)
+        {
+            int i = gx + gy * g.Width;
+            if (!g.Inside[i]) continue;
+            Vector2 c = g.Center(i);
+            float dx = c.x - camLocal.x, dz = c.y - camLocal.z;
+            if (dx * dx + dz * dz > reach * reach) continue;
+            int o = i * SoilGrid.Stride;
+            Vector3 at = new Vector3(c.x, field.GroundHeight(c) + field.groundOffset, c.y);
+            Color soil = pixels != null && i < pixels.Length ? (Color)pixels[i] : new Color(0.36f, 0.26f, 0.17f);
+            soil.a = 1f;
+            // Worked soil: low rows across the cell.
+            float tilth = v[o + (int)SoilChannel.Tilth];
+            if (tilth > 0.45f)
+            {
+                float rise = 0.008f + 0.02f * Mathf.Clamp01((tilth - 0.45f) * 2f);
+                for (int r = 0; r < 2; r++)
+                    AddDetail(PlantArt.Sphere, soil * 0.86f, at + new Vector3(0f, -rise * 0.4f, (r - 0.5f) * cell * 0.5f), Quaternion.identity, new Vector3(cell * 1.02f, rise, cell * 0.3f));
+            }
+            // A hole, and the earth dug out of it beside it.
+            int hole = g.Holes[i];
+            if (hole > 0)
+            {
+                float r = Mathf.Min(cell * 0.8f, 0.045f + 0.004f * hole);
+                AddDetail(PlantArt.Disc, HoleColor, at + Vector3.up * 0.002f, Quaternion.identity, new Vector3(r, 0.003f, r));
+                Quaternion side = Quaternion.Euler(0f, AgriMath.Noise(i, 31) * 360f, 0f);
+                AddDetail(PlantArt.Sphere, soil * 0.95f, at + side * new Vector3(r * 0.9f, -0.01f, 0f), side, new Vector3(r * 1.1f, 0.02f + hole * 0.0016f, r * 0.8f));
+            }
+            // Stones lying on it.
+            float stones = v[o + (int)SoilChannel.Stones];
+            if (stones > 0.12f)
+            {
+                int count = Mathf.Min(4, Mathf.CeilToInt(stones * 4f));
+                for (int k = 0; k < count; k++)
+                {
+                    float ox = (AgriMath.Noise(i, 40 + k) - 0.5f) * cell * 0.85f, oz = (AgriMath.Noise(i, 50 + k) - 0.5f) * cell * 0.85f;
+                    float size = 0.018f + 0.03f * AgriMath.Noise(i, 60 + k);
+                    Quaternion rot = Quaternion.Euler(AgriMath.Noise(i, 70 + k) * 30f, AgriMath.Noise(i, 80 + k) * 360f, 0f);
+                    AddDetail(PlantArt.Box, StoneColor * (0.85f + 0.3f * AgriMath.Noise(i, 90 + k)), at + new Vector3(ox, -size * 0.35f, oz), rot, new Vector3(size * 1.3f, size, size));
+                }
+            }
+            // Mulch: straw lying about.
+            float mulch = v[o + (int)SoilChannel.Mulch];
+            if (mulch > 0.15f)
+            {
+                int count = Mathf.Min(6, Mathf.CeilToInt(mulch * 6f));
+                for (int k = 0; k < count; k++)
+                {
+                    float ox = (AgriMath.Noise(i, 100 + k) - 0.5f) * cell * 0.9f, oz = (AgriMath.Noise(i, 110 + k) - 0.5f) * cell * 0.9f;
+                    Quaternion rot = Quaternion.Euler(90f, AgriMath.Noise(i, 120 + k) * 360f, 0f);
+                    AddDetail(PlantArt.Box, StrawColor, at + new Vector3(ox, 0.004f, oz), rot, new Vector3(0.007f, Mathf.Min(cell, 0.09f), 0.004f));
+                }
+            }
+            // Standing water.
+            if (v[o + (int)SoilChannel.Moisture] > 0.93f)
+                AddDetail(PlantArt.Disc, PuddleColor, at + Vector3.up * 0.001f, Quaternion.Euler(0f, AgriMath.Noise(i, 130) * 360f, 0f), new Vector3(cell * 0.95f, 0.002f, cell * 0.7f), true);
+            // A material spread on it and not yet worked in: a small heap of it.
+            int top = g.PendingTop(i, out float amount);
+            if (top >= 0 && amount > 0.05f)
+            {
+                SoilAmendmentData a = st.Catalog?.Amendment(top);
+                if (a != null)
+                {
+                    float k = Mathf.Clamp01(amount);
+                    AddDetail(PlantArt.Sphere, a.color, at + new Vector3((AgriMath.Noise(i, 140) - 0.5f) * cell * 0.3f, -0.006f, (AgriMath.Noise(i, 150) - 0.5f) * cell * 0.3f),
+                        Quaternion.identity, new Vector3(cell * (0.3f + 0.4f * k), 0.012f + 0.03f * k, cell * (0.3f + 0.4f * k)));
+                }
+            }
+        }
+        // The plants' stakes (a vine's is drawn with it) and labels.
+        foreach (PlantState p in st.Plants)
+        {
+            if (p == null || p.data == null || detailCount >= MaxDetails) continue;
+            bool stake = p.supported && p.data.Look.shape != PlantShape.Vine && !p.IsSeed;
+            bool label = !string.IsNullOrEmpty(p.label);
+            if (!stake && !label) continue;
+            float dx = p.position.x - camLocal.x, dz = p.position.y - camLocal.z;
+            if (dx * dx + dz * dz > reach * reach) continue;
+            Vector3 basePos = new Vector3(p.position.x, field.GroundHeight(p.position) + field.groundOffset, p.position.y);
+            Quaternion yaw = Quaternion.Euler(0f, AgriMath.Noise(p.id, 5) * 360f, 0f);
+            float h = 0.2f, w = 0.1f;
+            if (!p.IsSeed) Measure(p, p.data, out h, out w, out _);
+            if (stake)
+            {
+                float tall = Mathf.Max(0.35f, h * 1.1f);
+                Vector3 foot = basePos + yaw * new Vector3(0.05f, -0.05f, 0f);
+                AddDetail(PlantArt.Box, StakeColor, foot, yaw, new Vector3(0.018f, tall, 0.018f));
+                // Two ties from the stake to the stem.
+                for (int k = 1; k <= 2; k++)
+                    AddDetail(PlantArt.Box, TwineColor, foot + Vector3.up * (0.05f + tall * 0.33f * k), yaw * Quaternion.Euler(0f, 0f, 90f), new Vector3(0.006f, 0.05f, 0.006f));
+            }
+            if (label)
+            {
+                Vector3 foot = basePos + yaw * new Vector3(-(w * 0.5f + 0.06f), -0.04f, 0f);
+                AddDetail(PlantArt.Box, StakeColor, foot, yaw, new Vector3(0.012f, 0.24f, 0.012f));
+                AddDetail(PlantArt.Box, TagColor, foot + Vector3.up * 0.17f, yaw, new Vector3(0.075f, 0.045f, 0.006f));
+            }
+        }
+    }
+
+    private void AddDetail(Mesh m, Color c, Vector3 pos, Quaternion rot, Vector3 scale, bool wet = false)
+    {
+        if (m == null) return;
+        int key = DetailKey(c) | (wet ? WetBit : 0);
+        long id = ((long)m.GetHashCode() << 20) ^ key;
+        if (!detailBatches.TryGetValue(id, out Batch b))
+        {
+            b = new Batch { mesh = m, material = DetailMaterial(key), detail = true };
+            detailBatches[id] = b;
+            detailOrder.Add(b);
+        }
+        b.Add(Matrix4x4.TRS(pos, rot, scale));
+        detailCount++;
+    }
+
+    private const int WetBit = 1 << 12;
+
+    /// <summary>A finer palette than the plants' (16 steps a channel): the soil's own browns, matched closely.</summary>
+    private static int DetailKey(Color c) =>
+        (Mathf.Clamp(Mathf.RoundToInt(c.r * 15f), 0, 15) << 8) | (Mathf.Clamp(Mathf.RoundToInt(c.g * 15f), 0, 15) << 4) | Mathf.Clamp(Mathf.RoundToInt(c.b * 15f), 0, 15);
+
+    private static Material DetailMaterial(int key)
+    {
+        if (detailMaterials.TryGetValue(key, out Material m) && m != null) return m;
+        Shader shader = PlantArt.Lit;
+        if (shader == null) return null;
+        var c = new Color((key >> 8 & 15) / 15f, (key >> 4 & 15) / 15f, (key & 15) / 15f);
+        float smooth = (key & WetBit) != 0 ? 0.85f : 0.08f; // standing water shines
+        m = new Material(shader) { name = $"Soil Detail {key}", hideFlags = HideFlags.DontSave, color = c, enableInstancing = true };
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
+        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", smooth);
+        detailMaterials[key] = m;
+        return m;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetDetailMaterials() => detailMaterials.Clear();
 
     // ---------------------------------------------------------------- the plants
     private void BuildPlants()
@@ -306,17 +507,26 @@ public class SoilFieldView : MonoBehaviour
             return;
         }
         float s = Mathf.Max(0.04f, p.size);
-        float h = look.height * s, w = look.width * s;
-        float droop = p.Alive ? 1f - 0.35f * p.Symptom(PlantSymptom.Wilting) : 0.45f;
+        Measure(p, d, out float h, out float w, out float droop);
         Color leaf = Foliage(p, d);
         Color stem = p.Alive ? look.stem : DeadColor;
-        if (p.dormant)
-        {
-            leaf = Color.Lerp(look.stem, new Color(0.35f, 0.28f, 0.2f), 0.5f);
-            if (look.shape == PlantShape.Herb || look.shape == PlantShape.Flower || look.shape == PlantShape.RootCrop || look.shape == PlantShape.Rosette)
-                h *= 0.3f;
-        }
+        if (p.dormant) leaf = Color.Lerp(look.stem, new Color(0.35f, 0.28f, 0.2f), 0.5f);
         bool supported = p.supported;
+        if (p.stage == PlantStage.Seedling && p.Alive && look.shape != PlantShape.Grain)
+        {
+            // Just come up: a short stem with its first two round leaves, whatever it will become.
+            float sh = Mathf.Clamp(h, 0.025f, 0.09f) * droop;
+            float leafLength = Mathf.Clamp(w * 0.45f, 0.018f, 0.045f);
+            Add(PlantArt.Cylinder, stem, basePos, yaw, new Vector3(0.006f, sh, 0.006f));
+            for (int k = 0; k < 2; k++)
+            {
+                float side = k == 0 ? 1f : -1f;
+                Quaternion r = yaw * Quaternion.Euler(0f, 0f, side * (14f + (1f - droop) * 40f));
+                Add(PlantArt.Sphere, leaf, basePos + Vector3.up * sh + yaw * new Vector3(side * leafLength * 0.5f, 0f, 0f), r, new Vector3(leafLength, leafLength * 0.22f, leafLength * 0.62f));
+            }
+            AddPests(p, basePos, sh, Mathf.Max(0.05f, w));
+            return;
+        }
         switch (look.shape)
         {
             case PlantShape.Herb:
@@ -384,39 +594,79 @@ public class SoilFieldView : MonoBehaviour
         bool fruitPart = pr.part == ProducePart.Fruit || pr.part == ProducePart.Grain;
         foreach (FruitState f in p.fruits)
         {
+            if (!PiecePlace(p, d, f, basePos, h, w, droop, out Vector3 pos, out float size, out _)) continue;
             Color c;
             if (f.stage == ProduceStage.Bud && fruitPart) c = f.pollinated ? Color.Lerp(look.flower, pr.colorYoung, 0.6f) : look.flower;
             else c = pr.ColorAt(f.stage, f.progress);
-            float size = pr.pieceSize * Mathf.Max(0.3f, f.size) * (f.stage == ProduceStage.Bud ? 0.6f : 1f);
-            if (pr.part == ProducePart.Flower) size = pr.pieceSize * (f.stage < ProduceStage.Early ? 0.5f : f.stage >= ProduceStage.Overripe ? 0.75f : 1f);
-            float angle = (f.slot * 360f * 0.618f + p.id * 37f) % 360f;
-            float frac = 0.35f + 0.55f * ((f.slot * 7.31f) % 1f);
-            Vector3 pos;
-            switch (look.shape)
+            if (look.shape == PlantShape.Rosette)
             {
-                case PlantShape.Tree:
-                    pos = basePos + Vector3.up * h * (0.3f + 0.45f * frac) + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * w * 0.48f;
-                    break;
-                case PlantShape.Grain:
-                case PlantShape.Flower:
-                    pos = basePos + Vector3.up * h * (0.85f + 0.12f * frac) * droop + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * w * 0.18f * frac;
-                    break;
-                case PlantShape.RootCrop:
-                    if (f.stage < ProduceStage.Developing) continue;
-                    pos = basePos;
-                    size = pr.pieceSize * 0.6f * Mathf.Max(0.4f, f.size);
-                    break;
-                case PlantShape.Rosette:
-                    pos = basePos;
-                    Add(PlantArt.Sphere, c, pos, yaw, new Vector3(w * 0.62f * Mathf.Max(0.3f, f.size), h * 0.75f * droop, w * 0.62f * Mathf.Max(0.3f, f.size)));
-                    continue;
-                default:
-                    pos = basePos + Vector3.up * h * frac * droop + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * w * (0.3f + 0.15f * frac);
-                    break;
+                Add(PlantArt.Sphere, c, pos, yaw, new Vector3(w * 0.62f * Mathf.Max(0.3f, f.size), h * 0.75f * droop, w * 0.62f * Mathf.Max(0.3f, f.size)));
+                continue;
             }
             Vector3 scale = pr.part == ProducePart.Grain ? new Vector3(size * 0.5f, size * 1.6f, size * 0.5f) : Vector3.one * size;
             if (f.stage == ProduceStage.Rotten) scale.y *= 0.7f;
             Add(PlantArt.Sphere, c, pos, yaw, scale, true);
+        }
+    }
+
+    // ---------------------------------------------------------------- where things are drawn (shared with aiming)
+    /// <summary>
+    /// How big a plant is drawn: its height and width (metres) and how much it stands up (1 upright; less wilting or
+    /// dead). Soft plants sleeping through the winter are drawn low.
+    /// </summary>
+    public static void Measure(PlantState p, PlantSpeciesData d, out float height, out float width, out float droop)
+    {
+        PlantLook look = d.Look;
+        float s = Mathf.Max(0.04f, p.size);
+        height = look.height * s;
+        width = look.width * s;
+        droop = p.Alive ? 1f - 0.35f * p.Symptom(PlantSymptom.Wilting) : 0.45f;
+        if (p.dormant && (look.shape == PlantShape.Herb || look.shape == PlantShape.Flower || look.shape == PlantShape.RootCrop || look.shape == PlantShape.Rosette))
+            height *= 0.3f;
+    }
+
+    /// <summary>
+    /// Where a piece of a plant (a fruit, a flower, a head, a root) is drawn, in the field's space from the plant's foot
+    /// <paramref name="basePos"/>: the foot of its sphere (<paramref name="pos"/>), how big it is (metres across) and its
+    /// middle (<paramref name="center"/>, what is aimed at). False when it is not drawn (a root still in the ground). A
+    /// rosette's piece is its whole head, at its foot.
+    /// </summary>
+    public static bool PiecePlace(PlantState p, PlantSpeciesData d, FruitState f, Vector3 basePos, float h, float w, float droop, out Vector3 pos, out float size, out Vector3 center)
+    {
+        bool drawn = PieceFoot(p, d, f, basePos, h, w, droop, out pos, out size);
+        if (d.Look.shape == PlantShape.Rosette) center = pos + Vector3.up * h * 0.375f * droop;
+        else center = pos + Vector3.up * size * (d.Produce.part == ProducePart.Grain ? 0.8f : 0.5f);
+        return drawn;
+    }
+
+    private static bool PieceFoot(PlantState p, PlantSpeciesData d, FruitState f, Vector3 basePos, float h, float w, float droop, out Vector3 pos, out float size)
+    {
+        ProduceSpec pr = d.Produce;
+        PlantLook look = d.Look;
+        size = pr.pieceSize * Mathf.Max(0.3f, f.size) * (f.stage == ProduceStage.Bud ? 0.6f : 1f);
+        if (pr.part == ProducePart.Flower) size = pr.pieceSize * (f.stage < ProduceStage.Early ? 0.5f : f.stage >= ProduceStage.Overripe ? 0.75f : 1f);
+        float angle = (f.slot * 360f * 0.618f + p.id * 37f) % 360f;
+        float frac = 0.35f + 0.55f * ((f.slot * 7.31f) % 1f);
+        switch (look.shape)
+        {
+            case PlantShape.Tree:
+                pos = basePos + Vector3.up * h * (0.3f + 0.45f * frac) + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * w * 0.48f;
+                return true;
+            case PlantShape.Grain:
+            case PlantShape.Flower:
+                pos = basePos + Vector3.up * h * (0.85f + 0.12f * frac) * droop + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * w * 0.18f * frac;
+                return true;
+            case PlantShape.RootCrop:
+                pos = basePos;
+                size = pr.pieceSize * 0.6f * Mathf.Max(0.4f, f.size);
+                return f.stage >= ProduceStage.Developing;
+            case PlantShape.Rosette:
+                pos = basePos;
+                size = w * 0.62f * Mathf.Max(0.3f, f.size);
+                return true;
+            default:
+                pos = basePos + Vector3.up * h * frac * droop + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * w * (0.3f + 0.15f * frac);
+                return true;
         }
     }
 

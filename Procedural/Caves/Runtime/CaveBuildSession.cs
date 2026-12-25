@@ -31,7 +31,7 @@ namespace ProceduralCaves
         private readonly CaveRules rules;
         private readonly DungeonBuildContext ctx;
         private readonly CaveInstance cave;
-        private readonly float roughness;
+        private readonly float roughness, bulge;
         private readonly int chunkCells;
         private readonly float textureScale;
         private readonly WorkToken token = new WorkToken();
@@ -56,6 +56,7 @@ namespace ProceduralCaves
             this.rules = rules ?? (stage != null ? stage.Rules : CaveRules.Create(null));
             CompiledProfile profile = ctx.Profile;
             roughness = profile != null && profile.Caves != null ? profile.Caves.wallRoughness : 0.3f;
+            bulge = profile != null && profile.Caves != null ? profile.Caves.wallBulge : 0.3f;
             chunkCells = profile != null && profile.Build != null ? profile.Build.meshChunkCells : 24;
             textureScale = profile != null ? profile.TextureScale : 3f;
             if (ctx.Instance != null)
@@ -195,7 +196,7 @@ namespace ProceduralCaves
 
         // ------------------------------------------------------------------ deposits
 
-        /// <summary>Where a wall deposit goes: on the wall the mesher draws (its contour point), a little out of it.</summary>
+        /// <summary>Where a wall deposit goes: on the wall the mesher draws, leaning as it does at its height, a little out of it.</summary>
         private Vector3 WallPosition(in Placement p, Vector3 local)
         {
             DungeonLayout layout = ctx.Layout;
@@ -215,9 +216,11 @@ namespace ProceduralCaves
             if (!g.InBounds(x, y) || !g.InBounds(x + dx, y + dy) || !g.IsRock(g.Index(x + dx, y + dy)))
                 return local;
             float cs = layout.CellSize;
-            Vector2 w = CaveWalls.WallPoint(g, cs, layout.FloorBuildSeed(p.Floor), roughness, x, y, x + dx, y + dy);
-            // A little out of the drawn line: the wall bulges in and out between its contour points.
-            return new Vector3(w.x, local.y, w.y) + facing * 0.12f;
+            int cell = g.Index(x, y);
+            var walls = new RockFace(g, p.Floor, roughness, bulge, cs);
+            float distance = walls.At(cell, Dir4Util.FromDelta(dx, dy), local.y - g.FloorHeight[cell]) * cs;
+            // A little out of it: between its points the rock is not quite there.
+            return new Vector3((x + 0.5f) * cs + dx * distance, local.y, (y + 0.5f) * cs + dy * distance) + facing * 0.08f;
         }
 
         /// <summary>Lumps of a deposit: its entry's range, more for a bigger rock (the same on every machine).</summary>
