@@ -6,14 +6,14 @@ using UnityEngine;
 /// <summary>
 /// The inspector of a <see cref="HouseModel"/>: its roof and its walls (the pack's materials to click on, or your own material,
 /// texture and colour), a "works" and an "open" tick for every door and window, the parts that turn by themselves, the
-/// decorations one by one, and renting it out (<see cref="HouseRentingSection"/>). With several houses selected it changes all
+/// decorations one by one, the stations, card tables, pens and fields in it (<see cref="HouseStations"/>), and renting it out (<see cref="HouseRentingSection"/>). With several houses selected it changes all
 /// of them.
 /// </summary>
 [CustomEditor(typeof(HouseModel)), CanEditMultipleObjects]
 public class HouseModelEditor : Editor
 {
     private const float RoofSwatch = 58f, WallSwatch = 44f;
-    private static bool showRoof = true, showWalls = true, showDoors = true, showWindows, showDecorations = true;
+    private static bool showRoof = true, showWalls = true, showDoors = true, showWindows, showDecorations = true, showStations = true;
     private static string shownWall = "";
 
     private SerializedProperty roofMaterial, roofTexture, roofTextureMetres, tintRoof, roofTint;
@@ -50,6 +50,7 @@ public class HouseModelEditor : Editor
         Windows();
         MovingParts();
         Decorations();
+        Stations();
         renting.Draw(Houses.ToList(), Repaint);
     }
 
@@ -321,13 +322,41 @@ public class HouseModelEditor : Editor
         GUIUtility.ExitGUI();
     }
 
+    // ------------------------------------------------------------------ stations, card tables, pens, fields, wells
+    private void Stations()
+    {
+        List<Component> all = Houses.SelectMany(HouseStations.In).ToList();
+        if (all.Count == 0) return;
+        EditorGUILayout.Space();
+        showStations = EditorGUILayout.Foldout(showStations, $"To Work And Play At ({all.Count})", true, EditorStyles.foldoutHeader);
+        if (!showStations) return;
+        GameObject unwanted = null;
+        if (!Several)
+            foreach (Component c in all)
+                if (Row(c.gameObject, $"{c.name}  ({HouseStations.KindOf(c).ToLowerInvariant()})"))
+                    unwanted = c.gameObject;
+        bool persistent = Houses.Any(EditorUtility.IsPersistent);
+        if (!persistent && !Application.isPlaying && HouseStations.CanBeNetworked)
+        {
+            int offline = all.Count(HouseStations.IsOffline);
+            if (offline > 0)
+            {
+                EditorGUILayout.HelpBox($"Multiplayer: {offline} of these are not networked yet, so every player would have a game or a workshop of their own there.", MessageType.Info);
+                if (GUILayout.Button(new GUIContent("Make Them Work In Multiplayer", "Adds the project's own network parts (Fish-Net) to the stations, card tables and fields of this house."))) HouseStations.MakeNetworked(all);
+            }
+        }
+        if (unwanted == null) return;
+        Undo.DestroyObjectImmediate(unwanted);
+        GUIUtility.ExitGUI();
+    }
+
     /// <summary>One decoration: shown or not, select it, delete it. True when it is to go.</summary>
-    private static bool Row(GameObject thing)
+    private static bool Row(GameObject thing, string label = null)
     {
         using (new EditorGUILayout.HorizontalScope())
         {
             GUILayout.Space(18f);
-            bool shown = EditorGUILayout.ToggleLeft(thing.name, thing.activeSelf, GUILayout.MinWidth(60f));
+            bool shown = EditorGUILayout.ToggleLeft(label ?? thing.name, thing.activeSelf, GUILayout.MinWidth(60f));
             if (shown != thing.activeSelf) Show(thing, shown);
             if (GUILayout.Button(new GUIContent("Select", "Selects it, to move it, turn it or copy it."), EditorStyles.miniButtonLeft, GUILayout.Width(50f))) Selection.activeGameObject = thing;
             using (new EditorGUI.DisabledScope(EditorUtility.IsPersistent(thing))) // in the prefab itself: open it first

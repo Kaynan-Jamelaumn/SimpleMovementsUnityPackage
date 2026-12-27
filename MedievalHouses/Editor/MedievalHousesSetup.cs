@@ -64,7 +64,7 @@ public static class MedievalHousesSetup
     public static List<Material> Roofs() => Named("Roof_");
 
     /// <summary>The pack's materials for walls: plaster, bricks, stone, boards, shingles and woven twigs.</summary>
-    public static List<Material> Walls() => Named("Plaster_", "Bricks_", "StoneBlocks_", "Rubble_", "Siding_", "UprightBoards_", "Boards_", "Shingles_", "Wattle_");
+    public static List<Material> Walls() => Named("Plaster_", "Fade_", "Bricks_", "StoneBlocks_", "Rubble_", "Siding_", "UprightBoards_", "Boards_", "Shingles_", "Wattle_");
 
     /// <summary>The pack's materials whose names begin like that, one kind after the other.</summary>
     private static List<Material> Named(params string[] kinds)

@@ -122,7 +122,11 @@ internal static class SightCamera
     private static void OnPostRender(Camera cam) => End(cam);
 #endif
 
-    private static void Begin(Camera cam)
+    /// <summary>
+    /// Turns the camera for the picture it is about to draw. What works out in the same event what a camera sees (the
+    /// grass) calls it first: whose turn comes first in that event is a matter of chance. A second call changes nothing.
+    /// </summary>
+    internal static void Begin(Camera cam)
     {
         if (cam == null)
             return;

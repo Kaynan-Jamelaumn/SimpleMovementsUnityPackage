@@ -168,8 +168,8 @@ public static class HouseLand
         public readonly HousePlans.Plan plan;
         /// <summary>What House Model made to rent it out, or null.</summary>
         public readonly HouseRenting renting;
-        /// <summary>Its walls at street level, and the box around all that belongs to it: outlines without hollows.</summary>
-        public readonly List<Vector2> walls, full;
+        /// <summary>Its walls at street level, these with its own fields and pens, and the box around all that belongs to it: outlines without hollows.</summary>
+        public readonly List<Vector2> walls, yard, full;
         /// <summary>The land it would have if it stood alone.</summary>
         public readonly List<Vector2> wish;
 
@@ -181,6 +181,10 @@ public static class HouseLand
             List<Vector2> own = HousePlans.Points(plan.walls);
             walls = Seen(HousingGeometry.ConvexHull(own));
             Rect box = Both(Both(HousingGeometry.Bounds(own), plan.Ground), plan.Roof);
+            foreach (SoilField field in HouseStations.Own<SoilField>(house)) own.AddRange(Corners(field.transform, field.layout.outline));
+            foreach (AnimalPen pen in HouseStations.Own<AnimalPen>(house)) own.AddRange(Corners(pen.transform, pen.outline));
+            yard = Seen(HousingGeometry.ConvexHull(own));
+            box = Both(box, HousingGeometry.Bounds(own));
             full = Seen(Corners(box));
             Vector3 scale = house.transform.lossyScale;
             float x = Around / Mathf.Abs(scale.x), z = Around / Mathf.Abs(scale.z);
@@ -195,6 +199,10 @@ public static class HouseLand
                         }
             wish = Seen(Corners(box));
         }
+
+        /// <summary>The corners of a field or a pen, on the house's own ground.</summary>
+        private IEnumerable<Vector2> Corners(Transform at, IEnumerable<Vector2> outline) =>
+            (outline ?? Enumerable.Empty<Vector2>()).Select(c => house.transform.InverseTransformPoint(at.TransformPoint(c.x, 0f, c.y))).Select(p => new Vector2(p.x, p.z));
 
         /// <summary>Points of the house's own ground, as they lie in the scene.</summary>
         public List<Vector2> Seen(IEnumerable<Vector2> own) => own.Select(p => Flat(house.transform.TransformPoint(p.x, 0f, p.y))).ToList();
@@ -227,7 +235,7 @@ public static class HouseLand
         bool swapped = p.x != q.x ? p.x > q.x : p.z != q.z ? p.z > q.z : p.y > q.y;
         (Site first, Site second) = swapped ? (b, a) : (a, b);
         walls = 1f;
-        if (Gap(first.full, second.full, out Line line) < 0.02f) walls = Gap(first.walls, second.walls, out line);
+        if (Gap(first.full, second.full, out Line line) < 0.02f && Gap(first.yard, second.yard, out line) < 0.02f) walls = Gap(first.walls, second.walls, out line);
         return swapped ? line.OtherSide : line;
     }
 

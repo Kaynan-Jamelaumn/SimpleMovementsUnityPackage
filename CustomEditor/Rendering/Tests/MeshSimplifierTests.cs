@@ -784,5 +784,31 @@ public class MeshSimplifierTests
         Assert.Throws<ArgumentException>(() => MeshSimplifier.Simplify(nan, new[] { new[] { 0, 1, 2, 1, 3, 2 } }, new MeshSimplifier.Options { TargetRatio = 0.5f }));
         Assert.Throws<ArgumentOutOfRangeException>(() => MeshSimplifier.Compact(new[] { new[] { 0, 5, 1 } }, 3, out _));
     }
+
+    [Test]
+    public void Sources_SayWhereEveryTriangleCameFrom()
+    {
+        Icosphere(2, out float[] positions, out int[] triangles);
+        int half = triangles.Length / 6 * 3;
+        int[][] parts = { new int[half], new int[triangles.Length - half] };
+        Array.Copy(triangles, parts[0], half);
+        Array.Copy(triangles, half, parts[1], 0, parts[1].Length);
+        foreach (int target in new[] { 100, 100000 })
+        {
+            MeshSimplifier.Result r = MeshSimplifier.Simplify(positions, parts, new MeshSimplifier.Options { TargetTriangles = target, MaxError = 0f });
+            for (int s = 0; s < 2; s++)
+            {
+                Assert.AreEqual(r.Indices[s].Length / 3, r.Sources[s].Length);
+                var seen = new HashSet<int>();
+                foreach (int from in r.Sources[s])
+                {
+                    Assert.That(from, Is.InRange(0, parts[s].Length / 3 - 1));
+                    Assert.IsTrue(seen.Add(from), "each comes from another one");
+                }
+                if (target < 1000) continue;
+                for (int i = 0; i < r.Indices[s].Length; i++) Assert.AreEqual(parts[s][r.Sources[s][i / 3] * 3 + i % 3], r.Indices[s][i], "nothing to do: nothing changed");
+            }
+        }
+    }
 }
 #endif

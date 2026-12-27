@@ -1,0 +1,125 @@
+// Looks at the tufts of the cells the CPU found (GrassCuller), one by one, and writes the ones to draw into one list per
+// grass type and level of detail, for Graphics.RenderMeshIndirect. A tuft is left out when it is
+//  - outside the view,
+//  - thinned out at its distance (the tufts that stay become wider, so the ground stays covered the same), or
+//  - hidden behind something (CullHidden only: hills, houses, trees, other grass; see SimpleMovementsGrassDepth.compute).
+// Tufts close to the camera also go into the shadow lists, whether or not the camera sees them.
+//
+// GrassView (C#) fills everything in and explains the lists.
+#pragma kernel Cull
+#pragma kernel CullHidden GRASS_OCCLUSION
+
+#include "SimpleMovementsGrassCommon.hlsl"
+
+StructuredBuffer<GrassCellData> _GrassCells;
+StructuredBuffer<uint4> _GrassTufts;
+StructuredBuffer<GrassTypeData> _GrassTypes;
+StructuredBuffer<uint4> _GrassChunks;           // first tuft, count | flags, cell, type (see GrassChunk)
+RWStructuredBuffer<GrassDrawn> _GrassDrawn;
+// Five per list: index count, INSTANCE COUNT, first index, base vertex, first instance. Direct3D 11 takes the numbers of a
+// draw call only from a plain buffer; WebGPU and OpenGL only have structured ones (GrassView makes it the same way).
+#if defined(SHADER_API_WEBGPU) || defined(SHADER_API_GLES3) || defined(SHADER_API_GLCORE)
+RWStructuredBuffer<uint> _GrassArgs;
+#else
+RWBuffer<uint> _GrassArgs;
+#endif
+
+float4x4 _GrassToWorld;     // the field's space to the world
+float4 _GrassField;         // its scale and turn (radians); first chunk of this dispatch
+float4 _GrassEye;           // xyz: the eye, world space
+float4 _GrassLens;          // effective distance = metres * x + y; z: how far outside the view a shadow is still kept
+float4 _GrassPlanes[6];     // the view's sides, world space: inside where dot(xyz, p) + w >= 0
+
+#define GRASS_IN_VIEW 0x100
+#define GRASS_NEAR_SHADOW 0x200
+#define GRASS_LISTS_PER_TYPE 8
+#define GRASS_MAX_LODS 4
+
+#if defined(GRASS_OCCLUSION)
+#include "SimpleMovementsGrassHidden.hlsl"
+#endif
+
+void GrassPut(uint list, uint start, uint room, GrassDrawn drawn)
+{
+    uint slot;
+    InterlockedAdd(_GrassArgs[list * 5 + 1], 1, slot);
+    if (slot < room) _GrassDrawn[start + slot] = drawn;
+    else InterlockedAdd(_GrassArgs[list * 5 + 1], 0xffffffff); // never happens: the CPU makes room for every candidate
+}
+
+void GrassCull(uint group, uint lane)
+{
+    uint4 chunk = _GrassChunks[(uint)_GrassField.z + group];
+    if (lane >= (chunk.y & 0xff)) return;
+    uint at = chunk.x + lane;
+    uint4 tuft = _GrassTufts[at];
+    GrassCellData cell = _GrassCells[chunk.z];
+    GrassTypeData type = _GrassTypes[chunk.w];
+
+    float3 root = mul(_GrassToWorld, float4(GrassRoot(tuft, cell), 1.0)).xyz;
+    float e = distance(root, _GrassEye.xyz) * _GrassLens.x + _GrassLens.y;
+    float presence = GrassPresence((at - cell.start + 0.5) / cell.count, GrassCut(GrassShare(type.ends, e)));
+    if (presence <= 0.0) return;
+
+    float height = GrassHeight(tuft) * _GrassField.x, footprint = GrassWidth(tuft) * _GrassField.x, width = footprint * presence;
+    if (type.shadow.w > 0.5) // a solid mesh has no blades to make narrower or wider: the whole of it shrinks away
+    {
+        height *= presence;
+        footprint = width;
+    }
+    else
+    {
+        float density = GrassDensity(type.ends, e);
+        width *= type.shape.z / density;
+        footprint *= GrassSpread(density);
+    }
+
+    float3 normal = normalize(mul((float3x3)_GrassToWorld, GrassNormal(tuft)));
+    float side = type.shape.y * footprint;
+    float hang = side * min(2.0, length(normal.xz) / max(normal.y, 0.05)); // on a slope the roots follow the ground
+    float3 low = float3(-side, -hang, -side) + type.windLow.xyz, high = float3(side, type.shape.x * height, side) + type.windHigh.xyz;
+    if (_GrassTread.w > 0.5 && distance(root.xz, _GrassTread.xy) < _GrassTread.z + 1.0) // its blades stand a little farther than its root
+    {
+        // Where somebody walks, blades may lie to any side, along the slope of the ground.
+        float lie = type.shape.x * height * type.shape.w * GRASS_TREAD_REACH, slope = lie * min(2.0, length(normal.xz) / max(normal.y, 0.05));
+        low -= float3(lie, slope, lie);
+        high += float3(lie, slope, lie);
+    }
+    float3 centre = root + (low + high) * 0.5, extent = (high - low) * 0.5;
+    float radius = length(extent);
+    float inside = 1e9;
+    [unroll] for (uint i = 0; i < 6; i++) inside = min(inside, dot(_GrassPlanes[i].xyz, centre) + _GrassPlanes[i].w);
+
+    uint lod = GrassLod(type.switches, e);
+    float yaw = GrassYaw(tuft) + _GrassField.y;
+
+    if ((chunk.y & GRASS_NEAR_SHADOW) != 0 && inside >= -radius - _GrassLens.z)
+    {
+        float left = GrassShadow(type.shadow, e);
+        if (left > 0.0)
+        {
+            uint last = (uint)type.shadow.z - 1, level = min(max(1, lod), last);
+            GrassPut(chunk.w * GRASS_LISTS_PER_TYPE + GRASS_MAX_LODS + level, type.shadowStart[level], type.shadowRoom[level],
+                GrassPack(root, yaw, GrassRandom(tuft), height * left, footprint, width,
+                    level == lod ? GrassMorph(type.switches, type.morphs, lod, e) : 0.0, normal, tuft.w));
+        }
+    }
+    if ((chunk.y & GRASS_IN_VIEW) == 0 || inside < -radius) return;
+#if defined(GRASS_OCCLUSION)
+    if (GrassHidden(centre, extent)) return;
+#endif
+    GrassPut(chunk.w * GRASS_LISTS_PER_TYPE + lod, type.viewStart[lod], type.viewRoom[lod],
+        GrassPack(root, yaw, GrassRandom(tuft), height, footprint, width, GrassMorph(type.switches, type.morphs, lod, e), normal, tuft.w));
+}
+
+[numthreads(64, 1, 1)]
+void Cull(uint3 group : SV_GroupID, uint lane : SV_GroupIndex)
+{
+    GrassCull(group.x, lane);
+}
+
+[numthreads(64, 1, 1)]
+void CullHidden(uint3 group : SV_GroupID, uint lane : SV_GroupIndex)
+{
+    GrassCull(group.x, lane);
+}

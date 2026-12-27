@@ -125,7 +125,7 @@ public static class HouseRentingSetup
         root.transform.localScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
         HouseRenting renting = root.AddComponent<HouseRenting>();
         renting.letting = letting;
-        renting.gardenSide = letting == HouseRenting.Letting.RoomsByTheNight ? HouseRenting.GardenSide.None : options.garden ?? (plan.lives ? HouseRenting.GardenSide.Behind : HouseRenting.GardenSide.None);
+        renting.gardenSide = letting == HouseRenting.Letting.RoomsByTheNight ? HouseRenting.GardenSide.None : options.garden ?? (plan.lives && !HouseStations.Own<SoilField>(house).Any() ? HouseRenting.GardenSide.Behind : HouseRenting.GardenSide.None);
         renting.gardenSize = Vector2Int.Max(options.gardenSize, new Vector2Int(2, 2));
         Undo.RegisterCreatedObjectUndo(root, StepName);
 
@@ -232,6 +232,11 @@ public static class HouseRentingSetup
         p.doors.AddRange(doors);
         Shut(doors, house, notes);
         Furnish(renting, p.transform, house, home.beds, home.chests, furnish, notes);
+        if (number < 0) // the fields and the animals' pens of a farm go with it
+        {
+            p.gardens.AddRange(HouseStations.Own<SoilField>(house));
+            p.pens.AddRange(HouseStations.Own<AnimalPen>(house));
+        }
         p.Collect();
         _ = p.PropertyId; // its id, made on first use
         EditorUtility.SetDirty(p);
@@ -490,6 +495,7 @@ public static class HouseRentingSetup
             if (p == null) continue;
             HousingValidation.RenewIds(p);
             foreach (SoilField field in HousingEditors.GardensOf(p)) HousingValidation.NewId(field, "fieldId");
+            foreach (AnimalPen pen in HousingEditors.PensOf(p)) HousingValidation.NewId(pen, "penId");
             Undo.RecordObject(p, "Give Own Ids");
             p.displayName = OwnName(p.displayName);
             EditorUtility.SetDirty(p);

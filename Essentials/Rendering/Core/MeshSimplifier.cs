@@ -53,6 +53,11 @@ public static class MeshSimplifier
     {
         /// <summary>Triangle lists per submesh. They index the ORIGINAL vertex array.</summary>
         public int[][] Indices;
+        /// <summary>
+        /// Per submesh, for every triangle of <see cref="Indices"/>: which triangle of the input submesh it was. For meshes
+        /// that keep something per triangle (flat colours).
+        /// </summary>
+        public int[][] Sources;
         public int OriginalTriangleCount;
         public int TriangleCount;
         /// <summary>Largest accepted collapse error, as a fraction of the largest bounds side.</summary>
@@ -102,6 +107,7 @@ public static class MeshSimplifier
         if (target >= originalTriangles)
         {
             result.Indices = CopyIndices(submeshTriangles);
+            result.Sources = AllSources(submeshTriangles);
             result.TriangleCount = originalTriangles;
             return result;
         }
@@ -169,6 +175,17 @@ public static class MeshSimplifier
         return copy;
     }
 
+    static int[][] AllSources(int[][] submeshes)
+    {
+        var sources = new int[submeshes.Length][];
+        for (int s = 0; s < submeshes.Length; s++)
+        {
+            sources[s] = new int[submeshes[s] == null ? 0 : submeshes[s].Length / 3];
+            for (int t = 0; t < sources[s].Length; t++) sources[s][t] = t;
+        }
+        return sources;
+    }
+
     /// <summary>
     /// Hashes 64-bit keys well. Edge keys are (a &lt;&lt; 32) | b, and long's own hash
     /// (low half XOR high half) gives every pair with the same a ^ b the same
@@ -227,6 +244,7 @@ public static class MeshSimplifier
 
         int[] tri;         // 3 wedges per triangle
         int[] triSub;
+        int[] triSource;   // the triangle's number in its submesh's list
         bool[] triAlive;
         int triCount, alive;
 
@@ -285,6 +303,7 @@ public static class MeshSimplifier
             var wedgeCanonList = new List<int>();
             var triangleList = new List<int>();
             var submeshList = new List<int>();
+            var sourceList = new List<int>();
 
             int WedgeOf(int v, int s)
             {
@@ -326,6 +345,7 @@ public static class MeshSimplifier
                     triangleList.Add(w1);
                     triangleList.Add(w2);
                     submeshList.Add(s);
+                    sourceList.Add(i / 3);
                 }
             }
 
@@ -335,6 +355,7 @@ public static class MeshSimplifier
             pos = positionList.ToArray();
             tri = triangleList.ToArray();
             triSub = submeshList.ToArray();
+            triSource = sourceList.ToArray();
             triCount = triSub.Length;
             alive = triCount;
             triAlive = new bool[triCount];
@@ -613,7 +634,12 @@ public static class MeshSimplifier
             }
 
             var lists = new List<int>[subCount];
-            for (int s = 0; s < subCount; s++) lists[s] = new List<int>();
+            var sources = new List<int>[subCount];
+            for (int s = 0; s < subCount; s++)
+            {
+                lists[s] = new List<int>();
+                sources[s] = new List<int>();
+            }
             for (int t = 0; t < triCount; t++)
             {
                 if (!triAlive[t]) continue;
@@ -621,9 +647,15 @@ public static class MeshSimplifier
                 list.Add(wedgeVertex[tri[3 * t]]);
                 list.Add(wedgeVertex[tri[3 * t + 1]]);
                 list.Add(wedgeVertex[tri[3 * t + 2]]);
+                sources[triSub[t]].Add(triSource[t]);
             }
             result.Indices = new int[subCount][];
-            for (int s = 0; s < subCount; s++) result.Indices[s] = lists[s].ToArray();
+            result.Sources = new int[subCount][];
+            for (int s = 0; s < subCount; s++)
+            {
+                result.Indices[s] = lists[s].ToArray();
+                result.Sources[s] = sources[s].ToArray();
+            }
             result.TriangleCount = alive;
             result.Error = Math.Sqrt(worst);
             result.Collapses = collapses;

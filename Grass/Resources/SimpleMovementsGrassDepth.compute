@@ -1,0 +1,100 @@
+// What hides the grass: a pyramid of the depth the camera sees, for SimpleMovementsGrassCull.compute to test tufts against.
+//
+//   Keep    after the solid objects of a picture are drawn: the farthest thing in every square of it.
+//   Clear, Move, Settle    before the next picture: the same surfaces, seen from where the camera is now. Walking past the
+//           corner of a house uncovers grass that was hidden: nothing lands there, so nothing there counts as hidden.
+//   Next    every further level holds the farthest of the four squares it covers.
+//
+// Values are 1 at the near plane and 0 at the far plane, the first row is the bottom one, whatever the graphics API does.
+// GrassUrp (C#) runs Keep after a picture, GrassOcclusion the others before the next one.
+#pragma kernel Keep
+#pragma kernel Clear
+#pragma kernel Move
+#pragma kernel Settle
+#pragma kernel Next
+
+Texture2D<float> _GrassSource;          // the camera's depth (Keep), what Keep kept (Move)
+RWTexture2D<float> _GrassFiner;         // the level before
+RWTexture2D<float> _GrassLevel;
+RWStructuredBuffer<uint> _GrassMoved;   // one number per texel of the first level: smaller is farther
+int4 _GrassSourceSize;                  // pixels of the picture; 1 = its first row is the top one; 1 = depth is already 1 at the near plane
+int4 _GrassLevelSize;                   // texels of _GrassLevel, texels of _GrassFiner
+float4x4 _GrassMove;                    // from the kept picture's x, y (-1 to 1), z to the new one's
+
+#define GRASS_NOTHING 0xffffffff
+
+[numthreads(8, 8, 1)]
+void Keep(uint3 id : SV_DispatchThreadID)
+{
+    int2 at = (int2)id.xy;
+    if (any(at >= _GrassLevelSize.xy)) return;
+    // Every pixel this texel touches, even with a corner.
+    int2 from = at * _GrassSourceSize.xy / _GrassLevelSize.xy;
+    int2 to = min(((at + 1) * _GrassSourceSize.xy + _GrassLevelSize.xy - 1) / _GrassLevelSize.xy, _GrassSourceSize.xy);
+    float farthest = 1.0;
+    for (int y = from.y; y < to.y; y++)
+        for (int x = from.x; x < to.x; x++)
+        {
+            float depth = _GrassSource.Load(int3(x, _GrassSourceSize.z != 0 ? _GrassSourceSize.y - 1 - y : y, 0));
+            farthest = min(farthest, _GrassSourceSize.w != 0 ? depth : 1.0 - depth);
+        }
+    _GrassLevel[id.xy] = farthest;
+}
+
+[numthreads(64, 1, 1)]
+void Clear(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x < _GrassLevelSize.x * _GrassLevelSize.y) _GrassMoved[id.x] = GRASS_NOTHING;
+}
+
+[numthreads(8, 8, 1)]
+void Move(uint3 id : SV_DispatchThreadID)
+{
+    int2 at = (int2)id.xy;
+    if (any(at >= _GrassLevelSize.xy)) return;
+    float depth = _GrassSource.Load(int3(at, 0));
+    if (depth <= 0.0) return; // the sky hides nothing
+    // The middle half of the texel, wherever it lands: enough to leave no cracks in a surface until it is twice as large as
+    // before, and a picture that did not move stays exactly as it was.
+    float2 texel = 2.0 / _GrassLevelSize.xy;
+    float2 low = 1e9, high = -1e9;
+    float farthest = 1.0;
+    [unroll] for (uint i = 0; i < 4; i++)
+    {
+        float2 corner = float2(i & 1, i >> 1) * 0.5 + 0.25;
+        float4 p = mul(_GrassMove, float4((at + corner) * texel - 1.0, depth, 1.0));
+        if (p.w <= 0.0) return;
+        p.xyz /= p.w;
+        low = min(low, p.xy);
+        high = max(high, p.xy);
+        farthest = min(farthest, p.z);
+    }
+    if (farthest <= 0.0) return;
+    int2 from = (int2)floor(clamp(low * 0.5 + 0.5, -1.0, 2.0) * _GrassLevelSize.xy);
+    int2 to = (int2)floor(clamp(high * 0.5 + 0.5, -1.0, 2.0) * _GrassLevelSize.xy);
+    from = max(from, 0);
+    to = min(min(to, from + 3), _GrassLevelSize.xy - 1);
+    // Bits of positive numbers sort like the numbers: the farthest one stays.
+    uint bits = asuint(min(farthest, 1.0));
+    for (int y = from.y; y <= to.y; y++)
+        for (int x = from.x; x <= to.x; x++)
+            InterlockedMin(_GrassMoved[y * _GrassLevelSize.x + x], bits);
+}
+
+[numthreads(8, 8, 1)]
+void Settle(uint3 id : SV_DispatchThreadID)
+{
+    if (any((int2)id.xy >= _GrassLevelSize.xy)) return;
+    uint bits = _GrassMoved[id.y * (uint)_GrassLevelSize.x + id.x];
+    _GrassLevel[id.xy] = bits == GRASS_NOTHING ? 0.0 : asfloat(bits); // nothing known: nothing hides here
+}
+
+[numthreads(8, 8, 1)]
+void Next(uint3 id : SV_DispatchThreadID)
+{
+    int2 at = (int2)id.xy;
+    if (any(at >= _GrassLevelSize.xy)) return;
+    // Sides are powers of two; one that is down to a single texel stays there.
+    int2 last = _GrassLevelSize.zw - 1, a = min(at * 2, last), b = min(at * 2 + 1, last);
+    _GrassLevel[id.xy] = min(min(_GrassFiner[a], _GrassFiner[int2(b.x, a.y)]), min(_GrassFiner[int2(a.x, b.y)], _GrassFiner[b]));
+}

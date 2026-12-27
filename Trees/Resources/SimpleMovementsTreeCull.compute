@@ -1,0 +1,42 @@
+// Takes the trees the CPU found in the view (TreeCuller) and leaves out the ones that are hidden behind something: houses,
+// hills, other trees (see SimpleMovementsGrassDepth.compute). What is left goes into the same lists, for
+// Graphics.RenderMeshIndirect. Shadows are not looked at here: a hidden tree can still cast one into the picture.
+//
+// TreeFieldView (C#) fills everything in.
+#pragma kernel CullHidden GRASS_OCCLUSION
+
+#include "SimpleMovementsTreeCommon.hlsl"
+#include "../../Grass/Resources/SimpleMovementsGrassHidden.hlsl"
+
+StructuredBuffer<TreePlaced> _Trees;
+StructuredBuffer<TreePicked> _TreePicked;
+StructuredBuffer<TreeList> _TreeLists;
+RWStructuredBuffer<TreePicked> _TreeDrawn;
+// Five per draw call: index count, INSTANCE COUNT, first index, base vertex, first instance. Direct3D 11 takes them only
+// from a plain buffer; WebGPU and OpenGL only have structured ones (TreeFieldView makes it the same way).
+#if defined(SHADER_API_WEBGPU) || defined(SHADER_API_GLES3) || defined(SHADER_API_GLCORE)
+RWStructuredBuffer<uint> _TreeArgs;
+#else
+RWBuffer<uint> _TreeArgs;
+#endif
+float4 _TreeCount;      // trees picked; first tree of this dispatch
+
+[numthreads(64, 1, 1)]
+void CullHidden(uint3 id : SV_DispatchThreadID)
+{
+    uint at = id.x + (uint)_TreeCount.y;
+    if (at >= (uint)_TreeCount.x) return;
+    TreePicked picked = _TreePicked[at];
+    TreePlaced tree = _Trees[picked.tree];
+    TreeList list = _TreeLists[picked.list];
+
+    float3 centre = float3(dot(tree.x.xyz, list.centre.xyz) + tree.x.w, dot(tree.y.xyz, list.centre.xyz) + tree.y.w, dot(tree.z.xyz, list.centre.xyz) + tree.z.w);
+    float3 extent = float3(dot(abs(tree.x.xyz), list.extents.xyz), dot(abs(tree.y.xyz), list.extents.xyz), dot(abs(tree.z.xyz), list.extents.xyz));
+    if (GrassHidden(centre, extent + list.centre.w * max(1.0, tree.size))) return;
+
+    // Every material of the tree is a draw call of its own, with the same trees.
+    uint slot, others;
+    InterlockedAdd(_TreeArgs[list.args * 5 + 1], 1, slot);
+    for (uint part = 1; part < list.parts; part++) InterlockedAdd(_TreeArgs[(list.args + part) * 5 + 1], 1, others);
+    _TreeDrawn[list.start + slot] = picked;
+}

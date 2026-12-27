@@ -14,6 +14,8 @@ did. The code is in `CustomEditor/Rendering/` (the window), `Essentials/Renderin
 | Do not draw what is behind other objects, in your own scenes | **GPU occlusion culling** (§4.1, URP, Unity 6+) | Still and moving objects, no baking |
 | The same where GPU occlusion cannot run (no compute shaders) | **Baked occlusion culling** (§4.2, deprecated from Unity 6000.7) | Objects that never move |
 | The same inside generated dungeons | Nothing to do (§5) | Every dungeon |
+| Dense grass that bends in the wind (URP) | The package's **Grass** ([02](02-Grass.md)): levels of detail and occlusion culling of its own | Painted tufts |
+| Woods with colliders, wind and falling leaves (URP) | The package's **Trees** ([03](03-Trees.md)): the same | Painted trees |
 | Hide the enemies your character cannot see (behind walls, round corners), whatever the camera sees | **Character Vision** ([Player 18](../Player/18-Character-Vision.md)), nothing to do | Characters, every scene |
 
 LOD and occlusion culling add up: use both.
