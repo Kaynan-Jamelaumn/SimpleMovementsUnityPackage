@@ -94,6 +94,9 @@ internal sealed class TreeFieldView : IDisposable
             culler.SetPlane(i, n.x, n.y, n.z, eye.Planes[i].distance);
         }
         float quality = Mathf.Max(0.01f, eye.Quality), casts = grove.Shadows ? eye.ShadowDistance : 0f;
+        // The player's Trees and Leaves setting: simpler shapes take over nearer, and shadows end nearer.
+        float simpler = Application.isPlaying ? SettingsMath.TreeDetail(GameSettings.LeafQuality) : 1f;
+        float dark = Application.isPlaying ? SettingsMath.TreeShadows(GameSettings.LeafQuality) : 1f;
         // The way from the top of the tallest tree to flat ground, a little more for the hill behind it.
         float fall = sun == Vector3.zero || casts <= 0f ? 0f : Mathf.Min(1.3f * stand.Tallest / Mathf.Max(0.08f, -sun.y), casts * 1.5f);
         culler.SetEye(eye.Position.x, eye.Position.y, eye.Position.z, eye.Lens, sun.x, sun.y, sun.z, fall);
@@ -105,8 +108,8 @@ internal sealed class TreeFieldView : IDisposable
                 culler.Kinds[k] = null;
                 continue;
             }
-            kind.SetLods(culler.Kinds[k] ??= new TreeLods(), grove.Detail * quality, Mathf.Min(kind.maxDistance * grove.Distance * quality, eye.Far),
-                Mathf.Min(kind.shadowDistance * quality, casts));
+            kind.SetLods(culler.Kinds[k] ??= new TreeLods(), grove.Detail * quality * simpler, Mathf.Min(kind.maxDistance * grove.Distance * quality, eye.Far),
+                Mathf.Min(kind.shadowDistance * quality * dark, casts));
         }
         culler.Look();
         Found = culler.InView;

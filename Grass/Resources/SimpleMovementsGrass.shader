@@ -99,13 +99,20 @@ Shader "SimpleMovements/Grass"
             #include "SimpleMovementsSky.hlsl"
             #include "SimpleMovementsGrass.hlsl"
 
+            // The player's Grass setting on Low: the sun and its shadows are worked out at the vertices.
+            #if defined(_MAIN_LIGHT_SHADOWS_SCREEN) // these shadows are a picture of the screen: always per pixel
+            #define GRASS_SUN_PER_PIXEL
+            #else
+            #define GRASS_SUN_PER_PIXEL [branch] if (!GrassLow())
+            #endif
+
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 half4 low : TEXCOORD1;          // colour at the ground; w: fog
                 half4 high : TEXCOORD2;         // colour at the tips; w: how much sun shines through
-                half3 light : TEXCOORD3;        // ambient and vertex lights
+                half3 light : TEXCOORD3;        // ambient and vertex lights; on Low also the sun
                 half3 normalWS : TEXCOORD4;
                 float3 coords : TEXCOORD5;      // texture, height
             };
@@ -125,6 +132,13 @@ Shader "SimpleMovements/Grass"
                 float through = saturate(dot(view, -_MainLightPosition.xyz));
                 output.high.w = (half)(_Translucency * through * through * saturate(p.up));
                 output.light = SkyLight(p.normal) + VertexLighting(p.position, p.normal);
+            #if !defined(_MAIN_LIGHT_SHADOWS_SCREEN)
+                [branch] if (GrassLow())
+                {
+                    Light sun = GetMainLight(TransformWorldToShadowCoord(p.position), p.position, half4(1, 1, 1, 1));
+                    output.light += sun.color * (sun.distanceAttenuation * sun.shadowAttenuation * (saturate(dot((half3)p.normal, sun.direction)) + output.high.w));
+                }
+            #endif
                 output.coords = float3(TRANSFORM_TEX(input.coords.xy, _BaseMap), p.up);
                 return output;
             }
@@ -143,14 +157,20 @@ Shader "SimpleMovements/Grass"
                 half4 shadowMask = half4(1, 1, 1, 1);
                 half direct = 1, indirect = 1;
             #if defined(_SCREEN_SPACE_OCCLUSION)
-                AmbientOcclusionFactor occlusion = GetScreenSpaceAmbientOcclusion(inputData.normalizedScreenSpaceUV);
-                direct = occlusion.directAmbientOcclusion;
-                indirect = occlusion.indirectAmbientOcclusion;
+                [branch] if (!GrassLow())
+                {
+                    AmbientOcclusionFactor occlusion = GetScreenSpaceAmbientOcclusion(inputData.normalizedScreenSpaceUV);
+                    direct = occlusion.directAmbientOcclusion;
+                    indirect = occlusion.indirectAmbientOcclusion;
+                }
             #endif
-                Light sun = GetMainLight(inputData.shadowCoord, inputData.positionWS, shadowMask);
-                half3 light = sun.color * (sun.distanceAttenuation * sun.shadowAttenuation * direct
-                    * (saturate(dot(inputData.normalWS, sun.direction)) + through));
-                light += inputData.bakedGI * indirect;
+                half3 light = inputData.bakedGI * indirect;
+                GRASS_SUN_PER_PIXEL
+                {
+                    Light sun = GetMainLight(inputData.shadowCoord, inputData.positionWS, shadowMask);
+                    light += sun.color * (sun.distanceAttenuation * sun.shadowAttenuation * direct
+                        * (saturate(dot(inputData.normalWS, sun.direction)) + through));
+                }
             #if defined(_ADDITIONAL_LIGHTS)
                 uint lights = GetAdditionalLightsCount();
                 #if GRASS_CLUSTERED
@@ -186,21 +206,23 @@ Shader "SimpleMovements/Grass"
                 inputData.fogCoord = input.low.w;
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
+                inputData.bakedGI = input.light;
                 half3 color;
             #if defined(_GRASS_PBR)
-                // Everything a Lit shader graph does, reflections included.
+                [branch] if (_SMFoliageLess.x < 0.5)
+                {
+                // Everything a Lit shader graph does, reflections included. The player's Grass setting on Medium or Low: plain light instead.
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = albedo;
                 surface.smoothness = _Smoothness;
                 surface.normalTS = half3(0, 0, 1);
                 surface.occlusion = 1;
                 surface.alpha = 1;
-                inputData.bakedGI = input.light;
                 color = UniversalFragmentPBR(inputData, surface).rgb + albedo * _MainLightColor.rgb * input.high.w;
-            #else
-                inputData.bakedGI = input.light;
-                color = albedo * GrassDiffuse(inputData, input.high.w);
+                }
+                else
             #endif
+                color = albedo * GrassDiffuse(inputData, input.high.w);
                 return half4(MixFog(color, inputData.fogCoord), 1);
             }
             ENDHLSL

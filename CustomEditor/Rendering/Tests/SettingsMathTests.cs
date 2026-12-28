@@ -111,6 +111,15 @@ public class SettingsMathTests
         Assert.That(SettingsMath.ShadowDistance(2, 50f), Is.EqualTo(50f));
         Assert.That(SettingsMath.ShadowDistance(7, 50f), Is.EqualTo(50f), "unknown index = default (High)");
 
+        Assert.That(SettingsMath.GrassDetail(SettingsMath.DefaultNatureQuality), Is.EqualTo(1f), "High is everything");
+        Assert.That(SettingsMath.GrassDetail(0), Is.LessThan(SettingsMath.GrassDetail(1)));
+        Assert.That(SettingsMath.GrassShadows(0), Is.EqualTo(0f), "on Low grass casts no shadows");
+        Assert.That(SettingsMath.TreeDetail(42), Is.EqualTo(1f), "unknown index = default (High)");
+        Assert.That(SettingsMath.TreeShadows(0), Is.InRange(0.1f, 0.9f), "trees always cast some");
+        Assert.That(SettingsMath.FallingLeaves(0), Is.EqualTo(0f), "on Low no leaves fall");
+        Assert.That(SettingsMath.WaterWavesNames[SettingsMath.DefaultWaterWaves], Is.EqualTo("Full"));
+        Assert.That(SettingsMath.WindNames[SettingsMath.DefaultWind], Is.EqualTo("Full"));
+
         Assert.That(SettingsMath.ShadowMapResolution(1, 2048), Is.EqualTo(1024), "Low halves the shadow map");
         Assert.That(SettingsMath.ShadowMapResolution(1, 256), Is.EqualTo(256), "never below the smallest");
         Assert.That(SettingsMath.ShadowMapResolution(2, 2048), Is.EqualTo(2048));

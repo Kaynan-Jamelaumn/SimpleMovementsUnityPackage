@@ -19,6 +19,8 @@ using UnityEngine.SceneManagement;
 /// detail, on the render pipeline asset (URP);</item>
 /// <item>Anti-aliasing, shadows on or off, view distance and occlusion culling on the main camera (every camera tagged
 /// MainCamera that draws to the screen, also ones spawned later); motion blur off through a Volume override;</item>
+/// <item>Water effects, water waves, grass, trees and leaves, and the wind that moves them: each can be made simpler or (waves
+/// and wind) switched off, for a higher frame rate. Only the picture changes, so players of one game may differ;</item>
 /// <item>Reduce Camera Motion: the view's shaking, spinning and jolting from what the character's body does (shaking
 /// eyes, vertigo, hiccups) at about a third, for players prone to motion sickness.</item>
 /// </list>
@@ -47,6 +49,11 @@ public static class GameSettings
     public const string RenderScaleKey = "RenderScale";
     public const string OcclusionCullingKey = "OcclusionCulling";
     public const string ReduceMotionKey = "ReduceMotion";
+    public const string WaterQualityKey = "WaterQuality";
+    public const string WaterWavesKey = "WaterWaves";
+    public const string GrassQualityKey = "GrassQuality";
+    public const string LeafQualityKey = "LeafQuality";
+    public const string WindKey = "WindAnimation";
 
     public const bool DefaultVSync = true;
     public const float DefaultBrightness = 1f;
@@ -77,6 +84,11 @@ public static class GameSettings
     private static float renderScale;
     private static bool occlusionCulling;
     private static bool reduceMotion;
+    private static int waterQuality;
+    private static int waterWaves;
+    private static int grassQuality;
+    private static int leafQuality;
+    private static int wind;
 #if UNITY_EDITOR
     private static int editorQualityLevel = -1; // the Editor's quality level before Play Mode switched it
 #endif
@@ -102,6 +114,20 @@ public static class GameSettings
 
     /// <summary>How much of the view's motion to show: 1, or <see cref="ReducedMotion"/> with Reduce Camera Motion on.</summary>
     public static float MotionScale => ReduceMotion ? ReducedMotion : 1f;
+
+    /// <summary>How the water is drawn: 0 Low, 1 Medium, 2 High (<see cref="SettingsMath.NatureQualityNames"/>).</summary>
+    public static int WaterQuality { get { EnsureLoaded(); return waterQuality; } }
+    /// <summary>0 Off (flat water), 1 Simple, 2 Medium, 3 Full (<see cref="SettingsMath.WaterWavesNames"/>).</summary>
+    public static int WaterWaves { get { EnsureLoaded(); return waterWaves; } }
+    /// <summary>How painted grass is drawn: 0 Low, 1 Medium, 2 High (<see cref="SettingsMath.NatureQualityNames"/>).</summary>
+    public static int GrassQuality { get { EnsureLoaded(); return grassQuality; } }
+    /// <summary>How painted trees and their leaves are drawn: 0 Low, 1 Medium, 2 High (<see cref="SettingsMath.NatureQualityNames"/>).</summary>
+    public static int LeafQuality { get { EnsureLoaded(); return leafQuality; } }
+    /// <summary>How the wind moves grass and trees: 0 Off, 1 Simple, 2 Full (<see cref="SettingsMath.WindNames"/>).</summary>
+    public static int Wind { get { EnsureLoaded(); return wind; } }
+
+    /// <summary>What the waves setting leaves out, as the shaders count it: 0 = nothing, up to 3 = all waves.</summary>
+    public static int WaterWavesLess => SettingsMath.WaterWavesNames.Length - 1 - WaterWaves;
 
     /// <summary>True once the player picked a view distance (until then every camera keeps its own far plane).</summary>
     public static bool ViewDistanceChosen { get { EnsureLoaded(); return viewDistanceChosen; } }
@@ -147,6 +173,7 @@ public static class GameSettings
 #if UNITY_EDITOR
         editorQualityLevel = -1;
 #endif
+        ShowAllNature();
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -169,6 +196,7 @@ public static class GameSettings
         Application.targetFrameRate = SettingsMath.FpsLimit(fpsLimitIndex);
         ApplyBrightness();
         ApplyMotionBlur();
+        ApplyNature();
     }
 
     private static void EnsureLoaded()
@@ -188,7 +216,14 @@ public static class GameSettings
         renderScale = SettingsMath.ClampRenderScale(GetFloat(RenderScaleKey, 1f));
         occlusionCulling = GetInt(OcclusionCullingKey, DefaultOcclusionCulling ? 1 : 0) == 1;
         reduceMotion = GetInt(ReduceMotionKey, DefaultReduceMotion ? 1 : 0) == 1;
+        waterQuality = LoadIndex(WaterQualityKey, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
+        waterWaves = LoadIndex(WaterWavesKey, SettingsMath.WaterWavesNames, SettingsMath.DefaultWaterWaves);
+        grassQuality = LoadIndex(GrassQualityKey, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
+        leafQuality = LoadIndex(LeafQualityKey, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
+        wind = LoadIndex(WindKey, SettingsMath.WindNames, SettingsMath.DefaultWind);
     }
+
+    private static int LoadIndex(string key, string[] names, int fallback) => SettingsMath.ClampIndex(GetInt(key, fallback), names.Length, fallback);
 
     private static void Hook()
     {
@@ -358,6 +393,22 @@ public static class GameSettings
         RaiseChanged();
     }
 
+    public static void SetWaterQuality(int index) => SetNature(ref waterQuality, WaterQualityKey, index, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
+    public static void SetWaterWaves(int index) => SetNature(ref waterWaves, WaterWavesKey, index, SettingsMath.WaterWavesNames, SettingsMath.DefaultWaterWaves);
+    public static void SetGrassQuality(int index) => SetNature(ref grassQuality, GrassQualityKey, index, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
+    public static void SetLeafQuality(int index) => SetNature(ref leafQuality, LeafQualityKey, index, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
+    public static void SetWind(int index) => SetNature(ref wind, WindKey, index, SettingsMath.WindNames, SettingsMath.DefaultWind);
+
+    private static void SetNature(ref int setting, string key, int index, string[] names, int fallback)
+    {
+        EnsureLoaded();
+        Hook();
+        setting = SettingsMath.ClampIndex(index, names.Length, fallback);
+        PlayerPrefs.SetInt(key, setting);
+        ApplyNature();
+        RaiseChanged();
+    }
+
     /// <summary>
     /// Every graphics setting back to its default (the quality level and resolution are left as they are, and the
     /// cameras get their own far plane back).
@@ -374,6 +425,11 @@ public static class GameSettings
         SetLodDetail(SettingsMath.DefaultLodDetail);
         SetRenderScale(1f);
         SetOcclusionCulling(DefaultOcclusionCulling);
+        SetWaterQuality(SettingsMath.DefaultNatureQuality);
+        SetWaterWaves(SettingsMath.DefaultWaterWaves);
+        SetGrassQuality(SettingsMath.DefaultNatureQuality);
+        SetLeafQuality(SettingsMath.DefaultNatureQuality);
+        SetWind(SettingsMath.DefaultWind);
     }
 
     private static void RaiseChanged()
@@ -388,6 +444,24 @@ public static class GameSettings
     {
         // The new level brings its own LOD bias, VSync and render pipeline asset: apply the settings on top again.
         ApplyQualityDependent();
+    }
+
+    // What the water, grass and tree shaders leave out: 0 = nothing. They branch on these numbers, which are the same for the whole
+    // picture, so what is left out is not computed, and no shader variants are needed.
+    private static readonly int WaterLess = Shader.PropertyToID("_SMWaterLess");     // x effects 0-2, y waves 0-3
+    private static readonly int FoliageLess = Shader.PropertyToID("_SMFoliageLess"); // x grass 0-2, y trees and leaves 0-2, z wind 0-2
+
+    private static void ApplyNature()
+    {
+        int most = SettingsMath.NatureQualityNames.Length - 1;
+        Shader.SetGlobalVector(WaterLess, new Vector4(most - waterQuality, WaterWavesLess, 0f, 0f));
+        Shader.SetGlobalVector(FoliageLess, new Vector4(most - grassQuality, most - leafQuality, SettingsMath.WindNames.Length - 1 - wind, 0f));
+    }
+
+    private static void ShowAllNature()
+    {
+        Shader.SetGlobalVector(WaterLess, Vector4.zero);
+        Shader.SetGlobalVector(FoliageLess, Vector4.zero);
     }
 
     private static void ApplyQualityDependent()
@@ -968,6 +1042,7 @@ public static class GameSettings
         Unhook(); // nothing re-applies settings while the project is put back
         RestoreLevel();
         Pipeline.RestoreAll();
+        ShowAllNature();
         if (editorQualityLevel >= 0 && editorQualityLevel < QualitySettings.names.Length && editorQualityLevel != QualitySettings.GetQualityLevel())
             QualitySettings.SetQualityLevel(editorQualityLevel, false);
         editorQualityLevel = -1;

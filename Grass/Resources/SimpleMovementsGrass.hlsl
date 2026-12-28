@@ -47,6 +47,12 @@ TEXTURE2D(_VariationMap);   SAMPLER(sampler_VariationMap);
 TEXTURE2D(_GrassTreadMap);  SAMPLER(sampler_GrassTreadMap);
 float _GrassTreadBase;
 
+// What the player's graphics settings leave out (GameSettings.cs), 0 = nothing. x: grass, 1 = medium, 2 = low; z: wind, 1 = simple, 2 = off.
+// The same for the whole picture, so what is left out costs nothing.
+float4 _SMFoliageLess;
+
+bool GrassLow() { return _SMFoliageLess.x > 1.5; }
+
 // Set per draw by GrassView or GrassInstances; all zero for ordinary renderers.
 float4 _GrassWind;          // xy: how far the gusts have travelled (metres), z: factor on their strength, w: 1 = use these
 float4 _GrassWindLean;      // xy: where the blades lean instead of the material's own direction, w: 1 = use it
@@ -105,26 +111,42 @@ float2 GrassWindTo()
 // Stormy weather makes the gusts stronger, not the leaning back.
 float GrassGust(float2 xz)
 {
-    bool own = _GrassWind.w < 0.5;
-    float2 travelled = own ? GrassWindTo() * (_WindSpeed * _Time.y) : _GrassWind.xy;
-    float noise = SAMPLE_TEXTURE2D_LOD(_WindMap, sampler_WindMap, (xz - travelled) * _WindScale, GrassNoiseLevel(_WindMap_TexelSize)).r;
-    float push = noise - _WindCalm, weather = own ? 1.0 : _GrassWind.z;
-    return push * _WindStrength * (push > 0.0 ? weather : min(weather, 1.0));
+    float gust = 0.0;
+    [branch] if (_SMFoliageLess.z < 1.5)
+    {
+        bool own = _GrassWind.w < 0.5;
+        float2 travelled = own ? GrassWindTo() * (_WindSpeed * _Time.y) : _GrassWind.xy, at = (xz - travelled) * _WindScale;
+        float noise;
+        [branch] if (_SMFoliageLess.z < 0.5)
+            noise = SAMPLE_TEXTURE2D_LOD(_WindMap, sampler_WindMap, at, GrassNoiseLevel(_WindMap_TexelSize)).r;
+        else // simple: plain waves in place of the noise
+            noise = 0.5 + 0.28 * sin(dot(at, float2(17.0, 9.0))) + 0.22 * sin(dot(at, float2(-8.0, 27.0)) + 1.3);
+        float push = noise - _WindCalm, weather = own ? 1.0 : _GrassWind.z;
+        gust = push * _WindStrength * (push > 0.0 ? weather : min(weather, 1.0));
+    }
+    return gust;
 }
 
 // What the wind adds to a point of a blade; height: metres above the blade's root.
 float3 GrassBend(float gust, float height, float up, float blade)
 {
-    float push = gust * saturate(up * _WindGradient) * (1.0 + (blade - 0.5) * _WindUneven);
-    float2 lean = _GrassWindLean.w > 0.5 ? _GrassWindLean.xy * length(_WindLean.xy) : _WindLean.xy;
-    float2 aside = lean * push;
-    // Kept at its length, a blade that leans over comes down; stretched, it rises instead (_WindStretch 1).
-    float tall = max(height, 1e-3), keep = tall / sqrt(tall * tall + dot(aside, aside));
-    float3 bend = float3(aside.x, 0.0, aside.y) * lerp(keep, 1.0, _WindStretch);
-    bend.y = lerp(min(height, 0.0) + max(height, 0.0) * keep - height, push, _WindStretch);
-    // A quick shiver across the wind, stronger in a gust.
-    float shiver = sin(_Time.y * (9.0 + 5.0 * blade) + blade * 43.0) * _WindFlutter * (0.35 + saturate(gust)) * up * up;
-    bend.xz += float2(-lean.y, lean.x) * (shiver / max(1e-3, length(lean)));
+    float3 bend = 0.0;
+    [branch] if (_SMFoliageLess.z < 1.5)
+    {
+        float push = gust * saturate(up * _WindGradient) * (1.0 + (blade - 0.5) * _WindUneven);
+        float2 lean = _GrassWindLean.w > 0.5 ? _GrassWindLean.xy * length(_WindLean.xy) : _WindLean.xy;
+        float2 aside = lean * push;
+        // Kept at its length, a blade that leans over comes down; stretched, it rises instead (_WindStretch 1).
+        float tall = max(height, 1e-3), keep = tall / sqrt(tall * tall + dot(aside, aside));
+        bend = float3(aside.x, 0.0, aside.y) * lerp(keep, 1.0, _WindStretch);
+        bend.y = lerp(min(height, 0.0) + max(height, 0.0) * keep - height, push, _WindStretch);
+        // A quick shiver across the wind, stronger in a gust. Not in simple wind.
+        [branch] if (_SMFoliageLess.z < 0.5)
+        {
+            float shiver = sin(_Time.y * (9.0 + 5.0 * blade) + blade * 43.0) * _WindFlutter * (0.35 + saturate(gust)) * up * up;
+            bend.xz += float2(-lean.y, lean.x) * (shiver / max(1e-3, length(lean)));
+        }
+    }
     return bend;
 }
 
@@ -132,7 +154,7 @@ float3 GrassBend(float gust, float height, float up, float blade)
 float3 GrassTreadAt(float3 root, float2 xz)
 {
     float3 tread = 0.0;
-    [branch] if (_GrassTread.w > 0.5 && _Bending > 0.0)
+    [branch] if (_GrassTread.w > 0.5 && _Bending > 0.0 && !GrassLow())
     {
         float inside = saturate((_GrassTread.z - distance(xz, _GrassTread.xy)) * 0.25);
         [branch] if (inside > 0.0)
@@ -237,8 +259,10 @@ GrassPoint GrassGet(GrassAttributes input)
 // The colours of a tuft at the ground and at the tips.
 void GrassColours(GrassPoint p, out half3 low, out half3 high)
 {
-    float patch = SAMPLE_TEXTURE2D_LOD(_VariationMap, sampler_VariationMap, p.root.xz * _VariationScale + _VariationOffset.xy,
-        GrassNoiseLevel(_VariationMap_TexelSize)).r;
+    float patch = _VariationMap_TexelSize.z > 8.0 ? 0.5 : 0.0; // low: the same middle colour everywhere
+    [branch] if (!GrassLow())
+        patch = SAMPLE_TEXTURE2D_LOD(_VariationMap, sampler_VariationMap, p.root.xz * _VariationScale + _VariationOffset.xy,
+            GrassNoiseLevel(_VariationMap_TexelSize)).r;
     half vary = (half)saturate(patch) * _VariationColor.a, wind = (half)saturate(p.gust) * _WindColor.a;
     low = lerp(lerp(_BottomColor.rgb, _VariationColor.rgb, vary), _WindColor.rgb, wind) * (half3)p.tint;
     high = lerp(lerp(_TopColor.rgb, _VariationColor.rgb, vary), _WindColor.rgb, wind) * (half3)p.tint;

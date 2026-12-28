@@ -107,7 +107,15 @@ internal sealed class GrassView : IDisposable
     {
         Matrix4x4 toWorld = ToWorld = grass.transform.localToWorldMatrix;
         float scale = Scale = grass.Scale;
-        float detail = Mathf.Max(0.01f, grass.Detail), quality = Mathf.Max(0.01f, eye.Quality);
+        float detail = Mathf.Max(0.01f, grass.Detail), quality = Mathf.Max(0.01f, eye.Quality), far = quality, dark = quality;
+        if (Application.isPlaying)
+        {
+            // The player's Grass setting: fewer blades and shadows, and the grass ends a little nearer.
+            float share = SettingsMath.GrassDetail(GameSettings.GrassQuality);
+            detail *= share;
+            far *= 0.5f + 0.5f * share;
+            dark *= SettingsMath.GrassShadows(GameSettings.GrassQuality);
+        }
         GrassLens lens = eye.Lens;
 
         // Planes and distances in the field's metres.
@@ -127,8 +135,8 @@ internal sealed class GrassView : IDisposable
         {
             if (buffers.Lods[t] == null) continue;
             GrassType type = grass.Data.Types[t];
-            float distance = Mathf.Min(type.maxDistance * grass.Distance * quality, eye.Far);
-            float shadow = grass.Shadows ? Mathf.Min(type.shadowDistance * quality, eye.ShadowDistance) : 0f;
+            float distance = Mathf.Min(type.maxDistance * grass.Distance * far, eye.Far);
+            float shadow = grass.Shadows ? Mathf.Min(type.shadowDistance * dark, eye.ShadowDistance) : 0f;
             shadows |= shadow > 0f;
             type.SetLods(buffers.Lods[t], lens, detail * quality, distance, shadow);
         }

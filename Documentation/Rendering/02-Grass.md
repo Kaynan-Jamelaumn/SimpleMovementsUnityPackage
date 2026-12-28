@@ -158,6 +158,10 @@ The players' options (*Settings ▸ Graphics*) act on it in Play Mode:
 - **Level of Detail:** Low, Medium, High and Ultra multiply the distances and the detail by 0.5, 0.75, 1 and 1.5.
 - **Shadows:** Off also saves the grass's own; its shadows never reach farther than URP's Shadow Distance.
 - **Occlusion Culling:** Off draws hidden grass too.
+- **Grass:** Medium: plain light instead of a Lit material's, detail × 0.8, shadows half as far, the grass ends 10 % nearer. Low:
+  the sun is worked out per vertex, no colour patches, no shadows of its own, no bending under feet, detail × 0.55, it ends
+  22 % nearer.
+- **Wind Animation:** Simple: blades lean in plain, regular gusts and do not flutter. Off: they stand still, and the wind costs nothing.
 - **Render Scale:** a smaller picture shows less detail, so less is drawn.
 
 The **Numbers** tab counts what the Scene view or the main camera really draws: tufts painted, in view, drawn, triangles,

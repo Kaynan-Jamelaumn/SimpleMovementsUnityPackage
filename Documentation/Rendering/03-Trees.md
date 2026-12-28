@@ -196,7 +196,12 @@ the wind, lie on the ground for about 8 seconds, and fly up when a player, creat
 most 600 leaves at a time.
 
 The players' options (*Settings ▸ Graphics*) act on trees as on [grass](02-Grass.md#6-grass-field-the-players-options-and-the-numbers):
-Level of Detail, Shadows, Occlusion Culling, Render Scale.
+Level of Detail, Shadows, Occlusion Culling, Render Scale. Two more:
+
+- **Trees and Leaves:** Medium: plain light instead of a Lit material's, no normal maps, detail × 0.85, shadows × 0.65 as far, half
+  the falling leaves. Low: the sun is worked out per vertex, detail × 0.6, shadows × 0.35 as far, no falling leaves.
+- **Wind Animation:** Simple: trunks and branches sway, leaves do not flutter. Off: they stand still. A tree that somebody hits
+  shakes all the same.
 
 **When it is still too slow**, in this order: Shadow Distance of the kinds down (every shadow cascade draws those trees
 again), Detail of the field to 0.7, Max Distance down.

@@ -57,6 +57,16 @@ public class PauseMenuSettings : MonoBehaviour
     public TMP_Dropdown shadowQualityDropdown;
     [Tooltip("Level of detail: how far away detailed models are kept (Low, Medium, High, Ultra).")]
     public TMP_Dropdown lodDetailDropdown;
+    [Tooltip("Water effects: refraction, reflections, moving light, foam (Low, Medium, High).")]
+    public TMP_Dropdown waterQualityDropdown;
+    [Tooltip("How many waves overlap on the water (Off, Simple, Medium, Full).")]
+    public TMP_Dropdown waterWavesDropdown;
+    [Tooltip("Painted grass: light, shadows and how far away it is detailed (Low, Medium, High).")]
+    public TMP_Dropdown grassQualityDropdown;
+    [Tooltip("Painted trees: light, shadows and falling leaves (Low, Medium, High).")]
+    public TMP_Dropdown leafQualityDropdown;
+    [Tooltip("How the wind moves grass and trees (Off, Simple, Full).")]
+    public TMP_Dropdown windDropdown;
     [Tooltip("Resolution of the 3D image, 50%-150% (the menus stay sharp).")]
     public Slider renderScaleSlider;
     public TextMeshProUGUI renderScaleText;
@@ -164,6 +174,7 @@ public class PauseMenuSettings : MonoBehaviour
         InitializeQualityDropdown();
         InitializeShadowQualityDropdown();
         InitializeLodDetailDropdown();
+        InitializeNatureDropdowns();
         InitializeFPSLimitSlider();
         InitializeRenderScaleSlider();
         InitializeUiScaleSlider();
@@ -233,6 +244,44 @@ public class PauseMenuSettings : MonoBehaviour
 
         shadowQualityDropdown.SetValueWithoutNotify(GameSettings.ShadowQuality);
         shadowQualityDropdown.RefreshShownValue();
+    }
+
+    // Water, grass, trees and wind: how simple they are drawn
+    private void InitializeNatureDropdowns()
+    {
+        // A menu saved in a scene before these options existed gets them now, on the page that has the level of detail.
+        if (lodDetailDropdown != null && waterQualityDropdown == null && waterWavesDropdown == null && grassQualityDropdown == null &&
+            leafQualityDropdown == null && windDropdown == null)
+        {
+            Transform row = lodDetailDropdown.transform.parent, list = row != null ? row.parent : null;
+            if (list != null && list.GetComponent<LayoutGroup>() != null)
+                GameMenuFactory.AddNatureOptions(list, this);
+        }
+        FillDropdown(waterQualityDropdown, SettingsMath.NatureQualityNames, GameSettings.WaterQuality);
+        FillDropdown(waterWavesDropdown, SettingsMath.WaterWavesNames, GameSettings.WaterWaves);
+        FillDropdown(grassQualityDropdown, SettingsMath.NatureQualityNames, GameSettings.GrassQuality);
+        FillDropdown(leafQualityDropdown, SettingsMath.NatureQualityNames, GameSettings.LeafQuality);
+        FillDropdown(windDropdown, SettingsMath.WindNames, GameSettings.Wind);
+    }
+
+    private static void FillDropdown(TMP_Dropdown dropdown, string[] names, int value)
+    {
+        if (dropdown == null) return;
+
+        dropdown.ClearOptions();
+        foreach (string name in names)
+        {
+            dropdown.options.Add(new TMP_Dropdown.OptionData(name));
+        }
+        ShowDropdownValue(dropdown, value);
+    }
+
+    private static void ShowDropdownValue(TMP_Dropdown dropdown, int value)
+    {
+        if (dropdown == null) return;
+
+        dropdown.SetValueWithoutNotify(value);
+        dropdown.RefreshShownValue();
     }
 
     // Level of detail: Low, Medium, High, Ultra
@@ -340,6 +389,16 @@ public class PauseMenuSettings : MonoBehaviour
             shadowQualityDropdown.onValueChanged.AddListener(SetShadowQuality);
         if (lodDetailDropdown != null)
             lodDetailDropdown.onValueChanged.AddListener(SetLodDetail);
+        if (waterQualityDropdown != null)
+            waterQualityDropdown.onValueChanged.AddListener(SetWaterQuality);
+        if (waterWavesDropdown != null)
+            waterWavesDropdown.onValueChanged.AddListener(SetWaterWaves);
+        if (grassQualityDropdown != null)
+            grassQualityDropdown.onValueChanged.AddListener(SetGrassQuality);
+        if (leafQualityDropdown != null)
+            leafQualityDropdown.onValueChanged.AddListener(SetLeafQuality);
+        if (windDropdown != null)
+            windDropdown.onValueChanged.AddListener(SetWind);
         if (renderScaleSlider != null)
             renderScaleSlider.onValueChanged.AddListener(SetRenderScale);
         if (occlusionCullingToggle != null)
@@ -370,6 +429,11 @@ public class PauseMenuSettings : MonoBehaviour
         if (resetInterfaceButton != null) resetInterfaceButton.onClick.RemoveAllListeners();
         if (reduceMotionToggle != null) reduceMotionToggle.onValueChanged.RemoveAllListeners();
         if (lodDetailDropdown != null) lodDetailDropdown.onValueChanged.RemoveAllListeners();
+        if (waterQualityDropdown != null) waterQualityDropdown.onValueChanged.RemoveAllListeners();
+        if (waterWavesDropdown != null) waterWavesDropdown.onValueChanged.RemoveAllListeners();
+        if (grassQualityDropdown != null) grassQualityDropdown.onValueChanged.RemoveAllListeners();
+        if (leafQualityDropdown != null) leafQualityDropdown.onValueChanged.RemoveAllListeners();
+        if (windDropdown != null) windDropdown.onValueChanged.RemoveAllListeners();
         if (renderScaleSlider != null) renderScaleSlider.onValueChanged.RemoveAllListeners();
         if (occlusionCullingToggle != null) occlusionCullingToggle.onValueChanged.RemoveAllListeners();
         if (brightnessSlider != null) brightnessSlider.onValueChanged.RemoveAllListeners();
@@ -545,6 +609,11 @@ public class PauseMenuSettings : MonoBehaviour
             lodDetailDropdown.SetValueWithoutNotify(GameSettings.LodDetail);
             lodDetailDropdown.RefreshShownValue();
         }
+        ShowDropdownValue(waterQualityDropdown, GameSettings.WaterQuality);
+        ShowDropdownValue(waterWavesDropdown, GameSettings.WaterWaves);
+        ShowDropdownValue(grassQualityDropdown, GameSettings.GrassQuality);
+        ShowDropdownValue(leafQualityDropdown, GameSettings.LeafQuality);
+        ShowDropdownValue(windDropdown, GameSettings.Wind);
         if (renderScaleSlider != null)
         {
             renderScaleSlider.SetValueWithoutNotify(SettingsMath.RenderScaleToStep(GameSettings.RenderScale));
@@ -835,6 +904,46 @@ public class PauseMenuSettings : MonoBehaviour
 
         // Off: the main camera renders no shadows. Low: half the render pipeline's shadow distance. High: as made.
         GameSettings.SetShadowQuality(qualityIndex);
+        PlayButtonSoundIfInitialized();
+    }
+
+    public void SetWaterQuality(int index)
+    {
+        if (index < 0 || index >= SettingsMath.NatureQualityNames.Length) return;
+
+        GameSettings.SetWaterQuality(index);
+        PlayButtonSoundIfInitialized();
+    }
+
+    public void SetWaterWaves(int index)
+    {
+        if (index < 0 || index >= SettingsMath.WaterWavesNames.Length) return;
+
+        GameSettings.SetWaterWaves(index);
+        PlayButtonSoundIfInitialized();
+    }
+
+    public void SetGrassQuality(int index)
+    {
+        if (index < 0 || index >= SettingsMath.NatureQualityNames.Length) return;
+
+        GameSettings.SetGrassQuality(index);
+        PlayButtonSoundIfInitialized();
+    }
+
+    public void SetLeafQuality(int index)
+    {
+        if (index < 0 || index >= SettingsMath.NatureQualityNames.Length) return;
+
+        GameSettings.SetLeafQuality(index);
+        PlayButtonSoundIfInitialized();
+    }
+
+    public void SetWind(int index)
+    {
+        if (index < 0 || index >= SettingsMath.WindNames.Length) return;
+
+        GameSettings.SetWind(index);
         PlayButtonSoundIfInitialized();
     }
 

@@ -62,7 +62,8 @@ internal static class GrassTreading
     /// <summary>Moves the map on, once a frame, before anything is drawn.</summary>
     internal static void Step(List<Camera> cameras)
     {
-        if (!Application.isPlaying)
+        // The player's Grass setting on Low: it does not bend under feet, so there is nothing to keep track of.
+        if (!Application.isPlaying || GameSettings.GrassQuality == 0)
         {
             if (map != null) Release();
             return;

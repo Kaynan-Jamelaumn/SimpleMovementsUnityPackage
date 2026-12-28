@@ -121,6 +121,28 @@ public static class GameMenuFactory
     }
 
     /// <summary>
+    /// The options that make water, grass, trees and wind simpler, at the end of the list or before its Reset button.
+    /// Also for menus that were saved in a scene before these options existed (<see cref="PauseMenuSettings"/> asks for them).
+    /// </summary>
+    internal static void AddNatureOptions(Transform list, PauseMenuSettings settings)
+    {
+        Transform reset = list.Find("ResetGraphics");
+        int at = reset != null ? reset.GetSiblingIndex() : list.childCount;
+        UITheme.Header(list, "Water, Grass and Trees").transform.SetSiblingIndex(at++);
+        TMP_Dropdown Option(string label)
+        {
+            TMP_Dropdown d = UITheme.Dropdown(list, label);
+            d.transform.parent.SetSiblingIndex(at++);
+            return d;
+        }
+        settings.waterQualityDropdown = Option("Water Quality");
+        settings.waterWavesDropdown = Option("Water Waves");
+        settings.grassQualityDropdown = Option("Grass");
+        settings.leafQualityDropdown = Option("Trees and Leaves");
+        settings.windDropdown = Option("Wind Animation");
+    }
+
+    /// <summary>
     /// The settings window (sidebar + Interface, Audio, Graphics, Controls, Key Bindings and, with <paramref name="characterPage"/>,
     /// Character pages) under <paramref name="parent"/>, wired to <paramref name="settings"/>. Back shows
     /// <paramref name="backTarget"/> again. Returns the window (hidden).
@@ -169,7 +191,7 @@ public static class GameMenuFactory
         RectTransform cards = UITheme.ScrollList("Categories", home, 0f, out _, new Color(0f, 0f, 0f, 0f), 2, 14f);
         HomeCard(cards, "Interface", "UI scale (the size of every menu and the HUD) and camera motion.");
         HomeCard(cards, "Audio", "Master, music, effects, ambient and voice volume.");
-        HomeCard(cards, "Graphics", "Quality, display, frame rate, shadows, level of detail, render scale and view distance.");
+        HomeCard(cards, "Graphics", "Quality, display, frame rate, shadows, level of detail, view distance, and simpler water, grass, trees and wind.");
         HomeCard(cards, "Controls", "Look sensitivity and inverted look.");
         HomeCard(cards, "Key Bindings", "Change any key for keyboard and mouse or gamepad. Click a key, then press the new one.");
         if (characterPage) HomeCard(cards, "Character", "Your class, race, stats, traits and abilities.");
@@ -219,6 +241,7 @@ public static class GameMenuFactory
         TMP_Dropdown lodDetail = UITheme.Dropdown(graphics, "Level of Detail");
         Slider renderDistance = UITheme.Slider(graphics, "Render Distance", SettingsMath.MinViewDistance, SettingsMath.MaxViewDistance, SettingsMath.DefaultViewDistance, true, out TextMeshProUGUI renderText);
         Toggle occlusion = UITheme.Toggle(graphics, "Occlusion Culling", true);
+        AddNatureOptions(graphics, settings);
         Button resetGraphics = UITheme.Button("ResetGraphics", graphics, "Reset Graphics", null, UITheme.ButtonStyle.Ghost, 0f, 44f);
         wire(resetGraphics, settings.ResetGraphicsSettings);
 

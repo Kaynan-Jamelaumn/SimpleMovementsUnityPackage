@@ -247,6 +247,7 @@ public static class GrassRenderer
     /// <summary>The wind goes on once a frame, however many cameras look; it stops with the game when that is paused.</summary>
     private static void Blow()
     {
+        if (Application.isPlaying && GameSettings.Wind == 0) return; // the player switched it off: the shader does not look at it
         float seconds;
         if (Application.isPlaying)
         {

@@ -2,7 +2,8 @@
 
 **Scripts:** `Player/Model/SwimSettings.cs`, `Player/Controller/MovementStateMachine/States/SwimmingState.cs`,
 `MovementStateMachine.cs`, `MovementContext.cs`; `Procedural/World/Queries/WaterQuery.cs`, `StreamedGround.cs`,
-`LoadedTerrain.cs`; `Procedural/World/Water/Submersion.cs`, `SwimmableWater.cs`, `WaterVolume.cs`.
+`LoadedTerrain.cs`; `Procedural/World/Water/Submersion.cs`, `SwimmableWater.cs`, `WaterVolume.cs`;
+`PaintedTerrain/Water/Scripts/WaterBasin.cs`, `IWaterShape.cs`.
 
 ---
 
@@ -85,8 +86,14 @@ Listener, like Subnautica).
 
 * **Terrain water** (oceans, lakes, ponds, rivers of the generated world). It is read per cell from the loaded chunks,
   so it needs no setup.
-* **Hand-placed water.** Add a **Swimmable Water** component to an object with a Box Collider covering the water: the
-  top of the box is the surface, its bottom the floor. Use it for a pool in the city or a flooded dungeon room.
+* **Water in a hole you dug** in a Unity terrain (a pond, a lake, a moat). Choose **Tools ▸ Painted Terrain ▸ Fill a Hole
+  With Water** and click in the hole. The object it makes has a **Water Basin**, which knows the exact shape of the
+  water, so characters swim where they see water and never on the land beside it. See `PaintedTerrain/README.md`.
+* **Hand-placed box of water.** Add a **Swimmable Water** component to an object with a Box Collider covering the water:
+  the top of the box is the surface, its bottom the floor. Use it for a pool in the city or a flooded dungeon room.
+
+Hand-placed water works for the characters in its own scene. A component next to a Swimmable Water that implements
+`IWaterShape` (as Water Basin does) is asked where the water is instead of the box.
 
 ## 2. Oxygen (the "drains on land" bug)
 

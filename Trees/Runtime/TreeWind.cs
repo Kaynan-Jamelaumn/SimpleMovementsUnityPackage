@@ -48,7 +48,7 @@ internal static class TreeWind
         to = to.sqrMagnitude > 1e-6f ? to.normalized : new Vector2(0.77f, 0.64f);
         breeze.DirectionX = to.x;
         breeze.DirectionZ = to.y;
-        breeze.Strength = Mathf.Min(strength, Strongest);
+        breeze.Strength = Application.isPlaying && GameSettings.Wind == 0 ? 0f : Mathf.Min(strength, Strongest); // 0: the player switched it off
         breeze.GustSize = field.GustSize;
         breeze.Gusty = field.Gustiness;
         breeze.Blow(seconds, speed);

@@ -376,9 +376,15 @@ flowchart TD
 Per type: the TerrainGenerator's material for that type → (ponds) lake material → default water material → the
 package shader **`SimpleMovements/Water`** (URP and Built-in) → a plain transparent fallback (HDRP).
 
-`SimpleMovements/Water` reads only the mesh: shallow/deep colour by depth, three travelling sine waves in world space
+`SimpleMovements/Water` reads only the mesh: shallow/deep colour by depth, up to six wave variations in world space (the same as in [Painted Terrain](../../PaintedTerrain/README.md#the-waves), set in the material's Inspector)
 (none at the shoreline), flow-mapped ripples that move downstream (two phases cross-faded so they never stretch),
 Fresnel sky reflection, foam along shores, on rapids (speed > 1.2) and all over waterfalls.
+
+**Anime water.** The materials in `PaintedTerrain/Water/Materials` (shader `SimpleMovements/Anime Water`, URP) read the
+same vertex data and can be dragged into the slots: `Water_NaturalOcean` for the ocean, `Water_NaturalLake` for lakes and
+ponds, `Water_NaturalRiver` for rivers and waterfalls (its patterns follow the flow in UV1), or the cartoon looks
+`Water_Ocean`, `Water_Anime` and `Water_River`. Their waves are calm at the shore, so the
+water never lifts off the bank. Settings and the two URP switches they like: `PaintedTerrain/README.md`.
 
 ### 7.4 Swimming
 
@@ -433,7 +439,7 @@ highest surface) and a `WaterVolume` that calls `OxygenManager.SetUnderwater(tru
 
 | Symptom | Likely cause | Fix / check |
 |---|---|---|
-| Water appears above terrain (floating) | custom water material with vertex offset; changed settings without clearing caches | use package shader; restart Play |
+| Water appears above terrain (floating) | custom water material with vertex offset; changed settings without clearing caches | use the package shader or the materials in `PaintedTerrain`; restart Play |
 | River "leaks" at a bend | Meander Cutoffs off, or extreme meander on steep ground | enable cutoffs, lower Meander |
 | River disappears at a chunk edge | caches stale after a runtime settings change | `WaterGenerator.ClearCaches()` + reload chunks |
 | Rivers end in small lakes everywhere | terrain with many enclosed basins (Wetland, Dunes) | expected (endorheic); raise Inland Rise so land drains |

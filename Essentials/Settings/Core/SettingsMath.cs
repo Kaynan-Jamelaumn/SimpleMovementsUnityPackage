@@ -170,6 +170,39 @@ public static class SettingsMath
         return ClampIndex(detail, LodDetailNames.Length, DefaultLodDetail) == 0 ? Math.Max(1, authored) : authored;
     }
 
+    // ---- water, grass, trees and leaves, wind
+
+    /// <summary>For the water effects, for grass, and for trees and leaves. High is all of it.</summary>
+    public static readonly string[] NatureQualityNames = { "Low", "Medium", "High" };
+    public const int DefaultNatureQuality = 2;
+    /// <summary>Off: flat water. Simple: two plain waves. Medium: three wave variations. Full: all of them.</summary>
+    public static readonly string[] WaterWavesNames = { "Off", "Simple", "Medium", "Full" };
+    public const int DefaultWaterWaves = 3;
+    /// <summary>Off: grass and trees stand still. Simple: they sway, but blades and leaves do not flutter.</summary>
+    public static readonly string[] WindNames = { "Off", "Simple", "Full" };
+    public const int DefaultWind = 2;
+
+    /// <summary>How far away detailed grass is kept, as a factor: less detail means far fewer blades to draw.</summary>
+    public static float GrassDetail(int quality) => Pick(quality, 0.55f, 0.8f);
+
+    /// <summary>How far away grass casts shadows, as a factor. Low: it casts none.</summary>
+    public static float GrassShadows(int quality) => Pick(quality, 0f, 0.5f);
+
+    /// <summary>How far away detailed trees are kept, as a factor.</summary>
+    public static float TreeDetail(int quality) => Pick(quality, 0.6f, 0.85f);
+
+    /// <summary>How far away trees cast shadows, as a factor.</summary>
+    public static float TreeShadows(int quality) => Pick(quality, 0.35f, 0.65f);
+
+    /// <summary>How many leaves fall from the trees, as a factor. Low: none.</summary>
+    public static float FallingLeaves(int quality) => Pick(quality, 0f, 0.5f);
+
+    private static float Pick(int quality, float low, float medium)
+    {
+        int q = ClampIndex(quality, NatureQualityNames.Length, DefaultNatureQuality);
+        return q == 0 ? low : q == 1 ? medium : 1f;
+    }
+
     public static readonly string[] ShadowNames = { "Off", "Low", "High" };
     public const int DefaultShadowQuality = 2;
 

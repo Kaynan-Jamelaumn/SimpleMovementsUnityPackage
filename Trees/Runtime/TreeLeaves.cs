@@ -5,7 +5,8 @@ using UnityEngine.Rendering;
 /// <summary>
 /// The leaves that fall from the trees near the player (<see cref="LeafFall"/>): more in a gust and when somebody hits a
 /// tree. They have the colour of the tree at the place they come from, land on whatever is below, and fly up around feet
-/// and wheels. Play Mode only; nothing is done while no tree is near.
+/// and wheels. Play Mode only; nothing is done while no tree is near. The player's Trees and Leaves setting makes them fewer
+/// (Medium) or leaves them out (Low).
 /// </summary>
 internal static class TreeLeaves
 {
@@ -50,6 +51,9 @@ internal static class TreeLeaves
     private static int frame = -1;
     private static float nextLook, due;
 
+    /// <summary>How many leaves the player's graphics settings want to see, 0-1.</summary>
+    private static float Share => SettingsMath.FallingLeaves(GameSettings.LeafQuality);
+
     /// <summary>Forgets every leaf and gives the memory back.</summary>
     internal static void Release()
     {
@@ -69,6 +73,12 @@ internal static class TreeLeaves
     internal static void Step(List<Camera> cameras)
     {
         if (!Application.isPlaying || frame == Time.frameCount) return;
+        float share = Share;
+        if (share <= 0f)
+        {
+            if (frame >= 0) Release();
+            return;
+        }
         Camera cam = GrassTreading.GameCamera(cameras);
         if (cam == null) return;
         frame = Time.frameCount;
@@ -82,7 +92,7 @@ internal static class TreeLeaves
         {
             // A share of those that are due does not come where the wind is weak just now.
             float all = around[around.Count - 1].Sum, windy = 0.3f + 0.7f * Mathf.Min(3f, breeze.Strength), gusty = 1f + breeze.Gusty;
-            due = Mathf.Min(due + all * windy * gusty * Mathf.Min(seconds, 0.1f), 20f);
+            due = Mathf.Min(due + all * share * windy * gusty * Mathf.Min(seconds, 0.1f), 20f);
             for (; due >= 1f; due--)
             {
                 Tree tree = Pick(all * GrassScatter.Next(ref random));
@@ -172,7 +182,7 @@ internal static class TreeLeaves
         TreeCuller.Spot at = field.Stand.Culler.Spots[spot];
         TreeKind kind = field.Data.Kinds[at.Kind];
         if (kind == null || !(kind.leavesPerMinute > 0f) || (new Vector2(at.X, at.Z) - new Vector2(eye.x, eye.z)).sqrMagnitude > 4f * Near * Near) return;
-        for (int i = Mathf.RoundToInt(18f * Mathf.Clamp01(strength)); i > 0; i--)
+        for (int i = Mathf.RoundToInt(18f * Mathf.Clamp01(strength) * Share); i > 0; i--)
             Drop(field, spot, new Vector3(GrassScatter.Next(ref random) - 0.5f, -GrassScatter.Next(ref random), GrassScatter.Next(ref random) - 0.5f) * 1.6f);
     }
 

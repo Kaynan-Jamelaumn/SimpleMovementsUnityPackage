@@ -91,13 +91,20 @@ Shader "SimpleMovements/Tree"
             #include "../../Grass/Resources/SimpleMovementsSky.hlsl"
             #include "SimpleMovementsTree.hlsl"
 
+            // The player's Trees and Leaves setting on Low: the sun and its shadows are worked out at the vertices.
+            #if defined(_MAIN_LIGHT_SHADOWS_SCREEN) // these shadows are a picture of the screen: always per pixel
+            #define TREE_SUN_PER_PIXEL
+            #else
+            #define TREE_SUN_PER_PIXEL [branch] if (!TreeLow())
+            #endif
+
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float4 positionWS : TEXCOORD0;              // w: fog
                 float2 uv : TEXCOORD1;
                 half4 normalWS : TEXCOORD2;                 // w: how much sun shines through
-                half4 light : TEXCOORD3;                    // ambient and vertex lights; w: factor on the brightness
+                half4 light : TEXCOORD3;                    // ambient and vertex lights, on Low also the sun; w: factor on the brightness
                 nointerpolation half4 tint : TEXCOORD4;
             #if defined(_NORMALMAP)
                 half4 tangentWS : TEXCOORD5;
@@ -119,6 +126,15 @@ Shader "SimpleMovements/Tree"
                 half through = (half)saturate(dot(view, -_MainLightPosition.xyz));
                 output.normalWS = half4((half3)p.normal, _Translucency * p.leaf * (0.25h + 0.75h * through * through));
                 output.light = half4(SkyLight(p.normal) + VertexLighting(p.position, p.normal), p.vary);
+            #if !defined(_MAIN_LIGHT_SHADOWS_SCREEN)
+                [branch] if (TreeLow())
+                {
+                    Light sun = GetMainLight(TransformWorldToShadowCoord(p.position), p.position, half4(1, 1, 1, 1));
+                    half facing = dot((half3)p.normal, sun.direction);
+                    facing = _FlipBack > 0.5h ? 0.8h * abs(facing) : saturate(facing); // which side is seen is not known here
+                    output.light.rgb += sun.color * (sun.distanceAttenuation * sun.shadowAttenuation * (facing + 0.6h * output.normalWS.w));
+                }
+            #endif
                 output.tint = p.tint;
             #if defined(_NORMALMAP)
                 output.tangentWS = half4((half3)p.tangent.xyz, (half)p.tangent.w);
@@ -136,19 +152,25 @@ Shader "SimpleMovements/Tree"
             #define TREE_SUBTRACTIVE_CHECK FORWARD_PLUS_SUBTRACTIVE_LIGHT_CHECK
             #endif
 
-            // Plain diffuse light: the sun with its shadows, the sky, lamps.
-            half3 TreeDiffuse(InputData inputData)
+            // Plain diffuse light: the sun with its shadows, the sky, lamps. through: how much sun comes through from behind.
+            half3 TreeDiffuse(InputData inputData, half through)
             {
                 half4 shadowMask = half4(1, 1, 1, 1);
                 half direct = 1, indirect = 1;
             #if defined(_SCREEN_SPACE_OCCLUSION)
-                AmbientOcclusionFactor occlusion = GetScreenSpaceAmbientOcclusion(inputData.normalizedScreenSpaceUV);
-                direct = occlusion.directAmbientOcclusion;
-                indirect = occlusion.indirectAmbientOcclusion;
+                [branch] if (!TreeLow())
+                {
+                    AmbientOcclusionFactor occlusion = GetScreenSpaceAmbientOcclusion(inputData.normalizedScreenSpaceUV);
+                    direct = occlusion.directAmbientOcclusion;
+                    indirect = occlusion.indirectAmbientOcclusion;
+                }
             #endif
-                Light sun = GetMainLight(inputData.shadowCoord, inputData.positionWS, shadowMask);
-                half3 light = sun.color * (sun.distanceAttenuation * sun.shadowAttenuation * direct * saturate(dot(inputData.normalWS, sun.direction)));
-                light += inputData.bakedGI * indirect;
+                half3 light = inputData.bakedGI * indirect;
+                TREE_SUN_PER_PIXEL
+                {
+                    Light sun = GetMainLight(inputData.shadowCoord, inputData.positionWS, shadowMask);
+                    light += sun.color * (sun.distanceAttenuation * sun.shadowAttenuation * (direct * saturate(dot(inputData.normalWS, sun.direction)) + through));
+                }
             #if defined(_ADDITIONAL_LIGHTS)
                 uint lights = GetAdditionalLightsCount();
                 #if TREE_CLUSTERED
@@ -174,10 +196,14 @@ Shader "SimpleMovements/Tree"
                 half3 albedo = TreePaint(texel.rgb * input.own, input.tint, input.light.w);
 
                 half3 normalWS = input.normalWS.xyz;
+                bool all = _SMFoliageLess.y < 0.5; // the player's Trees and Leaves setting on High
             #if defined(_NORMALMAP)
+                [branch] if (all)
+                {
                 half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.uv), _BumpScale);
                 half3 bitangent = cross(input.normalWS.xyz, input.tangentWS.xyz) * (input.tangentWS.w * GetOddNegativeScale());
                 normalWS = mul(normalTS, half3x3(input.tangentWS.xyz, bitangent, input.normalWS.xyz));
+                }
             #endif
                 normalWS = NormalizeNormalPerPixel(normalWS);
                 if (_FlipBack > 0.5h) normalWS *= IS_FRONT_VFACE(face, 1.0h, -1.0h);
@@ -202,6 +228,8 @@ Shader "SimpleMovements/Tree"
             #endif
                 half3 color;
             #if defined(_TREE_PBR)
+                [branch] if (all)
+                {
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = albedo;
                 surface.metallic = _Metallic;
@@ -211,14 +239,18 @@ Shader "SimpleMovements/Tree"
                 surface.occlusion = 1;
                 surface.alpha = 1;
                 color = UniversalFragmentPBR(inputData, surface).rgb;
-            #else
-                color = albedo * TreeDiffuse(inputData) + glow;
+                }
+                else
             #endif
-                [branch] if (input.normalWS.w > 0.0h)
+                color = albedo * TreeDiffuse(inputData, all ? 0.0h : 0.6h * input.normalWS.w) + glow;
+                half behind = all ? input.normalWS.w : 0.0h;
+            #if !defined(_MAIN_LIGHT_SHADOWS_SCREEN) // a picture is read without a branch around it
+                [branch] if (behind > 0.0h)
+            #endif
                 {
                     // The sun on the far side of the leaves.
                     Light sun = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask);
-                    color += albedo * sun.color * (sun.shadowAttenuation * input.normalWS.w * (0.4h + 0.6h * saturate(-dot(normalWS, sun.direction))));
+                    color += albedo * sun.color * (sun.shadowAttenuation * behind * (0.4h + 0.6h * saturate(-dot(normalWS, sun.direction))));
                 }
                 return half4(MixFog(color, inputData.fogCoord), 1);
             }

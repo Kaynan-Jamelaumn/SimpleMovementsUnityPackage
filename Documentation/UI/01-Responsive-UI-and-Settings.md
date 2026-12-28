@@ -118,6 +118,11 @@ level's own, or the one in Project Settings ▸ Graphics.
 | Level of Detail | Low, Medium, High, Ultra (High) | The distance at which LOD Groups switch to simpler models: the quality level's own **LOD Bias** × 0.5 / 0.75 / 1 / 1.5. **Low** also sets **Maximum LOD Level** to at least 1, so LOD Groups never draw their full-detail level (LOD 0). Unity's Mesh LOD (6.2+) uses its own *Mesh LOD Threshold* in the Quality settings, which this option does not change. The same factors apply to the distances and the detail of the package's [grass](../Rendering/02-Grass.md#6-grass-field-the-players-options-and-the-numbers) and [trees](../Rendering/03-Trees.md). |
 | Render Distance | 100–3000 m | The main camera's far plane. Until the player moves this slider, the cameras keep the far plane they were made with. |
 | Occlusion Culling | On / Off (On) | **Off** turns off the main camera's baked occlusion culling and the generated dungeons' wall culling (see [Rendering](../Rendering/01-LOD-and-Occlusion-Culling.md#5-generated-dungeons)), and draws [grass](../Rendering/02-Grass.md#73-occlusion) and [trees](../Rendering/03-Trees.md) that are hidden behind something too. **On**: as made. GPU occlusion culling is a project setting of the URP asset, which this option does not change. |
+| Water Quality | Low, Medium, High (High) | The package's two water shaders. **Medium**: waves only as fine as the mesh, no refraction, one layer in the light net and the caustics, no wind streaks, crest foam less torn, no light beams under water. **Low**: also no large lighter and darker areas, no light net, caustics, reflection probe, sun shadows and lamps on the water, and one layer of ripples. |
+| Water Waves | Off, Simple, Medium, Full (Full) | How many [wave variations](../../PaintedTerrain/README.md#the-waves) are computed: none, two plain waves, the first three, all six. Swimming always uses the still level, so players of one game may differ. |
+| Grass | Low, Medium, High (High) | See [Grass](../Rendering/02-Grass.md#6-grass-field-the-players-options-and-the-numbers) |
+| Trees and Leaves | Low, Medium, High (High) | See [Trees](../Rendering/03-Trees.md) |
+| Wind Animation | Off, Simple, Full (Full) | How the wind moves grass and trees. **Simple**: they sway, but blades and leaves do not flutter. **Off**: they stand still, and the shaders skip all of the wind. Feet still bend the grass, and a tree that is hit still shakes. |
 | Reset Graphics | – | Every option above back to its default. The quality level and resolution are kept, and the cameras get their own far plane back. |
 
 The graphics settings are applied when the game starts, before the first scene loads, whether or not the menu is ever
@@ -153,6 +158,7 @@ Everything is in **PlayerPrefs**, for every player of the computer, so it carrie
 | Quality, VSync, FPS limit | `QualityLevel`, `VSync`, `FPSLimit` |
 | Brightness, render distance, motion blur | `Brightness`, `RenderDistance` (only once chosen), `MotionBlur` |
 | Anti-aliasing, shadows, level of detail, render scale, occlusion culling | `AntiAliasing`, `ShadowQuality`, `LodDetail`, `RenderScale`, `OcclusionCulling` |
+| Water quality, water waves, grass, trees and leaves, wind | `WaterQuality`, `WaterWaves`, `GrassQuality`, `LeafQuality`, `WindAnimation` |
 | Volumes (when there is no Sound Manager) | `MasterVolume`, `MusicVolume`, `SFXVolume`, `AmbientVolume`, `VoiceVolume` |
 | Key bindings | `InputBindingOverrides` |
 
@@ -176,6 +182,9 @@ GameSettings.SetShadowQuality(1);          // 0 Off, 1 Low, 2 High
 GameSettings.SetRenderScale(0.8f);         // 0.5 to 1.5
 GameSettings.SetViewDistance(1500f);       // metres; UseCamerasOwnViewDistance() undoes it
 GameSettings.SetOcclusionCulling(false);
+GameSettings.SetWaterQuality(0);           // 0 Low, 1 Medium, 2 High; also SetGrassQuality, SetLeafQuality
+GameSettings.SetWaterWaves(1);             // 0 Off, 1 Simple, 2 Medium, 3 Full
+GameSettings.SetWind(0);                   // 0 Off, 1 Simple, 2 Full
 GameSettings.SetReduceMotion(true);    // GameSettings.MotionScale: 1, or 0.35 with it on
 GameSettings.Changed += OnGraphicsChanged; // raised after any setting changed
 ```

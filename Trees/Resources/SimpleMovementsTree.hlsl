@@ -35,6 +35,12 @@ TEXTURE2D(_EmissionMap);    SAMPLER(sampler_EmissionMap);
 float4 _TreeWind;           // xy: which way it blows, z: how hard, w: seconds
 float4 _TreeGusts;          // xy: how far the gusts have travelled, z: 2 pi / metres from gust to gust, w: how gusty
 
+// What the player's graphics settings leave out (GameSettings.cs), 0 = nothing. y: trees and leaves, 1 = medium, 2 = low; z: wind,
+// 1 = simple, 2 = off. The same for the whole picture, so what is left out costs nothing.
+float4 _SMFoliageLess;
+
+bool TreeLow() { return _SMFoliageLess.y > 1.5; }
+
 #if defined(_TREE_INDIRECT)
 StructuredBuffer<TreePlaced> _Trees;
 StructuredBuffer<TreePicked> _TreeDrawn;
@@ -119,22 +125,32 @@ float3 TreeMove(float3 at, float3 root, float4 part, float random, float size, f
         wind = float4(0.769, 0.639, 1.0, _Time.y);
         gusts = float4(wind.xy * (6.0 * _Time.y), 0.14, 0.5);
     }
-    float gust = TreeGust(root.xz, wind, gusts), push = gust / (1.0 + 0.3 * gust), t = wind.w, turn = random * 6.2831853;
-    float high = max(0.0, at.y - root.y), tall = part.w * high;
-    // The trunk leans over and swings, more towards its top.
-    float lean = _TreeGive.x * push * (0.7 + 0.3 * sin(t * 0.93 + turn)) * tall;
-    float across = _TreeGive.x * push * 0.25 * sin(t * 0.71 + turn * 1.7) * tall + shake * 0.035 * sin(t * 23.0) * tall;
-    // The branches go up and down, not all at once.
-    float phase = t * 1.7 + turn + at.x * 0.9 + at.z * 0.77, sway = _TreeGive.y * push * part.z * size;
-    lean += sway * (0.4 + 0.4 * sin(phase * 0.83));
-    float3 move;
-    move.xz = wind.xy * lean + float2(-wind.y, wind.x) * across;
-    move.y = sway * 0.6 * sin(phase) - 0.5 * dot(move.xz, move.xz) / max(high, 0.5);
-    // Leaves shake, each at its own time; one that somebody has hit always shakes this way.
-    float own = part.y * 6.2831853 + dot(at, float3(1.9, 2.3, 1.7)), q = t * _TreeGive.w + own;
-    float3 shiver = float3(sin(q), 0.7 * sin(q * 1.31 + 1.0), sin(q * 0.87 + 2.1));
-    float3 way = TreeLeafWay(at, part.y, own, shiver, wind, gusts.xy);
-    return move + _TreeGive.z * part.x * (min(1.0, 0.25 * wind.z + 0.6 * push) * way + 2.0 * shake * shiver);
+    bool calm = _SMFoliageLess.z > 1.5, simple = _SMFoliageLess.z > 0.5;
+    float3 move = 0.0;
+    [branch] if (!calm || shake > 0.0) // without wind only a tree that somebody hits moves
+    {
+        if (calm) wind.z = 0.0;
+        float gust = TreeGust(root.xz, wind, gusts), push = gust / (1.0 + 0.3 * gust), t = wind.w, turn = random * 6.2831853;
+        float high = max(0.0, at.y - root.y), tall = part.w * high;
+        // The trunk leans over and swings, more towards its top.
+        float lean = _TreeGive.x * push * (0.7 + 0.3 * sin(t * 0.93 + turn)) * tall;
+        float across = _TreeGive.x * push * 0.25 * sin(t * 0.71 + turn * 1.7) * tall + shake * 0.035 * sin(t * 23.0) * tall;
+        // The branches go up and down, not all at once.
+        float phase = t * 1.7 + turn + at.x * 0.9 + at.z * 0.77, sway = _TreeGive.y * push * part.z * size;
+        lean += sway * (0.4 + 0.4 * sin(phase * 0.83));
+        move.xz = wind.xy * lean + float2(-wind.y, wind.x) * across;
+        move.y = sway * 0.6 * sin(phase) - 0.5 * dot(move.xz, move.xz) / max(high, 0.5);
+        // Leaves shake, each at its own time; one that somebody has hit always shakes this way. Not in simple wind.
+        [branch] if (part.x > 0.0 && (!simple || shake > 0.0))
+        {
+            float own = part.y * 6.2831853 + dot(at, float3(1.9, 2.3, 1.7)), q = t * _TreeGive.w + own;
+            float3 shiver = float3(sin(q), 0.7 * sin(q * 1.31 + 1.0), sin(q * 0.87 + 2.1)), way = 0.0;
+            [branch] if (!simple)
+                way = min(1.0, 0.25 * wind.z + 0.6 * push) * TreeLeafWay(at, part.y, own, shiver, wind, gusts.xy);
+            move += _TreeGive.z * part.x * (way + 2.0 * shake * shiver);
+        }
+    }
+    return move;
 }
 
 // ------------------------------------------------------------------ the point
