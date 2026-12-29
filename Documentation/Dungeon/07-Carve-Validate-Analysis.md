@@ -79,7 +79,7 @@ flowchart TD
 - **Walkable caves:** the slope limit (28° per cell) keeps every cave floor climbable. The pinned-wins rule makes cave
   floors ramp smoothly down (or up) to meet a flat corridor.
 
-The inspector's **Ceiling Heights** buttons set all of these together:
+The buttons under *Ceilings* (Studio › *Floors*) set all of these together:
 
 | Preset | Rooms / halls / corridors | Caves (base → max) | Size bonus | Vaults | Door |
 |---|---|---|---|---|---|

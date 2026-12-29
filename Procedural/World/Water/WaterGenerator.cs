@@ -35,8 +35,20 @@ public static class WaterGenerator
     /// </summary>
     public static ChunkWaterContext CreateChunkContext(WaterSettings settings, TerrainHeightSampler sampler, Vector2 origin, int size)
     {
-        Vector2 rectMin = origin;
-        Vector2 rectMax = origin + new Vector2(size - 1, size - 1);
+        int padding = 0;
+        return CreateChunkContext(settings, sampler, origin, size, ref padding, 0);
+    }
+
+    /// <summary>
+    /// The same for a chunk with a strip around it, <paramref name="padding"/> cells wide - or <paramref name="paddingNearRivers"/>, when a river
+    /// is that close. (Only there different kinds of water meet, and the water's mesh has to know more of what is around the chunk.)
+    /// </summary>
+    internal static ChunkWaterContext CreateChunkContext(WaterSettings settings, TerrainHeightSampler sampler, Vector2 chunkOrigin, int chunkSize,
+        ref int padding, int paddingNearRivers)
+    {
+        int widest = Mathf.Max(padding, paddingNearRivers);
+        Vector2 rectMin = chunkOrigin - new Vector2(widest, widest);
+        Vector2 rectMax = chunkOrigin + new Vector2(chunkSize - 1 + widest, chunkSize - 1 + widest);
         long total = GenerationStats.Start();
 
         long stage = GenerationStats.Start();
@@ -50,11 +62,18 @@ public static class WaterGenerator
         GenerationStats.Record(GenerationStats.WaterRivers, stage);
 
         // Areas kept dry (the hub city and its levelled ring): drop every lake and river that reaches them. The test
-        // uses each feature as a whole, so every chunk drops the same ones and nothing is cut at a chunk border.
+        // uses each feature as a whole, so every chunk drops the same ones and nothing is cut at a chunk border. A river that flows into a
+        // dropped one goes as well: it would end on dry land.
         if (WorldAreas.Count > 0)
         {
             lakes.RemoveAll(l => WorldAreas.Touches(WorldAreaRules.NoWater, l.Center, l.BoundRadius));
-            rivers.RemoveAll(RiverTouchesDryArea);
+            rivers.RemoveAll(river =>
+            {
+                for (; river != null; river = river.EndsIn)
+                    if (RiverTouchesDryArea(river))
+                        return true;
+                return false;
+            });
         }
 
         // Lakes created where a river got trapped aren't on the lake grid - they come with their river.
@@ -75,7 +94,9 @@ public static class WaterGenerator
         }
         GenerationStats.Record(GenerationStats.WaterLakeLevels, stage);
 
-        var context = new ChunkWaterContext(settings, origin, size, lakes, rivers);
+        if (rivers.Count > 0)
+            padding = widest;
+        var context = new ChunkWaterContext(settings, chunkOrigin - new Vector2(padding, padding), chunkSize + 2 * padding, lakes, rivers);
         GenerationStats.Record(GenerationStats.WaterSetup, total);
         return context;
     }

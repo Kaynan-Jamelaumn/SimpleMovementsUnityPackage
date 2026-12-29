@@ -155,10 +155,12 @@ public partial class TerrainGeneratorEditor : Editor
         shouldSpawnObjectsProp = serializedObject.FindProperty("shouldSpawnObjects");
         clusterBaseFrequencyProp = serializedObject.FindProperty("clusterBaseFrequency");
         clusterAmplitudeProp = serializedObject.FindProperty("clusterAmplitude");
+        WorldInScene.Changed += Repaint;
     }
 
     private void OnDisable()
     {
+        WorldInScene.Changed -= Repaint;
         foreach (Editor cachedEditor in _biomeEditorCache.Values)
         {
             if (cachedEditor != null)
@@ -166,6 +168,8 @@ public partial class TerrainGeneratorEditor : Editor
         }
         _biomeEditorCache.Clear();
         _expandedBiomeEditors.Clear();
+        ClearLookEditors();
+        ClearPatternMaps();
         ClearPreview();
     }
 
@@ -195,6 +199,8 @@ public partial class TerrainGeneratorEditor : Editor
             Debug.Log("[TerrainGenerator] Voronoi/biome, water feature and object rule caches cleared.");
         }
         EditorGUILayout.EndHorizontal();
+
+        showWorldInScene = Section("See The World In The Scene", showWorldInScene, () => DrawWorldInSceneSection(generator));
 
         showPreview = Section("World Preview", showPreview, () => DrawPreviewSection(generator));
 
@@ -236,12 +242,16 @@ public partial class TerrainGeneratorEditor : Editor
 
         showObjects = Section("Objects", showObjects, () => DrawObjectsSection(generator));
 
+        showVegetation = Section("Grass, Trees & Wind", showVegetation, () => DrawVegetationSection(generator));
+
         showPerformance = Section("Performance & Threading", showPerformance, () => DrawPerformanceSection(generator));
 
         EditorGUILayout.Space(6);
         bool changed = serializedObject.ApplyModifiedProperties() | settingsChangedByButton;
         settingsChangedByButton = false;
         SchedulePreviewUpdate(changed);
+        if (changed)
+            WorldInScene.SettingsChanged(generator);
     }
 
     /// <summary>

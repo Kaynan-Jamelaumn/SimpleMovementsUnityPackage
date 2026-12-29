@@ -6,7 +6,8 @@ namespace ProceduralCaves
 {
     /// <summary>
     /// Keeps every cave's state between visits, where the rules run (offline, the server): the deposits that were mined
-    /// (and how long ago, so they go on growing back), the creatures that were slain and the chests and containers that
+    /// (and how long ago, so they go on growing back), the plants that were gathered and what was taken off tables and shelves,
+    /// the creatures that were slain and the chests and containers that
     /// were emptied (they come back after Cave Mining Stage > Between Visits). A cave itself - its tunnels, chambers,
     /// formations and deposits - is never stored: it comes back identically from its entrance's seed. One record per cave,
     /// in the world's store (<see cref="WorldStore"/>, section "caves"), written with the rest of the world.
@@ -52,6 +53,16 @@ namespace ProceduralCaves
             public double at;
         }
 
+        /// <summary>Something that was gathered, or taken off a prop: its placement, which part and thing of it, and when.</summary>
+        [Serializable]
+        public struct ThingMark
+        {
+            public int index;
+            /// <summary>The part of the object (usually 0) and the thing's number in it: part * 65536 + thing.</summary>
+            public int thing;
+            public double at;
+        }
+
         /// <summary>One cave's state.</summary>
         [Serializable]
         public sealed class Record
@@ -66,6 +77,7 @@ namespace ProceduralCaves
             public List<DepositState> deposits = new List<DepositState>();
             public List<Mark> slain = new List<Mark>();
             public List<Mark> taken = new List<Mark>();
+            public List<ThingMark> things = new List<ThingMark>();
 
             [NonSerialized] private Dictionary<int, int> depositAt;
             // Changed since it was last written (its JSON is kept until then: the world's commits only redo what changed).
@@ -155,6 +167,34 @@ namespace ProceduralCaves
 
             public void Take(int index) => Set(taken, index);
 
+            /// <summary>
+            /// What is gone from a part of placement <paramref name="index"/>: each thing's number and for how many seconds. What has come
+            /// back (<paramref name="returnSeconds"/> of a thing, 0 = that says nothing) is left out.
+            /// </summary>
+            public List<KeyValuePair<int, float>> ThingsTaken(int index, int part, Func<int, double> returnSeconds = null)
+            {
+                var list = new List<KeyValuePair<int, float>>();
+                foreach (ThingMark m in things)
+                {
+                    if (m.index != index || m.thing >> 16 != part)
+                        continue;
+                    int thing = m.thing & 0xFFFF;
+                    double gone = Math.Max(0.0, Now - m.at), back = returnSeconds != null ? returnSeconds(thing) : 0.0;
+                    if (back <= 0.0 || gone < back)
+                        list.Add(new KeyValuePair<int, float>(thing, (float)gone));
+                }
+                return list;
+            }
+
+            /// <summary>Keeps what is gone from a part of placement <paramref name="index"/> now (each thing's number and for how many seconds).</summary>
+            public void SetThings(int index, int part, List<KeyValuePair<int, float>> gone)
+            {
+                things.RemoveAll(m => m.index == index && m.thing >> 16 == part);
+                foreach (KeyValuePair<int, float> g in gone)
+                    things.Add(new ThingMark { index = index, thing = part << 16 | (g.Key & 0xFFFF), at = Now - g.Value });
+                dirty = true;
+            }
+
             /// <summary>One more lump mined in this cave.</summary>
             public void NoteLump()
             {
@@ -195,6 +235,7 @@ namespace ProceduralCaves
                 deposits.Clear();
                 slain.Clear();
                 taken.Clear();
+                things.Clear();
                 depositAt = null;
                 lumpsMined = 0;
                 dirty = true;
@@ -379,6 +420,7 @@ namespace ProceduralCaves
                             r.deposits = r.deposits ?? new List<DepositState>();
                             r.slain = r.slain ?? new List<Mark>();
                             r.taken = r.taken ?? new List<Mark>();
+                            r.things = r.things ?? new List<ThingMark>();
                             r.dirty = true;
                             records[r.key] = r;
                         }

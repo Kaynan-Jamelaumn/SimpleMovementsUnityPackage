@@ -58,6 +58,28 @@ public static class WaterQuery
         return true;
     }
 
+    /// <summary>
+    /// Height of the water's moving surface at a position, waves included: for something that floats on it. The same water as
+    /// <see cref="TryGetWater"/> finds, which only knows the still one. Water without waves of the custom water system stands still here, too.
+    /// </summary>
+    public static bool TryGetMovingSurface(Vector3 position, GameObject who, out float surface)
+    {
+        if (!TryGetWater(position, who, out surface, out _))
+            return false;
+        for (int i = 0; i < WaterBasin.All.Count; i++)
+        {
+            WaterBasin basin = WaterBasin.All[i];
+            if (basin != null && (who == null || basin.gameObject.scene == who.scene) && basin.TryGetWater(position, out float level, out _) && level == surface)
+            {
+                surface = basin.SurfaceAt(position);
+                return true;
+            }
+        }
+        if (GeneratedWater.TryGetSurface(position.x, position.z, out float moving) && LoadedTerrain.WaterAt(position.x, position.z, out float still) != WaterBodyType.None && still == surface)
+            surface = moving;
+        return true;
+    }
+
     /// <summary>True when <paramref name="point"/> (a head, an eye) is under the water surface.</summary>
     public static bool IsUnderwater(Vector3 point, GameObject who) =>
         TryGetWater(point, who, out float surface, out _) && point.y < surface;

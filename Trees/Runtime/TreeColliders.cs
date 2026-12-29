@@ -50,8 +50,11 @@ internal static class TreeColliders
         return root;
     }
 
-    /// <summary>An object with the colliders of a kind; null when it has none.</summary>
-    private static GameObject Template(TreeKind kind, List<Mesh> kept)
+    /// <summary>
+    /// An object with the colliders of a kind, switched off; null when it has none. The meshes that had to be made for it are
+    /// added to <paramref name="kept"/>.
+    /// </summary>
+    internal static GameObject Template(TreeKind kind, List<Mesh> kept)
     {
         GameObject root = null;
         foreach (TreeShape shape in kind.UsedShapes())

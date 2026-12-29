@@ -145,9 +145,10 @@ Setup Wizard** for the status managers — plus:
 | | Character Controller on the root; height ≥ 2 × radius; sensible skin width | Required | Fix Skin Width / Height |
 | | No physics (non-kinematic) Rigidbody next to it | Required | Make It Kinematic |
 | | No duplicated core scripts | Required | – |
-| References | Animator with an Animator Controller | Recommended | – (Player ▸ Complete Player Animator Controller) |
+| References | Animator with an Animator Controller | Recommended | – |
+| | Every state of the Animator's first layer has a clip (one without folds the body into the floor) | Recommended | Use The Standing Clip |
 | | Weapon Controller ▸ Hand, Inventory ▸ Hand Parent | Recommended | Use Right Hand Bone / Use The Weapon Hand |
-| | Body part hitboxes (with a Body Part Controller) | Optional | – |
+| | Body part hitboxes (with a Body Part Controller), on an Animator that always animates | Optional | – |
 | | A camera with a Cinemachine Brain | Recommended | – |
 | Input | Player Input: actions asset, Invoke Unity Events, map *Player* | Recommended | Fix Player Input |
 | | The Input Actions asset has every action the scripts read | Required | Add Missing Actions |

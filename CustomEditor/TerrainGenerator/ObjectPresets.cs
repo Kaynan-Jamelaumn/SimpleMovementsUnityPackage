@@ -9,11 +9,22 @@ public sealed class ObjectPreset
     /// <summary>Menu path ("Plants/Grass").</summary>
     public string Menu;
     public Action<BiomeObject> Apply;
+
+    /// <summary>A new object with these rules. What <paramref name="old"/> is stays: its prefab, how it is drawn and its Group Tag.</summary>
+    public BiomeObject Make(BiomeObject old = null)
+    {
+        var made = new BiomeObject();
+        Apply(made);
+        if (old != null)
+            ObjectPresets.KeepSource(old, made);
+        return made;
+    }
 }
 
 /// <summary>
 /// Ready-made rule sets for common kinds of objects. Each starts from a fresh object (every rule "no constraint")
-/// and sets only what defines that kind; tune the density and sizes to your prefabs afterwards.
+/// and sets only what defines that kind; tune the density and sizes to your prefabs afterwards. Each also says how
+/// it follows the clearings and thick patches of its biome (<see cref="VegetationPattern"/>).
 /// </summary>
 public static class ObjectPresets
 {
@@ -31,6 +42,7 @@ public static class ObjectPresets
             o.scaleRange = new Vector2(0.8f, 1.25f);
             o.densityNoise.scale = 60f;
             o.placementPriority = 10;
+            Follow(o, ClearingResponse.StaysOut, 1f);
         }},
         new ObjectPreset { Name = "Lone Tree", Menu = "Trees/Lone Tree (open land)", Apply = o =>
         {
@@ -42,6 +54,7 @@ public static class ObjectPresets
             o.spacing.softSpacingStrength = 0.8f;
             o.scaleRange = new Vector2(0.9f, 1.4f);
             o.placementPriority = 10;
+            Follow(o, ClearingResponse.Prefers, -0.6f);
         }},
         new ObjectPreset { Name = "Palm / Beach Tree", Menu = "Trees/Palm (near the sea)", Apply = o =>
         {
@@ -54,6 +67,55 @@ public static class ObjectPresets
             Clusters(o, 4, 25f, 2f, 0.2f);
             o.scaleRange = new Vector2(0.85f, 1.2f);
             o.orientation.randomTilt = 6f;
+            Follow(o, ClearingResponse.Ignores, 0.5f);
+        }},
+        new ObjectPreset { Name = "Riverside Tree", Menu = "Trees/Riverside Tree (willows, near fresh water)", Apply = o =>
+        {
+            o.probabilityToSpawn = 0.5f;
+            Upright(o, 0.1f, 10f);
+            o.slopeThreshold = 25f;
+            o.water.placement = WaterPlacement.NearWater;
+            o.water.bodies = WaterBodyMask.Lake | WaterBodyMask.Pond | WaterBodyMask.River;
+            o.water.maxWaterDistance = 16f;
+            Clusters(o, 4, 25f, 2f, 0.3f);
+            o.scaleRange = new Vector2(0.8f, 1.25f);
+            o.placementPriority = 10;
+            Follow(o, ClearingResponse.Ignores, 0.5f);
+        }},
+        new ObjectPreset { Name = "Dead Tree", Menu = "Trees/Dead Tree (rare)", Apply = o =>
+        {
+            o.probabilityToSpawn = 0.08f;
+            Upright(o, 0.1f, 10f);
+            o.slopeThreshold = 35f;
+            o.isClusterable = false;
+            o.spacing.softSpacing = 15f;
+            o.scaleRange = new Vector2(0.8f, 1.2f);
+            o.placementPriority = 8;
+            Follow(o, ClearingResponse.Ignores, -0.3f);
+        }},
+        new ObjectPreset { Name = "Fallen Log", Menu = "Trees/Fallen Log (among trees)", Apply = o =>
+        {
+            o.probabilityToSpawn = 0.1f;
+            o.orientation.mode = OrientationMode.AcrossSlope;
+            o.orientation.yawJitter = 50f;
+            o.orientation.terrainAlignment = 1f;
+            o.slopeThreshold = 30f;
+            o.isClusterable = false;
+            o.spacing.softSpacing = 12f;
+            o.ground.sinkDepth = 0.08f;
+            o.relations.Add(new ObjectRelation { otherTag = "Tree", kind = RelationKind.AttractedTo, radius = 12f, strength = 0.8f });
+            Follow(o, ClearingResponse.StaysOut, 0.5f);
+        }},
+        new ObjectPreset { Name = "Stump", Menu = "Trees/Stump (among trees)", Apply = o =>
+        {
+            o.probabilityToSpawn = 0.08f;
+            Upright(o, 0.6f, 15f);
+            o.slopeThreshold = 30f;
+            o.isClusterable = false;
+            o.spacing.softSpacing = 12f;
+            o.scaleRange = new Vector2(0.8f, 1.2f);
+            o.relations.Add(new ObjectRelation { otherTag = "Tree", kind = RelationKind.AttractedTo, radius = 12f, strength = 0.8f });
+            Follow(o, ClearingResponse.Ignores, 0.4f);
         }},
         new ObjectPreset { Name = "Bush", Menu = "Plants/Bush", Apply = o =>
         {
@@ -64,8 +126,41 @@ public static class ObjectPresets
             Clusters(o, 8, 20f, 2.5f, 0.3f);
             o.scaleRange = new Vector2(0.7f, 1.3f);
             o.relations.Add(new ObjectRelation { otherTag = "Tree", kind = RelationKind.CannotSpawnNear, radius = 1.5f });
+            Follow(o, ClearingResponse.StaysOut, 0.6f);
         }},
-        new ObjectPreset { Name = "Grass / Flowers", Menu = "Plants/Grass or Flowers", Apply = o =>
+        new ObjectPreset { Name = "Berry Bush", Menu = "Plants/Berry Bush (in clearings)", Apply = o =>
+        {
+            o.probabilityToSpawn = 0.3f;
+            o.orientation.terrainAlignment = 0.4f;
+            o.orientation.maxTilt = 20f;
+            o.slopeThreshold = 30f;
+            Clusters(o, 3, 10f, 4f, 0.15f);
+            o.scaleRange = new Vector2(0.8f, 1.2f);
+            Follow(o, ClearingResponse.Prefers, -0.4f);
+        }},
+        new ObjectPreset { Name = "Wild Herb", Menu = "Plants/Herb or Vegetable (to gather)", Apply = o =>
+        {
+            o.probabilityToSpawn = 0.4f;
+            o.minSpacing = 0.6f;
+            o.orientation.terrainAlignment = 0.6f;
+            o.slopeThreshold = 32f;
+            Clusters(o, 4, 7f, 5f, 0.1f);
+            o.scaleRange = new Vector2(0.85f, 1.15f);
+            o.ground.sinkDepth = 0.02f;
+            o.placementPriority = -5;
+            Follow(o, ClearingResponse.Prefers, -0.3f);
+        }},
+        new ObjectPreset { Name = "Cactus", Menu = "Plants/Cactus (dry, open land)", Apply = o =>
+        {
+            o.probabilityToSpawn = 0.25f;
+            Upright(o, 0f, 0f);
+            o.slopeThreshold = 25f;
+            Clusters(o, 4, 25f, 2.5f, 0.35f);
+            o.spacing.softSpacing = 8f;
+            o.scaleRange = new Vector2(0.7f, 1.3f);
+            Follow(o, ClearingResponse.Ignores, 0.8f);
+        }},
+        new ObjectPreset { Name = "Grass / Flowers", Menu = "Plants/Grass or Flowers (as objects)", Apply = o =>
         {
             o.probabilityToSpawn = 15f;
             o.minSpacing = 0.6f;
@@ -79,6 +174,7 @@ public static class ObjectPresets
             o.ground.verifyAfterSpawn = false;
             o.ground.sinkDepth = 0.02f;
             o.placementPriority = -10;
+            Follow(o, ClearingResponse.Prefers, 0f);
         }},
         new ObjectPreset { Name = "Mushroom", Menu = "Plants/Mushroom (under trees)", Apply = o =>
         {
@@ -90,6 +186,7 @@ public static class ObjectPresets
             o.relations.Add(new ObjectRelation { otherTag = "Tree", kind = RelationKind.AttractedTo, radius = 4f, strength = 0.8f });
             o.climate.useGroundWetness = false;
             o.placementPriority = -5;
+            Follow(o, ClearingResponse.StaysOut, 0.5f);
         }},
         new ObjectPreset { Name = "Cliff Plant", Menu = "Plants/Cliff Plant (steep faces)", Apply = o =>
         {
@@ -102,6 +199,7 @@ public static class ObjectPresets
             o.ground.maxPenetration = 0.3f;
             o.ground.maxFloating = 0.08f;
             o.isClusterable = false;
+            Follow(o, ClearingResponse.Ignores, 0.3f);
         }},
         new ObjectPreset { Name = "Reeds", Menu = "Water/Reeds (shoreline)", Apply = o =>
         {
@@ -112,6 +210,7 @@ public static class ObjectPresets
             o.water.maxShoreDistance = 3f;
             Upright(o, 0f, 0f);
             Clusters(o, 10, 12f, 2f, 0.4f);
+            Follow(o, ClearingResponse.Ignores, 0f);
         }},
         new ObjectPreset { Name = "Water Lily", Menu = "Water/Water Lily (floating)", Apply = o =>
         {
@@ -124,6 +223,7 @@ public static class ObjectPresets
             o.water.avoidFastFlow = 1f;
             Upright(o, 0f, 0f);
             Clusters(o, 8, 10f, 3f, 0.1f);
+            Follow(o, ClearingResponse.Ignores, 0f);
         }},
         new ObjectPreset { Name = "Seaweed / Kelp", Menu = "Water/Seaweed (on the bottom)", Apply = o =>
         {
@@ -137,6 +237,7 @@ public static class ObjectPresets
             o.orientation.yawJitter = 20f;
             o.orientation.terrainAlignment = 0.3f;
             Clusters(o, 8, 15f, 2.5f, 0.2f);
+            Follow(o, ClearingResponse.Ignores, 0f);
         }},
         new ObjectPreset { Name = "Driftwood Log", Menu = "Water/Log Along a River", Apply = o =>
         {
@@ -149,6 +250,8 @@ public static class ObjectPresets
             o.orientation.yawJitter = 25f;
             o.orientation.terrainAlignment = 1f;
             o.isClusterable = false;
+            Follow(o, ClearingResponse.Ignores, 0f);
+            o.spacing.clearance = 0.5f;
         }},
         new ObjectPreset { Name = "Small Rock", Menu = "Rocks/Small Rock", Apply = o =>
         {
@@ -161,6 +264,7 @@ public static class ObjectPresets
             o.scaleRange = new Vector2(0.6f, 1.4f);
             Clusters(o, 6, 20f, 2.5f, 0.4f);
             o.relations.Add(new ObjectRelation { otherTag = "Tree", kind = RelationKind.CannotSpawnNear, radius = 2.5f });
+            Follow(o, ClearingResponse.Ignores, 0f);
         }},
         new ObjectPreset { Name = "Boulder", Menu = "Rocks/Boulder", Apply = o =>
         {
@@ -176,6 +280,7 @@ public static class ObjectPresets
             o.isClusterable = false;
             o.spacing.softSpacing = 20f;
             o.placementPriority = 20;
+            Follow(o, ClearingResponse.Ignores, 0f);
         }},
         new ObjectPreset { Name = "Scree", Menu = "Rocks/Scree (steep slopes)", Apply = o =>
         {
@@ -190,6 +295,8 @@ public static class ObjectPresets
             o.ground.maxPenetration = 0.4f;
             o.scaleRange = new Vector2(0.5f, 1.2f);
             o.altitude.terrainPosition = TerrainPosition.Slopes;
+            Follow(o, ClearingResponse.Ignores, 0f);
+            o.spacing.clearance = 0.4f;
         }},
         new ObjectPreset { Name = "Hilltop Structure", Menu = "Landmarks/On Hilltops (ruins, towers)", Apply = o =>
         {
@@ -223,6 +330,18 @@ public static class ObjectPresets
         }},
     };
 
+    public static ObjectPreset Named(string name) => All.Find(p => p.Name == name);
+
+    /// <summary>Gives an object what another one is, apart from its rules: the prefab, how it is drawn, and its Group Tag.</summary>
+    public static void KeepSource(BiomeObject from, BiomeObject to)
+    {
+        to.terrainObject = from.terrainObject;
+        to.drawnAs = from.drawnAs;
+        to.treeKind = from.treeKind;
+        to.leafPaint = from.leafPaint;
+        to.groupTag = from.groupTag;
+    }
+
     private static void Upright(BiomeObject o, float alignment, float maxTilt)
     {
         o.orientation.mode = alignment <= 0f ? OrientationMode.Upright : OrientationMode.RandomYaw;
@@ -239,6 +358,12 @@ public static class ObjectPresets
         o.clustering.outsideDensity = outside;
     }
 
+    private static void Follow(BiomeObject o, ClearingResponse clearings, float patches)
+    {
+        o.pattern.clearings = clearings;
+        o.pattern.patches = patches;
+    }
+
     private static void Landmark(BiomeObject o, float regionSize, int perRegion, float minDistance)
     {
         o.probabilityToSpawn = 60f;
@@ -253,5 +378,6 @@ public static class ObjectPresets
         o.ground.maxFloating = 0.2f;
         o.ground.maxPenetration = 0.6f;
         o.placementPriority = 100;
+        Follow(o, ClearingResponse.Prefers, 0f);
     }
 }

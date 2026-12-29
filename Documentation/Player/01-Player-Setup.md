@@ -76,7 +76,7 @@ System, TextMeshPro, Cinemachine 3 (the full list is under *Requirements* in the
 Player                               ← CharacterController + the components of §3
 ├── Model                            ← mesh + Animator (Humanoid recommended)
 │   ├── … Head, Spine, arm and leg bones
-│   │      └── Hitbox_Head, Hitbox_Torso…   ← body-part hitboxes (§5), triggers on the player's layer
+│   │      └── Hitbox_Head, Hitbox_LeftForearm…   ← body-part hitboxes (§5), triggers on the player's layer
 │   └── … RightHand / LeftHand bones  ← WeaponController ▸ Hand / Off Hand Game Object, InventoryManager ▸ Hand Parent
 ├── Cameras                          ← Cinemachine cameras listed in PlayerCameraModel
 ├── Ability Keys                     ← one child per ability key (ability key tools)
@@ -97,7 +97,7 @@ No `EventSystem` is put in the prefab: the scene needs one (one is created at ru
 |---|---|---|---|
 | 1 | `CharacterController` | Moves the player and collides | Height and radius fit the model |
 | 2 | `PlayerMovementModel` | Gravity, jump force, stamina costs, references | **Auto-assign References** |
-| 3 | `PlayerMovementController` | Gravity, rotation toward the camera, ground check | **Auto-assign References** |
+| 3 | `PlayerMovementController` | Gravity, rotation toward the camera, keeps the player on the ground ([02](02-Movement-and-Input.md#staying-on-the-ground-playermovementcontroller)) | **Auto-assign References** |
 | 4 | `PlayerStatusController` | Status managers, class, experience, traits | **Complete Setup Wizard** — adds and wires #5–#7 |
 | 5 | Status managers | `HealthManager`, `StaminaManager`, `ManaManager`, `HungerManager`, `ThirstManager`, `SleepManager`, `SanityManager`, `BodyHeatManager`, `OxygenManager`, `WeightManager`, `SpeedManager` | Added by the wizard |
 | 6 | `ExperienceManager`, `TraitManager` | Levels, stat points, traits | Added by the wizard |
@@ -176,7 +176,9 @@ on the bones) or, without hitboxes, by the **height** where they land.
    Body Part Profile*) and edit it.
 3. **Hitboxes (recommended):** with a Humanoid Animator press **Add Hitboxes (Humanoid)**: one per segment (head,
    neck, upper / lower torso, groin, each upper arm, forearm, hand, thigh, shin and foot), as triggers named `Hitbox_…` on the player's layer. Adjust each radius on its
-   object. Other rigs: add a collider + `BodyPartHitbox` (Part = the part's name) to each bone yourself.
+   object. Other rigs: add a collider + `BodyPartHitbox` (Part = the part's name) to each bone yourself. Set the
+   Animator's *Culling Mode* to **Always Animate**: with another mode the bones, and the hitboxes on them, stand still
+   while no camera sees the body, and always on a dedicated server (the Player Setup Validator has a button).
 4. **Check it:** select the player to see the coloured parts and hitboxes in the Scene view (*Always Show Parts* to
    see them unselected). In Play Mode each hit is marked with its part and damage in the Scene and Game views, and the
    inspector's **Hit** buttons test each part.

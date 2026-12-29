@@ -28,14 +28,14 @@ namespace ProceduralDungeon
         {
             target = GetComponent<Light>();
             baseIntensity = target.intensity;
-            if (flame != null)
-                flameScale = flame.localScale;
         }
 
-        // In Start, not Awake: the light is created before the builder puts it in place, and every torch read the same
-        // position there - so they all flickered together.
+        // In Start, not Awake: the light is created before the builder puts it in place (every torch read the same
+        // position there, so they all flickered together) and before it is given its flame.
         private void Start()
         {
+            if (flame != null)
+                flameScale = flame.localScale;
             Vector3 p = transform.position;
             offset = Mathf.Abs(p.x * 12.9898f + p.z * 78.233f) % 100f;
         }

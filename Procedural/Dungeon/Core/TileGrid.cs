@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ProceduralDungeon
@@ -113,6 +114,9 @@ namespace ProceduralDungeon
         /// </summary>
         public float DoorwayHeight(int cell, float doorHeight) => Mathf.Min(CeilingHeight[cell] - FloorHeight[cell], doorHeight + 0.4f);
 
+        /// <summary>How high one can walk through the doorway in a cell (meters): to the lintel of its generated frame.</summary>
+        public float DoorOpening(int cell, float doorHeight) => Mathf.Min(doorHeight, CeilingHeight[cell] - FloorHeight[cell] - 0.15f);
+
         /// <summary>Allocates the roof and sky heights (undercity buildings).</summary>
         public void EnsureRoofs()
         {
@@ -185,6 +189,42 @@ namespace ProceduralDungeon
                     return other;
             }
             return -1;
+        }
+
+        /// <summary>
+        /// The cells side by side across a passage at one of its cells, from wall to wall, and which way the passage runs there
+        /// (north or east: the way it is narrower across). False where it has no wall on both sides, or is more than
+        /// <paramref name="widest"/> cells wide.
+        /// </summary>
+        public bool Across(int cell, int widest, List<int> row, out Dir4 along)
+        {
+            along = Dir4.North;
+            int wide = Across(cell, widest, row, Dir4.North) ? row.Count : 0;
+            if (Across(cell, wide > 0 ? wide - 1 : widest, row, Dir4.East))
+            {
+                along = Dir4.East;
+                return true;
+            }
+            return wide > 0 && Across(cell, widest, row, Dir4.North);
+        }
+
+        /// <summary>The cells side by side across a passage that runs <paramref name="along"/> this way (see above).</summary>
+        public bool Across(int cell, int widest, List<int> row, Dir4 along)
+        {
+            row.Clear();
+            if (widest < 1 || !IsWalkable(cell) || (!IsWalkable(Neighbor(cell, (int)along)) && !IsWalkable(Neighbor(cell, (int)along.Opposite()))))
+                return false;
+            int left = (int)along.Left(), right = (int)along.Right(), first = cell;
+            for (int k = 1; k < widest && IsWalkable(Neighbor(first, left)); k++)
+                first = Neighbor(first, left);
+            if (!IsRock(Neighbor(first, left)))
+                return false;
+            for (int c = first; row.Count <= widest && IsWalkable(c); c = Neighbor(c, right))
+                row.Add(c);
+            if (row.Count <= widest && IsRock(Neighbor(row[row.Count - 1], right)))
+                return true;
+            row.Clear();
+            return false;
         }
 
         /// <summary>

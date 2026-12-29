@@ -1162,8 +1162,18 @@ namespace ProceduralDungeon
             if (theme == null || !theme.applyAtmosphere)
                 return;
             Apply(theme);
-            Color ambient = theme.ambientLight, fogColor = theme.fogColor;
-            float density = theme.fogDensity;
+            Of(theme, modifier, out Color ambient, out Color fogColor, out float density);
+            RenderSettings.ambientLight = ambient;
+            RenderSettings.fogColor = fogColor;
+            RenderSettings.fogDensity = density;
+        }
+
+        /// <summary>The ambient light and the fog of a floor with this modifier.</summary>
+        internal static void Of(DungeonTheme theme, FloorModifier modifier, out Color ambient, out Color fogColor, out float density)
+        {
+            ambient = theme.ambientLight;
+            fogColor = theme.fogColor;
+            density = theme.fogDensity;
             switch (modifier)
             {
                 case FloorModifier.Flooded:
@@ -1192,9 +1202,6 @@ namespace ProceduralDungeon
                     density *= 1.2f;
                     break;
             }
-            RenderSettings.ambientLight = ambient;
-            RenderSettings.fogColor = fogColor;
-            RenderSettings.fogDensity = density;
         }
 
         public static void Restore() => Release(true);

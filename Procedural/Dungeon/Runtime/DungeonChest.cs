@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 namespace ProceduralDungeon
 {
     /// <summary>
-    /// A loot chest: opening it lifts its lid (a child named "Lid"), drops items from its <see cref="dropTable"/> (else the
+    /// A loot chest: opening it lifts its <see cref="lid"/> (else the part named "Lid"), drops items from its <see cref="dropTable"/> (else the
     /// Item Drop Manager's Chest table) at its tier (DungeonSpawned.tier) and its Drops prefabs in front of it, and raises
     /// <see cref="Opened"/> / <see cref="AnyOpened"/> with its tier for your own loot code.
     /// </summary>
@@ -18,6 +18,8 @@ namespace ProceduralDungeon
         public int tierBonus;
         [Tooltip("Prefabs dropped in front of the chest when it opens (pickups made by hand), every time. Optional.")]
         public GameObject[] drops = new GameObject[0];
+        [Tooltip("The part of the model that opens. Empty = the one named \"Lid\" (also \"Chest_Lid_01\"). It turns round its back edge, wherever its pivot is.")]
+        public Transform lid;
         [Tooltip("Degrees the lid opens.")]
         public float lidAngle = 70f;
 
@@ -27,20 +29,28 @@ namespace ProceduralDungeon
         /// <summary>Any chest opened: (chest, tier).</summary>
         public static event Action<DungeonChest, int> AnyOpened;
 
-        private Transform lid;
+        private DungeonHinge hinge;
+        private float lifted;
         private static bool warnedNoTable;
+
+        /// <summary>The part that opens: the chosen one, else the one that is called a lid (null = there is none).</summary>
+        public Transform Lid => lid != null ? lid : DungeonModelParts.Find(transform, "Lid");
 
         private void Start()
         {
             holdToUse = holdToUse > 0f ? Mathf.Min(holdToUse, 0.8f) : 0f;
-            lid = transform.Find("Lid");
+            Transform opens = Lid;
+            if (opens != null)
+                hinge = DungeonHinge.Lid(opens, transform);
         }
 
         protected override void Update()
         {
             base.Update();
-            if (IsOpen && lid != null)
-                lid.localRotation = Quaternion.RotateTowards(lid.localRotation, Quaternion.Euler(-lidAngle, 0f, 0f), 120f * Time.deltaTime);
+            if (!IsOpen || hinge == null || lifted == lidAngle)
+                return;
+            lifted = Mathf.MoveTowards(lifted, lidAngle, 120f * Time.deltaTime);
+            hinge.Turn(lifted);
         }
 
         public override string PromptVerb => "Open";

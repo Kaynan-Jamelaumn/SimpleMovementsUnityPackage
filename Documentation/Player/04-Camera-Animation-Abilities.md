@@ -36,13 +36,16 @@ your Animator Controller are ignored**, so add only what you use:
 
 | Group | Parameters |
 |---|---|
-| Movement (bool) | `IsWalking`, `IsRunning`, `IsCrouching`, `IsDashing`, `IsRolling`, `IsJumping`, `IsFalling` |
-| Movement (float) | `MovementX`, `MovementZ`, `MovementSpeed`, `AirTime` |
+| Movement (bool) | `IsWalking`, `IsRunning`, `IsCrouching`, `IsDashing`, `IsRolling`, `IsJumping`, `IsFalling`, `IsGrounded`, `IsClimbing`, `IsSwimming` |
+| Movement (float) | `MovementX`, `MovementZ`, `MovementSpeed`, `AirTime`, `ClimbSpeed` (1 = climbing up at 2.5 m/s, negative = down, 0 = holding on) |
 | Actions (trigger) | `RollTrigger`, `DashTrigger`, `JumpTrigger`, `LandTrigger`, `HitTrigger`, `DeathTrigger` |
 | Attacks | `IsAttacking` (bool), `AttackCombo` (int), `AttackTrigger`, `LightAttackTrigger`, `HeavyAttackTrigger`, `ChargedAttackTrigger`, `SpecialAttackTrigger`, `AlternateAttackTrigger` (triggers) |
-| State (bool) | `IsInputLocked`, `IsBlocking`, `IsStunned` |
+| Attack speed (float) | `AttackSpeed`: the attack's clip fitted to the weapon's duration. Give it a default of 1 and choose it as the **Speed Multiplier** of your attack states: only the attack is sped up then. Without it the whole Animator changes speed during an attack, legs included |
+| State (bool) | `IsInputLocked`, `IsBlocking`, `IsStunned`, `IsDead`, `IsUnconscious`, `IsSleeping` |
 
-`IsAttacking`, `MovementX` and `MovementZ` are checked at start (a warning lists the missing ones).
+`IsAttacking`, `MovementX` and `MovementZ` are checked at start (a warning lists the missing ones). The states and
+transitions of the player's own controller, and why no state may be left without a clip, are in
+[08 §2](08-Character-Size-Animator-Audio.md#2-animator-controller).
 
 **Weapon attacks:** an attack with an *Animation Clip* plays that clip stretched over the attack's duration; without a
 clip it fires the trigger of its input (`AttackTrigger` for Normal, `LightAttackTrigger`, `HeavyAttackTrigger`,

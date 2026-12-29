@@ -7,16 +7,16 @@ using UnityEngine;
 /// <summary>
 /// Places lakes and ponds as sparse, deterministic features: the world is divided into a grid (a coarse
 /// one for lakes, a finer one for ponds) and each cell holds at most one candidate, whose footprint is
-/// kept entirely inside its own cell. A candidate only becomes a lake/pond if its site suits one:
+/// kept entirely inside its own cell. It looks for the best hollow of the land in its cell, and only becomes a lake/pond if that suits one:
 ///
-/// - gentle enough ground (a lake doesn't sit on a mountainside),
+/// - gentle enough ground (a lake doesn't sit on a mountainside, and doesn't have to be dug into a hill),
 /// - away from the ocean's coastal zone,
 /// - preferably a natural depression (the center lower than its surroundings),
 /// - in a biome that likes that kind of water (<see cref="Biome.lakeLikelihood"/>/<see cref="Biome.pondLikelihood"/>).
 ///
 /// The water level comes from the site itself (the lowest point of the natural rim), so a lake sits in
-/// the landscape instead of at some global height. Ponds are the same system at a much smaller scale,
-/// shallower, allowed on slightly steeper ground, and never overlapping a lake.
+/// the landscape instead of at some global height, and its shore runs where the ground rises out of that water. Ponds are the same
+/// system at a much smaller scale, shallower, allowed on slightly steeper ground, never overlapping a lake and never in the way of a river.
 /// </summary>
 public static class LakeGenerator
 {
@@ -27,7 +27,10 @@ public static class LakeGenerator
     private const float MaxHarmonicSum = 0.38f;
     // Upper bound on (biome likelihood x depression bonus), so the cheap early-out roll never rejects a
     // cell that the full evaluation could still accept.
-    private const float MaxAcceptanceMultiplier = 3.75f;
+    private const float MaxAcceptanceMultiplier = 3f;
+    // The most promising places of a cell that are looked at closely, and how small the lake may get by following the land.
+    private const int PlacesToTry = 3;
+    private const float SmallestShare = 0.55f;
 
     private static readonly ConcurrentDictionary<long, Lazy<LakeFeature>> Lakes = new ConcurrentDictionary<long, Lazy<LakeFeature>>();
     private static readonly ConcurrentDictionary<long, Lazy<LakeFeature>> Ponds = new ConcurrentDictionary<long, Lazy<LakeFeature>>();
@@ -91,18 +94,57 @@ public static class LakeGenerator
         return lake.TryGetLocal(position.x, position.y, out float rho, out _) && rho < rhoLimit ? lake : null;
     }
 
+    /// <summary>The grid lake (not pond) whose outline is nearer than <paramref name="reach"/> units, if any.</summary>
+    public static LakeFeature FindLakeNear(Vector2 position, LakeFeature exclude, float reach, WaterSettings s, TerrainHeightSampler sampler)
+    {
+        if (!s.LakesEnabled)
+            return null;
+        LakeFeature lake = GetLake(WaterGenerator.CellOf(position, EffectiveSpacing(s, false)), s, sampler);
+        if (lake == null || lake == exclude)
+            return null;
+        return lake.TryGetLocal(position.x, position.y, out _, out float beyond) && beyond < reach ? lake : null;
+    }
+
     /// <summary>
     /// A lake formed where a river got trapped in a basin with no way further downhill (an endorheic
-    /// lake). It isn't on the lake grid - its river owns it.
+    /// lake). It isn't on the lake grid - its river owns it. It is as big as wanted, or smaller where the land has no room for that; null
+    /// when there is no room at all.
     /// </summary>
     public static LakeFeature CreateTerminalLake(Vector2 center, float radius, WaterSettings s, TerrainHeightSampler sampler)
     {
-        System.Random rng = new System.Random(WaterGenerator.Hash(Mathf.RoundToInt(center.x), Mathf.RoundToInt(center.y), s.Seed, TerminalSalt));
-        LakeFeature lake = CreateShape(WaterBodyType.Lake, radius, rng, s);
-        lake.Center = center;
-        EvaluateSite(lake, s, sampler, Mathf.Min(s.LakeMaxDepth, 2f + radius * 0.1f), out _, out _);
-        HookUpWaterLevel(lake, s, sampler);
-        return lake;
+        float smallest = Mathf.Max(8f, 1.6f * s.LodCells);
+        for (float size = Mathf.Max(radius, smallest); ; size *= 0.75f)
+        {
+            bool last = size * 0.75f < smallest;
+            System.Random rng = new System.Random(WaterGenerator.Hash(Mathf.RoundToInt(center.x), Mathf.RoundToInt(center.y), s.Seed, TerminalSalt));
+            LakeFeature lake = CreateShape(WaterBodyType.Lake, size, rng, s);
+            lake.Center = center;
+            lake.Biome = sampler.SampleBiome(center.x, center.y);
+            float depth = Mathf.Min(s.LakeMaxDepth, 2f + size * 0.1f);
+            if (WaterOf(lake) is BiomeWater own)
+                depth *= own.depth; // the river decides how big it is
+            if (EvaluateSite(lake, s, sampler, depth, out _, out _, false) && HasRoom(lake, s, sampler))
+            {
+                HookUpWaterLevel(lake, s, sampler);
+                return lake;
+            }
+            if (last)
+                return null;
+        }
+    }
+
+    /// <summary>Does this lake stay clear of the sea and of the lakes of the grid?</summary>
+    private static bool HasRoom(LakeFeature lake, WaterSettings s, TerrainHeightSampler sampler)
+    {
+        if (s.OceansEnabled)
+            for (int k = 0; k < RingSamples; k++)
+            {
+                float angle = k * (Mathf.PI * 2f / RingSamples);
+                Vector2 point = lake.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (lake.ShapeRadius(angle) + lake.RimWidth);
+                if (OceanGenerator.LandSide(s, point.x, point.y) < 0f)
+                    return false;
+            }
+        return !OverlapsLake(lake, s, sampler);
     }
 
     private static void GatherGrid(bool pond, Vector2 rectMin, Vector2 rectMax, WaterSettings s, TerrainHeightSampler sampler, List<LakeFeature> into)
@@ -166,55 +208,93 @@ public static class LakeGenerator
         float minRadius = pond ? s.PondMinRadius : s.LakeMinRadius;
         float maxRadius = pond ? s.PondMaxRadius : s.LakeMaxRadius;
         float sizeRoll = Mathf.Pow((float)rng.NextDouble(), 1.6f); // skewed toward the smaller end
-        float radius = Mathf.Lerp(minRadius, maxRadius, sizeRoll);
+        // (Hardly bigger than the squares of the terrain's mesh, only shreds of it would show.)
+        float radius = Mathf.Max(Mathf.Lerp(minRadius, maxRadius, sizeRoll), Mathf.Min(1.6f * s.LodCells, maxRadius));
 
-        LakeFeature lake = CreateShape(pond ? WaterBodyType.Pond : WaterBodyType.Lake, radius, rng, s);
+        LakeFeature shape = CreateShape(pond ? WaterBodyType.Pond : WaterBodyType.Lake, radius, rng, s);
 
         // Keep the whole footprint (outline + rim + dam fade) inside this cell, so a position only ever
         // needs to check the lake of its own cell and two lakes can never overlap.
         float spacing = EffectiveSpacing(s, pond);
-        float margin = lake.BoundRadius + 1f;
+        float margin = shape.BoundRadius + 1f;
         float span = Mathf.Max(0f, spacing - 2f * margin);
-        lake.Center = new Vector2(
-            cell.x * spacing + margin + (float)rng.NextDouble() * span,
-            cell.y * spacing + margin + (float)rng.NextDouble() * span);
+        Vector2 cellMin = new Vector2(cell.x, cell.y) * spacing;
+        List<Vector2> places = FindHollows(shape.Radius, cellMin + new Vector2(margin, margin), span, rng, sampler);
 
-        float targetDepth = pond
+        float usualDepth = pond
             ? s.PondDepth * Mathf.Lerp(0.7f, 1.3f, (float)rng.NextDouble())
             : s.LakeMaxDepth * Mathf.Lerp(0.45f, 1f, sizeRoll);
         float outletRoll = (float)rng.NextDouble();
 
-        float maxSlope = pond ? s.PondMaxSiteSlope : s.LakeMaxSiteSlope;
-        if (!EvaluateSite(lake, s, sampler, targetDepth, out float depressionScore, out float lowestAngle, maxSlope))
-            return null;
-
-        Biome biome = sampler.SampleBiome(lake.Center.x, lake.Center.y);
-        float likelihood = biome == null || !biome.allowsWaterBodies ? 0f : (pond ? biome.pondLikelihood : biome.lakeLikelihood);
-        float acceptance = chance * Mathf.Max(0f, likelihood) * Mathf.Lerp(0.35f, 1.25f, depressionScore);
-        if (roll >= acceptance)
-            return null;
-
-        if (pond)
+        // The best place that has everything a lake needs.
+        foreach (Vector2 place in places)
         {
-            if (OverlapsLake(lake, s, sampler))
-                return null;
-        }
-        else if (outletRoll < s.LakeOutletChance)
-        {
-            // Outlet through the lowest point of the rim - where the water would naturally spill over.
-            Vector2 direction = new Vector2(Mathf.Cos(lowestAngle), Mathf.Sin(lowestAngle));
-            lake.HasOutlet = true;
-            lake.OutletDirection = direction;
-            lake.OutletPoint = lake.Center + direction * (lake.ShapeRadius(lowestAngle) * 0.7f);
-        }
+            LakeFeature lake = shape.Copy();
+            lake.Center = place;
+            Biome biome = sampler.SampleBiome(place.x, place.y);
+            float likelihood = biome == null || !biome.allowsWaterBodies ? 0f : (pond ? biome.pondLikelihood : biome.lakeLikelihood);
+            if (roll >= chance * likelihood)
+                continue;
+            lake.Biome = biome;
+            float targetDepth = usualDepth;
+            if (WaterOf(lake) is BiomeWater own)
+            {
+                targetDepth *= own.depth;
+                Resize(lake, own.size, cellMin, spacing);
+            }
+            if (!EvaluateSite(lake, s, sampler, targetDepth, out float depressionScore, out float lowestAngle, true))
+                continue;
+            if (roll >= chance * likelihood * Mathf.Lerp(0.35f, 1f, depressionScore))
+                continue;
 
-        HookUpWaterLevel(lake, s, sampler);
-        return lake;
+            if (pond)
+            {
+                if (OverlapsLake(lake, s, sampler) || RiverGenerator.IsNearRiver(lake, s, sampler))
+                    continue;
+            }
+            else if (outletRoll < s.LakeOutletChance)
+            {
+                // Outlet through the lowest point of the rim - where the water would naturally spill over.
+                Vector2 direction = new Vector2(Mathf.Cos(lowestAngle), Mathf.Sin(lowestAngle));
+                lake.HasOutlet = true;
+                lake.OutletDirection = direction;
+                lake.OutletPoint = lake.Center + direction * (lake.ShapeRadius(lowestAngle) * 0.7f);
+            }
+
+            HookUpWaterLevel(lake, s, sampler);
+            return lake;
+        }
+        return null;
+    }
+
+    /// <summary>What its biome wants different for this lake or pond; null = nothing.</summary>
+    private static BiomeWater WaterOf(LakeFeature lake)
+    {
+        if (ReferenceEquals(lake.Biome, null))
+            return null;
+        BiomeWater own = lake.Type == WaterBodyType.Pond ? lake.Biome.pondWater : lake.Biome.lakeWater;
+        return own != null && !(own.size == 1f && own.depth == 1f) ? own : null;
+    }
+
+    /// <summary>
+    /// Makes a lake bigger or smaller around its centre. It never leaves its cell of the grid (which is how everyone finds it), so
+    /// near the cell's border there may be less room than wanted.
+    /// </summary>
+    private static void Resize(LakeFeature lake, float factor, Vector2 cellMin, float spacing)
+    {
+        if (factor == 1f)
+            return;
+        float around = lake.RimWidth + lake.DamFadeLength, outline = lake.BoundRadius - around;
+        Vector2 toMin = lake.Center - cellMin, toMax = cellMin + new Vector2(spacing, spacing) - lake.Center;
+        float room = Mathf.Min(Mathf.Min(toMin.x, toMin.y), Mathf.Min(toMax.x, toMax.y)) - 1f - around;
+        factor = Mathf.Max(Mathf.Min(factor, room / outline), Mathf.Min(1f, factor));
+        lake.Radius *= factor;
+        lake.BoundRadius = outline * factor + around;
     }
 
     private static void HookUpWaterLevel(LakeFeature lake, WaterSettings s, TerrainHeightSampler sampler)
     {
-        if (s.RiversEnabled)
+        if (s.RiversEnabled && lake.Type != WaterBodyType.Pond) // (no river comes near a pond)
             lake.SetWaterLevelSource(() => RiverGenerator.ComputeLakeWaterLevel(lake, s, sampler));
     }
 
@@ -227,6 +307,7 @@ public static class LakeGenerator
             RimWidth = RimWidth(s),
             DamFadeLength = DamFadeLength(s),
             Freeboard = s.ShoreFreeboard,
+            ShoreWidth = Mathf.Max(1f, 1.1f * s.LodCells),
             HarmonicAmplitude = new float[3],
             HarmonicPhase = new float[3],
         };
@@ -245,19 +326,114 @@ public static class LakeGenerator
     }
 
     /// <summary>
-    /// Samples the undisturbed terrain around the lake's outline to decide whether the site works and to
-    /// derive the water level (just below the lowest rim point) and bowl depth. Returns false for sites
-    /// that are too steep, too close to the ocean or would need an unreasonably deep cut.
+    /// The places in a cell of the grid where water would gather, the best one first: the lowest spots of hollows that are about as big as the
+    /// lake. On land without hollows, the flattest places that were found.
     /// </summary>
-    private static bool EvaluateSite(LakeFeature lake, WaterSettings s, TerrainHeightSampler sampler, float targetDepth,
-        out float depressionScore, out float lowestAngle, float maxSlope = float.PositiveInfinity)
+    /// <param name="corner">Lowest corner of the square the centre may lie in.</param>
+    /// <param name="span">How big that square is.</param>
+    private static List<Vector2> FindHollows(float radius, Vector2 corner, float span, System.Random rng, TerrainHeightSampler sampler)
+    {
+        Vector2 any = corner + new Vector2((float)rng.NextDouble(), (float)rng.NextDouble()) * span;
+        var places = new List<Vector2> { any };
+        if (span < 1f)
+            return places;
+
+        // The heights all over the square, and how much lower each place is than those next to it.
+        int side = Mathf.Clamp(Mathf.CeilToInt(span / (1.1f * radius)) + 1, 3, 9);
+        float spacing = span / (side - 1);
+        var heights = new float[side, side];
+        for (int y = 0; y < side; y++)
+            for (int x = 0; x < side; x++)
+                heights[x, y] = At(corner + new Vector2(x, y) * spacing);
+        var tried = new bool[side, side];
+        var costs = new List<float> { Cost(any) };
+        for (int place = 0; place < PlacesToTry; place++)
+        {
+            int bx = 0, by = 0;
+            float deepest = float.NegativeInfinity;
+            for (int y = 0; y < side; y++)
+                for (int x = 0; x < side; x++)
+                {
+                    if (tried[x, y])
+                        continue;
+                    float sum = 0f;
+                    int count = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                            if ((dx != 0 || dy != 0) && x + dx >= 0 && y + dy >= 0 && x + dx < side && y + dy < side)
+                            {
+                                sum += Mathf.Min(heights[x + dx, y + dy] - heights[x, y], 0.5f * spacing);
+                                count++;
+                            }
+                    if (sum / count > deepest)
+                    {
+                        deepest = sum / count;
+                        bx = x;
+                        by = y;
+                    }
+                }
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (bx + dx >= 0 && by + dy >= 0 && bx + dx < side && by + dy < side)
+                        tried[bx + dx, by + dy] = true;
+
+            // Down to its lowest spot.
+            Vector2 at = corner + new Vector2(bx, by) * spacing;
+            float height = heights[bx, by];
+            for (float step = 0.5f * spacing; step > 0.12f * radius; step *= 0.5f)
+                for (int k = 0; k < 4; k++)
+                {
+                    Vector2 next = at + new Vector2(k == 0 ? step : k == 1 ? -step : 0f, k == 2 ? step : k == 3 ? -step : 0f);
+                    if (next.x < corner.x || next.y < corner.y || next.x > corner.x + span || next.y > corner.y + span)
+                        continue;
+                    float there = At(next);
+                    if (there < height)
+                    {
+                        height = there;
+                        at = next;
+                    }
+                }
+            float cost = Cost(at);
+            int better = 0;
+            while (better < costs.Count && costs[better] <= cost)
+                better++;
+            costs.Insert(better, cost);
+            places.Insert(better, at);
+        }
+        return places;
+
+        float At(Vector2 p) => sampler.SampleBaseHeight(p.x, p.y);
+
+        // How little a place suits a lake: how uneven the ground around it is, and how much of a hill it lies on.
+        float Cost(Vector2 p)
+        {
+            float low = float.PositiveInfinity, high = float.NegativeInfinity;
+            for (int k = 0; k < 8; k++)
+            {
+                float angle = k * (Mathf.PI / 4f), h = At(p + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius);
+                low = Mathf.Min(low, h);
+                high = Mathf.Max(high, h);
+            }
+            float middle = At(p);
+            return 0.4f * (high - low) + 1.5f * Mathf.Max(0f, middle - low) - 0.5f * Mathf.Min(low - middle, 0.15f * radius);
+        }
+    }
+
+    /// <summary>
+    /// Samples the undisturbed terrain around the lake to decide whether the site works and to derive the water level (just below the
+    /// lowest rim point), and gives the lake its outline: where the ground rises out of that water, and the lake's own irregular shape where it
+    /// doesn't. Returns false for sites where it would have to be dug deep into the land or gets too small, and with
+    /// <paramref name="onGrid"/> (a lake of the lake grid, which can just as well not be there) for those that are too steep or too close to the ocean.
+    /// </summary>
+    private static bool EvaluateSite(LakeFeature lake, WaterSettings s, TerrainHeightSampler sampler, float depth,
+        out float depressionScore, out float lowestAngle, bool onGrid)
     {
         depressionScore = 0f;
         lowestAngle = 0f;
-        bool enforce = !float.IsPositiveInfinity(maxSlope);
+        bool pond = lake.Type == WaterBodyType.Pond;
         float coastBuffer = s.CoastBlendWidth * s.ContinentGradient;
 
-        if (enforce && s.OceansEnabled && OceanGenerator.LandSide(s, lake.Center.x, lake.Center.y) < coastBuffer)
+        if (onGrid && s.OceansEnabled && OceanGenerator.LandSide(s, lake.Center.x, lake.Center.y) < coastBuffer)
             return false;
 
         float centerHeight = sampler.SampleBaseHeight(lake.Center.x, lake.Center.y);
@@ -268,9 +444,9 @@ public static class LakeGenerator
         for (int k = 0; k < RingSamples; k++)
         {
             float angle = k * (Mathf.PI * 2f / RingSamples);
-            Vector2 point = lake.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * lake.ShapeRadius(angle);
+            Vector2 point = lake.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * lake.HarmonicRadius(angle);
 
-            if (enforce && s.OceansEnabled && OceanGenerator.LandSide(s, point.x, point.y) < coastBuffer)
+            if (onGrid && s.OceansEnabled && OceanGenerator.LandSide(s, point.x, point.y) < coastBuffer)
                 return false;
 
             float h = sampler.SampleBaseHeight(point.x, point.y);
@@ -284,17 +460,77 @@ public static class LakeGenerator
         }
 
         float slope = (ringMax - ringMin) / (2f * lake.Radius);
-        if (enforce && slope > maxSlope)
+        if (onGrid && slope > (pond ? s.PondMaxSiteSlope : s.LakeMaxSiteSlope))
             return false;
 
+        // The water stands just below where it would spill. A pond on leaning ground has a low bank on its lower side, so that it isn't
+        // cut as deep into the upper one. In a deep hollow it only covers the bottom.
         lake.Level = ringMin - s.ShoreFreeboard;
-        lake.BowlDepth = Mathf.Max(0f, centerHeight - lake.Level) + targetDepth;
+        if (pond)
+            lake.Level += Mathf.Min(0.35f * (ringMax - ringMin), 1f);
+        lake.Level = Mathf.Min(lake.Level, centerHeight + (pond ? 1.6f : 1.3f) * depth);
+        lake.BowlDepth = depth;
+        if (centerHeight - lake.Level > (pond ? 0.6f + 0.4f * depth : 1f + 0.5f * depth))
+            return false;   // on a hill
 
-        if (enforce && lake.BowlDepth > Mathf.Max(targetDepth * 4f, lake.Radius * 0.5f))
+        float easyCut = pond ? 0.9f + 0.03f * lake.Radius : 1.6f + 0.015f * lake.Radius;
+        if (!FollowLand(lake, sampler, 1.25f * s.LodCells, easyCut, 1.5f * easyCut + 0.03f * lake.Radius))
             return false;
 
         float concavity = ringSum / RingSamples - centerHeight;
         depressionScore = Mathf.Clamp01(0.5f + concavity / (0.06f * lake.Radius + 1f));
+        return true;
+    }
+
+    /// <summary>
+    /// Gives a lake its outline: in every direction the shore lies where the ground has risen <paramref name="easyCut"/> above the water (so much
+    /// is dug away), but no further out than its own irregular shape. False when more than <paramref name="deepestCut"/> would have to go for
+    /// even a small lake.
+    /// </summary>
+    /// <param name="narrowest">The outline is at least this far from the centre (unless the lake is smaller altogether).</param>
+    private static bool FollowLand(LakeFeature lake, TerrainHeightSampler sampler, float narrowest, float easyCut, float deepestCut)
+    {
+        const int Steps = 7;
+        int directions = Mathf.Clamp(Mathf.RoundToInt(lake.Radius * 0.8f), 20, 48);
+        var radii = new float[directions];
+        for (int k = 0; k < directions; k++)
+        {
+            float angle = k * (Mathf.PI * 2f / directions), full = lake.HarmonicRadius(angle), smallest = Mathf.Max(SmallestShare * full, Mathf.Min(full, narrowest));
+            Vector2 outward = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            // The water ends at InnerFraction of the outline.
+            float from = smallest * LakeFeature.InnerFraction, to = full * LakeFeature.InnerFraction, before = GroundAt(from);
+            radii[k] = full;
+            if (before > 0f)
+            {
+                radii[k] = smallest;
+                if (before + easyCut > deepestCut)
+                    return false;
+                continue;
+            }
+            for (int step = 1; step <= Steps; step++)
+            {
+                float r = Mathf.Lerp(from, to, step / (float)Steps), here = GroundAt(r);
+                if (here > 0f)
+                {
+                    radii[k] = Mathf.Lerp(r - (to - from) / Steps, r, before / (before - here)) / LakeFeature.InnerFraction;
+                    break;
+                }
+                before = here;
+            }
+
+            // How much higher the ground is there than it may be.
+            float GroundAt(float r) => sampler.SampleBaseHeight(lake.Center.x + outward.x * r, lake.Center.y + outward.y * r) - lake.Level - easyCut;
+        }
+
+        // Without spikes.
+        var smooth = new float[directions];
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int k = 0; k < directions; k++)
+                smooth[k] = 0.25f * radii[(k + directions - 1) % directions] + 0.5f * radii[k] + 0.25f * radii[(k + 1) % directions];
+            (radii, smooth) = (smooth, radii);
+        }
+        lake.SetOutline(radii);
         return true;
     }
 

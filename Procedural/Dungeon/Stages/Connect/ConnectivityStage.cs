@@ -110,22 +110,29 @@ namespace ProceduralDungeon
                 c.Width = Mathf.Max(1, touching[key]);
             }
 
-            // 2. Candidates from the Gabriel graph of the area centres.
+            // 2. Candidates from the Gabriel graph of the area centres (sealed areas have their ways already).
             var centers = new List<Vector2>(n);
+            var openCenters = new List<Vector2>(n);
+            var open = new List<int>(n);
             var radius = new float[n];
             foreach (Area a in floor.Areas)
             {
                 centers.Add(a.Center);
                 radius[a.Id] = Mathf.Sqrt(a.Cells.Count / Mathf.PI);
+                if (a.Sealed && a.Connections.Count > 0)
+                    continue;
+                openCenters.Add(a.Center);
+                open.Add(a.Id);
             }
-            List<GraphBuilders.Edge> gabriel = GraphBuilders.Gabriel(centers);
+            List<GraphBuilders.Edge> gabriel = GraphBuilders.Gabriel(openCenters);
             var candidates = new List<Candidate>();
             foreach (GraphBuilders.Edge e in gabriel)
             {
-                if (floor.FindConnection(e.A, e.B) != null)
+                int a = open[e.A], b = open[e.B];
+                if (floor.FindConnection(a, b) != null)
                     continue;
-                float cost = Mathf.Max(1f, e.Length - radius[e.A] - radius[e.B]);
-                candidates.Add(new Candidate { A = e.A, B = e.B, Cost = cost });
+                float cost = Mathf.Max(1f, e.Length - radius[a] - radius[b]);
+                candidates.Add(new Candidate { A = a, B = b, Cost = cost });
             }
             candidates.Sort((x, y) =>
             {
@@ -228,7 +235,8 @@ namespace ProceduralDungeon
                 excess--;
             }
 
-            // 6. Kinds and widths. Over a chasm everything walked is a bridge.
+            // 6. Kinds and widths (none narrower than passages may be). Over a chasm everything walked is a bridge.
+            int passage = ctx.Profile.PassageCells;
             bool chasm = spec.Style.HasChasm();
             IntRange bridgeWidth = ctx.Profile.Islands != null ? ctx.Profile.Islands.bridgeWidth : new IntRange(1, 2);
             foreach (Connection c in floor.Connections)
@@ -238,7 +246,8 @@ namespace ProceduralDungeon
                 if (c.Kind == ConnectionKind.Bridge || chasm)
                 {
                     if (c.Kind != ConnectionKind.Bridge)
-                        c.Width = spec.Style == FloorStyle.Astral ? 1 : Mathf.Max(1, bridgeWidth.Random(rng));
+                        c.Width = spec.Style == FloorStyle.Astral ? 1 : bridgeWidth.Random(rng);
+                    c.Width = Mathf.Max(passage, c.Width);
                     c.Kind = ConnectionKind.Bridge;
                     continue;
                 }
@@ -247,22 +256,22 @@ namespace ProceduralDungeon
                 if (naturalA && naturalB)
                 {
                     c.Kind = ConnectionKind.Tunnel;
-                    c.Width = ctx.Profile.Caves.tunnelWidth.Random(rng);
+                    c.Width = Mathf.Max(passage, ctx.Profile.Caves.tunnelWidth.Random(rng));
                 }
                 else if (naturalA || naturalB)
                 {
                     c.Kind = ConnectionKind.Breach;
-                    c.Width = Mathf.Max(2, ctx.Profile.Caves.tunnelWidth.Random(rng) - 1);
+                    c.Width = Mathf.Max(Mathf.Max(2, passage), ctx.Profile.Caves.tunnelWidth.Random(rng) - 1);
                 }
                 else
                 {
                     c.Kind = ConnectionKind.Corridor;
                     bool wide = rng.Chance(cs.wideCorridorChance * spec.Openness * 2f);
-                    c.Width = wide ? Mathf.Max(cs.corridorWidth.min, cs.corridorWidth.max) : Mathf.Max(1, cs.corridorWidth.min);
+                    c.Width = Mathf.Max(passage, wide ? Mathf.Max(cs.corridorWidth.min, cs.corridorWidth.max) : cs.corridorWidth.min);
                     if (c.IsLoop && !c.Forced && rng.Chance(cs.secretChance))
                     {
                         c.Kind = ConnectionKind.Secret;
-                        c.Width = 1;
+                        c.Width = passage;
                     }
                 }
             }

@@ -82,7 +82,7 @@ same result on every machine. Everything frame-based was moved onto the step:
 | `MovementInput` | What a player asks for in one step: `Move` (stick/WASD), `Sprint`, `Crouch`, `JumpPressed`, `JumpHeld`, `DashPressed`, `RollPressed`, `RotateWithCamera`, `CameraYaw`. Helpers: `PackButtons()` (7 buttons → 1 byte), `FromPacked(...)`, `Sanitized()` (cleans bad values), `Neutralized()` (no input). |
 | `MovementSnapshot` | Everything one step can change: position, yaws, vertical speed, state, time in state, the movement clock, speed, timers (jump buffer, dash/roll cooldowns, dash progress, stamina drain and regen), stamina, flags (gravity suspended, frozen, climbing...), trait data and the teleport counter. |
 | `MovementContext` | Shared data of the states for the current step: `Input`, `Dt`, `SimTime`, `IsReplaying`, `Frozen`, timers, water info. |
-| `PlayerMovementController` | Gravity and rotation, called from `Simulate` (`DrivenBySimulation = true` stops its own FixedUpdate/LateUpdate). |
+| `PlayerMovementController` | Gravity, staying on the ground (`BeginStep`, then `ApplyGravity`) and rotation, called from `Simulate` (`DrivenBySimulation = true` stops its own FixedUpdate/LateUpdate). |
 | `StaminaManager` | Stamina regen is ticked by `Simulate` (`DrivenBySimulation`), so a replay regenerates exactly the same. |
 | `MovementGuard` | Diagnostics on the controlling machine ("W is held but the Movement action reads 0"), ignores the player's own colliders. |
 
@@ -376,9 +376,9 @@ machine.Simulate(input, (float)TimeManager.TickDelta);   // the REAL movement of
 2. Detect an external teleport (server only).
 3. Advance `SimTime`, buffer a jump press, set `Movement2D` and `Direction`.
 4. Sample water and start swimming if needed.
-5. `StepMachine()`: the current state's `GetNextState` / `UpdateState`, which calls `CharacterController.Move`.
+5. `BeginStep()`: note the ground the player stands on. Then `StepMachine()`: the current state's `GetNextState` / `UpdateState`, which calls `CharacterController.Move`.
 6. Movement traits.
-7. Gravity (not while swimming) and rotation to `CameraYaw`.
+7. Gravity (not while swimming; a player that stood on the ground at step 5 is kept on it) and rotation to `CameraYaw`.
 8. Stamina regeneration.
 9. Keep the player on streamed ground.
 

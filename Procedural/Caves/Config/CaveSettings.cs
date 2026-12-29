@@ -64,6 +64,18 @@ namespace ProceduralCaves
         public FloatRange wallHeight = new FloatRange(0.25f, 1.35f);
     }
 
+    /// <summary>The kinds of chambers deposits are placed in.</summary>
+    public enum CaveChamber : byte
+    {
+        Ordinary,
+        /// <summary>A mining area: its walls are full of ore.</summary>
+        RichVein,
+        /// <summary>Glowing crystals and gemstone veins.</summary>
+        Grotto,
+        /// <summary>Boss, guardian and treasure rooms.</summary>
+        Hoard,
+    }
+
     /// <summary>The special chambers: rich veins (mining areas), crystal grottos and guarded hoards.</summary>
     [Serializable]
     public class CaveChamberSettings
@@ -97,6 +109,12 @@ namespace ProceduralCaves
         [Min(0f)] public float hoardDepthBonus = 1.5f;
         [Tooltip("Deposits in a hoard room, against an ordinary chamber of its size.")]
         [Min(1f)] public float hoardDensity = 1.6f;
+
+        /// <summary>How much deeper a chamber of this kind counts when its resources are chosen.</summary>
+        public float DepthBonus(CaveChamber chamber) => chamber == CaveChamber.RichVein ? richVeinDepthBonus : chamber == CaveChamber.Grotto ? grottoDepthBonus : chamber == CaveChamber.Hoard ? hoardDepthBonus : 0f;
+
+        /// <summary>How many deposits a chamber of this kind has, against an ordinary one of its size.</summary>
+        public float Density(CaveChamber chamber) => chamber == CaveChamber.RichVein ? richVeinDensity : chamber == CaveChamber.Grotto ? grottoDensity : chamber == CaveChamber.Hoard ? hoardDensity : 1f;
     }
 
     /// <summary>The rock formations: stalagmites, columns, boulders, crystal clusters, stalactites and loose rubble.</summary>

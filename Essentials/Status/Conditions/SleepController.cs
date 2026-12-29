@@ -78,7 +78,7 @@ public class SleepController : MonoBehaviour
     {
         if (sleep.IsSleeping)
         {
-            if (!pressAgainToWake) return;
+            if (!pressAgainToWake || !sleep.CanWake) return;
             if (status != null) status.StopSleeping();
             else sleep.StopSleeping();
             return;
@@ -119,7 +119,7 @@ public class SleepController : MonoBehaviour
             SleepQuality q = sleep.CurrentQuality;
             string where = q != null && !string.IsNullOrEmpty(q.name) ? $" ({q.name})" : "";
             text.text = $"{(sleep.HasCollapsed ? "Collapsed from exhaustion" : "Sleeping")}{where}\n<size=75%>Rest {sleep.Fraction * 100f:0}%" +
-                        (pressAgainToWake && !sleep.HasCollapsed ? $"   [{KeyText}] Wake up" : "") + "</size>";
+                        (pressAgainToWake && sleep.CanWake ? $"   [{KeyText}] Wake up" : "") + "</size>";
         }
         else if (talking)
             text.text = message;

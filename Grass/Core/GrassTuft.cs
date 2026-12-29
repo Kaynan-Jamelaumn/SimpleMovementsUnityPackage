@@ -175,23 +175,39 @@ public static class GrassOrder
         return order;
     }
 
+    // Working memory of Sort, per thread.
+    [ThreadStatic] private static uint[] keys;
+    [ThreadStatic] private static GrassTuft[] source;
+
     /// <summary>Puts a cell's tufts in drawing order.</summary>
     public static void Sort(List<GrassTuft> tufts, int cellX, int cellZ)
     {
         int n = tufts.Count;
         if (n < 2) return;
-        var keys = new uint[n];
-        var source = new GrassTuft[n];
+        if (keys == null || keys.Length < n)
+        {
+            keys = new uint[n + n / 4];
+            source = new GrassTuft[keys.Length];
+        }
+        uint[] along = keys;
+        GrassTuft[] from = source;
         float originX = cellX * GrassPacking.CellSize, originZ = cellZ * GrassPacking.CellSize;
         for (int i = 0; i < n; i++)
         {
             GrassTuft t = tufts[i];
-            source[i] = t;
-            keys[i] = Morton(Grid(t.X - originX), Grid(t.Z - originZ));
+            from[i] = t;
+            along[i] = Morton(Grid(t.X - originX), Grid(t.Z - originZ));
         }
-        Array.Sort(keys, source);
-        int[] order = Deal(n);
-        for (int i = 0; i < n; i++) tufts[i] = source[order[i]];
+        Array.Sort(along, from, 0, n);
+        // Dealt out as Deal does.
+        int bits = 0;
+        while ((1 << bits) < n) bits++;
+        int at = 0;
+        for (uint i = 0; at < n; i++)
+        {
+            uint j = ReverseBits(i) >> (32 - bits);
+            if (j < n) tufts[at++] = from[j];
+        }
     }
 
     private static uint Grid(float v)

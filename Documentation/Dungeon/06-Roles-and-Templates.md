@@ -2,7 +2,11 @@
 
 **Scripts:** `Stages/Roles/RolesStage.cs`, `Config/DungeonSettings.cs` (`RoleRule`), `Config/DungeonProfile.cs`
 (`DefaultRoles`), `Config/RoomTemplate.cs`, `Stages/Layout/GridMazeLayout.cs` (`TemplateStamper` / `TemplateStamp`),
-`Stages/Carve/CarveStage.cs` (`FitTemplates`), `Stages/Roles/RoomPurposes.cs`.
+`Stages/Layout/SetPieces.cs`, `Stages/Roles/TemplateSpace.cs`, `Stages/Carve/CarveStage.cs` (`FitTemplates`),
+`Stages/Roles/RoomPurposes.cs`.
+
+**Editors:** the rooms list of a profile (`CustomEditor/DungeonEditor/DungeonRoomList.cs`) and the room painter
+(`RoomTemplateEditor.cs`), see [11](11-Editor-Tools-and-Testing.md).
 
 ---
 
@@ -16,7 +20,8 @@ After stage 3 the dungeon is a graph of anonymous areas. Stage 4 gives it **mean
 - **Difficulty:** grows along the path.
 - **Roles:** Boss, Treasure, Rest, Arena, Shrine, Secret or Custom, placed by designer rules such as "the boss at the
   end of the main path on the last floor" or "treasure in dead ends after 15 % progress".
-- **Templates:** hand-made rooms (text plans or prefabs) fitted into the areas chosen for a role.
+- **Templates:** hand-made rooms (painted plans or prefabs) for a role. The rooms chosen for it grow until the template
+  has its place.
 
 Later stages read these values. Population scales mobs and loot by difficulty and progress, and props target roles
 and tags. Gameplay code can query them through `DungeonInstance`.
@@ -44,7 +49,7 @@ used when it saves a long walk.
 
 ```mermaid
 flowchart TD
-    A["rules sorted: Required first"] --> B["for each rule, for each floor f"]
+    A["rules: Required first, the others<br/>in the order of the list<br/>(switched off = left out)"] --> B["for each rule, for each floor f"]
     B --> C{"floor allowed?<br/>Last Floor Only, Min/Max Floor,<br/>Max Total not reached"}
     C -- no --> B
     C -- yes --> D["count = Per Floor roll<br/>Required: at least 1<br/>optional: 0 unless rand < Chance<br/>capped by Max Total"]
@@ -55,7 +60,8 @@ flowchart TD
     G2 -- no --> FAIL["ctx.Fail → retry the dungeon"]
     G2 -- yes --> GV
     G -- "no, optional" --> B
-    G -- yes --> GV["Give(area): Role, Tag<br/>Secret Entrance → its built corridors/doors become Secret<br/>role templates → pick one that fits (weighted)"]
+    G -- yes --> GT["TakeTemplate: one of the rule's templates<br/>with a place in or around the area (weighted),<br/>else a Large room grows"]
+    GT --> GV["Give(area): Role, Tag<br/>Secret Entrance → its built corridors/doors become Secret"]
     GV --> D
 ```
 
@@ -73,7 +79,7 @@ flowchart TD
     B -- no --> D{"passes filters?<br/>progress in range · placement (Leaf / On / Off main path / Hub)<br/>· style · Min Cells"}
     D -- no --> X["skip"]
     D -- yes --> E["sizeScore from the area/average size ratio r:<br/>Large r² · Small 1/r² · Medium 1/(1 + |ln r|) · Any 1"]
-    E --> F["score = weight × sizeScore × (0.6 + 0.8 × rand)<br/>× 1.5 if the rule has templates<br/>× 8 for a Hidden Room rule with a dead end beside the area"]
+    E --> F["score = weight × sizeScore × (0.6 + 0.8 × rand)<br/>× 6 if one of the rule's templates has a place there<br/>× 8 for a Hidden Room rule with a dead end beside the area"]
     F --> G["keep the highest score"]
 ```
 
@@ -88,8 +94,8 @@ flowchart TD
 | **Shrine** | — | 0–1 | — | any | — | Off Main Path | — | — | Built, Ruins | 0.4 | altar (blessing); 7 m vaulted |
 | **Secret** | — | 0–1 | — | any | — | Leaf | Small | — | Built, Ruins | 0.3 | *Secret Entrance*: reached through a hidden door |
 
-Then the **special rooms** (`DungeonProfile.SpecialRoomRules`, also appended to an older profile by the inspector's
-**Add Special Rooms**): Guardian, Vault, Trap Gauntlet, Puzzle, Ambush, Library, Armory, Prison, Crypt, Laboratory,
+Then the **special rooms** (`DungeonProfile.SpecialRoomRules`, also appended to an older profile with
+Studio › *Rooms* › *Add*): Guardian, Vault, Trap Gauntlet, Puzzle, Ambush, Library, Armory, Prison, Crypt, Laboratory,
 Garden and Throne — each optional, 20–40% per floor. Their rules, contents and mechanics are in
 [15 Types, Special Rooms and Mechanics](15-Types-Special-Rooms-Mechanics.md#3-special-rooms).
 
@@ -119,6 +125,7 @@ Catacomb galleries (area kind Corridor) never take a role.
 | Field | Meaning |
 |---|---|
 | Name, Role, Tag | what to assign; `Custom` roles use the name (or Tag) so props and code can target them |
+| Enabled | off = the rule is left out (it keeps its settings) |
 | Required | must be placed (relaxes filters, otherwise fails the attempt) |
 | Per Floor, Max Total | how many per floor / in the whole dungeon (−1 = no limit) |
 | Min Floor, Max Floor, Last Floor Only | where it may appear |
@@ -127,7 +134,7 @@ Catacomb galleries (area kind Corridor) never take a role.
 | Size, Min Cells | Any/Small/Medium/Large preference and hard minimum |
 | Styles | Built / Cavern / Ruins |
 | Chance, Weight | chance per floor for optional rules; relative score |
-| Templates | room templates to fit into the chosen area |
+| Templates | room templates: the room gets the shape of one of them ([§5](#5-room-templates)) |
 | Secret Entrance | built corridors into it become secret passages (only off the main path) |
 | Ceiling Height, Vaulted | the room's own ceiling (meters, × Height Scale; 0 = the normal room / hall height) and an arched ceiling ([07 §3](07-Carve-Validate-Analysis.md#3-heights--how-floor-and-ceiling-heights-are-calculated)) |
 | **Pieces** | the rooms' own building pieces: floor tile, wall segment, ceiling tile, door frame, pillar (see *Room pieces* below) |
@@ -138,7 +145,7 @@ A `RoomTemplate` asset is an authored room, in one of two modes:
 
 | Mode | How it's defined | Geometry |
 |---|---|---|
-| **Shape Mask** | text plan: `.` floor, `P` pillar, `D` door socket, `#`/space outside; north row first | generated like any room |
+| **Shape Mask** | a painted plan (the inspector paints it; it is saved as text: `.` floor, `P` pillar, `D` door socket, `#`/space outside; north row first) | generated like any room |
 | **Prefab** | your prefab covering *Footprint* cells, with door *Sockets* (side + cell; optional child objects shown when a socket is used/unused), *Pivot* (Center / South-West / North-West corner), *Offset* | the prefab brings its own floor, walls and colliders |
 
 Other fields: *Role* and *Tag* given to the area, *Weight*, *Styles*, *Ceiling Height* (0 = default), *Allow
@@ -150,14 +157,30 @@ flowchart TD
     A["Templates come from:<br/>role rules (Templates) and Maze settings"] --> B["CompiledProfile: TryGetPlan → TemplateInfo<br/>(width, height, floor, pillars, sockets)<br/>invalid / prefab missing → warning, skipped"]
     B --> C{"used by"}
     C -- "Grid Maze" --> D["stage 2: TemplateStamper stamps the template<br/>as a whole block (area.TemplateApplied)"]
-    C -- "a role" --> E["stage 4: Give() picks a template that fits<br/>the area's bounds and style (weighted)"]
-    E --> F["stage 5: FitTemplates: try the centred position,<br/>else scan the bounds for a spot where every<br/>template floor cell is inside the area"]
-    F -- "doesn't fit" --> G["warning, TemplateIndex = −1<br/>(the area stays procedural)"]
-    F -- fits --> H["area cells → rock, TemplateStamp.Apply<br/>(template floor, pillars, sockets)"]
-    D --> I["corridors enter only through sockets,<br/>straight on (router step cost)"]
+    C -- "a required rule at the<br/>End Of Main Path (the boss)" --> S["stage 2: SetPieces stamps it in front of the exit,<br/>before the other rooms are placed; the exit is sealed:<br/>the only way out leads through it"]
+    C -- "any other role" --> E["stage 4: TemplateSpace looks for a place<br/>on the area's own cells, else in the rock around it"]
+    E -- "no place" --> G["the room keeps its own shape"]
+    E -- found --> F["the area gains the cells it needs<br/>(TemplateIndex, TemplateOrigin)"]
+    F --> H["stage 5: FitTemplates: area cells → rock, TemplateStamp.Apply<br/>(template floor, pillars, sockets)"]
+    D --> I["corridors enter through the sockets,<br/>straight on (router step cost)"]
+    S --> I
     H --> I
     I --> J["build: Shape Mask → generated meshes<br/>Prefab → prefab placed at the footprint,<br/>socket children toggled, Prefab cells left empty by the mesher"]
 ```
+
+**When a painted room is used.** A template doesn't have to fit into a room the layout happened to make:
+
+* **The boss's hall** (any rule that is *Required* and at the *End Of Main Path*) gets its place before the floor is
+  filled, 2–9 cells in front of the exit, and the exit can only be reached through it. This works for the layouts Rooms,
+  BSP, Caverns, Hybrid, Grid Maze, Citadel and Catacombs. Towers, undercities, hives, islands, dens and the void have a
+  place of their own for the boss: there the template is only used when it fits.
+* **Every other role** prefers rooms with a place for one of its templates (score × 6). The room grows into the rock around
+  it as far as the template needs, keeps three cells of rock to its neighbours where it can (at least one), and never
+  closes a way a passage could have taken. Caves, pillared halls and anchor rooms don't grow: a template has to fit inside
+  them.
+* **Doors** are made at the sockets, two cells wide when the template has floor beside them. When a socket can only be
+  reached through a gap narrower than *Min Passage Width*, a painted room gets a door in a better wall instead. (A room
+  prefab is always entered at its sockets.)
 
 ### Room pieces (walls, floors, ceilings, doors, pillars)
 
@@ -201,5 +224,5 @@ A graph of at most a few hundred nodes. Dijkstra and BFS are negligible.
 | Report: "Required role 'Boss' has no suitable area…" (then retries) | no free area ≥ Min Cells even after relaxing; only anchor rooms on the last floor | lower Min Cells; larger size class; more room coverage |
 | Report: "Required role … was not placed (check its floor limits)" | Min/Max Floor exclude every floor | fix the floor limits |
 | No treasure rooms | few dead ends (open floors add loops) or Chance low | raise Dead End Share / Chance |
-| Template never appears | template larger than typical areas; wrong styles; invalid plan | check the report warnings; use bigger size classes for the role |
+| Template never appears | wrong styles; invalid plan (no door, two parts); a dungeon full of caves; no rock around the rooms | the template's inspector says what is wrong with the plan; tick *Caverns* in its styles; fewer rooms per floor |
 | Secret room reachable without a secret door | it was on the main path (secret entrance is skipped there) or connected by a tunnel/breach | expected; Secret rule Styles default to Built/Ruins |

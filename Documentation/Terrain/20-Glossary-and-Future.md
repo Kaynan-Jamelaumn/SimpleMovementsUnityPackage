@@ -66,6 +66,10 @@
 | **Async** | work that completes later without blocking (NavMesh build, `async/await` not used) |
 | **NavMesh** | the walkable-surface data AI agents move on |
 | **Pooling** | keeping destroyed objects inactive for reuse |
+| **Ground cover** | a mix of grass and small plants that grows over a biome by rules, drawn on the GPU |
+| **Painted tree** | a tree drawn by the Tree Painter's system: no GameObject, colliders only near players |
+| **Clearings & patches** | the pattern of open, thin and thick places all vegetation of a biome shares |
+| **Look (water)** | the material and wave size a kind of water is drawn with |
 | **Work token** | a cancellation flag for a chunk's pending work |
 
 ## 2. Implementation status summary
@@ -77,32 +81,27 @@
 | Height | Classic, 12 landforms, massifs, belts, transitions, coasts, volcanoes | — | — | runtime terrain editing |
 | Biomes | Voronoi layout, climate placement, clustering, blending, ocean/volcanic roles | height band (objects only) | `BiomeInstance.currentNumberOfObjects` | altitude/slope-selected biomes |
 | Climate | noise fields, rain shadow, cooling, coastal moisture | — | — | seasons, dynamic climate |
-| Water | oceans, coasts, sea stacks, islands, lakes, ponds, rivers, junctions, waterfalls, wetness, swim triggers | swim trigger is a per-chunk box | — | dynamic water levels, flowing simulation |
+| Water | oceans, coasts, sea stacks, islands, lakes, ponds, rivers, junctions, waterfalls, wetness, swimming per cell, looks per kind of water and per biome with 3D waves, view below the surface | swim trigger is a per-chunk box (only the "near water" filter) | — | dynamic water levels, flowing simulation |
 | Erosion | thermal, hydraulic, seamless tiles | — | — | GPU erosion |
 | Texturing | biome splat (≤ 4/pixel, ≤ 16 biomes), tri-planar, wetness, snow | Texture Variations (UV0 + extra textures), height-based texturing (no material) | Default Texture, compute splat shader | normal/roughness maps, rock-on-slope textures |
 | Weather | full model, effects, ground wetness/snow | — | — | weather affecting water/erosion |
-| Objects | rule-based placement, landmarks, pooling, far switching | — | old counters, cluster frequency/amplitude | roads/villages, GPU instanced grass |
+| Objects | rule-based placement, clearings and patches, room between different objects, own rules, landmarks, pooling, far switching, painted trees, GPU-drawn grass | grass and painted trees need URP | old counters, cluster frequency/amplitude | roads/villages |
 | Tools | World Preview, stats, validation, presets, debug views | — | — | — |
 
 ## 3. Potential Future Improvements
 
 These do **not** exist today; they are suggestions that would fit the architecture.
 
-1. **Stable Classic-noise phase:** replace `biome.name.GetHashCode()` in `HeightGenerator.ClassicPhaseOffset` with
-   `LandformGenerator.StableNameHash` (FNV-1a) — guarantees identical Classic terrain on every runtime. (Changes existing
-   Classic terrain once.)
-2. **Slope/height-based texture layers:** optional per-biome "cliff" and "high altitude" textures blended in the shader
+1. **Slope/height-based texture layers:** optional per-biome "cliff" and "high altitude" textures blended in the shader
    by slope and height (the shader already computes slope for tri-planar).
-3. **Normal and roughness maps** per biome in parallel texture arrays.
-4. **Use texture variations in the package shader** (pick a variation layer per region with a hash).
-5. **More than 16 textured biomes:** loop over more splat maps in the shader (or a biome-index texture approach).
-6. **Height-based texturing in the streaming pipeline** (or remove the option).
-7. **Burst/Jobs port** of height, erosion and mesh generation (large speed-up; needs native containers).
-8. **GPU erosion** via compute shaders.
-9. **GPU-instanced detail layer** for dense grass/flowers instead of GameObjects.
-10. **Seasons:** a time-varying temperature offset feeding weather and snow line.
-11. **Weather → water:** rivers/lakes rising after rain (visual level offset).
-12. **Exact swim volumes:** per-water-body mesh or per-cell queries instead of a per-chunk box.
-13. **Collider LOD:** coarser colliders for far chunks where no physics happens.
-14. **Road and settlement generation** that registers `PlacementFeatures` automatically.
-15. **Preview parity:** an option to include erosion and water carving in the World Preview for small areas.
+2. **Normal and roughness maps** per biome in parallel texture arrays.
+3. **Use texture variations in the package shader** (pick a variation layer per region with a hash).
+4. **More than 16 textured biomes:** loop over more splat maps in the shader (or a biome-index texture approach).
+5. **Height-based texturing in the streaming pipeline** (or remove the option).
+6. **Burst/Jobs port** of height, erosion and mesh generation (large speed-up; needs native containers).
+7. **GPU erosion** via compute shaders.
+8. **Seasons:** a time-varying temperature offset feeding weather, snow line and leaf colours.
+9. **Weather → water:** rivers/lakes rising after rain (visual level offset), higher waves in a storm.
+10. **Collider LOD:** coarser colliders for far chunks where no physics happens.
+11. **Road and settlement generation** that registers `PlacementFeatures` and `WorldAreas` automatically.
+12. **Preview parity:** an option to include erosion and water carving in the World Preview for small areas.

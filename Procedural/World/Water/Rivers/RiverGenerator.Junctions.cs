@@ -3,257 +3,386 @@ using System.Collections.Generic;
 using System.Threading;
 using UnityEngine;
 
-// RiverGenerator, part 6: river junctions (see RiverGenerator.cs).
+// RiverGenerator: rivers that meet (see RiverGenerator.cs).
 //
-// Rivers are traced independently, so two of them often end up in the same valley. Where a river meets a
-// bigger one, it should flow into it: its water drops to the other river's level at the confluence and it
-// ends there, instead of running alongside at its own, higher level (which left its water standing next to
-// ground the other river had carved lower - visible "leaks" at sharp bends and confluences).
+// Rivers are traced independently, so two of them often end up in the same valley. There one flows into the other, and from there
+// on they are one river with one water level. Three questions are settled for that, each once per river and for everybody:
 //
-// Which river continues is decided by a fixed rule that doesn't depend on which is looked at first: the
-// longer one (ties broken by a per-river hash). A river only ever checks the other rivers as they were
-// traced, before their own junctions, so one river's junctions never depend on another's - no chains of
-// rivers waiting on each other, and every chunk sees exactly the same result.
+// 1. Where does a river end (EndOf)? Two rivers have a fixed order (RiverCourse.Compare): the one that reaches lower water, or else
+//    the longer one, goes on. The other one ends where it first comes near it - near the part of it that is there: that river may end
+//    in a third one before. So the answer only depends on rivers further up in the order.
+// 2. How high may its water stand (LevelsOf)? A river that takes in a lower one is itself as low from there on. So this
+//    only depends on the rivers that flow into it, further down in the order.
+// 3. What does it look like (PathOf)? It is led to the river it flows into, in a bend, and its water comes down to that river's. That
+//    river has to be finished for it: again one further up.
+//
+// None of it goes round in circles, so chunks can ask from any thread, in any order, and all see the same rivers.
 public static partial class RiverGenerator
 {
-    // A river counts as having entered another once its centerline is within the other's channel plus this
-    // share of its own width.
-    private const float JunctionOverlap = 0.5f;
-    // The river flowing in may meet the other's water at most this much above its own surface.
-    private const float JunctionRiseTolerance = 0.5f;
-    private const float JunctionGridCell = 40f;
-    // How many points before the confluence share the step down to the other river's level.
-    private const int JunctionApproachPoints = 3;
+    // Rivers never run side by side with less land than this between their banks: they meet instead.
+    private const float RoomBetween = 8f;
+    // Where one lies lower, its valley needs room too. At most this much is made for it.
+    private const float MostValleyRoom = 45f;
+    // The bend with which a river flows into another one is no longer than this.
+    private const float JoinLength = 110f;
+    // What is left of a smaller river has to be this long, or it is no river.
+    private const float ShortestTributary = 90f;
+    // A river that would make the bigger one cut in deeper than this is left out.
+    private const float DeepestCapture = 8f;
 
-    /// <summary>A river with its junction applied (the same river when it doesn't flow into another one).</summary>
-    private static RiverPath Resolve(RiverPath river, WaterSettings s, TerrainHeightSampler sampler)
-    {
-        if (river == null)
-            return null;
+    private static RiverEnd EndOf(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler) =>
+        (Volatile.Read(ref river.End) ?? Keep(ref river.End, NewEnd(river, s, sampler))).Value;
 
-        Lazy<RiverPath> resolved = river.Resolved;
-        if (resolved == null)
-        {
-            var candidate = new Lazy<RiverPath>(() => SafeResolve(river, s, sampler), LazyThreadSafetyMode.ExecutionAndPublication);
-            resolved = Interlocked.CompareExchange(ref river.Resolved, candidate, null) ?? candidate;
-        }
-        return resolved.Value;
-    }
+    private static float[] LevelsOf(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler) =>
+        (Volatile.Read(ref river.Levels) ?? Keep(ref river.Levels, NewLevels(river, s, sampler))).Value;
 
-    private static RiverPath SafeResolve(RiverPath river, WaterSettings s, TerrainHeightSampler sampler)
+    /// <summary>The finished river; null when nothing of it is left.</summary>
+    private static RiverPath PathOf(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler) =>
+        (Volatile.Read(ref river.Path) ?? Keep(ref river.Path, NewPath(river, s, sampler))).Value;
+
+    // Many chunk threads can ask at once: it is worked out by one of them, and everyone gets the identical result. (Methods of their
+    // own, so that their lambdas are only allocated the first time.)
+    private static Lazy<RiverEnd> NewEnd(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler) =>
+        new Lazy<RiverEnd>(() => Safely(() => FindEnd(river, s, sampler), RiverEnd.Own), LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static Lazy<float[]> NewLevels(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler) =>
+        new Lazy<float[]>(() => Safely(() => FindLevels(river, s, sampler), river.Highest), LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static Lazy<RiverPath> NewPath(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler) =>
+        new Lazy<RiverPath>(() => Safely(() => Shape(river, s, sampler), null), LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static Lazy<T> Keep<T>(ref Lazy<T> place, Lazy<T> mine) => Interlocked.CompareExchange(ref place, mine, null) ?? mine;
+
+    private static T Safely<T>(Func<T> make, T otherwise)
     {
         try
         {
-            return ApplyJunction(river, s, sampler);
+            return make();
         }
         catch (Exception e)
         {
             Debug.LogException(e);
-            return river;
+            return otherwise;
         }
     }
 
-    /// <summary>True when <paramref name="b"/> keeps flowing where it meets <paramref name="a"/>.</summary>
-    private static bool Dominates(RiverPath b, RiverPath a)
+    // ------------------------------------------------------------------------------------------------ 1. where it ends
+
+    /// <summary>Is this point of a river still part of it once it is known where it ends?</summary>
+    private static bool IsThere(RiverCourse river, int point, WaterSettings s, TerrainHeightSampler sampler)
     {
-        return b.Length > a.Length || (b.Length == a.Length && b.Rank < a.Rank);
+        RiverEnd end = EndOf(river, s, sampler);
+        return end != RiverEnd.Gone && (end.Into == null || point <= end.Last);
     }
 
-    private static RiverPath ApplyJunction(RiverPath a, WaterSettings s, TerrainHeightSampler sampler)
+    /// <summary>The lake a river ends in that is its own, if it is there: not when the river flows into another one.</summary>
+    private static LakeFeature OwnLake(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler)
     {
-        var others = new List<RiverPath>();
-        GatherRivers(a.BoundsMin, a.BoundsMax, s, sampler, others, false);
+        if (river.TerminalLake == null)
+            return null;
+        RiverEnd end = EndOf(river, s, sampler);
+        return end != RiverEnd.Gone && end.Into == null ? river.TerminalLake : null;
+    }
 
-        // The points of every river that would continue if they met, bucketed by position.
-        var grid = new Dictionary<long, List<KeyValuePair<RiverPath, int>>>();
-        for (int r = 0; r < others.Count; r++)
-        {
-            RiverPath b = others[r];
-            if (b == a || !Dominates(b, a))
-                continue;
-            for (int k = 0; k < b.Points.Length; k++)
+    private static RiverEnd FindEnd(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler)
+    {
+        if (!s.RiverJunctions)
+            return RiverEnd.Own;
+
+        // The rivers around it that go on where they meet it, and their points by place.
+        float widest = Mathf.Max(NarrowestHalf(s), 0.5f * Mathf.Max(s.RiverMouthWidth, s.RiverSourceWidth) * (1f + s.RiverWidthVariation) * (1f + EstuaryWidening));
+        float room = BankWidth(s) + RoomBetween, reach = 2f * widest + room + MostValleyRoom;
+        var others = new List<RiverCourse>();
+        GatherCourses(river.Min, river.Max, Mathf.Max(reach, MaxTerminalLakeRadius * 1.4f + room), s, sampler, others);
+        others.RemoveAll(o => o == river || RiverCourse.Compare(o, river) > 0);
+        if (others.Count == 0)
+            return RiverEnd.Own;
+        others.Sort(RiverCourse.Compare);
+        var places = new Dictionary<long, List<KeyValuePair<RiverCourse, int>>>();
+        foreach (RiverCourse other in others)
+            for (int k = 0; k < other.Points.Length; k++)
             {
-                long key = GridKey(b.Points[k]);
-                if (!grid.TryGetValue(key, out var bucket))
-                    grid[key] = bucket = new List<KeyValuePair<RiverPath, int>>();
-                bucket.Add(new KeyValuePair<RiverPath, int>(b, k));
+                Vector2 p = other.Points[k];
+                if (p.x < river.Min.x - reach || p.y < river.Min.y - reach || p.x > river.Max.x + reach || p.y > river.Max.y + reach)
+                    continue;
+                long key = PlaceKey(Mathf.FloorToInt(p.x / reach), Mathf.FloorToInt(p.y / reach));
+                if (!places.TryGetValue(key, out var there))
+                    places[key] = there = new List<KeyValuePair<RiverCourse, int>>();
+                there.Add(new KeyValuePair<RiverCourse, int>(other, k));
             }
-        }
-        if (grid.Count == 0)
-            return a;
 
-        // Walk this river from its source; the first point inside a continuing river's channel is the confluence.
-        for (int i = 1; i < a.Points.Length; i++)
+        // Down the river: the first place where it comes near one of them, or near a lake that one of them ends in.
+        for (int i = 0; i < river.Points.Length; i++)
         {
-            Vector2 p = a.Points[i];
-            if (a.SourceLake != null && a.SourceLake.TryGetLocal(p.x, p.y, out float rho, out _) && rho < 1.25f)
+            Vector2 p = river.Points[i];
+            if (river.SourceLake != null && river.SourceLake.TryGetLocal(p.x, p.y, out float rho, out _) && rho < 1.25f)
                 continue;   // still leaving its own lake
 
-            RiverPath bestRiver = null;
-            int bestIndex = -1;
-            float bestDistance = float.MaxValue;
-            int gx = Mathf.FloorToInt(p.x / JunctionGridCell), gy = Mathf.FloorToInt(p.y / JunctionGridCell);
-            for (int dy = -1; dy <= 1; dy++)
+            foreach (RiverCourse other in others)
             {
+                LakeFeature lake = other.TerminalLake;
+                if (lake != null && lake.TryGetLocal(p.x, p.y, out _, out float beyond) && beyond < lake.RimWidth + river.HalfWidth[i] + 2f
+                    && OwnLake(other, s, sampler) != null)
+                    return Ends(river, i, other, 0, true);
+            }
+
+            RiverCourse nearest = null;
+            int at = 0;
+            float distance = float.MaxValue;
+            int cx = Mathf.FloorToInt(p.x / reach), cy = Mathf.FloorToInt(p.y / reach);
+            for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
-                    if (!grid.TryGetValue(GridKey(gx + dx, gy + dy), out var bucket))
+                    if (!places.TryGetValue(PlaceKey(cx + dx, cy + dy), out var there))
                         continue;
-                    for (int n = 0; n < bucket.Count; n++)
+                    foreach (KeyValuePair<RiverCourse, int> place in there)
                     {
-                        RiverPath b = bucket[n].Key;
-                        int k = bucket[n].Value;
-                        float distance = Vector2.Distance(p, b.Points[k]);
-                        float reach = b.HalfWidth[k] + JunctionOverlap * a.HalfWidth[i] + TraceStep * 0.5f;
-                        if (distance > reach || b.Surface[k] > a.Surface[i] + JunctionRiseTolerance)
-                            continue;
-                        // Deterministic choice: nearest, then the continuing river's own rank, then point order.
-                        if (distance < bestDistance || (distance == bestDistance && bestRiver != null && (b.Rank < bestRiver.Rank || (b == bestRiver && k < bestIndex))))
+                        RiverCourse other = place.Key;
+                        int k = place.Value;
+                        float away = Vector2.Distance(p, other.Points[k]);
+                        float needed = river.HalfWidth[i] + other.HalfWidth[k] + room
+                            + Mathf.Min(MostValleyRoom, Mathf.Abs(river.Highest[i] - other.Highest[k]) / s.RiverValleySlopeTan);
+                        // Close to the sea each has a mouth of its own, instead of turning along the beach to the other one. Two mouths can even
+                        // be one bay: at sea level they have the same water anyway.
+                        if (river.MouthType == WaterBodyType.Ocean && other.MouthType == WaterBodyType.Ocean && river.MouthArc - river.Arc[i] < EstuaryLength)
                         {
-                            bestDistance = distance;
-                            bestRiver = b;
-                            bestIndex = k;
+                            if (Mathf.Max(river.Highest[i], other.Highest[k]) < s.SeaLevel + 0.6f)
+                                continue;
+                            needed = river.HalfWidth[i] + other.HalfWidth[k] + 2f;
+                        }
+                        if (away > needed || !IsThere(other, k, s, sampler))
+                            continue;
+                        // The nearest one; the same for everybody where two are as near.
+                        if (away < distance || (away == distance && (other == nearest ? k < at : RiverCourse.Compare(other, nearest) < 0)))
+                        {
+                            distance = away;
+                            nearest = other;
+                            at = k;
                         }
                     }
                 }
-            }
-
-            if (bestRiver != null)
-                return EndAtJunction(a, i, bestRiver, bestIndex, s);
+            if (nearest != null)
+                return Ends(river, i, nearest, at, false);
         }
 
-        return a;
+        // It meets nobody, but one of them may run through the lake it ends in.
+        LakeFeature own = river.TerminalLake;
+        if (own == null)
+            return RiverEnd.Own;
+        int last = river.Points.Length - 1;
+        foreach (RiverCourse other in others)
+        {
+            LakeFeature lake = other.TerminalLake;
+            if (lake != null && (lake.Center - own.Center).magnitude < lake.BoundRadius + own.BoundRadius - own.DamFadeLength && OwnLake(other, s, sampler) != null)
+                return Ends(river, last, other, 0, true);
+            int nearest = -1;
+            float distance = float.MaxValue;
+            for (int k = 0; k < other.Points.Length; k++)
+            {
+                Vector2 p = other.Points[k];
+                if (!own.TryGetLocal(p.x, p.y, out _, out float beyond) || beyond > own.RimWidth + other.HalfWidth[k] + BankWidth(s) || !IsThere(other, k, s, sampler))
+                    continue;
+                float away = Vector2.Distance(p, river.Points[last]);
+                if (away < distance)
+                {
+                    distance = away;
+                    nearest = k;
+                }
+            }
+            if (nearest >= 0)
+                return Ends(river, last, other, nearest, false);
+        }
+        return RiverEnd.Own;
+    }
+
+    private static RiverEnd Ends(RiverCourse river, int last, RiverCourse into, int at, bool inLake)
+    {
+        // A stub beside the bigger river. (A lake's outlet may be as short as it is.)
+        if (river.SourceLake == null && river.Arc[last] < ShortestTributary)
+            return RiverEnd.Gone;
+        if (!inLake && into.Highest[at] - river.Highest[last] > DeepestCapture)
+            return RiverEnd.Gone;
+        return new RiverEnd { Into = into, InLake = inLake, Last = last, At = at };
+    }
+
+    private static long PlaceKey(int x, int y) => ((long)x << 32) ^ (uint)y;
+
+    // ------------------------------------------------------------------------------------------------ 2. how high its water may stand
+
+    private static float[] FindLevels(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler)
+    {
+        if (!s.RiverJunctions)
+            return river.Highest;
+        var others = new List<RiverCourse>();
+        GatherCourses(river.Min, river.Max, JoinLength, s, sampler, others);
+        float[] levels = null;
+        foreach (RiverCourse other in others)
+        {
+            if (other == river || RiverCourse.Compare(other, river) < 0)
+                continue;
+            RiverEnd end = EndOf(other, s, sampler);
+            if (end.Into != river || end.InLake)
+                continue;
+            // Its water comes in here: from the point before, because its bend starts beside the river.
+            float arrives = LevelsOf(other, s, sampler)[end.Last];
+            int at = Mathf.Max(0, end.At - 1);
+            while (at < river.Held.Length - 1 && river.Held[at])
+                at++;   // (not in the lake it flows out of)
+            if (arrives >= river.Highest[at])
+                continue;
+            levels = levels ?? (float[])river.Highest.Clone();
+            for (int i = at; i < levels.Length && levels[i] > arrives; i++)
+                levels[i] = Mathf.Max(arrives, river.MouthLevel);
+        }
+        return levels ?? river.Highest;
+    }
+
+    // ------------------------------------------------------------------------------------------------ 3. what it looks like
+
+    private static RiverPath Shape(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler)
+    {
+        RiverEnd end = EndOf(river, s, sampler);
+        if (end == RiverEnd.Gone)
+            return null;
+        RiverPath other = end.Into != null ? PathOf(end.Into, s, sampler) : null, into = end.InLake ? null : other;
+        if (end.Into != null && other == null)
+            return null;
+
+        float[] levels = LevelsOf(river, s, sampler);
+        int kept = end.Into != null ? end.Last + 1 : river.Points.Length;
+        var line = new RiverLine(kept + 32);
+        for (int i = 0; i < kept; i++)
+            line.Add(river.Points[i], river.HalfWidth[i], river.Depth[i], river.HighGround[i], river.SideSlope[i], levels[i], river.Held[i]);
+        if (end.InLake)
+            LeadInto(end.Into.TerminalLake, line, s, sampler);
+        else if (into != null)
+            LeadInto(into, line, s, sampler);
+
+        // Downhill all the way; the levels of the lake it leaves and of the water it flows into are given.
+        for (int i = 1; i < line.Count; i++)
+            if (line.Level[i] > line.Level[i - 1])
+                line.Level[i] = line.Level[i - 1];
+        Grade(line);
+        RiverFall[] falls = s.WaterfallsEnabled ? Waterfalls.Shape(line, s) : new RiverFall[0];
+        RoundBends(line);
+
+        RiverPath path = Finish(line, falls, river, s);
+        path.JoinsRiver = into;
+        path.EndsIn = other;
+        path.MouthType = into != null ? WaterBodyType.River : end.InLake ? WaterBodyType.Lake : river.MouthType;
+        if (end.Into == null && river.TerminalLake != null)
+        {
+            LakeFeature lake = path.TerminalLake = river.TerminalLake;
+            Vector2 reach = new Vector2(lake.BoundRadius, lake.BoundRadius);
+            path.BoundsMin = Vector2.Min(path.BoundsMin, lake.Center - reach);
+            path.BoundsMax = Vector2.Max(path.BoundsMax, lake.Center + reach);
+        }
+        return path;
+    }
+
+    /// <summary>Leads a river from its last point to well inside a lake.</summary>
+    private static void LeadInto(LakeFeature lake, RiverLine line, WaterSettings s, TerrainHeightSampler sampler)
+    {
+        int last = line.Count - 1;
+        Vector2 from = line.Points[last], toCenter = lake.Center - from;
+        float distance = toCenter.magnitude, half = line.HalfWidth[last], depth = line.Depth[last];
+        float target = distance - 0.5f * lake.ShapeRadius(Mathf.Atan2(-toCenter.y, -toCenter.x));
+        if (distance < 1f || target < 1f)
+            return;
+        int steps = Mathf.CeilToInt(target / (0.6f * TraceStep));
+        for (int k = 1; k <= steps; k++)
+        {
+            Vector2 p = from + toCenter * (target / distance * k / steps);
+            float ground = sampler.SampleBaseHeight(p.x, p.y);
+            bool inside = lake.TryGetLocal(p.x, p.y, out float rho, out _) && rho < 1f;
+            line.Add(p, half, depth, ground, 0f, inside ? lake.Level : Mathf.Max(lake.Level, Mathf.Min(line.Level[line.Count - 1], ground - s.RiverBankFreeboard)), inside);
+        }
     }
 
     /// <summary>
-    /// The river cut at point <paramref name="lastIndex"/>, plus one final point on the other river's centerline
-    /// at that river's water level - so the water steps down into the other river (a steep enough drop shows
-    /// as a small waterfall) instead of standing above it.
+    /// Leads a river from its last point into another one: in a bend that ends in the middle of that river, along with its water. In the
+    /// other river's channel both have the same level, and in its valley this one is low enough for the valley's side.
     /// </summary>
-    private static RiverPath EndAtJunction(RiverPath a, int lastIndex, RiverPath into, int intoIndex, WaterSettings s)
+    private static void LeadInto(RiverPath into, RiverLine line, WaterSettings s, TerrainHeightSampler sampler)
     {
-        int n = lastIndex + 2;
-        var river = new RiverPath
-        {
-            Points = new Vector2[n],
-            Surface = new float[n],
-            Bed = new float[n],
-            HalfWidth = new float[n],
-            ValleyHalfWidth = new float[n],
-            MouthType = WaterBodyType.River,
-            TerminalLake = null,
-            SourceLake = a.SourceLake,
-            Length = lastIndex * TraceStep,
-            Rank = a.Rank,
-            JoinsRiver = into,
-        };
-        Array.Copy(a.Points, river.Points, n - 1);
-        Array.Copy(a.Surface, river.Surface, n - 1);
-        Array.Copy(a.Bed, river.Bed, n - 1);
-        Array.Copy(a.HalfWidth, river.HalfWidth, n - 1);
-        Array.Copy(a.ValleyHalfWidth, river.ValleyHalfWidth, n - 1);
+        int last = line.Count - 1;
+        Vector2 from = line.Points[last], before = line.Points[Mathf.Max(0, last - 2)];
+        float half = line.HalfWidth[last], depth = line.Depth[last];
+        Nearest(into, from, out int piece, out float t, out float distance);
 
-        int last = n - 1;
-        float depth = a.Surface[lastIndex] - a.Bed[lastIndex];
-        river.Points[last] = into.Points[intoIndex];
-        river.Surface[last] = Mathf.Min(a.Surface[lastIndex], into.Surface[intoIndex]);
-        river.Bed[last] = Mathf.Min(river.Surface[last] - depth, into.Bed[intoIndex]);
-        river.HalfWidth[last] = a.HalfWidth[lastIndex];
-        river.ValleyHalfWidth[last] = a.ValleyHalfWidth[lastIndex];
-
-        // The final stretch that runs inside the other river's channel and banks is at that river's own level
-        // there: water standing higher inside the other river's banks would sit against ground the other river
-        // carved lower. Only ever lowers the water.
-        float bank = Mathf.Max(4f, 1.5f * s.LodCells);
-        int zoneStart = last;
-        for (int i = last - 1; i >= 1; i--)
+        // A little downstream of the nearest place, but not beyond the other river's own end.
+        float ahead = Mathf.Clamp(0.8f * distance, 6f, 45f);
+        while (piece < into.Points.Length - 2 && ahead > (1f - t) * Vector2.Distance(into.Points[piece], into.Points[piece + 1]))
         {
-            float distance = DistanceToRiver(into, river.Points[i], out int nearest);
-            if (distance > into.HalfWidth[nearest] + river.HalfWidth[i] + bank + 2f)
+            ahead -= (1f - t) * Vector2.Distance(into.Points[piece], into.Points[piece + 1]);
+            piece++;
+            t = 0f;
+        }
+        Vector2 a = into.Points[piece], b = into.Points[piece + 1], stream = b - a;
+        t = Mathf.Clamp01(t + ahead / Mathf.Max(0.01f, stream.magnitude));
+        Vector2 target = Vector2.Lerp(a, b, t);
+        stream = stream.sqrMagnitude > 1e-6f ? stream.normalized : (target - from).normalized;
+
+        float length = Vector2.Distance(from, target), handle = 0.42f * length;
+        Vector2 heading = from - before;
+        heading = heading.sqrMagnitude > 1e-6f ? heading.normalized : (target - from).normalized;
+        if (Vector2.Dot(heading, target - from) < 0f)
+            heading = (target - from).normalized;
+        Vector2 one = from + heading * handle, two = target - stream * handle;
+        int steps = Mathf.Max(2, Mathf.CeilToInt(1.15f * length / (0.6f * TraceStep)));
+        // (It ends in the middle of the other river, and must not reach across it.)
+        float endHalf = Mathf.Min(half, 0.8f * Mathf.Lerp(into.HalfWidth[piece], into.HalfWidth[piece + 1], t));
+        for (int k = 1; k <= steps; k++)
+        {
+            float u = k / (float)steps, v = 1f - u;
+            Vector2 p = from * (v * v * v) + one * (3f * v * v * u) + two * (3f * v * u * u) + target * (u * u * u);
+            Vector2 along = (one - from) * (v * v) + (two - one) * (2f * v * u) + (target - two) * (u * u);
+            float ground = sampler.SampleBaseHeight(p.x, p.y), wide = Mathf.Lerp(half, endHalf, u);
+            float level = Mathf.Min(line.Level[line.Count - 1], BetweenBanks(p, along, ground, wide, s, sampler, out float high, out float sideSlope));
+            line.Add(p, wide, depth, high, sideSlope, level, false);
+        }
+
+        // In the other river's channel and valley.
+        for (int i = line.Count - 1; i > 0; i--)
+        {
+            Nearest(into, line.Points[i], out int k, out float along, out float away);
+            float level = Mathf.Lerp(into.Surface[k], into.Surface[k + 1], along);
+            float beyond = away - Mathf.Lerp(into.HalfWidth[k], into.HalfWidth[k + 1], along);
+            if (beyond > MostValleyRoom + BankWidth(s))
                 break;
-            zoneStart = i;
-            LowerTo(river, i, into.Surface[nearest]);
-        }
-        for (int i = zoneStart + 1; i <= last; i++)
-            LowerTo(river, i, river.Surface[i - 1]);   // keep it flowing downhill
-
-        // Spread the step down to that level over the few points before (a short cascade rather than one
-        // abrupt drop at the other river's bank).
-        int first = Mathf.Max(0, zoneStart - JunctionApproachPoints);
-        for (int i = first + 1; i < zoneStart; i++)
-        {
-            float t = (i - first) / (float)(zoneStart - first);
-            LowerTo(river, i, Mathf.Lerp(river.Surface[first], river.Surface[zoneStart], t));
-        }
-
-        // Waterfalls on the part that's kept.
-        var falls = new List<RiverFall>();
-        for (int f = 0; f < a.Falls.Length; f++)
-        {
-            if (NearestPointIndex(a.Points, a.Falls[f].Position) < lastIndex)
-                falls.Add(a.Falls[f]);
-        }
-        river.Falls = falls.ToArray();
-
-        float maxValley = 0f;
-        Vector2 boundsMin = new Vector2(float.MaxValue, float.MaxValue);
-        Vector2 boundsMax = new Vector2(float.MinValue, float.MinValue);
-        for (int i = 0; i < n; i++)
-        {
-            maxValley = Mathf.Max(maxValley, river.ValleyHalfWidth[i]);
-            boundsMin = Vector2.Min(boundsMin, river.Points[i]);
-            boundsMax = Vector2.Max(boundsMax, river.Points[i]);
-        }
-        Vector2 pad = new Vector2(maxValley + ValleyFade, maxValley + ValleyFade);
-        boundsMin -= pad;
-        boundsMax += pad;
-        IncludeFallBasins(river.Falls, ref boundsMin, ref boundsMax);
-        river.BoundsMin = boundsMin;
-        river.BoundsMax = boundsMax;
-        return river;
-    }
-
-    /// <summary>Lowers a point's water surface (and bed with it) to <paramref name="level"/> if it is higher.</summary>
-    private static void LowerTo(RiverPath river, int i, float level)
-    {
-        if (level >= river.Surface[i])
-            return;
-        float depth = river.Surface[i] - river.Bed[i];
-        river.Surface[i] = level;
-        river.Bed[i] = level - depth;
-    }
-
-    /// <summary>Distance from a position to a river's centerline, and the river point nearest to it.</summary>
-    private static float DistanceToRiver(RiverPath river, Vector2 position, out int nearest)
-    {
-        nearest = NearestPointIndex(river.Points, position);
-        float best = Vector2.Distance(position, river.Points[nearest]);
-        for (int k = Mathf.Max(0, nearest - 1); k < Mathf.Min(river.Points.Length - 1, nearest + 1); k++)
-        {
-            Vector2 a = river.Points[k], b = river.Points[k + 1];
-            Vector2 ab = b - a;
-            float t = ab.sqrMagnitude > 1e-8f ? Mathf.Clamp01(Vector2.Dot(position - a, ab) / ab.sqrMagnitude) : 0f;
-            best = Mathf.Min(best, Vector2.Distance(position, a + ab * t));
-        }
-        return best;
-    }
-
-    private static int NearestPointIndex(Vector2[] points, Vector2 position)
-    {
-        int best = 0;
-        float bestDistance = float.MaxValue;
-        for (int i = 0; i < points.Length; i++)
-        {
-            float d = (points[i] - position).sqrMagnitude;
-            if (d < bestDistance)
+            if (beyond < 2f)
             {
-                bestDistance = d;
-                best = i;
+                line.Level[i] = level;
+                line.Held[i] = true;
+            }
+            else if (!line.Held[i])
+            {
+                line.Level[i] = Mathf.Min(line.Level[i], level + ValleyRise(beyond - line.HalfWidth[i] - 1f, s));
+                // (The land on the way there may lie lower than that river.)
+                if (i > last)
+                    line.Level[i] = Mathf.Max(line.Level[i], level);
             }
         }
-        return best;
     }
 
-    private static long GridKey(Vector2 p) => GridKey(Mathf.FloorToInt(p.x / JunctionGridCell), Mathf.FloorToInt(p.y / JunctionGridCell));
-    private static long GridKey(int x, int y) => ((long)x << 32) ^ (uint)y;
+    /// <summary>The place on a river next to a position: between which points it is, how far along between them (0-1), and how far away.</summary>
+    private static void Nearest(RiverPath river, Vector2 position, out int piece, out float along, out float distance)
+    {
+        piece = 0;
+        along = 0f;
+        float best = float.MaxValue;
+        for (int k = 0; k + 1 < river.Points.Length; k++)
+        {
+            Vector2 a = river.Points[k], ab = river.Points[k + 1] - a;
+            float lengthSq = ab.sqrMagnitude, t = lengthSq > 1e-8f ? Mathf.Clamp01(Vector2.Dot(position - a, ab) / lengthSq) : 0f;
+            float d = (position - a - ab * t).sqrMagnitude;
+            if (d < best)
+            {
+                best = d;
+                piece = k;
+                along = t;
+            }
+        }
+        distance = Mathf.Sqrt(best);
+    }
 }

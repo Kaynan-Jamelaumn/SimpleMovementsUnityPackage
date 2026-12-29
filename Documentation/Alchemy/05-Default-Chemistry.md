@@ -1,7 +1,7 @@
 # Alchemy 05 — The Default Chemistry
 
 **Spoilers.** This is the built-in content (`Alchemy/Core/AlchemyDefaults.cs`), what *Create Alchemy Database* copies into
-your project: **65 ingredients, 99 substances, 54 authored reactions (101 once the rules add the breakdowns, clashes and ways back),
+your project: **65 ingredients (and 17 in the [herbal pack](#herbal-pack-more-ingredients-new-potions-and-several-recipes-for-the-same-potion), 9 in the [cave pack](#cave-pack-herbs-that-grow-in-caves-only)), 99 substances, 54 authored reactions (101 once the rules add the breakdowns, clashes and ways back),
 44 outcomes, 3 filters, 4 fuels and 6 vessels**. Players are meant to discover it; designers can read it here, change it,
 or replace it. With Animal Husbandry in the project, three veterinary outcomes join them at start - no new substance or
 reaction, see [§7](#7-veterinary-medicines-animal-husbandry).
@@ -746,7 +746,7 @@ goes off twice in hot oil.
 
 ### Herbal pack: more ingredients, new potions, and several recipes for the same potion
 
-Eighteen more ingredients (`AlchemyDefaultsHerbal`). Many potions now have two or three recipes, each with its own
+Seventeen more ingredients (`AlchemyDefaultsHerbal`). Many potions now have two or three recipes, each with its own
 conditions - and the alternative routes of `AlchemyChains` (latex venom, mycelial healing, lavender calm, ember
 binding) are part of the built-in reactions.
 
@@ -821,6 +821,36 @@ Measured (Iron Cauldron, 20 °C):
 * **Titan**: 2 Grain Spirit + 3 ground Giantcap, fire 15 % → **Potent 79 %** at 4:00.
 * **Broth**: 2 Spring Water + 3 ground Wild Barley, boiling (fire 40 %), 5:00 → **Superior 99 %**; 2 Goat Milk + 1 Honey,
   fire 25 % (74 °C), stirred → 35 %.
+
+### Cave pack: herbs that grow in caves only
+
+Nine more ingredients (`AlchemyDefaultsCaves`) that players gather underground ([Caves 03](../Caves/03-Resources-Mining-Crafting.md#7-plants-that-grow-in-caves-only)).
+They hold substances the chemistry already knows, in mixtures no plant of the surface has: new roads to the potions there are. No reaction and no potion was
+added, and no older brew changes.
+
+| Ingredient | Releases | What it is for |
+|---|---|---|
+| Dripbell | nettle sap, water | steeped hot: **healing**, with less water than nettles need |
+| Glimmer Moss | moon dew | gently warm: **mana** |
+| Gloomberries | sugars, citric acid, water | with Brewer's Yeast, kept warm: they ferment to **mead** |
+| Stonebloom | troll sap, iron, granite dust | steeped hot, with nothing else: **stoneskin** (it brings its own iron). Very hard: grinding takes long |
+| Widow's Lace | absinthin, citric acid, fungal pulp | gently warm, in plain water: **antidote** (it brings its own acid) |
+| Echo Orchid | sage oil, moon dew | in hot spirit: **clarity**; in spirit that is only warm the dew comes first: a weak mana potion |
+| Wyrmroot | ember resin, draconic ichor | far above boiling, in oil: **hearthward**; the ichor makes it a source of dragon brews |
+| Void Lily | lotus nectar, shadow spores | gently warm: **mana**, more of it than any other plant holds |
+| Brood Eggs | nightshade juice, albumen | hot spirit: **venom** |
+
+Measured (Iron Cauldron, 20 °C):
+
+* **Dripbells**: 1 Spring Water + 4 ground, fire 20 % (64 °C), 5:00 → Healing Draught 56 %; in 2 Spring Water 44 %.
+* **Glimmer Moss**: 2 Spring Water + 3 ground, fire 15 % (53 °C), 4:00 → **Mana Potion (Potent) 86 %**, by day as well as by night.
+* **Void Lily**: 2 Spring Water + 2 whole, fire 15 %, 4:00 → **Mana Potion (Potent) 81 %**.
+* **Gloomberries**: 1 Spring Water + 4 ground + 1 Brewer's Yeast, fire 5 % (31 °C), 20:00 → **Honey Mead (Superior) 92 %**.
+* **Stonebloom**: 2 Spring Water + 3 ground, fire 30 % (85 °C), 5:00 → **Stoneskin Elixir (Potent) 89 %**.
+* **Widow's Lace**: 2 Spring Water + 3 ground, fire 20 % (64 °C), 5:00 → **Antidote (Potent) 72 %**, with no vinegar in it.
+* **Echo Orchid**: 2 Grain Spirit + 3 ground, fire 38 % (the spirit boils at 78 °C), 4:00 → **Elixir of Clarity (Potent) 68 %**; at 53 °C a Mana Potion (Weak) 33 %.
+* **Wyrmroot**: 2 Lamp Oil + 3 ground, fire 45 % (119 °C), 5:00 → **Hearthward Tonic (Potent) 86 %**.
+* **Brood Eggs**: 2 Grain Spirit + 2 ground, fire 30 % (78 °C), 4:00 → Venom Extract 57 %; 3 whole at fire 38 % → **Superior 100 %**.
 
 ---
 

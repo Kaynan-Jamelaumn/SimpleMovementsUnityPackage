@@ -134,6 +134,14 @@ namespace ProceduralCaves
             return mineralT != null ? mineralT.gameObject : null;
         }
 
+        /// <summary>The shapes a kind of deposit is made of, for pictures of it (see <see cref="Dress"/>).</summary>
+        internal static void Shapes(CaveResourceEntry e, int variant, bool onWall, out Mesh rock, out Mesh mineral)
+        {
+            Shape shape = ShapeFor(e, variant, onWall);
+            rock = shape.Rock;
+            mineral = shape.Mineral;
+        }
+
         private static void Set(Transform part, Mesh mesh, Material material, bool shadows)
         {
             if (part == null)

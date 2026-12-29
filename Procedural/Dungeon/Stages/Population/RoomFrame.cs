@@ -104,6 +104,8 @@ namespace ProceduralDungeon
         public Vector2? HeapCorner;
         /// <summary>How far the theme's plinth sticks out of the walls (cells): what stands on the floor stays clear of it.</summary>
         public float Plinth;
+        /// <summary>The ways through the floor that furniture must leave free (null: only those of this room count).</summary>
+        public FreeWays Ways;
 
         private readonly TileGrid g;
         private readonly int bx, by, bw, bh;
@@ -473,7 +475,7 @@ namespace ProceduralDungeon
                 if (t.Overlaps(o, gap))
                     return false;
             }
-            return t.Body != PropBody.Solid || StaysOpen(t);
+            return t.Body != PropBody.Solid || (StaysOpen(t) && (Ways == null || Ways.Keeps(new WideWays.Ground(t.X0, t.X1, t.Y0, t.Y1))));
         }
 
         /// <summary>Would every way in (and everything that must be reached) still be joined with this in the way?</summary>
@@ -575,6 +577,7 @@ namespace ProceduralDungeon
                         cells.Add(g.Index(x, y));
             if (t.Body != PropBody.Solid)
                 return cells;
+            Ways?.Stand(new WideWays.Ground(t.X0, t.X1, t.Y0, t.Y1));
             Covered(t, out int hx0, out int hx1, out int hy0, out int hy1);
             for (int hy = hy0; hy <= hy1; hy++)
                 for (int hx = hx0; hx <= hx1; hx++)

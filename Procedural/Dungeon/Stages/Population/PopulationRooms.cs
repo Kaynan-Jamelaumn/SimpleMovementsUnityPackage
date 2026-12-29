@@ -25,6 +25,8 @@ namespace ProceduralDungeon
             {
                 if (c.Failed || !c.Kind.IsJump() || c.DoorA < 0 || c.DoorB < 0)
                     continue;
+                KeepOpen(c.DoorA);
+                KeepOpen(c.DoorB);
                 if (c.Kind == ConnectionKind.Portal)
                 {
                     // (Paintings need a wall at both ends: on an island over the void there are pads.)
@@ -47,12 +49,15 @@ namespace ProceduralDungeon
             }
         }
 
+        /// <summary>Nothing may stand in the way to a cell: one gets on a platform there, or through a portal.</summary>
+        private void KeepOpen(int cell) => ways.MustReach(CellPos(cell), 0.5f, 1.2f);
+
         private void AddPad(int cell, int pair, bool painting)
         {
             Vector2 pos = CellPos(cell);
             float yaw = 0f, lift = 0f;
             // A painting hangs on the wall, facing into the room.
-            if (painting && !ByTheWall(cell, new Piece(p.PaintingBox, 1f, 0f, DungeonPrimitive.Painting), null, false, out pos, out yaw, out lift))
+            if (painting && !ByTheWall(cell, new Piece(p.PaintingBox, 1f, 0f, DungeonPrimitive.MagicPainting), null, false, out pos, out yaw, out lift))
                 OnSide(cell, WallSide(cell), p.PaintingBox, 1.5f, out pos, out yaw);
             int index = Add(PlacementKind.Teleporter, PlacementTable.None, painting ? 1 : 0, cell, pos, yaw, lift, -1, 1f, 0, 1f);
             Placement pl = placements[index];
@@ -241,8 +246,8 @@ namespace ProceduralDungeon
                 LootInfo entry = PickLoot(area, kind == DungeonPrimitive.CursedAltar ? 2 : 1);
                 if (entry == null)
                     continue;
-                // Close in front of the altar: a spot with room around it, else (a crowded room) one that touches
-                // nothing, else any free cell - an altar is never left with nothing to give.
+                // Close in front of the altar where it is in nobody's way: a spot with room around it, else (a crowded room) one
+                // that touches nothing, else any free cell - an altar is never left with nothing to give.
                 int best = -1;
                 Vector2 front = altar.Cell + new Vector2(Mathf.Sin(altar.Yaw * Mathf.Deg2Rad), Mathf.Cos(altar.Yaw * Mathf.Deg2Rad)) * 1.6f;
                 for (int pass = 0; pass < 3 && best < 0; pass++)
@@ -254,7 +259,7 @@ namespace ProceduralDungeon
                         if (Blocked(c) || NearDoor(c))
                             continue;
                         float d = (CellPos(c) - front).sqrMagnitude;
-                        if (d < bestDist && (pass == 2 || !occupied.AnyWithin(CellPos(c), clearance)))
+                        if (d < bestDist && (pass == 2 || (!occupied.AnyWithin(CellPos(c), clearance) && ChestFits(entry, c, YawTowards(CellPos(c), altar.Cell)))))
                         {
                             bestDist = d;
                             best = c;
@@ -266,12 +271,32 @@ namespace ProceduralDungeon
                     continue;
                 altar.Link = UniqueId(i);
                 placements[i] = altar;
-                int index = Add(PlacementKind.Loot, PlacementTable.Loot, entry.Index, best, CellPos(best), YawTowards(CellPos(best), altar.Cell), 0f, -1, 1f, entry.Tier, 0.8f);
-                SetDormant(index, 0);
+                int index = AddChest(entry, best, YawTowards(CellPos(best), altar.Cell));
                 Placement reward = placements[index];
                 reward.Link = altar.Link;
                 placements[index] = reward;
             }
+        }
+
+        /// <summary>Can a chest stand in the middle of a cell: does it fit, leave every way open, and can players walk up to it?</summary>
+        private bool ChestFits(LootInfo entry, int cell, float yaw)
+        {
+            Vector2 pos = CellPos(cell);
+            if (!AtHand(entry.Box, pos, yaw, 1f))
+                return false;
+            RoomFrame frame = FrameOf(floor.Areas[g.Area[cell]]);
+            return frame != null ? frame.Fits(ThingAt(entry.Box, pos, yaw, 1f, 0f)) : KeepsWay(new Piece(entry.Box, 1f, 0f, entry.Placeholder), pos, yaw);
+        }
+
+        /// <summary>Puts a chest there that is hidden until something reveals it. Returns its index.</summary>
+        private int AddChest(LootInfo entry, int cell, float yaw)
+        {
+            Vector2 pos = CellPos(cell);
+            int index = Add(PlacementKind.Loot, PlacementTable.Loot, entry.Index, cell, pos, yaw, 0f, -1, 1f, entry.Tier, 0.8f);
+            if (FrameOf(floor.Areas[g.Area[cell]]) == null)
+                Stood(new Piece(entry.Box, 1f, 0f, entry.Placeholder), pos, yaw);
+            SetDormant(index, 0);
+            return index;
         }
 
         /// <summary>The wine cellar: a hidden lever that opens the secret door to its hidden room, and a stash in a barrel.</summary>
@@ -305,7 +330,7 @@ namespace ProceduralDungeon
             Vector2 spos = default;
             float syaw = 0f, slift = 0f;
             if (entry != null && ((frame != null && LootSpot(entry, frame, false, null, out stash, out spos, out syaw)) ||
-                                  FindSpot(area.Cells, PropPlacement.Corner, new Piece(entry.Box, 1f, 0f, entry.Placeholder), loot, 2f, 0f, out stash, out spos, out syaw, out slift)))
+                                  FindSpot(area.Cells, PropPlacement.Corner, new Piece(entry.Box, 1f, 0f, entry.Placeholder, used: true), loot, 2f, 0f, out stash, out spos, out syaw, out slift)))
             {
                 int index = Add(PlacementKind.Loot, PlacementTable.Loot, entry.Index, stash, spos, syaw, slift, -1, 1f, entry.Tier, 0.8f);
                 SetDormant(index, 0);
@@ -417,7 +442,8 @@ namespace ProceduralDungeon
         {
             if (!Features.Chance(M.shiftingChance))
                 return;
-            var options = new List<(Connection c, int cell, Dir4 along)>();
+            var options = new List<(Connection c, List<int> cells, Dir4 along)>();
+            var row = new List<int>();
             foreach (Connection c in floor.Connections)
             {
                 if (!c.IsLoop || c.OnMainPath || c.Failed || c.IsRepair || c.Cells.Count == 0)
@@ -428,19 +454,16 @@ namespace ProceduralDungeon
                     continue;
                 foreach (int cell in c.Cells)
                 {
-                    if (g.Has(cell, CellFlags.Occupied | CellFlags.Locked | CellFlags.Landing | CellFlags.Secret))
+                    // A spot no wider than passages are, with rock on both sides: a wall for each cell across it.
+                    if (!g.Across(cell, Mathf.Max(1, p.PassageCells), row, out Dir4 along))
                         continue;
-                    // A one-cell-wide spot: rock on both sides across the passage.
-                    Dir4 along;
-                    if (g.IsRock(g.Neighbor(cell, 1)) && g.IsRock(g.Neighbor(cell, 3)) && g.IsWalkable(g.Neighbor(cell, 0)) && g.IsWalkable(g.Neighbor(cell, 2)))
-                        along = Dir4.North;
-                    else if (g.IsRock(g.Neighbor(cell, 0)) && g.IsRock(g.Neighbor(cell, 2)) && g.IsWalkable(g.Neighbor(cell, 1)) && g.IsWalkable(g.Neighbor(cell, 3)))
-                        along = Dir4.East;
-                    else
+                    bool free = true;
+                    foreach (int across in row)
+                        free &= !g.Has(across, CellFlags.Occupied | CellFlags.Locked | CellFlags.Landing | CellFlags.Secret) && g.Area[across] < 0 &&
+                                g.IsWalkable(g.Neighbor(across, (int)along)) && g.IsWalkable(g.Neighbor(across, (int)along.Opposite()));
+                    if (!free || !StillReachable(row, null))
                         continue;
-                    if (!StillReachable(new[] { cell }, null))
-                        continue;
-                    options.Add((c, cell, along));
+                    options.Add((c, new List<int>(row), along));
                     break;
                 }
             }
@@ -451,7 +474,8 @@ namespace ProceduralDungeon
             for (int k = 0; k < count && k < options.Count; k++)
             {
                 var o = options[k];
-                AddLockPiece(PlacementKind.ShiftingWall, o.cell, o.along, g.Area[o.cell], o.c.Id);
+                foreach (int cell in o.cells)
+                    AddLockPiece(PlacementKind.ShiftingWall, cell, o.along, g.Area[cell], o.c.Id);
             }
         }
 
@@ -517,11 +541,12 @@ namespace ProceduralDungeon
         // ------------------------------------------------------------------ tripwires
 
         /// <summary>
-        /// Tripwires across long corridors, each firing arrows from the walls: right over the wire (they hit whoever trips
-        /// it) and in the next few cells (whoever comes along or runs on).
+        /// Tripwires across long corridors, from wall to wall, each firing arrows from the walls: right over the wire (they hit
+        /// whoever trips it) and in the next few cells (whoever comes along or runs on).
         /// </summary>
         private void PlaceTraps()
         {
+            var across = new List<int>();
             foreach (Connection c in floor.Connections)
             {
                 if (Full || c.Failed || c.Kind != ConnectionKind.Corridor || c.Cells.Count < 8)
@@ -531,26 +556,29 @@ namespace ProceduralDungeon
                 List<int> path = RoutePart(c.Cells);
                 if (path.Count < 8)
                     continue;
-                // Somewhere in the middle third where the corridor runs straight, best with a wall at both ends of the wire
-                // (in a wide passage one would just walk round it).
+                // Somewhere in the middle third where the corridor runs straight, with a wall at both ends of the wire (nobody
+                // can just walk round it).
                 int from = path.Count / 3, count = Mathf.Max(1, path.Count * 2 / 3 - from);
-                int first = Features.Range(from, from + count), t = -1, held = 0;
-                for (int k = 0; k < count && held < 2; k++)
+                int first = Features.Range(from, from + count), t = -1;
+                Dir4 along = Dir4.North;
+                for (int k = 0; k < count && t < 0; k++)
                 {
                     int i = from + (first - from + k) % count, at = path[i];
-                    if (path[i + 1] - at != at - path[i - 1] || Blocked(at) || NearDoor(at) || g.Has(at, CellFlags.Locked))
+                    if (path[i + 1] - at != at - path[i - 1] || !g.Across(at, WidestWire, across, out Dir4 runs))
                         continue;
-                    Dir4 way = Dir4Util.FromDelta(g.X(at) - g.X(path[i - 1]), g.Y(at) - g.Y(path[i - 1]));
-                    int walls = (g.IsRock(g.Neighbor(at, (int)way.Right())) ? 1 : 0) + (g.IsRock(g.Neighbor(at, (int)way.Left())) ? 1 : 0);
-                    if (walls <= held)
-                        continue;
-                    held = walls;
-                    t = i;
+                    along = Dir4Util.FromDelta(g.X(at) - g.X(path[i - 1]), g.Y(at) - g.Y(path[i - 1]));
+                    bool free = runs.IsVertical() == along.IsVertical();
+                    foreach (int cell in across)
+                        free &= !Blocked(cell) && !NearDoor(cell) && !g.Has(cell, CellFlags.Locked | CellFlags.Niche);
+                    if (free)
+                        t = i;
                 }
                 if (t < 0)
                     continue;
                 int wire = path[t];
-                Dir4 along = Dir4Util.FromDelta(g.X(wire) - g.X(path[t - 1]), g.Y(wire) - g.Y(path[t - 1]));
+                // (It hangs in the middle, over all the cells it goes across.)
+                Vector2 middle = (CellPos(across[0]) + CellPos(across[across.Count - 1])) * 0.5f;
+                float half = (across.Count - 1) * 0.5f;
 
                 // Where its arrows come from: the wall at the wire, then those of the next few cells, both ways.
                 var launchers = new List<(int cell, Dir4 side)>();
@@ -567,9 +595,13 @@ namespace ProceduralDungeon
                         Dir4[] sides = (launchers.Count & 1) == 0 ? new[] { along.Right(), along.Left() } : new[] { along.Left(), along.Right() };
                         foreach (Dir4 side in sides)
                         {
-                            if (!g.IsRock(g.Neighbor(cell, (int)side)))
+                            // (The cell beside the wall on that side of the passage.)
+                            int by = cell;
+                            for (int n = 1; n < WidestWire && g.IsWalkable(g.Neighbor(by, (int)side)); n++)
+                                by = g.Neighbor(by, (int)side);
+                            if (!g.IsRock(g.Neighbor(by, (int)side)) || Blocked(by) || NearDoor(by) || g.Has(by, CellFlags.Niche))
                                 continue;
-                            launchers.Add((cell, side));
+                            launchers.Add((by, side));
                             break;
                         }
                     }
@@ -579,7 +611,9 @@ namespace ProceduralDungeon
                     continue;
 
                 int group = nextGroup++;
-                int index = Add(PlacementKind.Tripwire, PlacementTable.None, -1, wire, CellPos(wire), along.Yaw(), 0f, group, 1f, 0, 0.4f);
+                int index = Add(PlacementKind.Tripwire, PlacementTable.None, -1, wire, middle, along.Yaw(), 0f, group, 1f, 0, 0.4f + half);
+                foreach (int cell in across)
+                    g.Set(cell, CellFlags.Occupied);
                 Placement pl = placements[index];
                 pl.Link = group;
                 placements[index] = pl;
@@ -594,6 +628,9 @@ namespace ProceduralDungeon
                 }
             }
         }
+
+        /// <summary>The widest corridor a tripwire is put across (cells).</summary>
+        private const int WidestWire = 4;
 
         /// <summary>The routed part of a connection's cells: the leading run of consecutive neighbours (widening comes after).</summary>
         private List<int> RoutePart(List<int> cells)

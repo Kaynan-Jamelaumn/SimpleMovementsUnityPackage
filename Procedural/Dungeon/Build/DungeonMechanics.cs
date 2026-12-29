@@ -73,11 +73,11 @@ namespace ProceduralDungeon
         /// the placeholder's (change them on your prefab's component, or with the entry's Trap Settings). Mechanics already
         /// on the prefab are kept.
         /// </summary>
-        public void GiveMechanics(GameObject target, DungeonPrimitive kind, float lightRange, int variant)
+        public void GiveMechanics(GameObject target, DungeonPrimitive kind, float lightRange, int variant, int rhythm = -1)
         {
             if (target == null || kind == DungeonPrimitive.None)
                 return;
-            GameObject stand = Create(kind, "Mechanics", Color.white, lightRange, variant);
+            GameObject stand = Create(kind, "Mechanics", Color.white, lightRange, variant, rhythm, true);
             try
             {
                 Bounds bounds = LocalBoundsOf(target);
@@ -97,8 +97,9 @@ namespace ProceduralDungeon
                     JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(source), added);
                     copied = true;
                 }
-                if (copied && kind == DungeonPrimitive.Chest && target.transform.Find("Lid") == null)
-                    Debug.Log($"[Dungeon] '{target.name}': a chest prefab can have a child named \"Lid\" (it opens when the chest is used).", target);
+                GiveBooks(target, kind, variant, bounds);
+                if (copied && kind == DungeonPrimitive.Chest && DungeonModelParts.Find(target.transform, "Lid") == null)
+                    Debug.Log($"[Dungeon] '{target.name}': name the part of the chest that opens \"Lid\", or give the prefab a Dungeon Chest and choose its Lid there.", target);
             }
             finally
             {
@@ -149,6 +150,8 @@ namespace ProceduralDungeon
         /// The box around an object's meshes in its own space - the space a collider on it is measured in. (The world box
         /// of an object turned off the grid's axes is bigger than the object, and turning that back gives a wrong size.)
         /// </summary>
+        internal static Bounds SizeOf(GameObject go) => LocalBoundsOf(go);
+
         private static Bounds LocalBoundsOf(GameObject go)
         {
             Matrix4x4 toLocal = go.transform.worldToLocalMatrix;
@@ -184,10 +187,9 @@ namespace ProceduralDungeon
             if (lever == null || height <= 0.1f)
                 return;
             // Behind the plate, so the handle swings free in front of it: from the floor up to the plate's top.
-            float length = height + 0.25f;
-            Part(lever, PrimitiveType.Cube, new Vector3(0f, 0.25f - length * 0.5f, -0.16f), new Vector3(0.14f, length, 0.12f), Iron);
-            Part(lever, PrimitiveType.Cube, new Vector3(0f, -height + 0.04f, -0.16f), new Vector3(0.42f, 0.08f, 0.42f), DarkStone);
-            Collider(lever, new Vector3(0f, 0.25f - length * 0.5f, -0.16f), new Vector3(0.18f, length, 0.16f));
+            var post = new GameObject("Post");
+            post.transform.SetParent(lever.transform, false);
+            Assemble(post, PropModels.LeverPost(workshop.Colors, height), PropDesign.DefaultRange);
         }
 
         /// <summary>

@@ -4,8 +4,9 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 
 /// <summary>
-/// A field on the graphics card: all of its tufts and cells, sent once and again only where something was painted. Also
-/// keeps what the CPU needs to find the cells a camera may see (<see cref="Culler"/>).
+/// A field on the graphics card: all of its tufts and cells, sent once and again only where something was painted, or where
+/// a tile came in (<see cref="GroundCoverStreamer"/> changes them all the time). Also keeps what the CPU needs to find the
+/// cells a camera may see (<see cref="Culler"/>).
 /// </summary>
 internal sealed class GrassFieldBuffers : IDisposable
 {
@@ -43,6 +44,7 @@ internal sealed class GrassFieldBuffers : IDisposable
     /// <summary>Where the weather's wind makes the blades lean (x, y), 1 = use it (w).</summary>
     public Vector4 WindLean { get; private set; }
 
+    /// <summary>One per tile of the field, in the same order.</summary>
     private readonly List<Slot> slots = new List<Slot>();
     private int[] tileFirst = Array.Empty<int>();
     private CellData[] cellData = Array.Empty<CellData>();
@@ -51,7 +53,14 @@ internal sealed class GrassFieldBuffers : IDisposable
     private int[] typeVersions = Array.Empty<int>();
     private GrassFieldData seen;
     private float seenScale;
+    private bool streams; // its tiles are not saved, or the game runs: then nobody paints on them
+    private bool roams; // its tiles come and go
     private readonly bool gpu;
+
+    // Only used while tiles get their places.
+    private static readonly Dictionary<GrassTileData, Slot> known = new Dictionary<GrassTileData, Slot>(ReferenceComparer<GrassTileData>.Instance);
+    private static readonly List<Slot> placed = new List<Slot>();
+    private static readonly List<Vector2Int> taken = new List<Vector2Int>(); // from (x) and up to (y), in order
 
     /// <param name="gpu">False: the CPU draws the grass, nothing is sent to the graphics card.</param>
     public GrassFieldBuffers(bool gpu) => this.gpu = gpu;
@@ -98,35 +107,19 @@ internal sealed class GrassFieldBuffers : IDisposable
     {
         IReadOnlyList<GrassTileData> tiles = data.Tiles;
         bool same = data == seen && (!gpu || Count == 0 || Tufts != null && Tufts.IsValid() && Cells != null && Cells.IsValid());
-        bool fits = same && tiles.Count == slots.Count, any = !fits;
-        for (int i = 0; fits && i < slots.Count; i++)
+        bool listed = same && tiles.Count == slots.Count, any = !listed;
+        for (int i = 0; listed && i < slots.Count; i++)
         {
             GrassTileData tile = tiles[i];
-            if (!ReferenceEquals(tile, slots[i].Tile)) { fits = false; any = true; }
-            else if (tile != null && tile.Version != slots[i].Version)
-            {
-                any = true;
-                if (tile.Count > slots[i].Room) fits = false;
-            }
+            if (!ReferenceEquals(tile, slots[i].Tile)) listed = false;
+            any |= !listed || tile != null && tile.Version != slots[i].Version;
         }
         if (!any) return false;
+        // Made by a script and not saved: grass around the viewer (GroundCoverStreamer), not grass that is being painted.
+        streams = Application.isPlaying || (data.hideFlags & HideFlags.DontSaveInEditor) != 0;
+        roams = data == seen && (roams || same && !listed && streams);
         seen = data;
-
-        if (!fits)
-        {
-            // Every tile gets its place in one long list. While painting there is room to grow in.
-            slots.Clear();
-            int at = 0;
-            for (int i = 0; i < tiles.Count; i++)
-            {
-                GrassTileData tile = tiles[i];
-                int count = tile != null ? tile.Count : 0, room = count;
-                if (!Application.isPlaying && count > 0) room += Math.Max(2048, count / 4);
-                slots.Add(new Slot { Tile = tile, Version = -1, Start = at, Room = room });
-                at += room;
-            }
-            if (gpu) Tufts = Fit(Tufts, at, GrassPacking.Stride * sizeof(uint), true);
-        }
+        Place(tiles, same);
 
         int cells = 0;
         Count = 0;
@@ -180,6 +173,97 @@ internal sealed class GrassFieldBuffers : IDisposable
             Cells.SetData(cellData, 0, 0, CellCount);
         }
         return true;
+    }
+
+    /// <summary>
+    /// Gives every tile its place in the one long list of tufts. A tile that has a place and still fits into it stays there:
+    /// only the others are sent to the graphics card again. All of them move together when there is no gap left for a new
+    /// one, or far too much room.
+    /// </summary>
+    /// <param name="keep">False: what is on the graphics card is of no use.</param>
+    private void Place(IReadOnlyList<GrassTileData> tiles, bool keep)
+    {
+        known.Clear();
+        placed.Clear();
+        taken.Clear();
+        if (keep)
+            foreach (Slot s in slots)
+                if (s.Tile != null && s.Room > 0) known[s.Tile] = s;
+        long need = 0;
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            GrassTileData tile = tiles[i];
+            int count = tile != null ? tile.Count : 0;
+            if (count > 0 && known.TryGetValue(tile, out Slot s) && count <= s.Room)
+            {
+                known.Remove(tile);
+                taken.Add(new Vector2Int(s.Start, s.Start + s.Room));
+            }
+            else s = new Slot { Tile = tile, Version = -1, Start = -1, Room = RoomFor(count) };
+            need += s.Room;
+            placed.Add(s);
+        }
+
+        int capacity = !gpu ? int.MaxValue : Tufts != null && Tufts.IsValid() ? Tufts.count : 0;
+        bool fits = keep && (!gpu || capacity > 0 && capacity <= 4 * need + 262144);
+        taken.Sort((a, b) => a.x.CompareTo(b.x));
+        for (int i = 0; fits && i < placed.Count; i++)
+        {
+            Slot s = placed[i];
+            if (s.Start >= 0) continue;
+            s.Start = s.Room > 0 ? TakeGap(s.Room, capacity) : 0;
+            fits = s.Start >= 0;
+            placed[i] = s;
+        }
+        if (!fits)
+        {
+            int at = 0;
+            for (int i = 0; i < placed.Count; i++)
+            {
+                Slot s = placed[i];
+                s.Version = -1;
+                s.Start = at;
+                s.Room = RoomFor(s.Tile != null ? s.Tile.Count : 0);
+                at += s.Room;
+                placed[i] = s;
+            }
+            // Room for the tiles that come next, once they are known to.
+            if (gpu) Tufts = Fit(Tufts, roams ? at + Math.Max(65536, at / 2) : at, GrassPacking.Stride * sizeof(uint), true);
+        }
+        slots.Clear();
+        slots.AddRange(placed);
+        known.Clear();
+        placed.Clear();
+    }
+
+    /// <summary>The room a tile gets: what it needs, and while painting some to grow in.</summary>
+    private int RoomFor(int count) => count > 0 && !streams ? count + Math.Max(2048, count / 4) : count;
+
+    /// <summary>Takes the smallest gap that is large enough. Returns where it starts, or -1 when there is none.</summary>
+    private static int TakeGap(int room, int capacity)
+    {
+        int from = -1, before = 0, least = int.MaxValue;
+        for (int i = 0, at = 0; i <= taken.Count; i++)
+        {
+            int gap = (i < taken.Count ? taken[i].x : capacity) - at;
+            if (gap >= room && gap < least)
+            {
+                from = at;
+                before = i;
+                least = gap;
+            }
+            if (i < taken.Count) at = taken[i].y;
+        }
+        if (from >= 0) taken.Insert(before, new Vector2Int(from, from + room));
+        return from;
+    }
+
+    /// <summary>Is this one of the field's lists of packed tufts, as they are now?</summary>
+    public bool Holds(uint[] packed)
+    {
+        foreach (Slot s in slots)
+            if (s.Tile != null && ReferenceEquals(s.Tile.Packed, packed)) return true;
+        return false;
     }
 
     /// <summary>The packed tufts a cell of <see cref="CellList"/> is in, and where in them its first one is.</summary>

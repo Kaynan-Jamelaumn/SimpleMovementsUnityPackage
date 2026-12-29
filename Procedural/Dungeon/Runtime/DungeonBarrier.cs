@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using UnityEngine;
 using Unity.AI.Navigation;
 using UnityEngine.AI;
 
@@ -21,7 +22,7 @@ namespace ProceduralDungeon
             Swing,
         }
 
-        [Tooltip("How it opens: Sink into the floor, Rise into the ceiling (a portcullis), or Swing: its children named \"Leaf...\" (pivot at the hinge) swing open, away from the player who opens it.")]
+        [Tooltip("How it opens: Sink into the floor, Rise into the ceiling (a portcullis), or Swing: its leaves swing open, away from the player who opens it.")]
         public OpenMode opens = OpenMode.Sink;
         [Tooltip("How far it sinks or rises to open (meters). 0 = its collider's height.")]
         [Min(0f)] public float travel;
@@ -29,6 +30,8 @@ namespace ProceduralDungeon
         [Min(0.1f)] public float speed = 3f;
         [Tooltip("Swing: how far the leaves open (degrees).")]
         [Range(30f, 170f)] public float openAngle = 100f;
+        [Tooltip("Swing: the parts of the model that swing. Empty = its children named \"Leaf...\"; when it has none either, the whole of it turns round its left edge.")]
+        public Transform[] leafParts = new Transform[0];
 
         public bool IsClosed { get; private set; }
 
@@ -48,6 +51,43 @@ namespace ProceduralDungeon
 
         /// <summary>The key id / area it belongs to (DungeonSpawned.link).</summary>
         protected int Link => tag != null || (tag = GetComponent<DungeonSpawned>()) != null ? tag.link : 0;
+
+        /// <summary>
+        /// The other half (or halves) of a wide doorway: barriers of the same kind right beside this one that belong to the
+        /// same passage, room or key.
+        /// </summary>
+        protected IEnumerable<DungeonBarrier> Halves()
+        {
+            DungeonInstance dungeon = Dungeon;
+            if (dungeon == null || dungeon.Layout == null)
+                yield break;
+            float near = dungeon.Layout.CellSize * 1.3f;
+            foreach (DungeonSpawned other in dungeon.Spawned(tag.kind))
+            {
+                if (other == null || other == tag || other.floor != tag.floor || other.link != tag.link)
+                    continue;
+                Vector3 d = other.transform.position - transform.position;
+                var half = d.x * d.x + d.z * d.z < near * near ? other.GetComponent<DungeonBarrier>() : null;
+                if (half != null)
+                    yield return half;
+            }
+        }
+
+        /// <summary>
+        /// May it tell the players something now? Once every so many <paramref name="seconds"/>, for all halves of a wide
+        /// doorway together.
+        /// </summary>
+        protected bool MayTell(float seconds)
+        {
+            if (Time.time < nextWord)
+                return false;
+            nextWord = Time.time + seconds;
+            foreach (DungeonBarrier half in Halves())
+                half.nextWord = nextWord;
+            return true;
+        }
+
+        private float nextWord;
 
         /// <summary>Sets the starting state at once (no animation).</summary>
         protected void Initialize(bool closed)
@@ -84,7 +124,7 @@ namespace ProceduralDungeon
             {
                 case OpenMode.Swing:
                     if (leaves == null)
-                        leaves = new DungeonDoorLeaves(transform);
+                        leaves = new DungeonDoorLeaves(transform, leafParts);
                     leaves.Set(open * open * (3f - 2f * open) * openAngle * towards);
                     break;
                 case OpenMode.Rise:

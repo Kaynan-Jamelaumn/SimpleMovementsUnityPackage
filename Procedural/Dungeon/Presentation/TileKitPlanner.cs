@@ -121,7 +121,7 @@ namespace ProceduralDungeon
                 if (o.DoorFrames && g.Type[i] == CellType.Door && !g.Has(i, CellFlags.Secret))
                 {
                     bool passageNS = g.IsWalkable(g.Neighbor(i, 0)) && g.IsWalkable(g.Neighbor(i, 2));
-                    int twin = o.DoubleDoorFrames ? g.DoorTwin(i) : -1;
+                    int twin = g.DoorTwin(i);
                     if (twin >= 0 && twin < i)
                         continue;   // (the pair has one frame)
                     if (twin >= 0)
@@ -132,10 +132,11 @@ namespace ProceduralDungeon
                     }
                     items.Add(new TileKitItem
                     {
-                        Piece = twin >= 0 ? TileKitPiece.DoubleDoorFrame : TileKitPiece.DoorFrame,
+                        Piece = twin >= 0 && o.DoubleDoorFrames ? TileKitPiece.DoubleDoorFrame : TileKitPiece.DoorFrame,
                         Position = center + Vector3.up * floorH,
                         Yaw = passageNS ? 0f : 90f,
-                        Scale = new Vector3(s, 1f, s),
+                        // (Without a frame made for two cells, the single one twice as wide: never a post in the middle of the way.)
+                        Scale = new Vector3(twin >= 0 && !o.DoubleDoorFrames ? s * 2f : s, 1f, s),
                         Cell = i,
                         Height = ceilH - floorH,
                     });

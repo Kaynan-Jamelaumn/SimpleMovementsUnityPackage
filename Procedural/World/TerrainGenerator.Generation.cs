@@ -15,12 +15,13 @@ public partial class TerrainGenerator : MonoBehaviour
     /// <param name="globalOffset">The global offset for the terrain.</param>
     /// <returns>A MapData object containing the height map.</returns>
     /// <param name="placementFields">Also build the chunk's object placement environment (see <see cref="PlacementFields"/>).</param>
-    private MapData GenerateTerrain(Vector2 globalOffset, bool placementFields = false)
+    /// <param name="looks">How its water will look (see <see cref="GetWaterLooks"/>).</param>
+    private MapData GenerateTerrain(Vector2 globalOffset, bool placementFields = false, WaterLooks looks = null)
     {
         // Local, not a field: this runs on a worker thread (see RequestMapData), and every chunk shares this
         // same TerrainGenerator instance, so a shared field here would race between chunks generating at once.
         long start = GenerationStats.Start();
-        float[,] localHeightMap = HeightGenerator.GenerateHeightMap(this, globalOffset, placementFields, out float[,] erosionDeltaMap, out WaterMapData waterData, out PlacementFields fields);
+        float[,] localHeightMap = HeightGenerator.GenerateHeightMap(this, globalOffset, placementFields, out float[,] erosionDeltaMap, out WaterMapData waterData, out PlacementFields fields, looks);
         GenerationStats.Record(GenerationStats.ChunkHeights, start);
         GenerationStats.Count(GenerationStats.ChunksGenerated);
         var mapData = new MapData(localHeightMap, null, erosionDeltaMap, waterData);

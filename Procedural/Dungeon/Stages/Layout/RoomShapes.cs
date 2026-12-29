@@ -104,10 +104,23 @@ namespace ProceduralDungeon
             KeepLargestComponent(m);
             if (shape == RoomShape.Ring)
                 RestoreCore(m);
-            if (m.FloorCount < 4)
+            if (m.FloorCount < 4 || !HasRoom(m))
                 m = Rect(w, h);
             m.Shape = shape;
             return m;
+        }
+
+        /// <summary>Is there a place two cells wide each way in the plan? (Else nobody big could enter the room.)</summary>
+        private static bool HasRoom(ShapeMask m)
+        {
+            for (int y = 0; y + 1 < m.H; y++)
+                for (int x = 0; x + 1 < m.W; x++)
+                {
+                    int i = x + y * m.W;
+                    if (m.Floor[i] && m.Floor[i + 1] && m.Floor[i + m.W] && m.Floor[i + m.W + 1])
+                        return true;
+                }
+            return false;
         }
 
         /// <summary>A part's width made exactly centrable in the whole (both odd or both even), so the plan is symmetric.</summary>

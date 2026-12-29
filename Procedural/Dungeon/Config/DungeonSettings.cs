@@ -590,11 +590,13 @@ namespace ProceduralDungeon
         public FloatRange loopChance = new FloatRange(0.08f, 0.4f);
         [Tooltip("Largest share of areas that may be dead ends, from low to high Complexity. Extra dead ends get another connection.")]
         public FloatRange deadEndShare = new FloatRange(0.15f, 0.4f);
-        [Tooltip("Corridor width (cells): min for normal corridors, max for wide ones.")]
-        public IntRange corridorWidth = new IntRange(1, 2);
+        [Tooltip("The narrowest a way between two rooms may be (meters): corridors, doorways, tunnels, bridges and secret passages, rounded up to whole cells. 3 = two cells, with double doors: players and big mobs get through and past each other. 1.5 = single doors and tight corridors. More than two cells = open archways without doors.")]
+        [Range(1f, 6f)] public float minPassageWidth = 3f;
+        [Tooltip("Corridor width (cells): min for normal corridors, max for wide ones. Never narrower than Min Passage Width.")]
+        public IntRange corridorWidth = new IntRange(2, 3);
         [Tooltip("Chance a corridor is wide (Corridor Width max), scaled by Openness.")]
         [Range(0f, 1f)] public float wideCorridorChance = 0.4f;
-        [Tooltip("Wide corridors get a double door (two cells wide) instead of a single one at their side.")]
+        [Tooltip("Corridors two or more cells wide get a double door (two cells wide) instead of a single one at their side. Always on when Min Passage Width takes two cells.")]
         public bool doubleDoors = true;
         [Tooltip("How much doors keep to the middle of their wall and out of the room's corners (0 = wherever the corridor is shortest). Higher values accept longer corridors for it. Recommended 4-10.")]
         [Range(0f, 20f)] public float doorCentering = 7f;
@@ -649,6 +651,8 @@ namespace ProceduralDungeon
     {
         [Tooltip("Label for this rule (shown in reports and the preview).")]
         public string name = "Treasure";
+        [Tooltip("Unticked: as if this rule were not in the list.")]
+        public bool enabled = true;
         [Tooltip("The role given to the chosen areas (Boss, Treasure, Rest, Arena, Shrine, Secret, or Custom with a Tag). Roles decide loot, props, encounters and templates.")]
         public AreaRole role = AreaRole.Treasure;
         [Tooltip("Custom tag (with role Custom, or to tell same-role variants apart). Props and templates can target it.")]
@@ -679,7 +683,7 @@ namespace ProceduralDungeon
         [Range(0f, 1f)] public float chance = 1f;
         [Tooltip("Relative preference when several optional rules compete for the same area.")]
         [Min(0f)] public float weight = 1f;
-        [Tooltip("Optional room templates fitted into the chosen area when one fits (e.g. a boss hall).")]
+        [Tooltip("Your own shapes for this room (e.g. a boss hall). Rooms with a place for one are chosen first: it goes inside the room, or the room grows into the rock around it.")]
         public RoomTemplate[] templates = new RoomTemplate[0];
         [Tooltip("Connections into this area are hidden behind secret doors.")]
         public bool secretEntrance;
@@ -735,14 +739,56 @@ namespace ProceduralDungeon
         [Header("Special rooms")]
         [Tooltip("Special rooms (library, armory, prison, crypt, laboratory, garden, throne, traps, puzzles...) and floor modifiers that the Prop table has no props for get the built-in ones, so they are never empty. Off = only the table's props.")]
         public bool fillMissingRoleProps = true;
+        [Tooltip("Give every dungeon the props of its kind, besides those of the Prop table: organs, stained glass and candelabra in a cathedral, coffins and skulls in a crypt, crystals, mine carts and camps in caves, shields and ballistas in a fortress... and small things on tables, shelves and walls everywhere. An entry of the table with the same name takes the place of one of them (with Chance 0: takes it out); the prop table's inspector can add them all to a table to change them.")]
+        public bool themeProps = true;
         [Header("Furniture")]
         [Tooltip("Furnish built rooms the way people would: the centrepiece in the middle or at the wall you face when you come in, torches and banners evenly round the room, shelves, racks and beds in rows with their backs right against the wall, crates heaped in a corner, benches at the tables - by the real size of each prefab, never overlapping, never in a doorway, never blocking a way through. Off = scattered at random, as in caves.")]
         public bool arrangeFurniture = true;
+        [Tooltip("Furniture, chests, statues and boulders leave at least this much free (meters) on the way from every doorway to every other, so that broad mobs and several players side by side get through. Smaller = fuller rooms. 0 = just enough for one person (1.2 m).")]
+        [Range(0f, 4f)] public float clearWay = 1.8f;
         [Tooltip("Furnished rooms only: mobs keep at least this far (cells) from furniture. Recommended 0.6-1.5.")]
         [Range(0.3f, 3f)] public float mobFurnitureClearance = 0.8f;
         [Header("Limits")]
         [Tooltip("Safety cap on placements (mobs, loot, props) per floor. A floor that would hold more gets a little less furniture in every room; mobs, chests, keys and traps have a quarter of the limit to themselves.")]
         [Min(10)] public int maxPlacementsPerFloor = 700;
+        [Tooltip("With Theme Props: how many more placements a floor may have for them. Only floors with very many rooms (a town, a maze) come near it. Less = emptier rooms there, and less to draw. Recommended 500-1500.")]
+        [Min(0)] public int moreForThemeProps = 1400;
+    }
+
+    /// <summary>
+    /// The books on a dungeon's shelves, lecterns and tables. All of them are real: they can be read there and taken along
+    /// (see <see cref="DungeonBooks"/> and <see cref="BookShelf"/>).
+    /// </summary>
+    [Serializable]
+    public class DungeonBookSettings
+    {
+        [Tooltip("OPTIONAL. The books found here. Empty = every book of the game and many the game writes itself (the collection in Resources/ReadableBooks). Make one of your own with Create > SimpleMovements > Book Collection.")]
+        public BookCollectionSO collection;
+        [Tooltip("What the books are about. Nothing = by the room and the kind of dungeon: prayer books in a chapel, ledgers in a storeroom, spells in a laboratory, and more of what fits a crypt or a fortress in their libraries.")]
+        public BookSubject about = BookSubject.None;
+        [Tooltip("How full the shelves are (1 = as full as each shelf says, with a few gaps; 0.4 = long since plundered).")]
+        [Range(0f, 1f)] public float fullness = 1f;
+        [Tooltip("Players may take the books along. Off = they can only be read where they are.")]
+        public bool mayBeTaken = true;
+    }
+
+    /// <summary>
+    /// What lies about on tables, shelves and floors, and what grows there: real things that players take along one by one (see
+    /// <see cref="DungeonThings"/> and <see cref="LooseThings"/>). What each of them is, is in the project's Everyday Things.
+    /// </summary>
+    [Serializable]
+    public class DungeonThingSettings
+    {
+        [Tooltip("Players can take what lies on tables and shelves - bread, bottles, candlesticks, coins - and eat it, use it, sell it. Off = it is only there to be looked at.")]
+        public bool canBeTaken = true;
+        [Tooltip("Players can gather herbs, mushrooms, flowers and berries.")]
+        public bool canBeGathered = true;
+        [Tooltip("How much of it is there: 1 = everything, 0.5 = others took half of it long before the players came.")]
+        [Range(0f, 1f)] public float there = 1f;
+        [Tooltip("How much money the coins that lie about are (1 = as built in, 0.5 = half as much).")]
+        [Min(0f)] public float coins = 1f;
+        [Tooltip("Minutes after which herbs, mushrooms and berries have grown again (0 = not while the players are here). Herbs of a cave have times of their own.")]
+        [Min(0f)] public float growsBackMinutes;
     }
 
     /// <summary>
@@ -927,10 +973,14 @@ namespace ProceduralDungeon
         public bool useTileKit = true;
         [Tooltip("Door frames at door cells.")]
         public bool doorFrames = true;
-        [Tooltip("Dress generated walls with the theme's architecture pieces (plinths, pilasters, cornices, arches...) when the theme has them.")]
+        [Tooltip("Dress generated walls with architecture: the theme's pieces (plinths, pilasters, cornices, arches...) and the built-in ones (see Built In Walls). Off = plain walls.")]
         public bool architecture = true;
-        [Tooltip("Share of the ordinary doorways that have a door (the theme's Door); the others are open archways. Which ones is picked per dungeon.")]
+        [Tooltip("The built-in architecture of the dungeon's kind on its walls: plinths, columns, windows and arches in a cathedral, timber in a mine, iron and pipes in a forge, skulls in a crypt... It is only seen, never collided with. When The Theme Has None = unless the theme has a wall piece of its own; In Every Gap = also beside the theme's own pieces, wherever it leaves a place empty (half columns, beams and arches count as one place, and so do the wall features of one spot); Never = plain walls. (Architecture must be on.)")]
+        public BuiltInWalls builtInWalls = BuiltInWalls.WhenTheThemeHasNone;
+        [Tooltip("Share of the ordinary doorways that have a door (the theme's Door, or the built-in ones); the others are open archways. Which ones is picked per dungeon.")]
         [Range(0f, 1f)] public float doorChance = 0.65f;
+        [Tooltip("Where the theme has no Door or Double Door, ordinary doorways get the built-in door of the dungeon's kind: planks, carved oak, iron bars... Off = they stay open. New dungeons have it on.")]
+        public bool builtInDoors;
         [Tooltip("The most torches, braziers and other lamps lit at the same time: the ones nearest to the camera (their light fades in and out). 0 = all of them. Real-time lights are what a dungeon costs most.")]
         [Range(0, 128)] public int maxLampsLit = 28;
         [Tooltip("Mark generated geometry static (for batching) when built in the editor (Preview). Ignored in Play mode.")]

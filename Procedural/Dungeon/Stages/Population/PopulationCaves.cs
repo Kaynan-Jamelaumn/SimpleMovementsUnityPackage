@@ -16,13 +16,19 @@ namespace ProceduralDungeon
             public readonly PropBox Box;
             public readonly float Scale, Lift;
             public readonly DungeonPrimitive Kind;
+            /// <summary>It only decorates: in a corridor it goes beside the wall, not in the middle of the way.</summary>
+            public readonly bool Aside;
+            /// <summary>Players must be able to walk up to it.</summary>
+            public readonly bool Used;
 
-            public Piece(in PropBox box, float scale, float lift, DungeonPrimitive kind)
+            public Piece(in PropBox box, float scale, float lift, DungeonPrimitive kind, bool aside = false, bool used = false)
             {
                 Box = box;
                 Scale = scale;
                 Lift = lift;
                 Kind = kind;
+                Aside = aside;
+                Used = used;
             }
 
             public float Width => Box.Width * Scale;
@@ -35,7 +41,7 @@ namespace ProceduralDungeon
         /// <summary>How high levers and valves are (meters).</summary>
         private const float LeverHeight = 1.1f;
 
-        private static Piece Lever => new Piece(LeverBox, 1f, LeverHeight, DungeonPrimitive.Lever);
+        private static Piece Lever => new Piece(LeverBox, 1f, LeverHeight, DungeonPrimitive.Lever, used: true);
 
         private RockFace rock;
         private readonly List<RockFace.Face> faces = new List<RockFace.Face>();
@@ -68,6 +74,34 @@ namespace ProceduralDungeon
                 case DungeonPrimitive.HerbPatch:
                 case DungeonPrimitive.Boulder:
                 case DungeonPrimitive.Stalagmite:
+                case DungeonPrimitive.CrystalCluster:
+                case DungeonPrimitive.OrePile:
+                case DungeonPrimitive.Ferns:
+                case DungeonPrimitive.WildFlowers:
+                case DungeonPrimitive.TallGrass:
+                case DungeonPrimitive.Bush:
+                case DungeonPrimitive.YoungTree:
+                case DungeonPrimitive.TreeStump:
+                case DungeonPrimitive.ShelfFungus:
+                case DungeonPrimitive.SporePod:
+                case DungeonPrimitive.Cocoon:
+                case DungeonPrimitive.Polyps:
+                case DungeonPrimitive.TreasureHeap:
+                case DungeonPrimitive.AshHeap:
+                case DungeonPrimitive.CoalHeap:
+                case DungeonPrimitive.SeaShells:
+                case DungeonPrimitive.CoralReef:
+                case DungeonPrimitive.Seaweed:
+                case DungeonPrimitive.GiantClam:
+                case DungeonPrimitive.SnowHeap:
+                case DungeonPrimitive.FrozenFigure:
+                case DungeonPrimitive.Obsidian:
+                case DungeonPrimitive.StarCrystal:
+                case DungeonPrimitive.Menhir:
+                case DungeonPrimitive.WindTree:
+                case DungeonPrimitive.SkullPile:
+                case DungeonPrimitive.DripstoneColumn:
+                case DungeonPrimitive.Geode:
                     return true;
                 default:
                     return false;
@@ -171,7 +205,9 @@ namespace ProceduralDungeon
             for (int step = 0; step < 4; step++)
             {
                 pos = face.Middle + facing * ((what.Box.Back * what.Scale + gap + most - into) / Cs + step * 0.08f);
-                if (g.IsWalkable(CellOf(pos)) && StandsFree(what, pos, yaw, into, out float height) && KeepsWay(what, pos, yaw))
+                // (And air in front of it, not the opposite wall of a cleft.)
+                Vector2 front = pos + facing * ((what.Box.Max.z * what.Scale + 0.05f) / Cs);
+                if (g.IsWalkable(CellOf(pos)) && Rock.Clear(front, 0.1f, out _, out _) && StandsFree(what, pos, yaw, into, out float height, cell) && KeepsWay(what, pos, yaw))
                 {
                     lift = height - g.FloorHeight[cell] + what.Lift;
                     return true;
@@ -208,7 +244,7 @@ namespace ProceduralDungeon
                 Dir4 facing = rng.Chance(0.5f) ? a.Opposite() : b.Opposite();
                 pos = CornerSpot(what.Box, corner, a, b, facing, what.Scale, 0.05f) - CentreOffset(what.Box, facing, what.Scale);
                 yaw = facing.Yaw();
-                if (g.IsWalkable(CellOf(pos)) && StandsFree(what, pos, yaw, 0f, out float height) && KeepsWay(what, pos, yaw))
+                if (g.IsWalkable(CellOf(pos)) && StandsFree(what, pos, yaw, 0f, out float height, cell) && KeepsWay(what, pos, yaw))
                 {
                     lift += height - g.FloorHeight[cell];
                     return true;
@@ -232,7 +268,7 @@ namespace ProceduralDungeon
         {
             if (Pilasters.Count == 0)
                 return false;
-            Bounds size = p.Walls.Pilaster.Bounds;
+            Bounds size = p.Walls.Pilaster.Foot;
             float half = (size.extents.x + 0.02f) / Cs, depth = (size.max.z + 0.02f) / Cs;
             foreach (WallPlan.Spot s in Pilasters)
             {
@@ -260,7 +296,7 @@ namespace ProceduralDungeon
                     if (!Rock.Clear(pos, 0.05f, out height, out _) || !UnderCeiling(pos, what.Width * 0.5f / Cs + 0.5f))
                         continue;
                 }
-                else if (!StandsFree(what, pos, yaw, 0f, out height) || !KeepsWay(what, pos, yaw))
+                else if (!StandsFree(what, pos, yaw, 0f, out height, cell) || !KeepsWay(what, pos, yaw))
                     continue;
                 lift = height - g.FloorHeight[cell] + what.Lift;
                 return true;
@@ -283,16 +319,20 @@ namespace ProceduralDungeon
         /// <summary>
         /// Does something stand free at a point: no rock in it (but for the <paramref name="into"/> meters its back may be in
         /// the wall), ground under all of it, level enough, and nothing else there? Gives the height it stands at.
+        /// <paramref name="cell"/> is the free cell it was meant for (the one under it, if none is named): along a wall it may come to
+        /// stand in the next one, which something else may have.
         /// </summary>
-        private bool StandsFree(in Piece what, Vector2 pivot, float yaw, float into, out float height)
+        private bool StandsFree(in Piece what, Vector2 pivot, float yaw, float into, out float height, int cell = -1)
         {
-            if (!Rock.Clear(pivot, 0.05f, out height, out _))
+            if (!Rock.Clear(pivot, 0.05f, out height, out float ceiling))
                 return false;
-            int here = CellOf(pivot);
+            int here = cell >= 0 ? cell : CellOf(pivot);
             float lowest = height, highest = height, z0 = what.Box.Min.z * what.Scale + into, z1 = what.Box.Max.z * what.Scale;
             float x0 = what.Box.Min.x * what.Scale, x1 = what.Box.Max.x * what.Scale;
             // What grows gets narrower towards its top.
             float top = Mathf.Max(0.15f, what.High - 0.1f), narrow = Grows(what.Kind) ? 0.6f : 1f;
+            if (SizedByCeiling(what.Kind))
+                top = Mathf.Min(top, (ceiling - height) * 0.75f);   // (it is as tall as the cave there, and grown together with its vault)
             int nx = Mathf.Max(1, Mathf.CeilToInt((x1 - x0) / 0.45f)), nz = Mathf.Max(1, Mathf.CeilToInt((z1 - z0) / 0.45f));
             for (int i = 0; i <= nx; i++)
                 for (int j = 0; j <= nz; j++)
@@ -312,22 +352,36 @@ namespace ProceduralDungeon
             bool light = what.Kind == DungeonPrimitive.MagicCircle;
             if (highest - lowest > (Grows(what.Kind) ? 0.9f : what.Box.Body == PropBody.Cover ? 0.12f : light ? 0.25f : 0.4f))
                 return false;
-            // On uneven ground it stands a little in it, rather than over it; only a circle of light hovers over all of it.
-            height = light ? highest + 0.02f : Mathf.Lerp(height, lowest, 0.6f);
+            // On uneven ground it stands a little in it, rather than over it; only what is flat (a circle of light, a puddle)
+            // lies over all of it.
+            height = light || what.Box.Body == PropBody.Cover ? highest + (light ? 0.02f : 0f) : Mathf.Lerp(height, lowest, 0.6f);
             return true;
         }
 
         /// <summary>
         /// Would every way past still be open with something solid standing here: are the cells round it still joined to each
-        /// other without the ones it takes, by ways wide enough to walk?
+        /// other without the ones it takes, by ways wide enough to walk (and is there still room for somebody in every nook it
+        /// reaches into) - and the wide ways still wide?
         /// </summary>
-        private bool KeepsWay(in Piece what, Vector2 pivot, float yaw)
+        private bool KeepsWay(in Piece what, Vector2 pivot, float yaw) => KeepsSomeWay(what, pivot, yaw) && KeepsWide(what, pivot, yaw);
+
+        /// <summary>Do the wide ways stay wide with this standing there (see <see cref="WideWays"/>)?</summary>
+        private bool KeepsWide(in Piece what, Vector2 pivot, float yaw) =>
+            what.Box.Body != PropBody.Solid || ways.Keeps(GroundOf(what.Box, pivot, yaw, what.Scale));
+
+        private WideWays.Ground GroundOf(in PropBox box, Vector2 pivot, float yaw, float scale) =>
+            new WideWays.Ground(pivot, yaw, new Vector2(box.Min.x, box.Min.z) * (scale / Cs), new Vector2(box.Max.x, box.Max.z) * (scale / Cs));
+
+        private bool KeepsSomeWay(in Piece what, Vector2 pivot, float yaw)
         {
             if (what.Box.Body != PropBody.Solid)
                 return true;
             Under(what, pivot, yaw);
             if (under.Count == 0 && pinched.Count == 0)
                 return true;
+            foreach (int c in under)
+                if (!LeavesRoom(g.Area[c]))
+                    return false;
             int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue;
             around.Clear();
             foreach (int c in under)
@@ -370,6 +424,16 @@ namespace ProceduralDungeon
 
             bool Wide(int c, int d) => (narrow == null || (narrow[c] & 1 << d) == 0) && !pinched.Contains(c * 4 + d);
 
+            bool LeavesRoom(int area)
+            {
+                if (area < 0)
+                    return true;
+                foreach (int c in floor.Areas[area].Cells)
+                    if (Passable(c))
+                        return true;
+                return false;
+            }
+
             void Near(int c)
             {
                 x0 = Mathf.Min(x0, g.X(c) - 3);
@@ -385,7 +449,7 @@ namespace ProceduralDungeon
         /// </summary>
         private void Under(in Piece what, Vector2 pivot, float yaw)
         {
-            const float Body = 0.5f;   // half a player's width and some air (meters)
+            const float Body = 0.5f;   // half a player (meters); the air round one is FreeWays' business
             under.Clear();
             pinched.Clear();
             Vector2 min = new Vector2(what.Box.Min.x, what.Box.Min.z) * what.Scale, max = new Vector2(what.Box.Max.x, what.Box.Max.z) * what.Scale;
@@ -434,6 +498,7 @@ namespace ProceduralDungeon
                 stood = new bool[g.Count];
                 narrow = new byte[g.Count];
             }
+            ways.Stand(GroundOf(what.Box, pivot, yaw, what.Scale));
             Under(what, pivot, yaw);
             foreach (int c in under)
             {

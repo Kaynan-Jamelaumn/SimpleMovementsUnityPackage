@@ -29,6 +29,7 @@ flowchart TD
         D1["1 depth of every chamber"] --> D2["2 special chambers<br/>rich veins, grottos, hoards"]
         D2 --> D3["3 deposits, vein by vein"]
         D3 --> D4["4 standing formations"]
+        D4 --> D5["5 plants, patch by patch"]
     end
     C --> P["Population<br/>(creatures, loot, props keep clear:<br/>every taken cell is Occupied)"]
 ```

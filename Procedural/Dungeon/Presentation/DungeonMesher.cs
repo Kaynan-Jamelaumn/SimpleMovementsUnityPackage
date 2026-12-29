@@ -866,7 +866,7 @@ namespace ProceduralDungeon
         {
             TileGrid g = c.G;
             PieceMesh pillar = c.O.Walls.Pillar;
-            float scale = c.Cs / c.O.Walls.ModuleSize;
+            float scale = c.O.Walls.ScaleOf(pillar, c.Cs);
             float hx = Mathf.Min(pillar.Bounds.extents.x * scale, c.Cs * 0.5f), hz = Mathf.Min(pillar.Bounds.extents.z * scale, c.Cs * 0.5f);
             for (int i = 0; i < g.Count; i++)
             {
@@ -908,6 +908,9 @@ namespace ProceduralDungeon
 
         // ------------------------------------------------------------------ door frames
 
+        /// <summary>How wide the posts of a doorway's generated frame are (slim ones for a single door: it is narrow enough).</summary>
+        internal static float DoorPost(float cellSize, bool wide) => wide ? Mathf.Min(0.22f, cellSize * 0.15f) : Mathf.Min(0.12f, cellSize * 0.08f);
+
         private static void BuildDoorFrames(Ctx c)
         {
             TileGrid g = c.G;
@@ -922,8 +925,8 @@ namespace ProceduralDungeon
                 bool passageNS = g.IsWalkable(g.Neighbor(i, 0)) && g.IsWalkable(g.Neighbor(i, 2));
                 float floor = g.FloorHeight[i];
                 float ceiling = g.CeilingHeight[i];
-                float doorTop = Mathf.Min(floor + c.O.DoorHeight, ceiling - 0.15f);
-                float post = Mathf.Min(0.22f, cs * 0.15f);
+                float doorTop = floor + g.DoorOpening(i, c.O.DoorHeight);
+                float post = DoorPost(cs, g.DoorTwin(i) >= 0);
                 float depth = Mathf.Min(0.35f, cs * 0.3f);
                 Vector3 center = new Vector3((x + 0.5f) * cs, floor, (y + 0.5f) * cs);
                 MeshBuffers m = ChunkFor(c, c.Frames, x, y);

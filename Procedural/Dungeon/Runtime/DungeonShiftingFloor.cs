@@ -75,25 +75,32 @@ namespace ProceduralDungeon
                 if (!c.Failed && c.Kind != ConnectionKind.Secret && !shifting.Contains(c.Id) && Valid(c, parent.Length))
                     Union(parent, c.A, c.B);
 
-            var order = new List<DungeonShiftingWall>(walls);
+            var order = new List<int>(shifting);
             for (int i = order.Count - 1; i > 0; i--)
             {
                 int j = Random.Range(0, i + 1);
                 (order[i], order[j]) = (order[j], order[i]);
             }
-            foreach (DungeonShiftingWall w in order)
+            // (A wide passage has a wall for each of its cells: they move together.)
+            var passage = new List<DungeonShiftingWall>();
+            foreach (int id in order)
             {
-                int id = w.ConnectionId;
+                passage.Clear();
+                bool busy = false, closed = false;
+                foreach (DungeonShiftingWall w in walls)
+                    if (w.ConnectionId == id)
+                    {
+                        passage.Add(w);
+                        busy |= w.Busy;
+                        closed |= w.IsClosed;
+                    }
                 Connection c = id >= 0 && id < f.Connections.Count ? f.Connections[id] : null;
-                if (c == null || !Valid(c, parent.Length))
-                {
-                    w.SetClosed(false);
-                    continue;
-                }
-                bool needed = Find(parent, c.A) != Find(parent, c.B);
-                bool close = !needed && (w.Busy ? w.IsClosed : Random.value < closeChance);
-                w.SetClosed(close);
-                if (!close)
+                bool valid = c != null && Valid(c, parent.Length);
+                bool needed = !valid || Find(parent, c.A) != Find(parent, c.B);
+                bool close = !needed && (busy ? closed : Random.value < closeChance);
+                foreach (DungeonShiftingWall w in passage)
+                    w.SetClosed(close);
+                if (valid && !close)
                     Union(parent, c.A, c.B);
             }
             Shifted?.Invoke(this);

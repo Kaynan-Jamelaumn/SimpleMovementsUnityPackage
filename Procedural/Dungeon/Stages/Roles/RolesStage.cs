@@ -231,9 +231,11 @@ namespace ProceduralDungeon
             DungeonRandom rng = ctx.Random("Roles");
             int lastFloor = layout.Floors.Count - 1;
 
-            var rules = new List<RoleRuleInfo>(p.Roles);
-            // Required rules first (stable otherwise).
-            rules.Sort((a, b) => (b.Required ? 1 : 0).CompareTo(a.Required ? 1 : 0));
+            // Required rules first, otherwise in the order of the list.
+            var rules = new List<RoleRuleInfo>(p.Roles.Count);
+            rules.AddRange(p.Roles.FindAll(r => r.Required));
+            rules.AddRange(p.Roles.FindAll(r => !r.Required));
+            var spaces = new TemplateSpace[layout.Floors.Count];
 
             foreach (RoleRuleInfo rule in rules)
             {
@@ -256,21 +258,23 @@ namespace ProceduralDungeon
                         count = Mathf.Min(count, rule.MaxTotal - total);
 
                     FloorLayout floor = layout.Floors[f];
+                    TemplateSpace space = rule.Templates.Length == 0 ? null : spaces[f] ??= new TemplateSpace(floor, p.PassageCells);
                     for (int k = 0; k < count; k++)
                     {
-                        Area area = Choose(floor, rule, rng, 0);
+                        Area area = Choose(ctx, floor, rule, space, rng, 0);
                         if (area == null && rule.Required)
                             for (int relax = 1; relax <= 4 && area == null; relax++)
-                                area = Choose(floor, rule, rng, relax);
+                                area = Choose(ctx, floor, rule, space, rng, relax);
                         if (area == null)
                         {
                             if (rule.Required)
                                 ctx.Fail($"Required role '{rule.Name}' has no suitable area on floor {f}.");
                             break;
                         }
-                        if (rule.Size == SizePreference.Large)
+                        if (!TakeTemplate(ctx, floor, area, rule, space, rng) && rule.Size == SizePreference.Large)
                             Grow(floor, area, Mathf.Max(rule.MinCells, rule.Placement == RolePlacement.EndOfMainPath ? BossCells : HallCells));
-                        Give(ctx, floor, area, rule, rng);
+                        spaces[f]?.Forget();
+                        Give(floor, area, rule);
                         total++;
                     }
                 }
@@ -372,8 +376,11 @@ namespace ProceduralDungeon
         /// <summary>How many of the main path's last rooms may become "the end of the main path".</summary>
         private const int EndRooms = 6;
 
+        /// <summary>How much better a room is when one of the rule's templates has a place in it.</summary>
+        private const float TemplateBonus = 6f;
+
         /// <summary>Best free area for a rule. <paramref name="relax"/> drops constraints: 1 progress, 2 placement, 3 style, 4 size.</summary>
-        private static Area Choose(FloorLayout floor, RoleRuleInfo rule, DungeonRandom rng, int relax)
+        private static Area Choose(DungeonContext ctx, FloorLayout floor, RoleRuleInfo rule, TemplateSpace space, DungeonRandom rng, int relax)
         {
             float averageCells = 0f;
             int counted = 0;
@@ -388,7 +395,7 @@ namespace ProceduralDungeon
             // The layout's suggestion (a den's great cavern for the boss, a plaza for an arena...) comes first.
             foreach (Area a in floor.Areas)
             {
-                if (a.Hint != rule.Role || !Free(a) || (relax < 3 && !rule.Styles.Contains(a.Style)) || (relax < 4 && a.Cells.Count < rule.MinCells))
+                if (a.Hint != rule.Role || !Free(a) || (relax < 3 && !rule.Styles.Contains(a.Style)) || (relax < 4 && a.TemplateIndex < 0 && a.Cells.Count < rule.MinCells))
                     continue;
                 if (rule.Placement == RolePlacement.EndOfMainPath && !a.OnMainPath && relax < 2)
                     continue;
@@ -418,6 +425,8 @@ namespace ProceduralDungeon
                     if (k > 0 && ends[k].Progress < 0.5f * (1f + ends[0].Progress) - 0.25f)
                         break;   // (too far from the end)
                     float score = Mathf.Min(ends[k].Cells.Count / Mathf.Max(1f, averageCells), 4f) * Mathf.Pow(0.8f, k);
+                    if (HasPlace(ctx, ends[k], rule, space))
+                        score *= TemplateBonus;
                     if (bestEnd == null || score > bestEndScore)
                     {
                         bestEnd = ends[k];
@@ -456,8 +465,8 @@ namespace ProceduralDungeon
                 if (rule.MinCells <= 0 && a.Cells.Count < 16 && rule.Size != SizePreference.Small && rule.Role != AreaRole.Treasure && rule.Role != AreaRole.Secret)
                     sizeScore *= 0.25f;
                 float score = Mathf.Max(0.001f, rule.Weight) * sizeScore * (0.6f + 0.8f * rng.Value());
-                if (rule.Templates.Length > 0)
-                    score *= 1.5f;
+                if (HasPlace(ctx, a, rule, space))
+                    score *= TemplateBonus;
                 // A room with a hidden room needs a dead end beside it to hide (wine cellars).
                 if (rule.HiddenRoom && HideCandidate(floor, a) != null)
                     score *= 8f;
@@ -480,7 +489,6 @@ namespace ProceduralDungeon
             if (best == null)
                 return;
             best.Kind = ConnectionKind.Secret;
-            best.Width = 1;
             Area hidden = floor.Areas[best.Other(area.Id)];
             if (hidden.Role == AreaRole.None)
             {
@@ -529,10 +537,18 @@ namespace ProceduralDungeon
             }
         }
 
-        private static void Give(DungeonContext ctx, FloorLayout floor, Area area, RoleRuleInfo rule, DungeonRandom rng)
+        private static void Give(FloorLayout floor, Area area, RoleRuleInfo rule)
         {
             area.Role = rule.Role;
-            area.Tag = !string.IsNullOrEmpty(rule.Tag) ? rule.Tag : (rule.Role == AreaRole.Custom ? rule.Name : "");
+            // What the layout made the place stays true with a role: the lair of the dragon is a den also when it is the
+            // boss room, a plaza is a plaza with a shrine on it. Only the rule's own tag takes its place - and a "building"
+            // that got a role has its use.
+            if (!string.IsNullOrEmpty(rule.Tag))
+                area.Tag = rule.Tag;
+            else if (rule.Role == AreaRole.Custom)
+                area.Tag = rule.Name;
+            else if (area.Tag == RoomPurposes.Building)
+                area.Tag = "";
             if (rule.CeilingHeight > 0f)
                 area.CeilingHeight = rule.CeilingHeight;
             area.Vaulted |= rule.Vaulted;
@@ -548,31 +564,56 @@ namespace ProceduralDungeon
                     Area other = floor.Areas[c.Other(area.Id)];
                     bool built = area.Style != ZoneStyle.Cavern && other.Style != ZoneStyle.Cavern;
                     if (built && (c.Kind == ConnectionKind.Corridor || c.Kind == ConnectionKind.Door))
-                    {
                         c.Kind = ConnectionKind.Secret;
-                        c.Width = 1;
-                    }
                 }
             }
+        }
 
-            // A template for the role, if one fits the area's box.
-            if (rule.Templates.Length > 0 && area.TemplateIndex < 0 && !area.Fixed)
+        // ------------------------------------------------------------------ painted rooms
+
+        /// <summary>Has one of the rule's templates a place in this room, or around it?</summary>
+        private static bool HasPlace(DungeonContext ctx, Area area, RoleRuleInfo rule, TemplateSpace space)
+        {
+            foreach (int t in rule.Templates)
+                if (ctx.Profile.Templates[t].Weight > 0f && space.Find(area, ctx.Profile.Templates[t], null))
+                    return true;
+            return false;
+        }
+
+        /// <summary>
+        /// One of the rule's templates for the room, among those with a place in it; the room gains the cells it needs. The Carve
+        /// stage builds it (FitTemplates).
+        /// </summary>
+        private static bool TakeTemplate(DungeonContext ctx, FloorLayout floor, Area area, RoleRuleInfo rule, TemplateSpace space, DungeonRandom rng)
+        {
+            if (rule.Templates.Length == 0)
+                return false;
+            var fitting = new List<TemplateInfo>();
+            var weights = new List<float>();
+            foreach (int t in rule.Templates)
             {
-                var fitting = new List<int>();
-                var weights = new List<float>();
-                foreach (int t in rule.Templates)
+                TemplateInfo info = ctx.Profile.Templates[t];
+                if (space.Find(area, info, null))
                 {
-                    TemplateInfo info = ctx.Profile.Templates[t];
-                    if (info.Width <= area.Bounds.width && info.Height <= area.Bounds.height && info.Styles.Contains(area.Style))
-                    {
-                        fitting.Add(t);
-                        weights.Add(info.Weight);
-                    }
+                    fitting.Add(info);
+                    weights.Add(info.Weight);
                 }
-                int pick = rng.WeightedIndex(weights);
-                if (pick >= 0)
-                    area.TemplateIndex = fitting[pick];
             }
+            int pick = rng.WeightedIndex(weights);
+            if (pick < 0)
+                return false;
+            var gained = new List<int>();
+            space.Find(area, fitting[pick], gained);
+            foreach (int c in gained)
+            {
+                floor.Grid.SetFloor(c, area.Id, false);
+                area.Cells.Add(c);
+            }
+            if (gained.Count > 0)
+                area.RecomputeBounds(floor.Grid);
+            area.TemplateIndex = fitting[pick].Index;
+            area.TemplateOrigin = space.Place;
+            return true;
         }
     }
 }

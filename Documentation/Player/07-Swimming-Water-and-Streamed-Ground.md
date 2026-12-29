@@ -64,8 +64,10 @@ while the head is underwater and refills at the surface (OxygenManager, see §2)
 
 ### Animation
 
-Run **Tools ▸ SimpleMovements ▸ Player ▸ Complete Player Animator Controller** with the player selected: it adds every
-parameter below (and a **Swim** state entered from Any State while IsSwimming). Drag a swim blend tree onto it.
+The player's controller has every parameter below and a **Swim** state, entered from Any State while IsSwimming: a blend
+tree of *Swim Idle* (treading water), *Swim Forward*, *Swim Up* and *Swim Down*. Replace its clips with your own in
+`PlayerPrefab/Character/Player.controller`. In a controller of your own, add the parameters and such a state
+([08 §2](08-Character-Size-Animator-Audio.md#2-animator-controller)).
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -108,7 +110,8 @@ up again.
 
 ### Suffocation (out of breath)
 
-When the oxygen bar is empty the player loses health. Configure it on the **Oxygen Manager ▸ Suffocation**:
+When the oxygen bar is empty the player loses health, down to unconsciousness or death like any other damage; an
+unconscious character that is still under water keeps drowning. Configure it on the **Oxygen Manager ▸ Suffocation**:
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -119,9 +122,14 @@ When the oxygen bar is empty the player loses health. Configure it on the **Oxyg
 | Suffocation Damage Increase | 0 | Added to every next hit while still out of breath (it gets worse the longer it lasts) |
 | Suffocation Max Damage | 0 | Cap for a growing hit (0 = no cap) |
 
-The oxygen drain itself (*Underwater Oxygen Drain Rate*, per tick) and the refill at the surface (the bar's
-*Increment Value*) are in the same component. From code: `OxygenManager.SetSuffocation(damage, interval, percent)`. In
+The oxygen drain itself (*Underwater Oxygen Drain Rate*) and the refill in good air (the bar's *Increment Value*) are in
+the same component; both are amounts per *Tick Rate*. The player prefab loses 5 every 0.5 s: 100 last **10 seconds**, and
+come back in 50. For a longer breath lower the drain rate (1 = 50 seconds). An **oxygen tank** gives *Oxygen Tank Restore
+Rate* per second once half the breath is gone. From code: `OxygenManager.SetSuffocation(damage, interval, percent)`. In
 multiplayer the server deals the damage and the clients see the health bar.
+
+One clock (`TickBreath`) loses, refills and suffocates, whatever changed the value. Before, breath lost to anything but
+water (a poison, an attack) never came back, and a potion drunk under water at the moment it ran out gave endless breath.
 
 ### Holding Jump in the water
 

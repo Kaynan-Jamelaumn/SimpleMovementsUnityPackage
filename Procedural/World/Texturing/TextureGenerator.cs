@@ -364,7 +364,8 @@ public class TextureGenerator
 
         foreach (var biomeDefinition in terrainGenerator.BiomeDefinitions)
         {
-            textures.Add(biomeDefinition.BiomePrefab.texture);
+            Biome biome = biomeDefinition?.BiomePrefab;
+            textures.Add(biome != null ? biome.texture : null);
         }
 
         return textures;
@@ -383,15 +384,15 @@ public class TextureGenerator
         // First pass: Add primary textures to maintain base biome mapping
         foreach (var biomeDefinition in terrainGenerator.BiomeDefinitions)
         {
-            Biome biome = biomeDefinition.BiomePrefab;
-            allTextures.Add(biome.texture);
+            Biome biome = biomeDefinition?.BiomePrefab;
+            allTextures.Add(biome != null ? biome.texture : null);
         }
 
         // Second pass: Add texture variations if they exist
         foreach (var biomeDefinition in terrainGenerator.BiomeDefinitions)
         {
-            Biome biome = biomeDefinition.BiomePrefab;
-            if (biome.textureVariations != null)
+            Biome biome = biomeDefinition?.BiomePrefab;
+            if (biome != null && biome.textureVariations != null)
             {
                 foreach (var variation in biome.textureVariations)
                 {

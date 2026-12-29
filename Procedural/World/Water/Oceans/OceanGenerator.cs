@@ -31,6 +31,39 @@ public static partial class OceanGenerator
     // How far (in continent-noise units) from the threshold the large-scale component has to be before
     // coastline detail stops being able to flip land/ocean.
     private const float CoastDetailBand = 0.1f;
+    // How steeply the ground goes down from the beach into the sea (per unit); further out it follows the shelf.
+    private const float BeachSlope = 0.06f;
+    // How steep the foot of a cliff is: from the waterline up, and as steeply on down below the water.
+    private const float CliffFoot = 0.35f;
+
+    /// <summary>
+    /// What land near the shore keeps above sea level at least, so the water and the beach never end up in one plane (z-fighting). It is
+    /// reached <see cref="WaterlineWidth"/> from the waterline: that is a smooth line then, and not a staircase.
+    /// </summary>
+    public const float CoastMargin = 0.25f;
+
+    public static float WaterlineWidth(WaterSettings s) => Mathf.Max(2f, 1.2f * s.LodCells);
+
+    /// <summary>
+    /// How far from the waterline the ground is an even slope, the same above and below the water. The mesh only knows the ground at its
+    /// corners: with a rock face on one side of the line and level seabed on the other, the line would come out as a zigzag.
+    /// </summary>
+    private static float FootWidth(WaterSettings s) => Mathf.Max(3f, 2f * s.LodCells);
+
+    /// <summary>As far from the waterline as <see cref="KeepWaterline"/> has anything to do, in units.</summary>
+    internal static float WaterlineReach(WaterSettings s) => FootWidth(s) + 3f * Mathf.Max(1.5f, s.LodCells);
+
+    /// <summary>
+    /// Makes sure of that in the finished ground: where the coast field is steep, a cliff's foot is narrower than a square of the mesh. Close to the
+    /// waterline the ground is neither higher above nor deeper below sea level than such a slope, and gets steeper quickly behind it.
+    /// </summary>
+    /// <param name="distance">How far from the waterline, in units.</param>
+    internal static float KeepWaterline(WaterSettings s, float height, float distance)
+    {
+        float foot = FootWidth(s), squares = Mathf.Max(0f, distance - foot) / Mathf.Max(1.5f, s.LodCells);
+        float most = CliffFoot * Mathf.Min(distance, foot) + squares * (3f + 6f * squares);
+        return Mathf.Clamp(height, s.SeaLevel - most, s.SeaLevel + most);
+    }
 
     /// <summary>
     /// Signed "how far inland" value in continent-noise units: positive = land, negative = ocean, 0 = the
@@ -75,6 +108,25 @@ public static partial class OceanGenerator
         return side;
     }
 
+    // As far inland as the first of these the land lies above the sea; beyond the second it may lie as low as it likes.
+    private const float CoastalPlain = 500f, CoastalPlainEnd = 1000f;
+
+    /// <summary>
+    /// Keeps the land behind the beach above sea level. The hollows of a gentle plain can be deeper than that, and dry land that lies
+    /// lower than the sea next to it looks wrong - and rivers could only cross it on a dam. The hollows get shallower instead.
+    /// </summary>
+    /// <param name="distance">How far inland, in units.</param>
+    private static float AboveTheSea(WaterSettings s, float height, float distance)
+    {
+        if (distance >= CoastalPlainEnd)
+            return height;
+        float room = 0.6f + 0.4f * s.BeachHeight + 0.004f * distance, usual = s.SeaLevel + 0.4f + room, below = usual - height;
+        if (below <= 0f)
+            return height;
+        float raised = usual - room * (1f - Mathf.Exp(-0.6f * below / room));
+        return Mathf.Lerp(raised, height, WaterGenerator.SmoothStep01((distance - CoastalPlain) / (CoastalPlainEnd - CoastalPlain)));
+    }
+
     /// <summary>
     /// Shapes biome-blended land height around coastlines and replaces it with seafloor in the ocean.
     /// </summary>
@@ -99,8 +151,10 @@ public static partial class OceanGenerator
 
         if (side >= 0f)
         {
-            float inland = landHeight + s.InlandRise * WaterGenerator.SmoothStep01(side / (s.InlandRiseDistance * g));
-            float coastal = s.SeaLevel + s.BeachHeight * WaterGenerator.SmoothStep01(side / (s.BeachWidth * g));
+            float inland = AboveTheSea(s, landHeight + s.InlandRise * WaterGenerator.SmoothStep01(side / (s.InlandRiseDistance * g)), side / g);
+            // (Half of it an even slope: level ground right at the water would leave the waterline to every small bump.)
+            float onBeach = Mathf.Min(1f, side / (s.BeachWidth * g));
+            float coastal = s.SeaLevel + s.BeachHeight * 0.5f * (onBeach + WaterGenerator.SmoothStep01(onBeach));
             float blendWidth = s.CoastBlendWidth;
             if (character > 0f)
             {
@@ -129,6 +183,10 @@ public static partial class OceanGenerator
                     + seafloorRelief * WaterGenerator.SmoothStep01(offshore / (0.5f * s.ShelfWidth * g));
             floor = Mathf.Min(floor, s.SeaLevel - 0.6f * WaterGenerator.SmoothStep01(distance / 3f));
         }
+
+        // The beach goes on below the water, and so does the foot of a cliff.
+        float foot = FootWidth(s), footSlope = Mathf.Lerp(Mathf.Max(BeachSlope, CoastMargin / WaterlineWidth(s)), CliffFoot, character);
+        floor = Mathf.Min(floor, s.SeaLevel - footSlope * Mathf.Min(distance, foot) - BeachSlope * Mathf.Clamp(distance - foot, 0f, s.BeachWidth));
 
         if (character > 0f)
         {

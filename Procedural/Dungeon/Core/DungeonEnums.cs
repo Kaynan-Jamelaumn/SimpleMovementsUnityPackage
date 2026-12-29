@@ -239,6 +239,33 @@ namespace ProceduralDungeon
         West = 3,
     }
 
+    /// <summary>Where on the walls a <see cref="DungeonTheme.WallFeature"/> goes.</summary>
+    public enum WallSpot : byte
+    {
+        /// <summary>In the middle of each bay of a room's walls, above the furniture (one kind in the whole room).</summary>
+        Bays = 0,
+        /// <summary>On the wall above a doorway, on both sides of it.</summary>
+        OverDoors = 1,
+        /// <summary>High up in the middle of an end wall, where a vault leaves room for it. The pivot is its middle; it grows as far as it fits.</summary>
+        Gables = 2,
+        /// <summary>Here and there on any wall: cracks, stains, moss. (Flat things: furniture may stand in front of them.)</summary>
+        Anywhere = 3,
+    }
+
+    /// <summary>When the walls are dressed with the built-in architecture of the kind of dungeon.</summary>
+    public enum BuiltInWalls : byte
+    {
+        /// <summary>When the theme has no wall pieces of its own.</summary>
+        [Tooltip("The dungeon's walls get the built-in pieces of its kind, unless its theme has any wall piece of its own: then they look exactly as the theme says.")]
+        WhenTheThemeHasNone = 0,
+        /// <summary>Wherever the theme leaves a place empty.</summary>
+        [Tooltip("Built-in pieces also go beside the theme's own, in every place it leaves empty.")]
+        InEveryGap = 1,
+        /// <summary>Never: plain walls, or only the theme's own pieces.</summary>
+        [Tooltip("Plain walls, or only the theme's own pieces.")]
+        Never = 2,
+    }
+
     public enum PlacementKind : byte
     {
         PlayerSpawn,
@@ -282,7 +309,7 @@ namespace ProceduralDungeon
         /// <summary>A room-wide effect run by the builder (Link = <see cref="AreaEffectKind"/>), e.g. poison gas.</summary>
         AreaEffect,
         /// <summary>
-        /// Something to mine or gather (an ore seam, coal, stone, a crystal cluster), placed by a custom stage and built by
+        /// Something to mine or gather (an ore seam, coal, stone, a crystal cluster, a cave's herbs), placed by a custom stage and built by
         /// that stage's build extension (see <see cref="IDungeonBuildExtension"/>). Entry, Link, Tier and Wave are the stage's own.
         /// </summary>
         Resource,
@@ -359,10 +386,17 @@ namespace ProceduralDungeon
         BesideTables,
         /// <summary>In pairs on both sides of the room's centrepiece - its throne, altar... - or of the middle of the focal wall.</summary>
         Flanking,
-        /// <summary>On the walls of corridors, one every Spacing cells, on alternating sides (torches).</summary>
+        /// <summary>
+        /// Along the walls of corridors and tunnels, one every Spacing cells, on alternating sides: torches and shields hang
+        /// there, barrels and coffins stand there (what would make the passage narrow is left out).
+        /// </summary>
         CorridorWall,
         /// <summary>In the niches of corridors (statues, urns, candles).</summary>
         Niche,
+        /// <summary>On top of the room's tables, sideboards, plinths... (candlesticks, plates, books) - see <see cref="PropEntry.topHeight"/>.</summary>
+        OnFurniture,
+        /// <summary>Round each thing another entry placed, facing it (bedrolls round a campfire) - see <see cref="PropEntry.around"/>.</summary>
+        Around,
     }
 
     /// <summary>How several of one prop are arranged in a built room.</summary>
@@ -381,7 +415,7 @@ namespace ProceduralDungeon
     }
 
     /// <summary>Built-in stand-ins used when a table entry or theme slot has no prefab.</summary>
-    public enum DungeonPrimitive : byte
+    public enum DungeonPrimitive : ushort
     {
         None,
         Chest,
@@ -487,6 +521,474 @@ namespace ProceduralDungeon
         Boulder,
         /// <summary>Stalagmites grown from a cave's floor.</summary>
         Stalagmite,
+        /// <summary>An angel with stone wings.</summary>
+        AngelStatue,
+        /// <summary>A veiled figure that weeps or holds out a light: burial places.</summary>
+        MournerStatue,
+        /// <summary>A lion or griffin sitting on a plinth.</summary>
+        BeastStatue,
+        /// <summary>The master of the labyrinth with his axe.</summary>
+        MinotaurStatue,
+        /// <summary>A stone fish leaping from the waves.</summary>
+        FishStatue,
+        /// <summary>A coiled serpent with glowing eyes.</summary>
+        SerpentIdol,
+        /// <summary>A statue the ivy has climbed.</summary>
+        IvyStatue,
+        /// <summary>A winged devil crouching on a bracket high on the wall.</summary>
+        Gargoyle,
+        /// <summary>A church organ; it stands against a wall.</summary>
+        PipeOrgan,
+        /// <summary>A pulpit with a few steps.</summary>
+        Pulpit,
+        /// <summary>A confessional with curtains.</summary>
+        Confessional,
+        /// <summary>A font with holy water.</summary>
+        BaptismalFont,
+        /// <summary>A candlestick as tall as a man.</summary>
+        Candelabrum,
+        /// <summary>A censer or a brass lamp on a long chain.</summary>
+        HangingCenser,
+        /// <summary>A coloured church window with light behind it.</summary>
+        StainedGlass,
+        /// <summary>Carved seats for the choir.</summary>
+        ChoirStalls,
+        /// <summary>A golden shrine on a stand.</summary>
+        Reliquary,
+        /// <summary>A kneeling desk with a real prayer book.</summary>
+        Kneeler,
+        /// <summary>A box for coins.</summary>
+        OfferingBox,
+        /// <summary>A cross or a sun on a tall staff.</summary>
+        ProcessionalCross,
+        /// <summary>A stand full of small burning candles.</summary>
+        VotiveCandles,
+        /// <summary>A wide woven picture on the wall.</summary>
+        Tapestry,
+        /// <summary>A bronze bell on its frame.</summary>
+        ChurchBell,
+        /// <summary>A wooden coffin: closed, or open with somebody in it.</summary>
+        Coffin,
+        /// <summary>A coffin or a stone coffin leaning against the wall.</summary>
+        UprightCoffin,
+        /// <summary>A gravestone.</summary>
+        Headstone,
+        /// <summary>A heap of skulls.</summary>
+        SkullPile,
+        /// <summary>A small light for the dead.</summary>
+        GraveLantern,
+        /// <summary>A grave with fresh earth.</summary>
+        GraveMound,
+        /// <summary>Somebody who was never let off the wall.</summary>
+        ChainedSkeleton,
+        /// <summary>A wreath of flowers.</summary>
+        Wreath,
+        /// <summary>A crossbow on wheels.</summary>
+        Ballista,
+        /// <summary>A shield with weapons behind it, on the wall.</summary>
+        WallShield,
+        /// <summary>Crossed weapons on the wall.</summary>
+        WallWeapons,
+        /// <summary>A rack with spears and halberds.</summary>
+        SpearRack,
+        /// <summary>A straw man to practise on.</summary>
+        TrainingDummy,
+        /// <summary>A straw target with arrows in it.</summary>
+        ArcheryTarget,
+        /// <summary>Beams with spikes, tables and sacks: a hasty defence.</summary>
+        Barricade,
+        /// <summary>A big drum on a stand.</summary>
+        WarDrum,
+        /// <summary>An anvil on a block of wood.</summary>
+        Anvil,
+        /// <summary>A barrel with swords and spears in it.</summary>
+        WeaponBarrel,
+        /// <summary>A turning grindstone.</summary>
+        Grindstone,
+        /// <summary>A flag on a pole that stands on the floor.</summary>
+        Standard,
+        /// <summary>A heap of balls for a catapult.</summary>
+        StoneShot,
+        /// <summary>A pillory.</summary>
+        Stocks,
+        /// <summary>Chains on the wall.</summary>
+        WallShackles,
+        /// <summary>An iron coffin with spikes.</summary>
+        IronMaiden,
+        /// <summary>A rack with rollers and ropes.</summary>
+        TortureRack,
+        /// <summary>Straw and a blanket on the floor.</summary>
+        StrawBed,
+        /// <summary>An iron ball and its chain.</summary>
+        BallAndChain,
+        /// <summary>A cage hanging from the ceiling, somebody still in it.</summary>
+        HangingCage,
+        /// <summary>A board with keys on hooks.</summary>
+        KeyBoard,
+        /// <summary>Sheets nailed to the wall: wanted, forbidden, for sale.</summary>
+        Posters,
+        /// <summary>A block with an axe in it.</summary>
+        ChoppingBlock,
+        /// <summary>A cluster of large glowing crystals.</summary>
+        CrystalCluster,
+        /// <summary>Roots that grew through the ceiling.</summary>
+        HangingRoots,
+        /// <summary>Glowing threads that hang from the ceiling.</summary>
+        GlowWorms,
+        /// <summary>A mine cart with ore, crystals or nothing in it.</summary>
+        Minecart,
+        /// <summary>A piece of rail on sleepers.</summary>
+        RailTrack,
+        /// <summary>A timber frame that holds up the rock.</summary>
+        MineSupport,
+        /// <summary>A heap of ore with a pickaxe.</summary>
+        OrePile,
+        /// <summary>A fire with a ring of stones.</summary>
+        Campfire,
+        /// <summary>A sleeping place on the ground.</summary>
+        Bedroll,
+        /// <summary>A small tent.</summary>
+        Tent,
+        /// <summary>Hunters and beasts painted on the rock.</summary>
+        CaveDrawing,
+        /// <summary>A puddle; walked through.</summary>
+        Puddle,
+        /// <summary>A tall mirror in a frame.</summary>
+        StandingMirror,
+        /// <summary>A sundial that has not seen the sun for long.</summary>
+        Sundial,
+        /// <summary>A lantern somebody left on the floor.</summary>
+        Lantern,
+        /// <summary>An adventurer's backpack and what fell out of it.</summary>
+        LostPack,
+        /// <summary>Somebody who came here before.</summary>
+        LostAdventurer,
+        /// <summary>What is left of a column.</summary>
+        BrokenColumn,
+        /// <summary>A column that fell over.</summary>
+        FallenColumn,
+        /// <summary>Shells, sand and starfish.</summary>
+        SeaShells,
+        /// <summary>Coral.</summary>
+        CoralReef,
+        /// <summary>Weed that stands as if the water were still there.</summary>
+        Seaweed,
+        /// <summary>A giant clam with a pearl.</summary>
+        GiantClam,
+        /// <summary>Tall jars, some broken.</summary>
+        Amphorae,
+        /// <summary>A ship's anchor.</summary>
+        Anchor,
+        /// <summary>A face on the wall that spits water into a basin.</summary>
+        WallFountain,
+        /// <summary>A small boat with oars.</summary>
+        Rowboat,
+        /// <summary>A net with floats on the wall.</summary>
+        FishingNet,
+        /// <summary>The bellows of a forge.</summary>
+        Bellows,
+        /// <summary>A trough of water to cool hot iron.</summary>
+        QuenchTrough,
+        /// <summary>Bars of metal in a stack.</summary>
+        IngotStack,
+        /// <summary>Coal, some of it glowing.</summary>
+        CoalHeap,
+        /// <summary>A crucible with molten metal.</summary>
+        Crucible,
+        /// <summary>Chains and hooks from the ceiling.</summary>
+        HangingHooks,
+        /// <summary>Hammers, tongs and saws on the wall.</summary>
+        ToolRack,
+        /// <summary>Black glass from a volcano.</summary>
+        Obsidian,
+        /// <summary>Gearwheels, whole and broken.</summary>
+        Gears,
+        /// <summary>A furnace with a chimney.</summary>
+        Furnace,
+        /// <summary>Icicles hanging from the ceiling.</summary>
+        Icicles,
+        /// <summary>Somebody in a block of ice.</summary>
+        FrozenFigure,
+        /// <summary>A drift of snow.</summary>
+        SnowHeap,
+        /// <summary>A sled with a load.</summary>
+        Sled,
+        /// <summary>Fish and hides hung up to dry.</summary>
+        DryingRack,
+        /// <summary>Blocks cut from the ice.</summary>
+        IceBlocks,
+        /// <summary>Ferns.</summary>
+        Ferns,
+        /// <summary>Flowers growing through the floor.</summary>
+        WildFlowers,
+        /// <summary>Vines hanging from the ceiling.</summary>
+        VineCurtain,
+        /// <summary>A mossy trunk with mushrooms.</summary>
+        FallenLog,
+        /// <summary>A tree stump.</summary>
+        TreeStump,
+        /// <summary>Tufts of grass.</summary>
+        TallGrass,
+        /// <summary>A small tree that found some light.</summary>
+        YoungTree,
+        /// <summary>A bush.</summary>
+        Bush,
+        /// <summary>A telescope on a stand.</summary>
+        Telescope,
+        /// <summary>The planets on brass arms.</summary>
+        Orrery,
+        /// <summary>A globe, or the rings of heaven.</summary>
+        Globe,
+        /// <summary>A perch with an owl.</summary>
+        OwlPerch,
+        /// <summary>A travelling trunk.</summary>
+        Trunk,
+        /// <summary>A chart of the stars on the wall.</summary>
+        StarChart,
+        /// <summary>A rack with real scrolls.</summary>
+        ScrollRack,
+        /// <summary>A shelf with bottles that glow.</summary>
+        PotionShelf,
+        /// <summary>A writing desk with an open book.</summary>
+        Desk,
+        /// <summary>A crystal ball on a small table.</summary>
+        CrystalBall,
+        /// <summary>A signpost.</summary>
+        Signpost,
+        /// <summary>Washing on a line.</summary>
+        LaundryLine,
+        /// <summary>A board with notices.</summary>
+        NoticeBoard,
+        /// <summary>A handcart.</summary>
+        Handcart,
+        /// <summary>An iron water pump.</summary>
+        WaterPump,
+        /// <summary>A trough for animals.</summary>
+        Trough,
+        /// <summary>Open crates with fruit, fish and vegetables.</summary>
+        FruitCrates,
+        /// <summary>A grate over a drain.</summary>
+        DrainGrate,
+        /// <summary>Rolls of cloth.</summary>
+        ClothBales,
+        /// <summary>A stool.</summary>
+        Stool,
+        /// <summary>A pod that swells with glowing spores.</summary>
+        SporePod,
+        /// <summary>Fungus growing on the wall.</summary>
+        ShelfFungus,
+        /// <summary>Something alive that hangs from the ceiling.</summary>
+        Tendrils,
+        /// <summary>Somebody wrapped up for later.</summary>
+        Cocoon,
+        /// <summary>A pool of glowing slime.</summary>
+        SlimePool,
+        /// <summary>Soft things that breathe.</summary>
+        Polyps,
+        /// <summary>A wall of cells with something in them.</summary>
+        Honeycomb,
+        /// <summary>Posts with ropes along a drop.</summary>
+        RopePost,
+        /// <summary>Chimes that ring in the wind.</summary>
+        WindChimes,
+        /// <summary>Small flags on a line.</summary>
+        PrayerFlags,
+        /// <summary>Stones piled up by travellers.</summary>
+        Cairn,
+        /// <summary>A tall stone nobody remembers putting there.</summary>
+        Menhir,
+        /// <summary>A tree bent by the wind.</summary>
+        WindTree,
+        /// <summary>Armour a dragon breathed on.</summary>
+        MeltedArmor,
+        /// <summary>Burnt ground.</summary>
+        ScorchMarks,
+        /// <summary>The marks of claws on the wall.</summary>
+        ClawMarks,
+        /// <summary>Large eggs in a nest of ash.</summary>
+        DragonEggs,
+        /// <summary>The skull of an older dragon.</summary>
+        DragonSkull,
+        /// <summary>Ash and embers.</summary>
+        AshHeap,
+        /// <summary>Gold with chests, crowns and swords in it.</summary>
+        TreasureHeap,
+        /// <summary>Rocks that forgot to fall.</summary>
+        FloatingRocks,
+        /// <summary>A crystal that floats and turns light into stars.</summary>
+        StarCrystal,
+        /// <summary>A tear in the world.</summary>
+        Rift,
+        /// <summary>A large hourglass.</summary>
+        Hourglass,
+        /// <summary>A pillar with the moon on it.</summary>
+        MoonPillar,
+        /// <summary>A cube that floats above its stone.</summary>
+        FloatingCube,
+        /// <summary>Stars and lines on the floor; walked over.</summary>
+        Constellation,
+        /// <summary>A broom leaning on the wall.</summary>
+        Broom,
+        /// <summary>A bucket.</summary>
+        Bucket,
+        /// <summary>A coil of rope.</summary>
+        RopeCoil,
+        /// <summary>A ladder leaning on the wall.</summary>
+        Ladder,
+        /// <summary>What is left of a crate.</summary>
+        BrokenCrate,
+        /// <summary>What is left of a barrel.</summary>
+        BrokenBarrel,
+        /// <summary>A broken pot.</summary>
+        PotShards,
+        /// <summary>Papers on the floor.</summary>
+        LoosePapers,
+        /// <summary>A small shelf on the wall with pots and bottles.</summary>
+        WallShelf,
+        /// <summary>A candle on the wall.</summary>
+        WallSconce,
+        /// <summary>Antlers, or a head, on a board.</summary>
+        HuntingTrophy,
+        /// <summary>Split logs in a stack.</summary>
+        Firewood,
+        /// <summary>Bales of hay.</summary>
+        HayBale,
+        /// <summary>Baskets.</summary>
+        Baskets,
+        /// <summary>A wardrobe.</summary>
+        Wardrobe,
+        /// <summary>A cupboard with plates and mugs.</summary>
+        Cupboard,
+        /// <summary>A folding screen.</summary>
+        FoldingScreen,
+        /// <summary>A spinning wheel.</summary>
+        SpinningWheel,
+        /// <summary>A tub with washing in it.</summary>
+        Washtub,
+        /// <summary>Weapons left on the floor.</summary>
+        DroppedWeapons,
+        /// <summary>A stain on the floor; walked over.</summary>
+        BloodStain,
+        /// <summary>Cushions to sit on.</summary>
+        Cushions,
+        /// <summary>A small table with a board game.</summary>
+        GameTable,
+        /// <summary>A harp, a drum, a lute.</summary>
+        Instruments,
+        /// <summary>A plate, a mug and a spoon: on a table.</summary>
+        PlaceSetting,
+        /// <summary>Ink, a quill and papers: on a table.</summary>
+        WritingThings,
+        /// <summary>A candlestick: on a table.</summary>
+        Candlestick,
+        /// <summary>Bottles and mugs: on a table.</summary>
+        BottlesAndMugs,
+        /// <summary>A bowl of fruit: on a table.</summary>
+        FruitBowl,
+        /// <summary>A skull with a candle on it: on a table.</summary>
+        SkullAndCandle,
+        /// <summary>Flasks and tubes: on a table.</summary>
+        AlchemyGlass,
+        /// <summary>Tools: on a table.</summary>
+        SmallTools,
+        /// <summary>Maps and rolled sheets: on a table.</summary>
+        MapsAndRolls,
+        /// <summary>Dice, cards and coins: on a table.</summary>
+        DiceAndCards,
+        /// <summary>Real books in a pile, one of them open: on a table.</summary>
+        TableBooks,
+        /// <summary>Bread, cheese and a knife: on a table.</summary>
+        BreadAndCheese,
+        /// <summary>A vase of flowers: on a table.</summary>
+        FlowerVase,
+        /// <summary>A box with jewels: on a table.</summary>
+        JewelBox,
+        /// <summary>Small bottles of potion: on a table.</summary>
+        PotionBottles,
+        /// <summary>A small figure: on a table.</summary>
+        Statuette,
+        /// <summary>A painting to step into: the teleporter of a gallery.</summary>
+        MagicPainting,
+        /// <summary>A small table with a free top.</summary>
+        SideTable,
+        /// <summary>A low cupboard or a chest of drawers with a free top.</summary>
+        Sideboard,
+        /// <summary>A plinth, a short column or a stand: a figure or a vase goes on it.</summary>
+        StonePlinth,
+        /// <summary>A slab on two blocks: a table where there is no wood.</summary>
+        StoneTable,
+        /// <summary>The counter of a shop or an inn, with a free top.</summary>
+        Counter,
+        /// <summary>Moss on the floor; walked over.</summary>
+        MossPatch,
+        /// <summary>Straw on the floor; walked over.</summary>
+        StrewnStraw,
+        /// <summary>Dry leaves on the floor; walked over.</summary>
+        FallenLeaves,
+        /// <summary>Moss and damp on a wall.</summary>
+        WallMoss,
+        /// <summary>A place where the plaster came off the wall.</summary>
+        BareBricks,
+        /// <summary>A picture of coloured stones in the floor of a hall; walked over.</summary>
+        FloorMosaic,
+        /// <summary>What is left of an arch.</summary>
+        BrokenArch,
+        /// <summary>A stone that fell from the sky, still glowing.</summary>
+        Meteorite,
+        /// <summary>Steps that float and lead nowhere.</summary>
+        FloatingSteps,
+        /// <summary>A stalagmite and a stalactite that met, from floor to ceiling.</summary>
+        DripstoneColumn,
+        /// <summary>Basins of water one above the other, built by what drips from a cave's ceiling.</summary>
+        RimstonePools,
+        /// <summary>A round stone that broke open, full of crystals.</summary>
+        Geode,
+        /// <summary>A shell, a fish or a fern that turned to stone, in the wall of a cave.</summary>
+        Fossil,
+        /// <summary>Bats that hang from the ceiling, asleep.</summary>
+        SleepingBats,
+        /// <summary>A seam of ore in the wall of a cave.</summary>
+        OreVein,
+        /// <summary>Boards on poles with a ladder, for miners who work high up.</summary>
+        Scaffold,
+
+        // ---- what only grows in caves (each plant can be gathered by itself)
+        /// <summary>Pale mushrooms that glow.</summary>
+        Glowcaps,
+        /// <summary>Black mushrooms.</summary>
+        Nightcaps,
+        /// <summary>Mushrooms that glow like coals.</summary>
+        Embercaps,
+        /// <summary>Mushrooms as big as shields.</summary>
+        Giantcaps,
+        /// <summary>Pale bells that drip, near water.</summary>
+        Dripbells,
+        /// <summary>Flowers with petals like chips of slate.</summary>
+        Stoneblooms,
+        /// <summary>Pale fungi under a veil of threads.</summary>
+        WidowsLace,
+        /// <summary>Dark red roots that smoulder, in the hot deep.</summary>
+        Wyrmroots,
+        /// <summary>A black flower round a violet spark, in the deepest halls.</summary>
+        VoidLilies,
+        /// <summary>A low shrub with berries that glow blue.</summary>
+        Gloomberries,
+        /// <summary>Truffles, half in the ground.</summary>
+        Truffles,
+        /// <summary>Grey-green moss.</summary>
+        TrollMoss,
+        /// <summary>Dark red moss.</summary>
+        BloodMoss,
+        /// <summary>Moss on a wall, full of small lights.</summary>
+        GlimmerMoss,
+        /// <summary>Violet orchids that grow out of a wall.</summary>
+        EchoOrchids,
+        /// <summary>Pale lichen on the walls of cold caves.</summary>
+        GlacierLichen,
+        /// <summary>A yellow crust of brimstone on a wall.</summary>
+        SulphurCrust,
+        /// <summary>White needles of saltpetre on a wall.</summary>
+        SaltpetreCrust,
     }
 
     /// <summary>A floor-wide twist rolled per floor: changes the light, the props and the hazards of the whole floor.</summary>
@@ -503,6 +1005,26 @@ namespace ProceduralDungeon
         Darkness,
         /// <summary>Ice crystals and frost, a cold blue light.</summary>
         Frozen,
+    }
+
+    /// <summary>Floors a prop may appear on, by how they are laid out (Any = every floor); see <see cref="FloorStyle"/>.</summary>
+    [Flags]
+    public enum FloorStyleMask
+    {
+        Any = 0,
+        Rooms = 1 << FloorStyle.Rooms,
+        Bsp = 1 << FloorStyle.Bsp,
+        Caverns = 1 << FloorStyle.Caverns,
+        Hybrid = 1 << FloorStyle.Hybrid,
+        GridMaze = 1 << FloorStyle.GridMaze,
+        Citadel = 1 << FloorStyle.Citadel,
+        Catacombs = 1 << FloorStyle.Catacombs,
+        Tower = 1 << FloorStyle.Tower,
+        Undercity = 1 << FloorStyle.Undercity,
+        Hive = 1 << FloorStyle.Hive,
+        Islands = 1 << FloorStyle.Islands,
+        Den = 1 << FloorStyle.Den,
+        Astral = 1 << FloorStyle.Astral,
     }
 
     /// <summary>Floors a prop may appear on, by their modifier (Any = every floor).</summary>
@@ -564,6 +1086,9 @@ namespace ProceduralDungeon
 
         /// <summary>Yaw in degrees for an object facing this direction (0 = +z / north).</summary>
         public static float Yaw(this Dir4 d) => (int)d * 90f;
+
+        /// <summary>The direction nearest to a yaw in degrees.</summary>
+        public static Dir4 FromYaw(float yaw) => (Dir4)(Mathf.RoundToInt(yaw / 90f) & 3);
 
         public static bool IsVertical(this Dir4 d) => d == Dir4.North || d == Dir4.South;
 

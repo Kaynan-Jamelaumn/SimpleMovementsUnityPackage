@@ -140,6 +140,36 @@ public static class AlchemyItems
         return item;
     }
 
+    /// <summary>
+    /// An ingredient by the name or id of its built-in preset: the project's own item of that name from the Item Database, else one made
+    /// at runtime. Null when there is no such ingredient.
+    /// </summary>
+    public static ItemSO Ingredient(string presetNameOrId)
+    {
+        AlchemyDefaults.IngredientPreset p = AlchemyDefaults.Ingredient(presetNameOrId);
+        string name = p != null ? p.name : presetNameOrId;
+        if (ItemDatabase.Instance != null)
+            foreach (ItemDatabase.Entry e in ItemDatabase.Instance.items)
+                if (e.item is AlchemyIngredientSO own && string.Equals(own.AlchemyName, name, StringComparison.OrdinalIgnoreCase))
+                    return own;
+        return p != null ? RuntimeIngredient(p.name) : null;
+    }
+
+    /// <summary>
+    /// A bottle of an outcome by its id and tier (0 = its weakest): the tier's own item, else one made at runtime. Null when it bottles nothing.
+    /// </summary>
+    public static ItemSO Potion(string outcomeId, int tier)
+    {
+        AlchemyRules rules = AlchemyDatabase.Instance.Rules;
+        AlchemyOutcome outcome = rules.Outcome(outcomeId);
+        if (outcome == null || !outcome.producesItems)
+            return null;
+        tier = Mathf.Clamp(tier, 0, Math.Max(0, outcome.tiers.Count - 1));
+        if (tier < outcome.tiers.Count && outcome.tiers[tier] != null && outcome.tiers[tier].item != null)
+            return outcome.tiers[tier].item;
+        return Resolve(PotionId(outcome.id, tier, Typical(rules, outcome, new Color(0.6f, 0.6f, 0.65f))));
+    }
+
     /// <summary>Every built-in ingredient as a runtime item (free supplies for testing).</summary>
     public static List<AlchemyIngredientSO> AllRuntimeIngredients()
     {

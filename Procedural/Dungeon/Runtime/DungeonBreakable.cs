@@ -123,6 +123,8 @@ namespace ProceduralDungeon
         {
             Renderer source = GetComponentInChildren<Renderer>();
             Bounds b = source != null ? source.bounds : new Bounds(transform.position + Vector3.up * 0.4f, Vector3.one * 0.6f);
+            // The built-in models share one texture that holds every colour: their pieces take a few of the model's own.
+            Color[] paint = PropPaint.ColorsOf(source, 6);
             for (int i = 0; i < 6; i++)
             {
                 GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -130,7 +132,16 @@ namespace ProceduralDungeon
                 piece.transform.position = b.center + new Vector3(Random.Range(-0.2f, 0.2f), Random.Range(-0.2f, 0.2f), Random.Range(-0.2f, 0.2f));
                 piece.transform.rotation = Random.rotation;
                 piece.transform.localScale = new Vector3(Random.Range(0.1f, 0.3f), Random.Range(0.05f, 0.12f), Random.Range(0.1f, 0.35f));
-                if (source != null)
+                if (paint != null)
+                {
+                    var model = new PropMesh();
+                    model.Paint(paint[i]).Box(Vector3.zero, Vector3.one);
+                    Mesh mesh = model.ToMesh("Piece");
+                    piece.GetComponent<MeshFilter>().sharedMesh = mesh;
+                    piece.GetComponent<Renderer>().sharedMaterials = PropPaint.For(model);
+                    Destroy(mesh, debrisTime + 0.1f);
+                }
+                else if (source != null)
                     piece.GetComponent<Renderer>().sharedMaterial = source.sharedMaterial;
                 var rb = piece.AddComponent<Rigidbody>();
                 rb.mass = 0.3f;

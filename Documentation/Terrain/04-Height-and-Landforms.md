@@ -336,7 +336,8 @@ Applied by `TerrainHeightSampler.ShapeLand → OceanGenerator.ShapeHeight` after
 
 - **Land side:** `lerp(coastal, inland, smoothstep(side / coastBlendWidth))` — beach rising `Beach Height` over
   `Beach Width`, or a **cliff profile** (1–3 tiers, ledges, notches) where the coast character says cliff; inland,
-  `Inland Rise` lifts land gradually over `Inland Rise Distance` (rivers then drain toward the sea).
+  `Inland Rise` lifts land gradually over `Inland Rise Distance` (rivers then drain toward the sea). Up to about 500 units from the coast,
+  hollows that would lie below sea level get shallower and stay above it ([09, §3.2](09-Water.md)).
 - **Ocean side:** continental shelf dropping to `Ocean Depth` over `Continental Shelf Width` (narrower off cliffs),
   gentle undulation from the land relief, or an **ocean biome's seafloor landform**; islands and sea stacks on top.
 
@@ -344,7 +345,7 @@ Applied by `TerrainHeightSampler.ShapeLand → OceanGenerator.ShapeHeight` after
 
 | Feature | Produced by |
 |---|---|
-| Basins / depressions | Plains basins, Wetland hollows, lake bowls (`BowlCarve`), terminal lakes, calderas |
+| Basins / depressions | Plains basins, Wetland hollows, lake bowls (`LakeFeature.ApplyTo`), terminal lakes, calderas |
 | Valleys | between Hills/mountain ridges; massif valley floors; **river valleys** (width from cut depth); glacial troughs |
 | Canyons / ravines / gorges | Plateau canyons, Highland ravines, massif ravines, rivers cutting through a rise (gorge where cut is deep), SeaRavines |
 | Cliffs | Plateau risers, Highland ledges, massif cliff bands, sea cliffs, waterfall ledges, thermal erosion stops *below* the talus angle |

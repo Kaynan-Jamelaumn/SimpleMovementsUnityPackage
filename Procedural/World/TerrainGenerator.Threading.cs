@@ -26,6 +26,8 @@ public partial class TerrainGenerator : MonoBehaviour
     private PlacementInstantiator objectInstantiator;
     private FarObjectSwitcher farObjectSwitcher;
     private PlacementPlan placementPlan;
+    private WaterLooks waterLooks;
+    private bool waterLooksDue;
     private Stopwatch frameWatch;
 
     // Biome -> splat map index, worked out on the main thread (only it may read asset names) for the workers.
@@ -124,12 +126,29 @@ public partial class TerrainGenerator : MonoBehaviour
     }
 
     /// <summary>
-    /// Forgets the compiled object rules, measured prefabs and cached biome indices, so changed settings apply to
+    /// How the water of this world looks (read from the materials on the main thread on first use). Null without water, and on a
+    /// headless server, where nobody sees it.
+    /// </summary>
+    public WaterLooks GetWaterLooks()
+    {
+        if (!EnableWater || GameNet.NetAuthority.IsHeadless)
+            return null;
+        if (waterLooks == null || waterLooksDue || !waterLooks.Fit(this))
+        {
+            waterLooks = new WaterLooks(this, waterLooks);
+            waterLooksDue = false;
+        }
+        return waterLooks;
+    }
+
+    /// <summary>
+    /// Forgets the compiled object rules, measured prefabs, water looks and cached biome indices, so changed settings apply to
     /// chunks generated from now on (chunks already generated keep their objects).
     /// </summary>
     public void RefreshGenerationCaches()
     {
         placementPlan = null;
+        waterLooksDue = true;
         PrefabShapeCache.Clear();
         ObjectPlacementEngine.ClearCaches();
         // Rebuilt right away rather than left empty, so worker threads still generating see a complete map.
@@ -204,11 +223,12 @@ public partial class TerrainGenerator : MonoBehaviour
     {
         PrepareForGeneration();
         bool placementFields = NeedsObjectPlacement;
+        WaterLooks looks = GetWaterLooks();
         long queued = GenerationStats.Start();
         WorkerPool.Enqueue(() =>
         {
             GenerationStats.Record(GenerationStats.QueueWait, queued);
-            Deliver(callback, GenerateTerrain(globalOffset, placementFields), token);
+            Deliver(callback, GenerateTerrain(globalOffset, placementFields, looks), token);
         }, priority, token);
     }
 
@@ -233,9 +253,10 @@ public partial class TerrainGenerator : MonoBehaviour
     public void RequestTerrainData(MapData mapData, Action<DataStructure.TerrainData> callback, Vector2 globalOffset, Func<float> priority, WorkToken token)
     {
         PrepareForGeneration();
+        WaterLooks looks = GetWaterLooks();
         WorkerPool.Enqueue(() =>
         {
-            DataStructure.TerrainData terrainData = BuildTerrainData(mapData, globalOffset);
+            DataStructure.TerrainData terrainData = BuildTerrainData(mapData, globalOffset, looks);
             Deliver<DataStructure.TerrainData>(data =>
             {
                 if (data.splatPixels != null)
@@ -259,22 +280,23 @@ public partial class TerrainGenerator : MonoBehaviour
     {
         PrepareForGeneration();
         bool placementFields = NeedsObjectPlacement;
+        WaterLooks looks = GetWaterLooks();
         long queued = GenerationStats.Start();
         WorkerPool.Enqueue(() =>
         {
             GenerationStats.Record(GenerationStats.QueueWait, queued);
             long start = GenerationStats.Start();
-            MapData mapData = GenerateTerrain(globalOffset, placementFields);
+            MapData mapData = GenerateTerrain(globalOffset, placementFields, looks);
             if (token != null && token.IsCancelled)
                 return;
-            DataStructure.TerrainData data = BuildTerrainData(mapData, globalOffset, packageShaderMesh);
+            DataStructure.TerrainData data = BuildTerrainData(mapData, globalOffset, looks, packageShaderMesh);
             GenerationStats.Record(GenerationStats.ChunkWorker, start);
             Deliver(callback, data, token);
         }, priority, token);
     }
 
     /// <summary>The mesh, biome map, splat pixels and water mesh of a chunk from its map data (worker thread).</summary>
-    private DataStructure.TerrainData BuildTerrainData(MapData mapData, Vector2 globalOffset, bool packageShaderMesh = false)
+    private DataStructure.TerrainData BuildTerrainData(MapData mapData, Vector2 globalOffset, WaterLooks looks, bool packageShaderMesh = false)
     {
         long stage = GenerationStats.Start();
         MeshData meshData = MeshGenerator.GenerateTerrainMesh(
@@ -310,7 +332,9 @@ public partial class TerrainGenerator : MonoBehaviour
         if (EnableWater && mapData.waterData != null)
         {
             stage = GenerationStats.Start();
-            terrainData.waterMeshData = MeshGenerator.GenerateWaterMesh(this, mapData.heightMap, mapData.waterData, levelOfDetail, globalOffset);
+            terrainData.waterMeshData = MeshGenerator.GenerateWaterMesh(this, mapData.heightMap, mapData.waterData, levelOfDetail, globalOffset, looks);
+            if (mapData.waterData.Around != null)
+                mapData.waterData.Around = null; // done with it, while the map stays as long as the chunk
             // The wetness texture's bytes, so the main thread only uploads them (a material is only made with splat maps).
             if (terrainData.splatPixels != null)
                 terrainData.wetnessTexels = mapData.waterData.WetnessTexels();
@@ -351,12 +375,14 @@ public partial class TerrainGenerator : MonoBehaviour
     /// <summary>
     /// Decides where a chunk's objects go on a worker thread (see <see cref="ObjectPlacementEngine"/>);
     /// <paramref name="callback"/> gets the result on the main thread - nothing is created yet (see
-    /// <see cref="ObjectInstantiator"/>). An empty result when objects are off or no biome has any.
+    /// <see cref="ObjectInstantiator"/>). The same job works out how thick the ground covers grow
+    /// (<see cref="PlacementResult.Cover"/>) and gets the painted trees ready for drawing (<see cref="PlacementResult.Trees"/>).
+    /// An empty result when objects and grass are off or no biome has any.
     /// </summary>
     public void RequestObjectPlacement(Action<PlacementResult> callback, DataStructure.TerrainData terrainData, Func<float> priority = null, WorkToken token = null)
     {
-        PlacementPlan plan = ShouldSpawnObjects ? GetPlacementPlan() : null;
-        if (plan == null || plan.IsEmpty || terrainData.heightMap == null)
+        PlacementPlan plan = NeedsObjectPlacement ? GetPlacementPlan() : null;
+        if (plan == null || (plan.IsEmpty && !plan.HasCover) || terrainData.heightMap == null)
         {
             Deliver(callback, new PlacementResult(), token);
             return;
@@ -372,11 +398,15 @@ public partial class TerrainGenerator : MonoBehaviour
             Water = terrainData.waterData,
             Fields = terrainData.placementFields,
             LodFactor = levelOfDetail > 0 ? levelOfDetail * 2 : 1,
+            SkipCover = !GrowsGroundCover,
         };
+        bool drawn = !GameNet.NetAuthority.IsHeadless;
         WorkerPool.Enqueue(() =>
         {
             long start = GenerationStats.Start();
             PlacementResult result = ObjectPlacementEngine.Place(plan, input, token);
+            if (result != null && drawn)
+                result.Trees = ChunkTrees.From(result);
             GenerationStats.Record(GenerationStats.ObjectPlacement, start);
             if (result != null)
                 Deliver(callback, result, token);
@@ -416,10 +446,16 @@ public partial class TerrainGenerator : MonoBehaviour
     /// </summary>
     void Update()
     {
+        WorkOnce(MainThreadBudgetMs, ObjectSpawnBudgetMs, MaxObjectsPerFrame);
+    }
+
+    /// <summary>One frame's work with these budgets (milliseconds). True when there was any.</summary>
+    internal bool WorkOnce(float budget, float objectBudget, int mostObjects)
+    {
         if (frameWatch == null)
             frameWatch = new Stopwatch();
         frameWatch.Restart();
-        float budget = MainThreadBudgetMs;
+        bool any = false;
         while (true)
         {
             Action action;
@@ -433,6 +469,7 @@ public partial class TerrainGenerator : MonoBehaviour
                     break;
             }
 
+            any = true;
             try
             {
                 action();
@@ -446,8 +483,10 @@ public partial class TerrainGenerator : MonoBehaviour
                 break;
         }
 
-        farObjectSwitcher?.Update(ObjectSpawnBudgetMs);
-        objectInstantiator?.Update(ObjectSpawnBudgetMs, MaxObjectsPerFrame);
+        farObjectSwitcher?.Update(objectBudget);
+        if (objectInstantiator != null)
+            any |= objectInstantiator.Update(objectBudget, mostObjects) > 0;
+        return any;
     }
 
     /// <summary>Stops the worker threads and frees what every chunk shared.</summary>
@@ -463,8 +502,50 @@ public partial class TerrainGenerator : MonoBehaviour
             mainThreadQueue?.Clear();
             mainThreadNext?.Clear();
         }
+        waterLooks?.Release();
+        waterLooks = null;
         objectInstantiator?.Clear();
         objectInstantiator?.ClearPool();
         TextureGenerator.ReleaseSharedTextures();
     }
+
+    #if UNITY_EDITOR
+    private Vector2 savedHeights;
+
+    /// <summary>
+    /// Gets ready to generate outside Play mode, as Awake does in the game. <paramref name="holder"/>: what the pool of its
+    /// objects goes under.
+    /// </summary>
+    internal void BeginInEditor(Transform holder)
+    {
+        VoronoiBiomeGenerator.ClearCache();
+        WaterGenerator.ClearCaches();
+        RefreshGenerationCaches();
+        savedHeights = new Vector2(minHeight, maxHeight);
+        objectInstantiator = new PlacementInstantiator { PoolParent = holder };
+    }
+
+    /// <summary>
+    /// The opposite of <see cref="BeginInEditor"/>. It waits (a few seconds at most) for what the worker threads have begun, so
+    /// that nothing made with these settings is remembered for the next ones.
+    /// </summary>
+    internal void EndInEditor()
+    {
+        TerrainWorkerPool pool;
+        lock (poolLock)
+            pool = workerPool;
+        OnDestroy();
+        pool?.Join(5000);
+        objectInstantiator = null;
+        farObjectSwitcher = null;
+        // (It notes the lowest and the highest point it made there, which are saved with the scene.)
+        minHeight = savedHeights.x;
+        maxHeight = savedHeights.y;
+        lock (mainThreadLock)
+        {
+            mainThreadQueue?.Clear();
+            mainThreadNext?.Clear();
+        }
+    }
+    #endif
 }

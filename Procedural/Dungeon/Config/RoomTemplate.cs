@@ -13,8 +13,8 @@ namespace ProceduralDungeon
     /// <item><b>Prefab</b>: your own room prefab covering <see cref="footprint"/> cells, with door <see cref="sockets"/>.
     /// Tick <see cref="legacyRoomBehaviour"/> for the old RoomBehaviour rooms (4 doors, one per side).</item>
     /// </list>
-    /// Templates are used by roles (fitted into the chosen area), by the Grid Maze style, and by designers who want
-    /// hand-made set pieces among procedural rooms.
+    /// Templates are used by roles (in the chosen room, which grows into the rock around it when it is too small), by the
+    /// Grid Maze style, and by designers who want hand-made set pieces among procedural rooms.
     /// </summary>
     [CreateAssetMenu(menuName = "SimpleMovements/Dungeon/Room Template", fileName = "RoomTemplate")]
     public class RoomTemplate : ScriptableObject

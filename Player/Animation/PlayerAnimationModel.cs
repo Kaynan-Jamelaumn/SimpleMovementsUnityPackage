@@ -28,13 +28,13 @@ public class PlayerAnimationModel : MonoBehaviour
         "IsWalking", "IsRunning", "IsCrouching", "IsDashing",
         "IsRolling", "IsJumping", "IsAttacking", "IsFalling",
         "MovementX", "MovementZ", "MovementSpeed", "AirTime",
-        "IsSwimming", "IsUnderwater", "SwimVertical", "SwimPitch", "SwimSpeed",
+        "IsSwimming", "IsUnderwater", "SwimVertical", "SwimPitch", "SwimSpeed", "IsClimbing", "ClimbSpeed",
         // Injuries (how the legs let the player move)
         "LocomotionMode", "IsLimping", "LimpAmount", "LimpSide", "IsHopping", "HopCycle", "IsCrawling", "IsLegless",
         "MissingLegs", "MissingArms", "IsSitting", "SeatValue",
 
         // Combat parameters
-        "AttackCombo", "AttackTrigger", "LightAttackTrigger",
+        "AttackCombo", "AttackSpeed", "AttackTrigger", "LightAttackTrigger",
         "HeavyAttackTrigger", "ChargedAttackTrigger", "SpecialAttackTrigger",
 
         // Action parameters
@@ -395,14 +395,15 @@ public class PlayerAnimationModel : MonoBehaviour
             {
                 switch (param.type)
                 {
+                    // The defaults the controller gives them: a speed multiplier of 0 would freeze its state.
                     case AnimatorControllerParameterType.Bool:
-                        anim.SetBool(param.name, false);
+                        anim.SetBool(param.name, param.defaultBool);
                         break;
                     case AnimatorControllerParameterType.Float:
-                        anim.SetFloat(param.name, 0f);
+                        anim.SetFloat(param.name, param.defaultFloat);
                         break;
                     case AnimatorControllerParameterType.Int:
-                        anim.SetInteger(param.name, 0);
+                        anim.SetInteger(param.name, param.defaultInt);
                         break;
                         // Note: Triggers reset automatically after being consumed
                 }

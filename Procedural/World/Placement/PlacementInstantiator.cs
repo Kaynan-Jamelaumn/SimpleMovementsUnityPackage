@@ -23,6 +23,8 @@ public interface IPooledTerrainObject
 /// thread, within a time budget per frame and nearest chunk first - so the hundreds of trees and rocks of a
 /// newly generated chunk appear over a few frames instead of in one hitch, and the chunks next to the
 /// player fill in before distant ones.
+/// <para>Painted trees (<see cref="PlacedObjectDrawing.PaintedTree"/>) are drawn by <see cref="GeneratedTrees"/>: the object
+/// made for one has only its colliders, and there is none for a kind of tree without colliders.</para>
 /// </summary>
 public sealed class PlacementInstantiator
 {
@@ -39,6 +41,8 @@ public sealed class PlacementInstantiator
         public WorkToken Token;
         /// <summary>Placement indices not to create (e.g. objects the game removed). May be null.</summary>
         public Func<int, bool> Skip;
+        /// <summary>The painted trees among the objects (may be null): what is made for one tells which tree it stands for.</summary>
+        public ChunkTrees Trees;
         /// <summary>Created objects by placement index (null where skipped).</summary>
         public GameObject[] Created;
         /// <summary>Called once every object of the batch exists.</summary>
@@ -52,12 +56,27 @@ public sealed class PlacementInstantiator
     private readonly List<Batch> batches = new List<Batch>();
     private readonly Stopwatch watch = new Stopwatch();
     private static readonly List<Renderer> Renderers = new List<Renderer>();
+    private static readonly List<Transform> Transforms = new List<Transform>();
     private static readonly List<IPooledTerrainObject> PoolListeners = new List<IPooledTerrainObject>();
 
     // Object pool: switched-off objects of unloaded chunks, per prefab, reused before creating new ones.
     private readonly Dictionary<GameObject, Stack<GameObject>> pool = new Dictionary<GameObject, Stack<GameObject>>();
     private Transform poolRoot;
     private int pooledCount;
+
+    /// <summary>What the colliders of a kind of painted tree are copied from, like a prefab.</summary>
+    private sealed class StandIn
+    {
+        /// <summary>Switched off; null: the kind has no colliders.</summary>
+        public GameObject Template;
+        public int Version;
+        public TreeColliderKind Colliders;
+        public bool Shakes;
+        /// <summary>Made for its mesh colliders.</summary>
+        public readonly List<Mesh> Meshes = new List<Mesh>();
+    }
+
+    private readonly Dictionary<TreeKind, StandIn> standIns = new Dictionary<TreeKind, StandIn>();
 
     /// <summary>Reuse objects of unloaded chunks (see <see cref="Release"/>).</summary>
     public bool PoolingEnabled = true;
@@ -91,10 +110,11 @@ public sealed class PlacementInstantiator
 
     /// <summary>
     /// Queues a chunk's placements for creation. <paramref name="completed"/> runs (on the main thread) once all
-    /// of them exist - right away, from inside this call, when there is nothing to create.
+    /// of them exist - right away, from inside this call, when there is nothing to create. The objects are written to
+    /// <paramref name="into"/> as they are made (null: a new array, see <see cref="Batch.Created"/>).
     /// </summary>
     public Batch Enqueue(Transform parent, PlacementPlan plan, PlacementResult result, Func<float> distance,
-        WorkToken token, Func<int, bool> skip, Action<Batch> completed)
+        WorkToken token, Func<int, bool> skip, Action<Batch> completed, GameObject[] into = null)
     {
         var batch = new Batch
         {
@@ -105,8 +125,9 @@ public sealed class PlacementInstantiator
             Token = token,
             Skip = skip,
             Completed = completed,
+            Trees = result != null ? result.Trees : null,
         };
-        batch.Created = new GameObject[batch.Objects.Count];
+        batch.Created = into ?? new GameObject[batch.Objects.Count];
         if (batch.IsDone)
         {
             completed?.Invoke(batch);
@@ -123,8 +144,69 @@ public sealed class PlacementInstantiator
     }
 
     /// <summary>
+    /// What a type's objects are copies of: its prefab, or for painted trees an object with the colliders of their kind.
+    /// Null when there is nothing to make.
+    /// </summary>
+    public GameObject SourceOf(PlacementType type)
+    {
+        TreeKind kind = type.Tree;
+        if (kind == null)
+            return type.Prefab;
+        bool known = standIns.TryGetValue(kind, out StandIn standIn);
+        // A kind only changes while the game runs in the editor.
+        if (known && standIn.Version == kind.Version && standIn.Colliders == kind.colliders && standIn.Shakes == kind.shakes)
+            return standIn.Template;
+        if (known)
+            Forget(standIn);
+        standIns[kind] = standIn = new StandIn { Version = kind.Version, Colliders = kind.colliders, Shakes = kind.shakes };
+        standIn.Template = TreeColliders.Template(kind, standIn.Meshes);
+        if (standIn.Template != null)
+        {
+            standIn.Template.AddComponent<TreeStandIn>();
+            standIn.Template.transform.SetParent(PoolRoot(), false);
+            HideLike(PoolRoot(), standIn.Template);
+        }
+        return standIn.Template;
+    }
+
+    private void Forget(StandIn standIn)
+    {
+        if (standIn.Template != null)
+        {
+            if (pool.TryGetValue(standIn.Template, out Stack<GameObject> stack))
+            {
+                pooledCount -= stack.Count;
+                foreach (GameObject instance in stack)
+                    if (instance != null)
+                        Discard(instance);
+                pool.Remove(standIn.Template);
+            }
+            Discard(standIn.Template);
+        }
+        foreach (Mesh mesh in standIn.Meshes)
+            Discard(mesh);
+    }
+
+    /// <summary>Takes back an object of a type (null: of none that is known any more), as <see cref="Release(GameObject, GameObject)"/> does.</summary>
+    public void Release(PlacementType type, GameObject instance)
+    {
+        GameObject source = null;
+        if (type != null && instance != null)
+        {
+            if (type.Tree == null)
+                source = type.Prefab;
+            else if (instance.TryGetComponent(out TreeStandIn standIn))
+            {
+                source = standIn.Template;
+                standIn.Set(null, -1);
+            }
+        }
+        Release(source, instance);
+    }
+
+    /// <summary>
     /// Takes back a placed object whose chunk is going away: kept (switched off) for reuse when pooling is on and
-    /// the pool has room, destroyed otherwise.
+    /// the pool has room, destroyed otherwise. <paramref name="prefab"/>: what it is a copy of (see <see cref="SourceOf"/>).
     /// </summary>
     public void Release(GameObject prefab, GameObject instance)
     {
@@ -133,7 +215,7 @@ public sealed class PlacementInstantiator
         Transform root = PoolingEnabled && !PoolingSuspended && prefab != null && pooledCount < MaxPooled ? PoolRoot() : null;
         if (root == null)
         {
-            Object.Destroy(instance);
+            Discard(instance);
             return;
         }
 
@@ -152,12 +234,36 @@ public sealed class PlacementInstantiator
         foreach (Stack<GameObject> stack in pool.Values)
             foreach (GameObject instance in stack)
                 if (instance != null)
-                    Object.Destroy(instance);
+                    Discard(instance);
         pool.Clear();
         pooledCount = 0;
+        foreach (StandIn standIn in standIns.Values)
+            Forget(standIn);
+        standIns.Clear();
         if (poolRoot != null)
-            Object.Destroy(poolRoot.gameObject);
+            Discard(poolRoot.gameObject);
         poolRoot = null;
+    }
+
+    /// <summary>Destroys something, in Play mode or outside of it (see <see cref="EndlessTerrain.OnlyToLookAt"/>).</summary>
+    private static void Discard(Object made)
+    {
+        if (Application.isPlaying)
+            Object.Destroy(made);
+        else
+            Object.DestroyImmediate(made);
+    }
+
+    /// <summary>Gives a new object the hide flags of what it goes under, if that has any: then neither is saved.</summary>
+    private static void HideLike(Transform parent, GameObject made)
+    {
+        HideFlags flags = parent != null ? parent.gameObject.hideFlags : HideFlags.None;
+        if (flags == HideFlags.None)
+            return;
+        made.GetComponentsInChildren(true, Transforms);
+        foreach (Transform part in Transforms)
+            part.gameObject.hideFlags = flags;
+        Transforms.Clear();
     }
 
     private Transform PoolRoot()
@@ -168,6 +274,7 @@ public sealed class PlacementInstantiator
             holder.SetActive(false);
             if (PoolParent != null)
                 holder.transform.SetParent(PoolParent, false);
+            HideLike(PoolParent, holder);
             poolRoot = holder.transform;
         }
         return poolRoot;
@@ -241,8 +348,10 @@ public sealed class PlacementInstantiator
                 int index = batch.Next++;
                 if (batch.Skip != null && batch.Skip(index))
                     continue;
-                batch.Created[index] = Spawn(batch, batch.Objects[index]);
-                created++;
+                GameObject instance = Spawn(batch, index);
+                batch.Created[index] = instance;
+                if (instance != null)
+                    created++;
             }
 
             batches.Remove(batch);
@@ -274,15 +383,33 @@ public sealed class PlacementInstantiator
         return best;
     }
 
-    private GameObject Spawn(Batch batch, ObjectPlacement placement)
+    private GameObject Spawn(Batch batch, int index)
     {
+        ObjectPlacement placement = batch.Objects[index];
         PlacementType type = batch.Plan.Types[placement.Type];
-        if (type.Prefab == null)
+        GameObject source = SourceOf(type);
+        if (source == null)
             return null;
 
-        GameObject instance = TakeFromPool(type.Prefab, placement.Position, placement.Rotation, batch.Parent)
-            ?? Object.Instantiate(type.Prefab, placement.Position, placement.Rotation, batch.Parent);
+        GameObject instance = TakeFromPool(source, placement.Position, placement.Rotation, batch.Parent);
+        if (instance == null)
+        {
+            instance = Object.Instantiate(source, placement.Position, placement.Rotation, batch.Parent);
+            HideLike(batch.Parent, instance);
+        }
         instance.transform.localScale = placement.Scale;
+        if (type.Tree != null)
+        {
+            if (instance.TryGetComponent(out TreeStandIn standIn))
+            {
+                standIn.Template = source;
+                standIn.Set(batch.Trees != null ? batch.Trees.Group : null, batch.Trees != null ? batch.Trees.NumberOf(index) : -1);
+            }
+            if (!instance.CompareTag(type.ObjectTag))
+                instance.tag = type.ObjectTag;
+            // What it is a copy of is switched off, so that physics hears of it at its place and size only.
+            instance.SetActive(true);
+        }
         if (!float.IsNaN(placement.ExpectedMinY))
             CorrectHeight(instance, placement.ExpectedMinY);
         return instance;

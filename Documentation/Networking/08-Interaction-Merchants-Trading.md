@@ -47,6 +47,9 @@ dungeon objects, `DuelChallengeTarget` on players (relayed to the server, where 
   through `Player.OnInteract` or through `PlayerInteractor` (Handle Legacy Interactables): `Player.NetInteractHandler`.
   Other modules put their own relay in front of it and chain to the previous handler - the dungeon sends its elements
   by element id (see 10) - and the chain ends with `NetInteractor`'s generic relay.
+- **Loose things** (`LooseThings`: a mug on a table of the hub, a herb by the road) outside of dungeons: a press asks the server for the thing by its number;
+  it checks range, health and whether the thing is still there, gives the item and tells every player in the scene what is gone. A client that comes near asks once
+  what was taken before (`NetInteractorThings.cs`; [Inventory 14](../Inventory/14-Everyday-Things.md)). In dungeons the run does this (10).
 - **Items on the ground and storages** are not relayed: the inventory asks the server itself (see 07).
 - **Targets that cannot be named** (objects only this machine created) are used locally as before.
 - **Doors** (`DoorController`): the server toggles them; with a `NetworkObject` + `NetInteractable`, `IReplicatedInteractable`

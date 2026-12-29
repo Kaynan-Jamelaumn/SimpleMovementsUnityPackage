@@ -626,9 +626,10 @@ public static class HumanoidHitboxes
         }
         made += Capsule(a, HumanBodyBones.Neck, HumanBodyBones.Head, Pick(profile, "Neck", "Head"), 0.045f * h, layer);
         HumanBodyBones chest = a.GetBoneTransform(HumanBodyBones.Chest) != null ? HumanBodyBones.Chest : HumanBodyBones.Spine;
-        made += Capsule(a, chest, HumanBodyBones.Neck, Pick(profile, "UpperTorso", "Chest", "Torso"), 0.12f * h, layer);
-        made += Capsule(a, HumanBodyBones.Hips, chest, Pick(profile, "LowerTorso", "Abdomen", "Torso"), 0.11f * h, layer);
-        made += Groin(a, Pick(profile, "Groin", "Hips", "Torso"), 0.07f * h, layer);
+        // The chest ends where the neck begins and is no wider than the ribs: it would take the hits on the neck and the upper arms.
+        made += Capsule(a, chest, HumanBodyBones.Neck, Pick(profile, "UpperTorso", "Chest", "Torso"), 0.1f * h, layer, endsAtTip: true);
+        made += Capsule(a, HumanBodyBones.Hips, chest, Pick(profile, "LowerTorso", "Abdomen", "Torso"), 0.095f * h, layer);
+        made += Groin(a, Pick(profile, "Groin", "Hips", "Torso"), 0.06f * h, layer);
         foreach (bool left in new[] { true, false })
         {
             string sn = left ? "Left" : "Right";
@@ -695,8 +696,8 @@ public static class HumanoidHitboxes
     }
 
     /// <summary>
-    /// A hand or a foot: a capsule from the bone toward <paramref name="tip"/> (the toes), else along the direction from
-    /// <paramref name="parent"/> (the forearm), <paramref name="length"/> long.
+    /// A hand or a foot: a capsule <paramref name="length"/> long, from the wrist along the direction of
+    /// <paramref name="parent"/> (the forearm); with a <paramref name="tip"/> (the toes) flat on the ground, heel to toes.
     /// </summary>
     private static int Extremity(Animator a, HumanBodyBones bone, HumanBodyBones parent, HumanBodyBones tip, string part, float radius, float length, int layer)
     {
@@ -707,9 +708,17 @@ public static class HumanoidHitboxes
         Vector3 axis = t != null ? t.position - b.position : p != null ? b.position - p.position : Vector3.down;
         if (axis.sqrMagnitude < 1e-6f)
             axis = Vector3.down;
+        Vector3 middle = 0.5f * length * axis.normalized;
+        if (t != null && new Vector2(axis.x, axis.z).sqrMagnitude > 1e-6f)
+        {
+            // From the ankle straight to the toes it would go through the floor and leave the heel out.
+            middle = Vector3.up * (axis.y * 0.4f);
+            axis.y = 0f;
+            middle += 0.25f * length * axis.normalized;
+        }
         axis = axis.normalized * length;
         var go = Make(b, $"{Prefix}{part}_{bone}", layer);
-        go.transform.position = b.position + axis * 0.5f;
+        go.transform.position = b.position + middle;
         go.transform.rotation = Quaternion.FromToRotation(Vector3.up, axis.normalized);
         var cc = Undo.AddComponent<CapsuleCollider>(go);
         float s = Mathf.Max(0.0001f, go.transform.lossyScale.y);
@@ -720,7 +729,7 @@ public static class HumanoidHitboxes
         return 1;
     }
 
-    private static int Capsule(Animator a, HumanBodyBones from, HumanBodyBones to, string part, float radius, int layer)
+    private static int Capsule(Animator a, HumanBodyBones from, HumanBodyBones to, string part, float radius, int layer, bool endsAtTip = false)
     {
         Transform f = a.GetBoneTransform(from), t = a.GetBoneTransform(to);
         if (f == null || t == null)
@@ -730,13 +739,15 @@ public static class HumanoidHitboxes
         if (length < 0.01f)
             return 0;
         var go = Make(f, $"{Prefix}{part}_{from}", layer);
-        go.transform.position = f.position + axis * 0.5f;
+        // Half a radius over each joint, so the limbs' hitboxes leave no gap between them.
+        float over = endsAtTip ? radius * 0.5f : radius;
+        go.transform.position = f.position + axis * 0.5f - (endsAtTip ? axis / length * (radius * 0.25f) : Vector3.zero);
         go.transform.rotation = Quaternion.FromToRotation(Vector3.up, axis / length);
         var cc = Undo.AddComponent<CapsuleCollider>(go);
         float s = Mathf.Max(0.0001f, go.transform.lossyScale.y);
         cc.direction = 1;
         cc.radius = radius / s;
-        cc.height = (length + radius) / s;
+        cc.height = (length + over) / s;
         Tag(go, part);
         return 1;
     }

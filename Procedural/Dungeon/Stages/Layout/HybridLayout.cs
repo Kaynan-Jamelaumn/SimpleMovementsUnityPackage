@@ -82,7 +82,8 @@ namespace ProceduralDungeon
             ZoneStyle StyleAt(Vector2Int c) => g.InBounds(c) ? styles[zone[g.Index(c)]] : ZoneStyle.Built;
 
             foreach (Area a in floor.Areas)
-                AnchorAreas.SetStyle(floor, a, StyleAt(Vector2Int.FloorToInt(a.Center)));
+                if (!a.TemplateApplied && !a.Sealed)
+                    AnchorAreas.SetStyle(floor, a, StyleAt(Vector2Int.FloorToInt(a.Center)));
 
             bool[] footprint = LayoutUtil.FootprintMask(floor);
             var caveMask = new bool[g.Count];

@@ -288,14 +288,14 @@ public class PlayerActionModelEditor : Editor
     }
 }
 
-/// <summary>Movement controller inspector: references with auto-assign, the ground check, and its ray in the Scene view.</summary>
+/// <summary>Movement controller inspector: references with auto-assign, and the ground it stands on (also in the Scene view).</summary>
 [CustomEditor(typeof(PlayerMovementController))]
 public class PlayerMovementControllerEditor : Editor
 {
     public override void OnInspectorGUI()
     {
         var c = (PlayerMovementController)target;
-        EditorGUILayout.HelpBox("Applies gravity (FixedUpdate) and camera rotation (LateUpdate), and checks the ground with a short ray from the feet (drawn in the Scene view).", MessageType.None);
+        EditorGUILayout.HelpBox("Applies gravity and camera rotation, and keeps the player on the ground. The ground is felt with the round underside of the CharacterController (drawn in the Scene view).", MessageType.None);
         serializedObject.Update();
         DrawPropertiesExcluding(serializedObject, "m_Script");
         serializedObject.ApplyModifiedProperties();
@@ -307,7 +307,11 @@ public class PlayerMovementControllerEditor : Editor
         }
         if (Application.isPlaying)
         {
-            EditorGUILayout.LabelField("On ground", c.IsGrounded() ? "yes" : "no");
+            PlayerMovementController.Footing footing = c.CheckGround(out PlayerMovementController.GroundContact ground);
+            EditorGUILayout.LabelField("On ground", footing >= PlayerMovementController.Footing.Step ? "yes" : "no");
+            if (footing != PlayerMovementController.Footing.None && ground.collider != null)
+                EditorGUILayout.LabelField(footing == PlayerMovementController.Footing.Steep ? "Slides down" : "Stands on",
+                    $"{ground.collider.name} ({Vector3.Angle(ground.normal, Vector3.up):0}°)");
             AbilityEditorUI.KeepRepainting(this);
         }
     }
@@ -319,10 +323,18 @@ public class PlayerMovementControllerEditor : Editor
         if (model == null || model.PlayerShellObject == null)
             return;
         CharacterController cc = model.Controller != null ? model.Controller : c.GetComponentInParent<CharacterController>();
-        Vector3 origin = model.PlayerShellObject.transform.position + Vector3.up * (cc != null ? cc.stepOffset : 0.3f);
-        Handles.color = Application.isPlaying && c.IsGrounded() ? Color.green : Color.red;
-        Handles.DrawLine(origin, origin + Vector3.down * c.GroundCheckDistance);
-        Handles.Label(origin, "ground check");
+        if (cc == null)
+            return;
+        PlayerMovementController.Footing footing = c.CheckGround(out PlayerMovementController.GroundContact ground);
+        Vector3 scale = cc.transform.lossyScale;
+        float radius = cc.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+        Vector3 ball = cc.transform.TransformPoint(cc.center) + Vector3.down * Mathf.Max(0f, cc.height * Mathf.Abs(scale.y) * 0.5f - radius);
+        Handles.color = footing >= PlayerMovementController.Footing.Step ? Color.green : footing == PlayerMovementController.Footing.Steep ? Color.yellow : Color.red;
+        Handles.DrawWireArc(ball, Vector3.right, Vector3.back, 180f, radius);
+        Handles.DrawWireArc(ball, Vector3.forward, Vector3.left, -180f, radius);
+        Handles.Label(ball, "ground check");
+        if (footing != PlayerMovementController.Footing.None)
+            Handles.DrawLine(ground.point, ground.point + ground.normal * 0.4f);
     }
 }
 #endif

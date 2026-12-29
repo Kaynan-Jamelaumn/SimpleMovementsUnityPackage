@@ -145,8 +145,21 @@ public abstract class StatusManager : MonoBehaviour
     /// </summary>
     public float RegenMultiplier => regenMultiplier;
 
-    /// <summary>What one regeneration tick gives: Increment Value times <see cref="RegenMultiplier"/> (a drain is not scaled).</summary>
+    /// <summary>What one regeneration tick gives: Increment Value times <see cref="RegenMultiplier"/> (a drain is not scaled), before the factors.</summary>
     public float RegenPerTick => incrementValue > 0f ? incrementValue * regenMultiplier : incrementValue;
+
+    /// <summary>
+    /// What one regeneration tick changes the value by: <see cref="RegenPerTick"/> with Increment Factor on a gain (as on
+    /// every other gain) or Decrement Factor on a drain. Health, stamina, mana and oxygen all regenerate by this.
+    /// </summary>
+    public float RegenTickAmount
+    {
+        get
+        {
+            float perTick = RegenPerTick;
+            return perTick >= 0f ? AddFactor(perTick) : RemoveFactor(perTick);
+        }
+    }
 
     /// <summary>
     /// Sets one named multiplier of the regeneration (1 = no change, 0.8 = 20% slower, 0 = none). The same
@@ -183,13 +196,108 @@ public abstract class StatusManager : MonoBehaviour
         float f = float.IsNaN(fraction) ? 1f : Mathf.Clamp01(fraction);
         currentValue = maxValue * f;
         isConsuming = false;
+        regenPause = 0f;
     }
 
+    /// <summary>
+    /// Gives <paramref name="amount"/> (changed by Increment Factor, never above the max) or, when it is negative, takes it
+    /// away (changed by Decrement Factor, never below 0), like every other gain or loss.
+    /// </summary>
     public virtual void AddCurrentValue(float amount)
     {
         if (IsReplica)
             return; // the server's value arrives through replication
+        if (amount < 0f)
+        {
+            currentValue = Mathf.Max(0f, currentValue + ApplyFactor(amount, decrementFactor));
+            OnValueLost();
+            return;
+        }
         currentValue = Mathf.Min(currentValue + ApplyFactor(amount, incrementFactor), maxValue);
+    }
+
+    /// <summary>
+    /// One amount of a timed effect (a potion, a poison): a gain uses Increment Factor and stops at the max, a loss uses
+    /// Decrement Factor and counts as a loss (<see cref="OnValueLost"/>).
+    /// </summary>
+    protected void ChangeByEffect(float amount)
+    {
+        if (amount > 0f)
+        {
+            currentValue = Mathf.Min(maxValue, currentValue + AddFactor(amount));
+            return;
+        }
+        if (amount == 0f)
+            return;
+        currentValue += RemoveFactor(amount);
+        OnValueLost();
+    }
+
+    /// <summary>Called when something took value away (damage, a cost, a poison): health and mana start their regeneration pause again.</summary>
+    protected virtual void OnValueLost() { }
+
+    // ------------------------------------------------------------------ regeneration after a pause (health, mana)
+    private float regenPause;     // seconds before regeneration may start (again)
+    private float regenNextTick;  // seconds until the next amount, while regenerating
+
+    /// <summary>Seconds until this status starts regenerating again after a loss (health, mana). 0 = no pause running.</summary>
+    public float RegenPauseLeft => Mathf.Max(0f, regenPause);
+
+    /// <summary>Stops regeneration and lets it start again after <paramref name="seconds"/> (every loss of health or mana does this).</summary>
+    protected void PauseRegeneration(float seconds)
+    {
+        isConsuming = true;
+        isRegenerating = false;
+        regenPause = Mathf.Max(0f, seconds);
+    }
+
+    /// <summary>
+    /// Advances the regeneration of a status that pauses after a loss, by <paramref name="dt"/> seconds: once the pause is
+    /// over it gives <see cref="RegenTickAmount"/> at once and then every Tick Rate seconds until the value is full. The
+    /// pause keeps running while <paramref name="allowed"/> is false (dead, unconscious); the regeneration does not. An amount
+    /// brought to 0 or below by traits or curses means no regeneration, never a loss.
+    /// </summary>
+    protected void TickRegenAfterPause(float dt, float pauseAfterLoss, bool allowed)
+    {
+        if (!(dt > 0f))
+            return;
+        // "Consuming" switched on from outside (StopHpRegeneration, a script) counts as a loss.
+        if (isConsuming && regenPause <= 0f)
+            regenPause = Mathf.Max(0f, pauseAfterLoss);
+        if (regenPause > 0f)
+        {
+            isRegenerating = false;
+            regenPause -= dt;
+            if (regenPause > 0f)
+                return;
+            dt = -regenPause; // what is left of this step after the pause
+            regenPause = 0f;
+        }
+        isConsuming = false;
+        float perTick = RegenTickAmount;
+        if (!allowed || perTick <= 0f || currentValue >= maxValue)
+        {
+            isRegenerating = false;
+            return;
+        }
+        if (!isRegenerating)
+        {
+            isRegenerating = true;
+            regenNextTick = 0f;
+        }
+        else
+            regenNextTick -= dt;
+        float every = Mathf.Max(MinTickSeconds, tickRate);
+        while (regenNextTick <= 0f)
+        {
+            currentValue = Mathf.Min(maxValue, currentValue + perTick);
+            if (currentValue >= maxValue)
+            {
+                isRegenerating = false;
+                return;
+            }
+            regenNextTick += every;
+        }
     }
 
     /// <summary>
@@ -204,6 +312,20 @@ public abstract class StatusManager : MonoBehaviour
         if (LimitsLocked)
             return;
         maxValue += amount;
+    }
+
+    /// <summary>
+    /// Sets the max and keeps the value at the same fraction of it: a character at full health stays at full health when its
+    /// class gives it 150 instead of 100, one at half stays at half. Ignored where the server decides the limits.
+    /// </summary>
+    public void SetMaxKeepingFraction(float max)
+    {
+        if (LimitsLocked || !IsFinite(max))
+            return;
+        max = Mathf.Max(0f, max);
+        if (maxValue > 0f)
+            currentValue = Mathf.Clamp(currentValue / maxValue * max, 0f, max);
+        maxValue = max;
     }
 
     public void ModifyIncrementValue(float amount)
@@ -267,6 +389,7 @@ public abstract class StatusManager : MonoBehaviour
             effectReverts.Clear();
             isRegenerating = false;
             isConsuming = false;
+            regenPause = 0f;
         }
         OnReplicaChanged(on);
     }
@@ -368,6 +491,8 @@ public abstract class StatusManager : MonoBehaviour
             }
         }
 
+        if (isProcedural)
+            tickInterval = EffectTick(tickInterval);
         pendingEffectRevert = null;
         IEnumerator routine = effectRoutineFunc(effectName, amount, duration, tickInterval, isProcedural, isStackable);
         Action revert = pendingEffectRevert;
@@ -465,7 +590,7 @@ public abstract class StatusManager : MonoBehaviour
     protected void UpdateBar()
     {
         if (uiImage == null) return;
-        uiImage.fillAmount = Mathf.Clamp01(currentValue / maxValue);
+        uiImage.fillAmount = maxValue > 0f ? Mathf.Clamp01(currentValue / maxValue) : 0f;
     }
 
 
@@ -477,7 +602,7 @@ public abstract class StatusManager : MonoBehaviour
             return;
         }
 
-        barImage.fillAmount = Mathf.Clamp01(value / maxValue);
+        barImage.fillAmount = maxValue > 0f ? Mathf.Clamp01(value / maxValue) : 0f;
     }
 
 
@@ -493,23 +618,59 @@ public abstract class StatusManager : MonoBehaviour
         Action<float> finalAction
     )
     {
-        float adjustedAmount = isProcedural ? originalAmount / (duration / tickInterval) : originalAmount;
-        float startTime = Time.time;
+        return RunTimedEffect(originalAmount, duration, tickInterval, isProcedural, applyPerTick, applyTotal, finalAction);
+    }
 
-        if (isProcedural)
+    /// <summary>Shortest tick a status runs (seconds); also the shortest one the character's save accepts.</summary>
+    public const float MinTickSeconds = 0.02f;
+
+    /// <summary>Tick of an effect spread over time that was left at 0 seconds: twice a second, like the status ticks.</summary>
+    public const float DefaultEffectTick = 0.5f;
+
+    /// <summary>The tick an effect spread over time runs with: <see cref="DefaultEffectTick"/> when none was set, never under <see cref="MinTickSeconds"/>.</summary>
+    public static float EffectTick(float tickInterval) =>
+        !(tickInterval > 0f) || float.IsInfinity(tickInterval) ? DefaultEffectTick : Mathf.Max(MinTickSeconds, tickInterval);
+
+    /// <summary>
+    /// The course of a timed effect, shared by the status managers and the Speed Manager.
+    /// <list type="bullet">
+    /// <item><b>All at once</b>: <paramref name="applyTotal"/> gets the whole amount now, <paramref name="finalAction"/> runs when the time is over.</item>
+    /// <item><b>Spread over time</b> (procedural): <paramref name="applyPerTick"/> gets amount × tick / duration at the start and
+    /// again every tick while the effect lasts. The ticks follow the clock, not the frames: a slow frame gives every tick
+    /// that came due during it, so an effect does the same at 20 and at 200 frames per second.</item>
+    /// </list>
+    /// An effect of no length gives its whole amount at once.
+    /// </summary>
+    public static IEnumerator RunTimedEffect(float amount, float duration, float tickInterval, bool isProcedural,
+        Action<float> applyPerTick, Action<float> applyTotal, Action<float> finalAction)
+    {
+        float startTime = Time.time;
+        if (isProcedural && duration > 0f)
         {
-            while (Time.time < startTime + duration)
+            float tick = EffectTick(tickInterval);
+            int ticks = Mathf.Max(1, Mathf.CeilToInt(duration / tick - 1e-4f));
+            float perTick = amount * tick / duration;
+            int given = 0;
+            while (true)
             {
-                applyPerTick?.Invoke(adjustedAmount);
-                yield return new WaitForSeconds(tickInterval);
+                float elapsed = Time.time - startTime;
+                while (given < ticks && elapsed >= given * tick - 1e-4f)
+                {
+                    given++;
+                    applyPerTick?.Invoke(perTick);
+                }
+                if (elapsed >= duration)
+                    break;
+                yield return null;
             }
         }
         else
         {
-            applyTotal?.Invoke(adjustedAmount);
-            yield return new WaitForSeconds(duration);
+            applyTotal?.Invoke(amount);
+            while (Time.time - startTime < duration)
+                yield return null;
         }
 
-        finalAction?.Invoke(originalAmount);
+        finalAction?.Invoke(amount);
     }
 }

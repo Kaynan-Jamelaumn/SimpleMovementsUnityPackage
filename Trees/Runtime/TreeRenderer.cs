@@ -245,7 +245,7 @@ public static class TreeRenderer
         {
             TreeFieldData data = view.Field != null ? view.Field.Data : null;
             if (data == null || view.Args == null || !view.Args.IsValid()) continue;
-            total.Painted += data.Trees.Count;
+            total.Painted += view.Stand.Count;
             total.InView += view.Found;
             total.OriginalTriangles += view.OriginalTriangles;
             waiting++;

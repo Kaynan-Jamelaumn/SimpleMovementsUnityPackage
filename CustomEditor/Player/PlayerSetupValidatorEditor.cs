@@ -205,6 +205,14 @@ public class PlayerSetupValidatorEditor : Editor
         EditorGUILayout.BeginVertical(EditorStyles.helpBox);
         var animator = go.GetComponentInChildren<Animator>(true);
         Row(animator != null, "Animator on the model", animator != null ? (animator.isHuman ? "Humanoid" : "Generic rig") : "Add the model with its Animator as a child.", null, null);
+        if (animator != null && animator.runtimeAnimatorController != null)
+        {
+            RuntimeAnimatorController controller = animator.runtimeAnimatorController;
+            List<string> empty = AnimatorClipCheck.StatesWithoutClip(controller);
+            Row(empty.Count == 0, "Animator states have a clip", empty.Count == 0 ? $"Every state of '{controller.name}''s first layer plays something."
+                    : $"Nothing plays in {string.Join(", ", empty)}: the body folds into the floor while the character is in them.",
+                "Use Standing Clip", () => AnimatorClipCheck.UseStandingClip(controller));
+        }
 
         var weapon = go.GetComponent<WeaponController>();
         if (weapon != null)
@@ -250,6 +258,15 @@ public class PlayerSetupValidatorEditor : Editor
             int hitboxes = go.GetComponentsInChildren<BodyPartHitbox>(true).Length;
             Row(hitboxes > 0, "Body part hitboxes", hitboxes > 0 ? $"{hitboxes} hitboxes" : "None: hits are located by height. Body Part Controller ▸ Add Hitboxes (Humanoid).",
                 hitboxes > 0 ? null : "Select Controller", () => Selection.activeObject = bodyParts);
+            if (hitboxes > 0 && animator != null)
+                Row(animator.cullingMode == AnimatorCullingMode.AlwaysAnimate, "Hitboxes follow the body off screen", animator.cullingMode == AnimatorCullingMode.AlwaysAnimate
+                        ? "The Animator always animates." : $"The Animator's Culling Mode is {animator.cullingMode}: the hitboxes stand still while no camera sees the body, and always on a dedicated server.",
+                    "Always Animate", () =>
+                    {
+                        Undo.RecordObject(animator, "Always Animate");
+                        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                        EditorUtility.SetDirty(animator);
+                    });
         }
         EditorGUILayout.EndVertical();
     }

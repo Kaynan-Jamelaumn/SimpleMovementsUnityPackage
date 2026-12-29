@@ -16,6 +16,10 @@ namespace ProceduralDungeon
     [CreateAssetMenu(menuName = "SimpleMovements/Dungeon/Dungeon Profile", fileName = "DungeonProfile")]
     public class DungeonProfile : ScriptableObject
     {
+        [Header("Kind")]
+        [Tooltip("What kind of dungeon this is. It decides which of the pack's props furnish it (pews and organs in a cathedral, mine carts in caves...), what their stone, wood and cloth look like and what its books are about. The Dungeon Type menu above sets it together with the rooms, floors and mechanics that make such a dungeon; changing it here changes the furnishing only. Automatic = told from the settings.")]
+        public DungeonTypeChoice kind = DungeonTypeChoice.Automatic;
+
         [Header("Scale")]
         [Tooltip("World size of one grid cell (meters). Walls are one cell thick, doors one cell wide, corridors 1-2 cells. 1.5 suits a human-sized player; with a tile kit, set it to the kit's module size. Recommended 1-3.")]
         [Min(0.5f)] public float cellSize = 1.5f;
@@ -107,6 +111,9 @@ namespace ProceduralDungeon
         [Header("Population")]
         [Tooltip("Mobs, loot and props: the tables (optional - built-in placeholders are used when empty) and how densely they are placed.")]
         public PopulationSettings population = new PopulationSettings();
+        [Tooltip("The books on the shelves, lecterns and tables: real ones, to read and to take along.")]
+        public DungeonBookSettings books = new DungeonBookSettings();
+        public DungeonThingSettings things = new DungeonThingSettings();
 
         [Header("Presentation")]
         [Tooltip("OPTIONAL. Materials, colours, the modular tile kit (floor/wall/ceiling/door-frame/pillar prefabs), portal prefabs and atmosphere. Empty = flat-coloured placeholder materials and built-in portals.")]
@@ -165,7 +172,7 @@ namespace ProceduralDungeon
             {
                 foreach (RoleRule r in roles)
                 {
-                    if (r == null)
+                    if (r == null || !r.enabled)
                         continue;
                     if (r.ceilingHeight > 0f)
                         tallest = Mathf.Max(tallest, r.ceilingHeight + (r.vaulted ? c.vaultHeight : 0f));
@@ -241,6 +248,7 @@ namespace ProceduralDungeon
         private void Reset()
         {
             roles = DefaultRoles();
+            build.builtInDoors = true;   // (dungeons made before there were any keep their open archways)
         }
 
         /// <summary>

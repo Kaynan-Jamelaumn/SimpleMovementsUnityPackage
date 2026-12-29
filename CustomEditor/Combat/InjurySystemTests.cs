@@ -298,6 +298,28 @@ namespace InjurySystem.Tests
         }
 
         [Test]
+        public void LimbLoss_SwitchesOffTheHitboxesOfTheLostSegmentsAlone()
+        {
+            InjuryController c = Controller(Settings());
+            c.LoseLimb("LeftShin");
+            Assert.IsTrue(c.GetPart("LeftFoot").Lost, "the foot goes with it");
+            bool Off(string part)
+            {
+                var go = Track(new GameObject("Hitbox_" + part));
+                go.AddComponent<SphereCollider>();
+                var h = go.AddComponent<BodyPartHitbox>();
+                h.part = part;
+                return c.HitboxPartLost(h);
+            }
+            Assert.IsTrue(Off("LeftShin"));
+            Assert.IsTrue(Off("LeftFoot"));
+            Assert.IsFalse(Off("LeftThigh"));
+            Assert.IsFalse(Off("RightShin"));
+            Assert.IsFalse(Off("Legs"), "one hitbox for both legs stays while something of them is left");
+            Assert.IsFalse(Off("Tail"), "a part this body does not have");
+        }
+
+        [Test]
         public void Hits_GoToTheExactSegmentOfTheHitbox()
         {
             InjuryController c = Controller(Settings());

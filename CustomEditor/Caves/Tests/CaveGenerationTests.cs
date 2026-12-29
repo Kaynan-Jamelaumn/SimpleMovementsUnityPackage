@@ -8,10 +8,11 @@ namespace ProceduralCaves.Tests
 {
     /// <summary>
     /// Edit Mode tests (Window > General > Test Runner) of the cave system's guarantees over many seeds: caves generate and
-    /// stay traversable, deposits sit in walls or on open floor (never in rock, never blocking), rock formations never close
-    /// a way, the same seed gives the same cave, deeper is richer, every built-in resource exists in the Crafting Database,
-    /// formations mesh identically everywhere, a cave's memory survives a save (and is never forgotten while a visit is
-    /// going on), a restored seam goes on growing back, and a mouth's trigger holds a player walking in.
+    /// stay traversable, deposits sit in walls or on open floor (never in rock, never blocking) where a player with a pickaxe
+    /// gets to them, plants grow where and as deep as they say and nowhere they cannot be gathered, rock formations never close a way, the same seed gives the same cave, deeper is richer, every built-in
+    /// resource exists in the Crafting Database, formations mesh identically everywhere, a cave's memory survives a save (and
+    /// is never forgotten while a visit is going on), a restored seam goes on growing back, and a mouth's trigger holds a
+    /// player walking in.
     /// </summary>
     public class CaveGenerationTests
     {
@@ -50,7 +51,7 @@ namespace ProceduralCaves.Tests
             {
                 foreach (Placement p in layout.Placements)
                 {
-                    if (p.Kind != PlacementKind.Resource)
+                    if (!CavePlacements.IsDeposit(p))
                         continue;
                     total++;
                     TileGrid g = layout.Floors[p.Floor].Grid;
@@ -86,6 +87,63 @@ namespace ProceduralCaves.Tests
         }
 
         [Test]
+        public void PlantsGrowWhereTheySay()
+        {
+            CaveRules rules = CaveRules.Create(null);
+            var found = new HashSet<int>();
+            int total = 0;
+            foreach (float difficulty in new[] { 1f, 4f, 8f })
+                foreach (DungeonLayout layout in Caves(6, SizeClass.Large, difficulty, 17))
+                    foreach (Placement p in layout.Placements)
+                    {
+                        if (!CavePlacements.IsPlant(p))
+                            continue;
+                        total++;
+                        found.Add(p.Entry);
+                        CavePlantEntry e = rules.Plant(p.Entry);
+                        Assert.IsNotNull(e, "a plant placement names a plant");
+                        FloorLayout floor = layout.Floors[p.Floor];
+                        TileGrid g = floor.Grid;
+                        int x = Mathf.FloorToInt(p.Cell.x), y = Mathf.FloorToInt(p.Cell.y), c = g.Index(x, y);
+                        Assert.IsTrue(g.IsWalkable(c) && g.Has(c, CellFlags.Occupied), $"{e.name} grows on open ground, and nothing else is put there");
+                        Assert.IsFalse(g.Has(c, CellFlags.Landing | CellFlags.Locked | CellFlags.Formation), $"{e.name} never on a landing, in a doorway or in a rock");
+                        Assert.IsTrue(e.levels.Allows(floor.Spec.Modifier), $"{e.name} on a level of a kind it does not grow on");
+                        bool onWall = p.Wave == CavePlacements.WallPlant;
+                        Assert.IsTrue((e.mount & (onWall ? CaveMount.Wall : CaveMount.Floor)) != 0, $"{e.name} grows on the {(onWall ? "wall" : "floor")}");
+                        if (!onWall)
+                            continue;
+                        Vector3 f = Quaternion.Euler(0f, p.Yaw, 0f) * Vector3.forward;
+                        int dx = Mathf.Abs(f.x) > Mathf.Abs(f.z) ? (f.x > 0f ? -1 : 1) : 0, dy = dx != 0 ? 0 : f.z > 0f ? -1 : 1;
+                        Assert.IsTrue(g.InBounds(x + dx, y + dy) && g.IsRock(g.Index(x + dx, y + dy)), $"{e.name} has rock behind it");
+                    }
+            Assert.Greater(total, 200, "caves have plants");
+            Assert.GreaterOrEqual(found.Count, rules.PlantKinds.Count - 2, "nearly every kind of plant grows in some cave");
+        }
+
+        [Test]
+        public void EveryBuiltInPlantGivesSomething()
+        {
+            var grown = new HashSet<DungeonPrimitive>(CaveDefaults.Plants().ConvertAll(e => e.model));
+            foreach (PropModels.Model m in PropModels.All)
+                Assert.IsTrue(m.Group != PropModels.CavePlants || grown.Contains(m.Kind), $"{m.Name} grows in no cave");
+            foreach (CavePlantEntry e in CaveDefaults.Plants())
+            {
+                Assert.IsTrue(PropModels.TryGet(e.model, out PropModels.Model model), $"{e.name}: its model");
+                Assert.AreEqual((e.mount & CaveMount.Wall) != 0, model.Box.Body == PropBody.Wall, $"{e.name}: a model for where it grows");
+                for (int v = 0; v < model.Versions; v++)
+                {
+                    PropDesign d = model.Design(new PropPalette(), v);
+                    Assert.IsTrue(d.Things.Exists(t => t.Grows), $"{e.name}, version {v}: something to gather");
+                    foreach (PropThing t in d.Things)
+                    {
+                        LooseThing kind = Goods.Thing(t.Id);
+                        Assert.IsTrue(kind != null && kind.finds.Count > 0 ? kind.finds.TrueForAll(f => Goods.NameOf(f.id) != null) : Goods.NameOf(t.Id) != null, $"{e.name}: '{t.Id}' is an item");
+                    }
+                }
+            }
+        }
+
+        [Test]
         public void BlockersNeverCloseAWay()
         {
             foreach (DungeonLayout layout in Caves(8, SizeClass.Large))
@@ -110,6 +168,47 @@ namespace ProceduralCaves.Tests
                             Assert.IsTrue(around[c], $"floor {f.Index} cell {g.X(c)},{g.Y(c)} cut off by a formation or deposit");
                 }
             }
+        }
+
+        [Test]
+        public void EverySeamCanBeWorked()
+        {
+            // Half a player's width, and how near one must be able to get to a deposit, whose range is 2.5 (meters).
+            const float half = 0.58f, arm = 2f;
+            const int per = 5;
+            (CompiledProfile compiled, DungeonPipeline pipeline, _) = CaveSetup();
+            int seams = 0, lost = 0;
+            string first = null;
+            for (int s = 11; s <= 30; s++)
+            {
+                DungeonLayout layout = pipeline.Generate(new DungeonRequest { seed = s * 92821, size = (SizeClass)(s % 3), difficulty = 1 + s % 4 }, compiled);
+                foreach (FloorLayout f in layout.Floors)
+                {
+                    bool[] walked = ProceduralDungeon.Tests.DungeonPassageTests.Walk(layout, compiled, f, half, per, out int w);
+                    int h = walked.Length / w, reach = Mathf.CeilToInt(arm / layout.CellSize * per);
+                    foreach (Placement p in layout.Placements)
+                    {
+                        if (p.Floor != f.Index || p.Kind != PlacementKind.Resource)
+                            continue;
+                        // (A seam in a wall is at the edge of its cell.)
+                        Vector2 at = p.Cell;
+                        if (p.Wave == CavePlacements.WallMount || p.Wave == CavePlacements.WallPlant)
+                            at -= new Vector2(Mathf.Sin(p.Yaw * Mathf.Deg2Rad), Mathf.Cos(p.Yaw * Mathf.Deg2Rad)) * 0.4f;
+                        int x0 = Mathf.RoundToInt(at.x * per), y0 = Mathf.RoundToInt(at.y * per);
+                        bool near = false;
+                        for (int y = Mathf.Max(0, y0 - reach); y <= Mathf.Min(h - 1, y0 + reach) && !near; y++)
+                            for (int x = Mathf.Max(0, x0 - reach); x <= Mathf.Min(w - 1, x0 + reach) && !near; x++)
+                                near = walked[x + y * w] && (new Vector2(x, y) / per - at).magnitude * layout.CellSize <= arm;
+                        seams++;
+                        if (near)
+                            continue;
+                        lost++;
+                        first = first ?? $"seed {s * 92821} floor {f.Index} at {p.Cell}";
+                    }
+                }
+            }
+            Assert.Greater(seams, 1000, "caves hold deposits");
+            Assert.LessOrEqual(lost, seams / 1000, $"{lost} of {seams} deposits and plants stand where nobody gets to (the first: {first})");
         }
 
         private static bool[] Reach(TileGrid g, int from, System.Func<int, bool> isBlocked)
@@ -168,7 +267,7 @@ namespace ProceduralCaves.Tests
             foreach (DungeonLayout layout in Caves(16, SizeClass.Large, 1f, 31))
                 foreach (Placement p in layout.Placements)
                 {
-                    if (p.Kind != PlacementKind.Resource || p.Floor > 2)
+                    if (!CavePlacements.IsDeposit(p) || p.Floor > 2)
                         continue;
                     tierSum[p.Floor] += p.Tier;
                     count[p.Floor]++;
@@ -252,6 +351,7 @@ namespace ProceduralCaves.Tests
                 r.SetDeposit(5, new OreDeposit.SavedState { taken = 3, gathered = 1, issued = 3, work = 4f, depletedFor = -1f });
                 r.Slay(9);
                 r.Take(11);
+                r.SetThings(20, 1, new List<KeyValuePair<int, float>> { new KeyValuePair<int, float>(3, 0f), new KeyValuePair<int, float>(7, 100f) });
                 string json = CaveStore.ToJson();
                 CaveStore.FromJson(json);
                 CaveStore.Record back = CaveStore.Find("test:1:0");
@@ -261,6 +361,11 @@ namespace ProceduralCaves.Tests
                 Assert.AreEqual(1, s.gathered);
                 Assert.IsTrue(back.IsSlain(9, 0.0));
                 Assert.IsTrue(back.IsTaken(11, 0.0));
+                Assert.AreEqual(2, back.ThingsTaken(20, 1).Count, "what was gathered and taken off a prop");
+                Assert.AreEqual(0, back.ThingsTaken(20, 0).Count, "another part of the prop");
+                List<KeyValuePair<int, float>> after = back.ThingsTaken(20, 1, _ => 60.0);
+                Assert.AreEqual(1, after.Count, "what has come back since is not gone");
+                Assert.AreEqual(3, after[0].Key);
                 // Another layout behind the same key: the old record is not applied to it.
                 CaveStore.Record other = CaveStore.Open("test:1:0", 999, "Test Hollow");
                 Assert.IsFalse(other.TryGetDeposit(5, out _, out _));
@@ -270,6 +375,70 @@ namespace ProceduralCaves.Tests
                 CaveStore.Forget("test:1:0");
                 CaveStore.Enabled = enabled;
             }
+        }
+
+        [Test]
+        public void ACaveRemembersWhatWasGathered()
+        {
+            bool enabled = CaveStore.Enabled;
+            CaveStore.Enabled = true;
+            var parent = new GameObject("Cave Test");
+            try
+            {
+                CaveStore.FromJson("");
+                (CompiledProfile compiled, DungeonPipeline pipeline, _) = CaveSetup();
+                DungeonLayout layout = pipeline.Generate(new DungeonRequest { seed = 4242, size = SizeClass.Small, floorCount = 1 }, compiled);
+                compiled.Build.bakeNavMesh = false;
+                int plant = -1, plants = 0;
+                for (int visit = 0; visit < 3; visit++)
+                {
+                    if (visit == 2)
+                        CaveStore.Forget();
+                    var builder = new DungeonBuilder(compiled, layout, DungeonMeshing.BuildAll(layout, compiled), new DungeonObjectPool());
+                    System.Collections.IEnumerator run = builder.Build(parent.transform, new DungeonBuilder.Settings { Immediate = true });
+                    while (run.MoveNext()) { }
+                    LooseThings things = null;
+                    int count = 0;
+                    foreach (DungeonThings t in parent.GetComponentsInChildren<DungeonThings>(true))
+                    {
+                        if (!t.TryGetComponent(out DungeonSpawned tag) || tag.kind != PlacementKind.Resource)
+                            continue;
+                        count++;
+                        if (visit == 0 ? things != null : tag.placementIndex != plant)
+                            continue;
+                        things = t.Holders[0];
+                        plant = tag.placementIndex;
+                    }
+                    Assert.Greater(count, 5, "a cave full of plants");
+                    Assert.IsNotNull(things, "the same plants on every visit");
+                    if (visit == 0)
+                    {
+                        plants = things.Left;
+                        Assert.Greater(plants, 0, "something to gather");
+                        // (As if a player had just gathered the first of them.)
+                        things.Recall(new[] { new KeyValuePair<int, float>(FirstOf(things), 0f) });
+                    }
+                    if (visit < 2)
+                        Assert.AreEqual(plants - 1, things.Left, $"visit {visit + 1}: what was gathered is gone");
+                    else
+                        Assert.AreEqual(plants, things.Left, "a cave that was forgotten is as new");
+                    builder.Teardown();
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(parent);
+                CaveStore.Forget();
+                CaveStore.Enabled = enabled;
+            }
+        }
+
+        private static int FirstOf(LooseThings things)
+        {
+            for (int i = 0; i < things.Count; i++)
+                if (things.Has(i))
+                    return i;
+            return -1;
         }
 
         [Test]

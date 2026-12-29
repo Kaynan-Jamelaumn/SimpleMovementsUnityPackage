@@ -2,8 +2,11 @@
 
 **Scripts:** `Stages/Population/PopulationStage.cs` (`PopulationStage`, `FloorPopulator`),
 `PopulationFurnishing.cs` + `RoomFrame.cs` (built rooms), `PopulationCaves.cs` (natural rock), `PopulationFeatures.cs`,
-`PopulationRooms.cs`, `Stages/Roles/RoomPurposes.cs`, `Core/PropBox.cs`, `Config/DungeonEncounterTable.cs`, `Config/DungeonLootTable.cs`, `Config/DungeonPropTable.cs`,
-`Config/DungeonDefaults.cs`, `Config/SpawnableMobImport.cs`, `Common/SpatialHash2D.cs`.
+`PopulationRooms.cs`, `PopulationDressing.cs` (theme props, things on tables and round others), `FreeWays.cs` + `WideWays.cs` (the ways that stay free),
+`Stages/Roles/RoomPurposes.cs`, `Core/PropBox.cs`, `Config/DungeonEncounterTable.cs`, `Config/DungeonLootTable.cs`, `Config/DungeonPropTable.cs`,
+`Config/DungeonDefaults.cs`, `Config/DungeonThemeProps.cs`, `Config/SpawnableMobImport.cs`, `Common/SpatialHash2D.cs`; the models: `Props/`.
+
+All tables are filled in the **Dungeon Studio** ([11](11-Editor-Tools-and-Testing.md)), with pictures of everything.
 
 ---
 
@@ -21,9 +24,11 @@ Everything is placed from three tables plus built-in placements:
 | **Encounter table** | `Mob`, `Boss` |
 | **Loot table** | `Loot` |
 | **Prop table** | `Interactable`, `PointOfInterest`, `Hazard`, `Decoration`, `Light` |
+| **Theme props** (`DungeonThemeProps`) | the same kinds: what belongs to this kind of dungeon |
 
-An empty or missing table falls back to `DungeonDefaults` (primitive chests, torches, crystals, traps and placeholder
-mobs), so a fresh profile shows a fully furnished dungeon with no art at all.
+An empty or missing table falls back to `DungeonDefaults`, and everything without a prefab has a **built-in model** (chests, torches, shelves,
+organs, mine carts: about 300 kinds in over 1000 versions, in the colours of the dungeon), so a fresh profile shows a fully furnished dungeon
+without any art of your own. Only mobs are plain stand-ins until you have some.
 
 ## 2. Macro flowchart (per floor, in parallel)
 
@@ -48,7 +53,8 @@ flowchart TD
     C3 --> I["PlaceProps: caves, corridors, doorways - every prop entry by its rule<br/>(roles, area tags, floor modifier filter, fewer lights on dark floors)"]
     I --> MC["PlaceMechanics: keys and locked doors, puzzle plates,<br/>room controllers and gates, the shortcut door,<br/>altar rewards, shifting walls, a roaming mini-boss"]
     MC --> TR["PlaceTraps: tripwires and arrow launchers in long corridors"]
-    TR --> J["stop anywhere once Max Placements Per Floor (700)"]
+    TR --> DR["Dress: theme props and entries with Place Last, in the room that is left;<br/>then what stands round other things and on tables and shelves"]
+    DR --> J["stop anywhere once Max Placements Per Floor (700),<br/>for the last step: More For Theme Props (1400)"]
     J --> K["after all floors: no PlayerSpawn → ctx.Fail"]
 ```
 
@@ -198,6 +204,8 @@ each prop entry then gets its place by its *Placement* and *Pattern*:
 | Wall Adjacent | by *Pattern*: **Row** (shelves, racks, beds: side by side, backs to the wall), **Spread** (torches, banners, paintings: evenly round the room, the left side mirroring the right), **Scattered** (vines) |
 | Corner | **Heap** (crates, barrels, sacks: one in the corner, the rest beside it, a little askew) or in pairs, the corners beside the focal wall first (statues, braziers, pillars) |
 | Anywhere | here and there, mostly beside a wall or a piece of furniture; square things lie square with the room |
+| **On Furniture** | on the free top of a table, a sideboard, a plinth (*Around* names which; empty = any): candles, plates, books. *Free Top* on an entry says how high the top of your own table is |
+| **Around** | in a circle round something another entry placed (*Around*: its name, or a built-in kind like *Campfire*), facing it: bedrolls round a fire, coal by a furnace |
 
 *Pattern* = **Auto** picks what suits the entry's *Placeholder*, so an entry with a prefab of yours needs no setting as
 long as its placeholder says what it is.
@@ -206,15 +214,21 @@ long as its placeholder says what it is.
 prefab's meshes when the profile is compiled (built-in stand-ins have fixed ones). Its body says how it counts: *Solid*
 (stands in the way), *Flat* (plates, bones), *Wall* (hangs on a wall), *Hanging* (chandeliers), *Cover* (rugs: others may
 stand on it). A solid thing never touches another, never stands in a doorway or a wall, and is only placed where every
-way into the room stays joined to every other, and chests, levers and altars can still be walked up to. What hangs on
+way into the room stays joined to every other **by a way at least *Clear Way* wide** (1.8 m: broad mobs and players side by side). Where there isn't
+that much room to begin with - a lane beside a stair shaft, a nook - 1.2 m stay free, what one player needs (the package's: 1 m wide, and the skin of
+its Character Controller). Whatever players use only goes where they can walk up to it and stays within reach: chests, keys, levers, altars, shelves
+with books, portals, the places where moving platforms stop, the ore in caves. (`FreeWays` keeps a map of where each of the two can walk, and of these
+places; the same holds for chests, caves and corridors.) What hangs on
 walls needs a straight piece of wall as wide as it is (a round room may have none: then it is left out). Mobs keep
 *Mob Furniture Clearance* from the furniture.
+
+*Clear Way* smaller = fuller rooms; 0 = just enough for one person (1.2 m).
 
 **In caves** (`PopulationCaves`) things stand on the ground as it really is there, and lean on or hang from the rock as
 it is really drawn: `RockFace` is the one rule for both ([09](09-Meshing-and-Build.md)). Crystals, mushrooms, roots and
 boulders grow a little out of it. Nothing solid - a prop, a chest, a nest - goes where it would close a way: all cells
-round it must stay joined by ways that pass it at half a meter or more. Stalactites and the like keep away from the shafts
-people fall through.
+round it must stay joined by ways as wide as *Clear Way* where there is that much room at all, and even the smallest nook keeps a place to stand in.
+Stalactites and the like keep away from the shafts people fall through.
 
 ### What ordinary rooms are (`RoomPurposes`)
 
@@ -245,11 +259,71 @@ doors), and some have **niches** (Connections ▸ *Niche Chance*, *Niche Spacing
 (*Niche*). Stairs get the same torches, each at its height above the step it hangs over. What only lies about (bones)
 lies beside the wall, not in the way.
 
+*Corridor Wall* works in the tunnels of caves too: lanterns, ore and mushrooms along the rock. *Corridor* with the pattern **Row** lays things end to end along the
+middle of the way (rails, a carpet: in a wide passage rails lie to one side), with **Spread** one every *Spacing* cells (the timbers of a mine, which reach from wall to wall).
+
+### The props of each kind of dungeon
+
+With **Theme Props** on (Population), every kind of dungeon also has what belongs to it, besides your prop table or the built-in one:
+
+| Kind | Its own | For example |
+|---|---|---|
+| all of them | 132 | what people leave in the rooms they use: wardrobes, trunks, washtubs, kitchen counters, writing desks, globes, tools, plates, candles, books on tables |
+| most of them | 70 | cobwebs, broken pots, puddles, moss, mine carts and rails, camps, dead adventurers, glow worms, dripstone columns, bats |
+| Classic | 12 | shields and tapestries, mirrors, columns, a mosaic |
+| Crypt | 17 | coffins, gravestones, skulls, mourners, skeletons in chains |
+| Deep Caves | – | the caves' part of the row above |
+| Fortress | 23 | standards, ballistas, stone shot, training dummies, war drums, barricades |
+| Labyrinth | 19 | minotaurs, beasts of stone, a sundial, mirrors, a thread through the maze |
+| Sunken Temple | 24 | fish statues, serpent idols, coral, seaweed, giant clams, an anchor, a boat |
+| Volcanic Forge | 22 | furnaces, bellows, anvils, ingots, gearwheels, obsidian |
+| Cathedral | 27 | stained glass, a pipe organ, choir stalls, confessionals, reliquaries, candelabra, gargoyles |
+| Prison | 16 | cages, shackles, a pillory, straw, buckets, notices |
+| Frozen Depths | 16 | icicles, people in the ice, snow, sleds, drying racks |
+| Overgrown Ruins | 24 | overgrown statues, ivy, ferns, young trees, tree stumps |
+| Tower | 21 | a wizard's desk, telescope, orrery, crystal ball, owl, potions, charts |
+| Undercity | 30 | washing lines, signposts, notice boards, troughs, goods for sale, shop counters |
+| Fungal Hive | 19 | spore pods, cocoons, honeycombs, slime, tendrils |
+| Chasm Islands | 18 | posts and ropes, wind chimes, flags, cairns, standing stones, rocks in the air |
+| Dragon's Den | 18 | hills of gold, dragon eggs, skulls, melted armour, claw marks |
+| Astral Void | 28 | star crystals, rifts, constellations, an hourglass, steps to nowhere |
+
+- They are placed **last**, in the room that is left, with random numbers and a limit of their own (*More For Theme Props*, 1400): everything else stands where it would
+  stand without them.
+- **A floor laid out like another kind gets that kind's props too**: a city below a prison has washing lines, a hive in a classic dungeon has cocoons. In a classic dungeon
+  each layout brings its own look.
+- **To change or replace one:** an entry in your prop table with the **same name** takes its place. *Chance 0* switches it off. In the props browser
+  that is *Change It* and *Switch It Off*.
+- An entry of your own can do the same: tick **Place Last** and it only takes room that nothing else needs.
+
+### Shelves hold real books
+
+Bookcases, scroll racks, lecterns, desks, small shelves on walls and piles of books on tables hold **books that can be read and taken** (`BookShelf`, see
+[ReadableBooks](../../ReadableBooks/README.md#shelves)). What they are about goes with the room: hymns in a chapel, ledgers in a storeroom, muster rolls in a guardroom,
+and in a library what fits the kind of dungeon. The profile's **Books** say which collection they come from, what they are about, how full the shelves are, and
+whether players may take them. Every player sees the same books; the server tells the others when one is taken.
+
+A shelf of your own (*Prefab* + *Placeholder* Bookshelf + *Add Mechanics*) gets them too, when its boards are known: press *Find Its Boards* in the
+props browser, or put a `BookShelf` on the prefab. A shelf that has one keeps what is set on it.
+
+### What lies about can be taken
+
+Mugs, bottles, bread, candlesticks and coins on tables and shelves, tools on racks, herbs, mushrooms and berries on the ground: players look at one, press Interact, and it
+is in their bag as a real item ([Inventory 14](../Inventory/14-Everyday-Things.md)). About 160 different things on the built-in models can be taken. What is in jars and
+bottles comes from the seed: every player finds the same.
+
+- **The profile's *Things*** switch it on and off, say how much of it is there, how many coins there are, and after how many minutes plants have grown again. The
+  Studio's page *Things* lists what there is in the dungeon on the map, and what all of it is worth and weighs.
+- **One prop:** *What Players Can Take* in the props browser: what lies on it, nothing, or the prop itself as an item of your choice.
+- **A prefab of yours** needs a *Loose Things* component; *Find It* makes a copy that has one.
+- What is too large to carry, what hangs too high and arms on racks stay where they are. Which weapon a sword on a rack is, you say once for the whole project
+  (*Everyday Things*).
+
 ### How entries are used
 
 ```mermaid
 flowchart TD
-    A["each prop entry"] --> B{"floor range ok and<br/>Modifiers allow the floor's modifier?"}
+    A["each prop entry<br/>(its Types allow this kind of dungeon)"] --> B{"floor range ok, Modifiers allow the floor's modifier,<br/>Layouts its layout?"}
     B -- no --> X["skip"]
     B -- yes --> C{"placement: Corridor, Corridor Wall,<br/>Transition or Chokepoint?"}
     C -- yes --> D["for each routed connection:<br/>style from kind (Tunnel = Cavern, Breach = Ruins, else Built)<br/>Transition only on Breaches<br/>progress = average of both ends, main-path filter"]
@@ -263,6 +337,9 @@ flowchart TD
     K -- yes --> L["by Placement and Pattern (table above)"]
     K -- no --> H["FindSpot × count (stops when none fits)"]
 ```
+
+**Which rooms:** *Roles* and *Area Tag* must both fit; with **Role Or Tag** one of the two is enough (a library *or* a study). *Area Tag* takes several tags with
+commas between them (`Study, Quarters`), and `-` stands for rooms without any. An area keeps its tag when it gets a role as well: the boss of a den lies on its hoard.
 
 ### FindSpot rules (micro) — caves, corridors, and all rooms with *Arrange Furniture* off
 
@@ -281,6 +358,7 @@ flowchart TD
 | **Corridor Wall** | along built corridors, on the wall | every *Spacing* cells, alternating sides, facing across |
 | **Niche** | a corridor's niche | in its middle, facing the corridor; at most one thing per niche |
 | **Rows**, **Beside Tables**, **Flanking** | only in arranged rooms | see the table above |
+| **Around**, **On Furniture** | wherever what they go with was placed, in caves too | see the table above |
 
 Every spot must also be ≥ *Spacing* from others of the same entry, ≥ *Away From Mobs* from mobs, clear of any other
 placement, and not a door, landing or occupied cell. Spikes, lava and other traps that never rest are not placed where
@@ -498,8 +576,8 @@ Prison, Crypt, Laboratory, Garden, Throne, Trap Room, Vault, Shrine, Rest, Nest,
 Colosseum, Greenhouse, Wine Cellar, Map Room, Gas Chamber), the boss, mini-boss and arena rooms, the entrance, exit and
 stairs, every purpose of ordinary rooms, every floor style tag (Street, Plaza, Ruin, Den, Hive, Brood, Platform, Island,
 Gallery, Niche), corridor lights (with the table's own torch prefab), things for niches, the swinging logs and every floor
-modifier. What it adds has no prefab, so it shows the built-in stand-ins: **Add Missing Built-in Props** on the table
-writes the entries into it, where you can give them prefabs.
+modifier. What it adds has no prefab, so it shows the built-in models. (The props browser lists them behind your own entries: *Change It* takes a copy of one into the
+table; *Tools* writes all of them into it.)
 
 Default loot: Chest (weight 1, tier 0, wall), Ornate Chest (0.5, tier 1, progress ≥ 0.4), Urn (0.7, tier 0, corner,
 built/ruins). They drop from the Item Drop Manager's Chest / Breakable tables until you give them tables of their own.
@@ -526,9 +604,9 @@ tier 1), Placeholder Boss (boss, cost 10, tier 2).
 
 | Table | Entry fields |
 |---|---|
-| **Encounter** (`DungeonEncounterTable`) | Name, Prefab (NavMeshAgent of the profile's agent type), Placeholder, Boss, Weight, Cost, Pack Size, Pack Radius, Min/Max Floor, Progress, Styles, Roles (empty = any area except Entrance, Rest and landings), Clearance, Tier. The inspector's **Import** copies the world's `SpawnableMob` list (prefab, weight, rarity, pack behaviour; biome and height preferences don't apply underground). |
-| **Loot** (`DungeonLootTable`) | Name, Prefab, Placeholder, Add Mechanics, **Drop Table**, **Roles**, Weight, Tier, Progress, Styles, Placement, Min/Max Floor |
-| **Prop** (`DungeonPropTable`) | Name, Kind, Prefab, **Variants** (more versions of it; each placed one gets one of them, the same on the server and all clients), Placeholder, **Pattern** (how several are arranged), Add Mechanics, **Trap** (overrides), **Drop Table** (breakables), Placement, Roles, Area Tag, Styles, Modifiers, Main Path (Any / Only / Off), Chance, Per Area, Per Hundred Cells, Spacing, Away From Mobs, Progress, Min/Max Floor, Height Offset, Scale, Light Colour/Range (primitives) |
+| **Encounter** (`DungeonEncounterTable`) | **Enabled** (off = kept, but not used), Name, Prefab (NavMeshAgent of the profile's agent type), Placeholder, Boss, Weight, Cost, Pack Size, Pack Radius, Min/Max Floor, Progress, Styles, Roles (empty = any area except Entrance, Rest and landings), Clearance, Tier. The inspector's **Import** copies the world's `SpawnableMob` list (prefab, weight, rarity, pack behaviour; biome and height preferences don't apply underground). |
+| **Loot** (`DungeonLootTable`) | **Enabled**, Name, Prefab, Placeholder, Add Mechanics, **Drop Table**, **Roles**, Weight, Tier, Progress, Styles, Placement, Min/Max Floor |
+| **Prop** (`DungeonPropTable`) | Name, Kind, Prefab, **Variants** (more versions of it; each placed one gets one of them, the same on the server and all clients), Placeholder, **Pattern** (how several are arranged), Add Mechanics, **Trap** (overrides), **Drop Table** (breakables), Placement, **Around**, **Free Top**, Roles, Area Tag, **Role Or Tag**, **Types** (kinds of dungeon), **Layouts** (kinds of floors), **Place Last**, Styles, Modifiers, Main Path (Any / Only / Off), Chance, Per Area, Per Hundred Cells, Spacing, Away From Mobs, Progress, Min/Max Floor, Height Offset, Scale, Light Colour/Range (primitives) |
 
 Profile › Population also has *Default Loot*, *Default Props* and *Placeholder Mobs* (use the built-ins when a table
 is missing or a mob has no prefab).
@@ -555,7 +633,8 @@ for themselves.
 
 ## 10. Debugging
 
-Dungeon Preview: **Placements** toggle (dots per placement), hover to read an area's role, progress and difficulty.
+Dungeon Studio › *Test* (or the Dungeon Preview window): the buttons **Mobs**, **Chests**, **Traps...** and **Props** show where everything stands. A click on a room shows it from
+inside, what it is, and what is in it; from there one button leads to its settings.
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -565,11 +644,17 @@ Dungeon Preview: **Placements** toggle (dots per placement), hover to read an ar
 | Too many mobs deep down | Difficulty Per Floor, depth chain, Arena multiplier | lower Encounter Density or Difficulty Per Floor |
 | Loot always tier 0 | progress/difficulty low, higher tiers' Progress ranges exclude early rooms | check tiers and progress ranges |
 | Props missing in template rooms | template *Allow Population* off | enable it |
-| A special room is empty | own prop table without entries for it and *Fill Missing Role Props* off | turn it on, or **Add Missing Built-in Props** on the table |
+| A special room is empty | own prop table without entries for it and *Fill Missing Role Props* off | turn it on, or *Tools ▸ Take All Built-In Props Into The Table* in the props browser |
 | Boss/puzzle loot not visible | it is dormant until the room's event completes | kill the boss / solve the puzzle |
 | Torches too dense | Per Hundred Cells high, Spacing low | lower density / raise spacing |
 | My prefab stands half in the wall or away from it | its pivot is not at the middle of its base, or its front is not +Z | fix the pivot (the prefab is measured with its own size, so it then fits by itself) |
 | My shelves stand alone instead of in a row | *Pattern* is Auto and the *Placeholder* is something else | set the Placeholder to what it is (Bookshelf), or Pattern to Row |
-| Fewer props than the entries ask for | no free place that keeps the ways through the room open, or the floor is near its limit | bigger rooms; raise Max Placements Per Floor |
+| Fewer props than the entries ask for | no free place that keeps the ways through the room open, or the floor is near its limit | bigger rooms; a smaller *Clear Way*; raise Max Placements Per Floor |
+| Rooms too full, too much to draw | — | lower *More For Theme Props*, or Theme Props off; single ones: *Switch It Off* in the props browser |
+| Something of the theme I don't want | it comes by itself | an entry of the same name with Chance 0 (*Switch It Off*) |
+| Books on my shelf can't be read | the prefab has no `BookShelf`, or no boards | *Find Its Boards* in the props browser |
+| Things on my table can't be taken | the prefab has no `LooseThings` | *What Players Can Take › Find It* in the props browser |
+| Players carry off too much | — | *Things ▸ How Much Is There*, or *What Players Can Take › Nothing* on single props |
+| A new built-in prop no longer appears | an entry of your table is meant for the same rooms, so *Fill Missing Role Props* adds nothing there | *Keep Them* in the props browser |
 | Ordinary rooms look plain | Purposes ▸ Chance low, or a prop table without entries for them and *Fill Missing Role Props* off | raise it / turn it on |
 | I want the old random scatter back | — | Population ▸ Arrange Furniture off, Purposes ▸ Chance 0 |

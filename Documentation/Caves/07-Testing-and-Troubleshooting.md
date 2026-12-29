@@ -10,12 +10,16 @@ Test Framework is present, like the dungeon tests):
 | `CaveStageRunsBetweenAnalysisAndPopulation` | the stage's slot, and that compiling the profile picks it up |
 | `CavesHaveDepositsInValidPlaces` | deposits on open ground, flagged Occupied, never on landings or locks; wall deposits back onto rock between floor and ceiling; floor deposits have open ground all round |
 | `BlockersNeverCloseAWay` | every cell reachable without the formations and floor deposits is still reachable with them |
+| `EverySeamCanBeWorked` | with every boulder, chest and prop in place a player still gets to within a pickaxe's reach of the deposits |
 | `SameSeedSameCave` | the same request gives the same deposits and formations |
 | `DeeperIsRicher` | deposits a level down are rarer on average, and more of them are rare |
 | `HarderCavesAreDeeper` | difficulty and chains raise the depth score and the band |
 | `EveryBuiltInResourceExistsInTheCraftingDatabase` | every built-in id (and gem by-product) gives a Crafting Database item |
 | `EveryDepthBandHasResources` | no band without resources |
 | `FormationsMeshTheSameEverywhere` | formation mesh data is identical on every build (server and clients) |
+| `PlantsGrowWhereTheySay` | plants on open ground or on a real wall, at their depth, on their kind of level, clear of deposits, ways and arrivals |
+| `EveryBuiltInPlantGivesSomething` | what grows on every built-in plant is a real item |
+| `ACaveRemembersWhatWasGathered` | gathered herbs are gone at the next visit, and there again after their time |
 | `CaveMemorySurvivesASave` | a cave's record survives the world save; a record for another layout is not applied |
 | `ACaveBeingVisitedIsNeverForgotten` | beyond `MaxCaves` the caves left longest ago go, never one a visit is going on in |
 | `ARestoredSeamGoesOnGrowingBack` | a seam worked out in an earlier session goes on growing back where it was, and keeps counting when kept again |
@@ -108,13 +112,13 @@ Test Framework is present, like the dungeon tests):
 | The pickaxe does nothing | the weapon's Tool Type isn't *Pick Axe*, or its Tool Damage is 0 | fix the pickaxe item |
 | "your pick only scratches it" | the deposit's *Min Tool Damage* is above the pick's Tool Damage | a better pick, or lower *Min Tool Damage* |
 | Lumps never reach the inventory | the entry's id is unknown to the Crafting Database ("gives nothing") | *Validate Cave Setup* lists such entries |
-| Grey stand-in creatures | the profile's Encounter Table is empty | its inspector: *Import mobs from the world*, or add mob prefabs |
+| Grey stand-in creatures | the profile's Encounter Table is empty | its inspector: *Add ▸ The Mobs Of The Open World*, or drop mob prefabs on it |
 | Creatures walk through formations | *Formations ▸ Colliders* off, or the profile's *Bake NavMesh* off | turn them on |
 | A mined cave is full again next visit | *Between Visits ▸ Keep State* off, `CaveStore.Enabled` false, or the deposit grew back (*Regrow Minutes*) | check the settings; the Cave Instance inspector shows the record |
 | | the profile was edited, so the cave is a different cave now and its record was dropped (on purpose) | — |
 | | a network server restarted (new secret seeds = new caves) | expected in multiplayer |
 | Entering again takes as long as the first time | *Build ▸ Keep Generated* is 0 | set it (caves: 4) |
-| A mouth floats or sinks | the ground wasn't loaded when it was built (hand-placed far from the player) | it fits the terrain under it at Start; in Play mode *Rebuild Mouth*; hand-placed mouths on non-terrain ground: *Build Mouth* off and model it |
+| A mouth floats or sinks | the ground wasn't loaded when it was built (hand-placed far from the player) | it fits the terrain under it at Start; in Play mode *Build It Again*; hand-placed mouths on non-terrain ground: *Build Mouth* off and model it |
 | The deepest caves hold only a few kinds of deposit | *Depth ▸ Max Depth* beyond the deepest resources' ranges | lower *Max Depth* or widen the ranges (*Validate* warns) |
 | Some deposits never appear (or a warning about Cave Mining Stages) | the profile lists more than one Cave Mining Stage: only the first is used | one stage per profile, every resource in its Resource Table |
 | Gathering by hand does nothing on a network client | the client never held Interact long enough on the seam (the server checks the hold) | hold Interact for the seam's gather time |

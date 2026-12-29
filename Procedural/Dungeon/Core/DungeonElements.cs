@@ -30,10 +30,12 @@ namespace ProceduralDungeon
         public int AnchorIndex = -1;
         /// <summary>The template has been stamped into the grid.</summary>
         public bool TemplateApplied;
-        /// <summary>Grid cell of the stamped template's south-west corner.</summary>
+        /// <summary>Grid cell of the template's south-west corner: where it is to go, then where it was stamped.</summary>
         public Vector2Int TemplateOrigin;
         /// <summary>Anchor areas keep their shape (no template fitting, no removal).</summary>
         public bool Fixed;
+        /// <summary>Its only ways are the ones the layout gave it: Connectivity adds none (the exit behind a painted boss hall).</summary>
+        public bool Sealed;
         /// <summary>Connected region at layout time (caves can start as several separate regions).</summary>
         public int Region;
         /// <summary>Ceiling of the room set by its role (meters, before Height Scale); 0 = the normal height.</summary>

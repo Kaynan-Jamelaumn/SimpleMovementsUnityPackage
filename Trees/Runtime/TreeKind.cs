@@ -183,6 +183,19 @@ public sealed class TreeKind : ScriptableObject
         }
     }
 
+    /// <summary>Reads the points and triangles of its most detailed level, in the space of its foot.</summary>
+    internal void ReadShape(List<Vector3> points, List<int> triangles)
+    {
+        points.Clear();
+        triangles.Clear();
+        if (LevelCount == 0) return;
+        Level l = levels[0];
+        int stride = Stride(tangents);
+        for (int i = 0; i < l.vertexCount; i++)
+            points.Add(new Vector3(BitConverter.ToSingle(l.vertices, i * stride), BitConverter.ToSingle(l.vertices, i * stride + 4), BitConverter.ToSingle(l.vertices, i * stride + 8)));
+        triangles.AddRange(l.indices);
+    }
+
     // ================================================================== made from a model
 
     /// <summary>What the Tree Painter found out about a tree besides its shape.</summary>

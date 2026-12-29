@@ -8,8 +8,7 @@ public class RunningState : MovementState
     }
     public override void EnterState()
     {
-        Context.MovementModel.CurrentSpeed = Context.StatusController.SpeedManager.GetSpeedWithMultiplier(
-            Context.StatusController.SpeedManager.SpeedWhileRunningMultiplier);
+        Context.MovementModel.CurrentSpeed = GetRunningSpeed();
 
         BeginStaminaDrain(Context.MovementModel.AmountOfSprintStaminaCost);
     }
@@ -19,6 +18,8 @@ public class RunningState : MovementState
     }
     public override void UpdateState()
     {
+        // Every step: a slow, a root, a haste potion or tiredness that begins or ends on the way counts at once.
+        Context.MovementModel.CurrentSpeed = GetRunningSpeed();
         MovePlayer();
         TickStaminaDrain(Context.MovementModel.AmountOfSprintStaminaCost);
     }
@@ -32,7 +33,7 @@ public class RunningState : MovementState
 
         if (!HasMoveInput())
             return MovementStateMachine.EMovementState.Idle;
-        if (Context.StatusController.StaminaManager.HasEnougCurrentValue(Context.MovementModel.AmountOfSprintStaminaCost) == false || !Context.Input.Sprint ||
+        if (!HasStaminaForAction(Context.MovementModel.AmountOfSprintStaminaCost) || !Context.Input.Sprint ||
             !Context.BodyAllows(BodyAction.Sprint))
            return MovementStateMachine.EMovementState.Walking;
 

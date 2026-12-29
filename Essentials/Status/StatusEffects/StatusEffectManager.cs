@@ -153,10 +153,14 @@ public class StatusEffectManager : MonoBehaviour
 
     private void RemoveStatusEffect(string effectName)
     {
-        // Remove from all managers
+        // Remove from every manager a timed effect can run on (see timedStatusActions)
         playerController.HpManager.RemoveHpEffect(effectName);
         playerController.StaminaManager.RemoveStaminaEffect(effectName);
         playerController.ManaManager.RemoveManaEffect(effectName);
+        playerController.HungerManager.RemoveFoodEffect(effectName);
+        playerController.ThirstManager.RemoveDrinkEffect(effectName);
+        playerController.SleepManager.RemoveSleepEffect(effectName);
+        playerController.SpeedManager.RemoveSpeedEffect(effectName);
 
         activeEffects.RemoveAll(e => e.effectName == effectName);
     }
@@ -172,6 +176,7 @@ public class StatusEffectManager : MonoBehaviour
             duration = effect.GetDuration()
         };
 
+        activeEffects.RemoveAll(e => e == null || e.IsExpired); // the ones that ended by themselves
         activeEffects.Add(activeEffect);
     }
 
@@ -215,5 +220,5 @@ public class StatusEffectManager : MonoBehaviour
             Debug.Log($"[StatusEffectManager] {message}");
     }
 
-    public List<ActiveStatusEffect> GetActiveEffects() => new List<ActiveStatusEffect>(activeEffects);
+    public List<ActiveStatusEffect> GetActiveEffects() => activeEffects.Where(e => e != null && !e.IsExpired).ToList();
 }

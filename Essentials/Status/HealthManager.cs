@@ -3,13 +3,17 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
+/// <summary>
+/// Hit points. After <see cref="RegenerationPause"/> seconds without losing any, health regenerates by Increment Value
+/// (changed by the regeneration stats and Increment Factor) every Tick Rate seconds until it is full or something hurts
+/// the character again. The dead and the unconscious do not regenerate.
+/// </summary>
 public class HealthManager : StatusManager
 {
     [Header("Health-related fields")]
+    [Tooltip("Seconds without losing health before it starts to regenerate. Every loss (a hit, a poison tick) starts the wait again.")]
     [SerializeField] private float healthRegenCooldownDuration = 15;
-    private float healthRegenCooldownTimer = -15;
 
-    private Coroutine hpRegenerationRoutine;
     private List<CoroutineInfo> hpEffectRoutines = new List<CoroutineInfo>();
     public List<CoroutineInfo> HpEffectRoutines { get => hpEffectRoutines; set => hpEffectRoutines = value; }
 
@@ -26,20 +30,23 @@ public class HealthManager : StatusManager
     /// </summary>
     public bool RegenerationBlocked { get; set; }
 
-    private void Update()
-    {
-        if (IsReplica)
-            return; // regeneration runs on the server
-        if (RegenerationBlocked)
-            return;
-        if (!isRegenerating && currentValue < maxValue &&  Time.time - healthRegenCooldownTimer > healthRegenCooldownDuration)
-        {
-            healthRegenCooldownTimer = Time.time;
-            isRegenerating = true;
-            hpRegenerationRoutine = StartCoroutine(RegenerateHpRoutine());
-        }
+    /// <summary>Seconds without losing health before regeneration starts.</summary>
+    public float RegenerationPause => healthRegenCooldownDuration;
 
+    private void Update() => TickRegen(Time.deltaTime);
+
+    /// <summary>
+    /// Advances regeneration by <paramref name="dt"/> seconds (Update calls it every frame). Does nothing on a client's copy:
+    /// the server regenerates.
+    /// </summary>
+    public void TickRegen(float dt)
+    {
+        if (!IsReplica)
+            TickRegenAfterPause(dt, healthRegenCooldownDuration, !RegenerationBlocked && currentValue > 0f);
     }
+
+    protected override void OnValueLost() => PauseRegeneration(healthRegenCooldownDuration);
+
     public void UpdateHpBar()
     {
         UpdateBar(currentValue, maxValue, uiImage);
@@ -49,10 +56,12 @@ public class HealthManager : StatusManager
     {
         if (IsReplica) return; // damage is decided by the server
         if (currentValue <= 0) return;
-        healthRegenCooldownTimer = Time.time;
+        float before = currentValue;
+        // May pass below 0 for this moment: how far decides between a knock-out and death (Unconsciousness).
         if (scapeBounds) currentValue -= amount;
         else currentValue -= RemoveFactor(amount);
-        isConsuming = true;
+        if (currentValue < before)
+            OnValueLost(); // regeneration waits again (a hit that did nothing does not disturb it)
     }
 
     protected override void UpdateStatus() => UpdateBar();
@@ -78,39 +87,17 @@ public class HealthManager : StatusManager
     public void StopAllHpEffectsByType(bool isBuff = true)
         => StopAllEffectsByType(HpEffectRoutines, isBuff);
 
-    public void StopHpRegeneration()
-        => isConsuming = true;
-    public IEnumerator RegenerateHpRoutine()
+    /// <summary>Stops regeneration now; it starts again after the usual wait.</summary>
+    public void StopHpRegeneration() => OnValueLost();
+
+    // One amount of a potion or a poison. It does not lift the health of the dead or the unconscious off 0 (a revive does).
+    private void ChangeHpByEffect(float amount)
     {
-        // Check if stamina consumption is active, exit coroutine if true
-        if (isConsuming)
-        {
-            isRegenerating = false;
-            yield break; // Exit the coroutine
-        }
-
-        isRegenerating = true;
-
-        // Regenerate stamina while it is below the maximum
-        while (currentValue < maxValue && !RegenerationBlocked)
-        {
-            currentValue = Mathf.Min(maxValue, currentValue + AddFactor(RegenPerTick));
-
-            // Check the flag and exit the coroutine if needed
-            if (isConsuming)
-            {
-                isConsuming = false;
-                isRegenerating = false;
-                yield break;
-            }
-
-            yield return new WaitForSeconds(tickRate); // Delay between regen updates
-        }
-
-        isRegenerating = false;
+        if (amount > 0f && currentValue <= 0f)
+            return;
+        ChangeByEffect(amount);
     }
 
-    // Example refactored coroutines
     public IEnumerator ApplyHpEffectRoutine(string effectName, float hpAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
     {
         return ApplyEffectRoutine(
@@ -120,16 +107,8 @@ public class HealthManager : StatusManager
             tickCooldown,
             isProcedural,
             isStackable,
-            perTick =>
-            {
-                float newAmount = perTick > 0 ? AddFactor(perTick) : RemoveFactor(perTick);
-                currentValue += newAmount;
-            },
-            total =>
-            {
-                float newAmount = total > 0 ? AddFactor(total) : RemoveFactor(total);
-                currentValue += newAmount;
-            },
+            ChangeHpByEffect,
+            ChangeHpByEffect,
             _ => currentValue = Mathf.Min(currentValue, maxValue)
         );
     }

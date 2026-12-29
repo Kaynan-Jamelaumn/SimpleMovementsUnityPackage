@@ -1,66 +1,38 @@
 ﻿using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Threading;
 using UnityEngine;
 
-// RiverGenerator, part 5 of 5: drawing rivers into a chunk's grid (see RiverGenerator.cs).
+// RiverGenerator: drawing rivers into a chunk's grid (see RiverGenerator.cs).
 public static partial class RiverGenerator
 {
     // Water flow speed for shaders: a gentle base current, faster with the surface's drop per unit length.
     private const float FlowBaseSpeed = 0.4f;
     private const float FlowGradeSpeed = 12f;
     private const float FlowMaxSpeed = 4f;
-    // How far (world units) past a stretch's end its water level keeps its slope (see Rasterize).
-    private const float CapSlopeReach = 6f;
-    // Steepness (rise per unit) of the rock face left where a valley below a drop meets the ground above it.
-    private const float DropFaceTan = 3f;
-    // A bank is raised to the level of the channel nearest to it, or of any other within this much further - more
-    // than a cell's diagonal, so every channel with water in a neighboring cell counts.
-    private const float BankNearestTolerance = 1.5f;
+    // Below a steep stretch the current takes about so many units to slow down.
+    private const float CalmingDown = 9f;
+    // How steeply a bank that had to be raised falls away on its far side, and how far it can reach there.
+    private const float BankSlope = 0.42f, BankFade = 14f;
+    // Down to this far below the water's surface the ground keeps its shape at the shore, so that the shoreline is a smooth curve.
+    private const float ShoreBand = 0.5f;
+    // Over so many units beside a bigger river the level of one that flows into it goes over into the bigger one's.
+    private const float JoinReach = 6f;
 
-    private struct BankCandidate
+    /// <summary>Working memory of a thread: the place on a river that is nearest to each cell.</summary>
+    private sealed class NearestPlace
     {
-        public int Index;
-        public float EdgeDistance;
-        public float Crest;
+        public float[] DistanceSq = new float[0], Along = new float[0];
+        // The sides of the river's valley.
+        public float[] Valley = new float[0];
+        public int[] Piece = new int[0];
+        public Vector2[] Direction = new Vector2[0];
+        public float[] Speed = new float[0];
+        public readonly List<RiverPath> Rivers = new List<RiverPath>();
+        // The cells that can be near the river at hand.
+        public int X0, Y0, X1, Y1;
     }
 
-    [ThreadStatic] private static List<BankCandidate> bankCandidates;
-
-    /// <summary>
-    /// A river's sheer drops - segments whose water falls more than twice their length - with, per segment, the
-    /// nearest drop segment before it and after it (-1 = none), and each point's distance along the river.
-    /// </summary>
-    private static void FindDrops(RiverPath river, out bool[] isDrop, out float[] arc, out int[] dropBefore, out int[] dropAfter)
-    {
-        int segments = river.Points.Length - 1;
-        isDrop = new bool[Mathf.Max(0, segments)];
-        arc = new float[river.Points.Length];
-        dropBefore = new int[isDrop.Length];
-        dropAfter = new int[isDrop.Length];
-        for (int i = 0; i < segments; i++)
-        {
-            float lengthSq = (river.Points[i + 1] - river.Points[i]).sqrMagnitude;
-            float drop = river.Surface[i] - river.Surface[i + 1];
-            isDrop[i] = drop > 1f && drop * drop > 4f * lengthSq;
-            arc[i + 1] = arc[i] + Mathf.Sqrt(lengthSq);
-        }
-        int last = -1;
-        for (int i = 0; i < segments; i++)
-        {
-            dropBefore[i] = last;
-            if (isDrop[i])
-                last = i;
-        }
-        last = -1;
-        for (int i = segments - 1; i >= 0; i--)
-        {
-            dropAfter[i] = last;
-            if (isDrop[i])
-                last = i;
-        }
-    }
+    [ThreadStatic] private static NearestPlace nearestPlace;
 
     /// <summary>
     /// How far a valley's carve is lifted <paramref name="beyond"/> units past its edge: the valley wall steepens
@@ -76,220 +48,236 @@ public static partial class RiverGenerator
     }
 
     /// <summary>
-    /// The line across a valley at a sheer drop, separating the ground above it from the ground below. It is a
-    /// horseshoe - crossing the river at the drop and curving downstream to both sides, the way a fall cuts back
-    /// into its ledge - with a slight wobble, so the ledge dies out into the valley sides instead of running
-    /// straight across it.
-    /// </summary>
-    private struct DropLine
-    {
-        private readonly Vector2 point, direction;
-        private readonly float bend, wobble, phase;
-
-        public DropLine(RiverPath river, int segment, Vector2 point)
-        {
-            this.point = point;
-            Vector2 axis = river.Points[segment + 1] - river.Points[segment];
-            direction = axis.sqrMagnitude > 1e-10f ? axis.normalized : Vector2.zero;
-            float drop = river.Surface[segment] - river.Surface[segment + 1];
-            float width = Mathf.Max(10f, 1.5f * drop + 3f * river.HalfWidth[segment]);
-            bend = 1f / (3f * width);
-            wobble = 0.12f * width;
-            phase = WaterGenerator.Hash(Mathf.RoundToInt(point.x * 8f), Mathf.RoundToInt(point.y * 8f), 0, 0x5EDE) * (Mathf.PI * 2f / int.MaxValue);
-        }
-
-        /// <summary>Which side of the line a position lies on: negative above it, positive below, about in world units.</summary>
-        public float Side(float x, float y)
-        {
-            float dx = x - point.x, dy = y - point.y;
-            float along = dx * direction.x + dy * direction.y;
-            float across = dy * direction.x - dx * direction.y;
-            float wander = wobble * (Mathf.Sin(across * 0.21f + phase) + 0.6f * Mathf.Sin(across * 0.53f + 1.7f * phase));
-            // No wobble right at the river, so the lip itself stays exactly where the water drops.
-            return along - bend * across * across - wander * Mathf.Min(1f, Mathf.Abs(across) / 8f);
-        }
-    }
-
-    /// <summary>
-    /// Writes every river segment's influence into a chunk's per-cell arrays. All combinations are
-    /// min/max, so the result doesn't depend on the order rivers or segments are processed in.
+    /// Writes every river's influence into a chunk's per-cell arrays. The water at a cell is that of the nearest place on the river,
+    /// so it has one level across the river everywhere; the valley is the lowest that any stretch near the cell wants, so it has no breaks.
+    /// The rivers are drawn from the biggest to the smallest, whatever order they come in: where one flows into another, the
+    /// bigger one's water is there already, and the other's level goes over into it.
     /// </summary>
     public static void Rasterize(List<RiverPath> rivers, WaterSettings s, Vector2 origin, int size, RiverRaster raster)
     {
-        Vector2 rectMin = origin;
         Vector2 rectMax = origin + new Vector2(size - 1, size - 1);
-        float bankWidth = Mathf.Max(4f, 1.5f * s.LodCells);
-        float valleyTan = s.RiverValleySlopeTan;
-        List<BankCandidate> banks = bankCandidates ?? (bankCandidates = new List<BankCandidate>());
-        banks.Clear();
+        NearestPlace near = nearestPlace ?? (nearestPlace = new NearestPlace());
+        near.Rivers.Clear();
+        foreach (RiverPath river in rivers)
+            if (river.Points.Length > 1 && river.Intersects(origin, rectMax))
+                near.Rivers.Add(river);
+        near.Rivers.Sort((a, b) => RiverCourse.Compare(a.Course, b.Course));
+        foreach (RiverPath river in near.Rivers)
+            if (FindNearest(river, origin, size, near))
+            {
+                FindValley(river, origin, size, near, s);
+                Draw(river, near, s, size, raster);
+            }
+        near.Rivers.Clear();
+    }
 
-        for (int r = 0; r < rivers.Count; r++)
+    /// <summary>For every cell within a river's reach the nearest place on it. False when it doesn't reach into the area.</summary>
+    private static bool FindNearest(RiverPath river, Vector2 origin, int size, NearestPlace near)
+    {
+        near.X0 = Mathf.Max(0, Mathf.CeilToInt(river.BoundsMin.x - origin.x));
+        near.Y0 = Mathf.Max(0, Mathf.CeilToInt(river.BoundsMin.y - origin.y));
+        near.X1 = Mathf.Min(size - 1, Mathf.FloorToInt(river.BoundsMax.x - origin.x));
+        near.Y1 = Mathf.Min(size - 1, Mathf.FloorToInt(river.BoundsMax.y - origin.y));
+        if (near.X0 > near.X1 || near.Y0 > near.Y1)
+            return false;
+        if (near.DistanceSq.Length < size * size)
         {
-            RiverPath river = rivers[r];
-            if (!river.Intersects(rectMin, rectMax))
+            near.DistanceSq = new float[size * size];
+            near.Along = new float[size * size];
+            near.Valley = new float[size * size];
+            near.Piece = new int[size * size];
+        }
+        for (int y = near.Y0; y <= near.Y1; y++)
+            for (int x = near.X0, i = y * size + x; x <= near.X1; x++, i++)
+                near.DistanceSq[i] = near.Valley[i] = float.PositiveInfinity;
+
+        bool any = false;
+        for (int k = 0; k + 1 < river.Points.Length; k++)
+        {
+            Vector2 a = river.Points[k], b = river.Points[k + 1];
+            float reach = Mathf.Max(river.ValleyHalfWidth[k], river.ValleyHalfWidth[k + 1]) + ValleyFade;
+            int x0 = Mathf.Max(near.X0, Mathf.CeilToInt(Mathf.Min(a.x, b.x) - reach - origin.x));
+            int x1 = Mathf.Min(near.X1, Mathf.FloorToInt(Mathf.Max(a.x, b.x) + reach - origin.x));
+            int y0 = Mathf.Max(near.Y0, Mathf.CeilToInt(Mathf.Min(a.y, b.y) - reach - origin.y));
+            int y1 = Mathf.Min(near.Y1, Mathf.FloorToInt(Mathf.Max(a.y, b.y) + reach - origin.y));
+            if (x0 > x1 || y0 > y1)
+                continue;
+            any = true;
+
+            float abx = b.x - a.x, aby = b.y - a.y, lengthSq = abx * abx + aby * aby;
+            float perX = lengthSq > 1e-8f ? abx / lengthSq : 0f, perY = lengthSq > 1e-8f ? aby / lengthSq : 0f;
+            for (int y = y0; y <= y1; y++)
+            {
+                // (World cell first: a cell on the border of two chunks gets exactly the same in both.)
+                float py = origin.y + y - a.y;
+                for (int x = x0, i = y * size + x0; x <= x1; x++, i++)
+                {
+                    float px = origin.x + x - a.x;
+                    float t = px * perX + py * perY;
+                    t = t < 0f ? 0f : t > 1f ? 1f : t;
+                    float dx = px - abx * t, dy = py - aby * t, distanceSq = dx * dx + dy * dy;
+                    if (distanceSq >= near.DistanceSq[i])
+                        continue;
+                    near.DistanceSq[i] = distanceSq;
+                    near.Piece[i] = k;
+                    near.Along[i] = t;
+                }
+            }
+        }
+        if (any)
+            FindCurrent(river, near);
+        return any;
+    }
+
+    /// <summary>Direction and speed of the current at every point of a river: faster where the water's surface drops steeply.</summary>
+    private static void FindCurrent(RiverPath river, NearestPlace near)
+    {
+        int n = river.Points.Length;
+        if (near.Speed.Length < n)
+        {
+            near.Speed = new float[n * 2];
+            near.Direction = new Vector2[n * 2];
+        }
+        for (int i = 0; i < n; i++)
+        {
+            Vector2 before = river.Points[Mathf.Max(0, i - 1)], after = river.Points[Mathf.Min(n - 1, i + 1)], along = after - before;
+            float length = along.magnitude;
+            near.Direction[i] = length > 1e-4f ? along / length : new Vector2(1f, 0f);
+            float grade = Mathf.Max(0f, river.Surface[Mathf.Max(0, i - 1)] - river.Surface[Mathf.Min(n - 1, i + 1)]) / Mathf.Max(0.5f, length);
+            near.Speed[i] = Mathf.Min(FlowMaxSpeed, FlowBaseSpeed + grade * FlowGradeSpeed);
+            // Fast water takes a while to calm down: it is still churning below a fall.
+            if (i > 0)
+                near.Speed[i] = Mathf.Max(near.Speed[i], FlowBaseSpeed + (near.Speed[i - 1] - FlowBaseSpeed) * Mathf.Exp(-(river.Points[i] - river.Points[i - 1]).magnitude / CalmingDown));
+        }
+    }
+
+    /// <summary>For every cell within a river's reach how high the side of its valley is there: the lowest that any stretch wants.</summary>
+    private static void FindValley(RiverPath river, Vector2 origin, int size, NearestPlace near, WaterSettings s)
+    {
+        for (int k = 0; k + 1 < river.Points.Length; k++)
+        {
+            Vector2 a = river.Points[k], b = river.Points[k + 1];
+            float valleyA = river.ValleyHalfWidth[k], valleyB = river.ValleyHalfWidth[k + 1], reach = Mathf.Max(valleyA, valleyB) + ValleyFade;
+            int x0 = Mathf.Max(near.X0, Mathf.CeilToInt(Mathf.Min(a.x, b.x) - reach - origin.x));
+            int x1 = Mathf.Min(near.X1, Mathf.FloorToInt(Mathf.Max(a.x, b.x) + reach - origin.x));
+            int y0 = Mathf.Max(near.Y0, Mathf.CeilToInt(Mathf.Min(a.y, b.y) - reach - origin.y));
+            int y1 = Mathf.Min(near.Y1, Mathf.FloorToInt(Mathf.Max(a.y, b.y) + reach - origin.y));
+            if (x0 > x1 || y0 > y1)
                 continue;
 
-            // Sheer drops (a waterfall's lip, or a cliff the river runs over): the stretches on either side stand
-            // at very different water levels, so neither reaches past the drop's line - the valley below doesn't
-            // cut into the ground above it, and the banks above aren't raised beside the pool below. That leaves
-            // a clean ledge across the valley instead of a raised channel standing in a carved-out hollow.
-            FindDrops(river, out bool[] isDrop, out float[] arc, out int[] dropBefore, out int[] dropAfter);
-
-            for (int i = 0; i < river.Points.Length - 1; i++)
+            float abx = b.x - a.x, aby = b.y - a.y, lengthSq = abx * abx + aby * aby;
+            float perX = lengthSq > 1e-8f ? abx / lengthSq : 0f, perY = lengthSq > 1e-8f ? aby / lengthSq : 0f;
+            float crestA = river.Surface[k] + s.RiverBankFreeboard, crestAb = river.Surface[k + 1] - river.Surface[k];
+            float halfA = river.HalfWidth[k], halfAb = river.HalfWidth[k + 1] - halfA, valleyAb = valleyB - valleyA;
+            float slopeA = river.ValleySlope[k], slopeAb = river.ValleySlope[k + 1] - slopeA;
+            for (int y = y0; y <= y1; y++)
             {
-                Vector2 a = river.Points[i];
-                Vector2 b = river.Points[i + 1];
-                float reach = Mathf.Max(river.ValleyHalfWidth[i], river.ValleyHalfWidth[i + 1]) + ValleyFade;
+                float py = origin.y + y - a.y;
+                for (int x = x0, i = y * size + x0; x <= x1; x++, i++)
+                {
+                    float px = origin.x + x - a.x;
+                    float t = px * perX + py * perY;
+                    t = t < 0f ? 0f : t > 1f ? 1f : t;
+                    float dx = px - abx * t, dy = py - aby * t, valley = valleyA + valleyAb * t, farthest = valley + ValleyFade, distanceSq = dx * dx + dy * dy;
+                    if (distanceSq >= farthest * farthest)
+                        continue;
+                    float crest = crestA + crestAb * t;
+                    if (crest >= near.Valley[i])
+                        continue;
+                    float distance = Mathf.Sqrt(distanceSq), beyond = distance - halfA - halfAb * t;
+                    // Past the valley edge the carve fades out, so the valley blends into the untouched land.
+                    float side = crest + ValleyRise(beyond, slopeA + slopeAb * t) + ValleyEdgeLift(distance - valley);
+                    if (side < near.Valley[i])
+                        near.Valley[i] = side;
+                }
+            }
+        }
+    }
 
-                int x0 = Mathf.Max(0, Mathf.CeilToInt(Mathf.Min(a.x, b.x) - reach - origin.x));
-                int x1 = Mathf.Min(size - 1, Mathf.FloorToInt(Mathf.Max(a.x, b.x) + reach - origin.x));
-                int y0 = Mathf.Max(0, Mathf.CeilToInt(Mathf.Min(a.y, b.y) - reach - origin.y));
-                int y1 = Mathf.Min(size - 1, Mathf.FloorToInt(Mathf.Max(a.y, b.y) + reach - origin.y));
-                if (x0 > x1 || y0 > y1)
+    /// <summary>The channel, its banks and its water.</summary>
+    private static void Draw(RiverPath river, NearestPlace near, WaterSettings s, int size, RiverRaster raster)
+    {
+        float bankWidth = BankWidth(s), joinReach = Mathf.Max(JoinReach, 1.5f * s.LodCells);
+        // The shore rises this far beside the water, and the ground under the water starts about as steeply. The mesh only knows the ground
+        // at its corners: with a steep bed beside a gentle bank (or the other way round) the shoreline between them would be a zigzag.
+        float shoreWidth = Mathf.Max(1.2f, 1.1f * s.LodCells), shoreSlope = s.RiverBankFreeboard / shoreWidth;
+        for (int y = near.Y0; y <= near.Y1; y++)
+            for (int x = near.X0, i = y * size + near.X0; x <= near.X1; x++, i++)
+            {
+                if (float.IsPositiveInfinity(near.DistanceSq[i]))
+                    continue;
+                int k = near.Piece[i];
+                float t = near.Along[i], distance = Mathf.Sqrt(near.DistanceSq[i]);
+                float valley = river.ValleyHalfWidth[k] + (river.ValleyHalfWidth[k + 1] - river.ValleyHalfWidth[k]) * t;
+                if (distance > valley + ValleyFade)
                     continue;
 
-                Vector2 ab = b - a;
-                float lengthSq = ab.sqrMagnitude;
-
-                // The drop line just upstream of this stretch (it keeps to the side below it) and the one just
-                // downstream (it keeps to the side above it), when within the stretch's reach.
-                int above = dropBefore[i] >= 0 && arc[i] - arc[dropBefore[i] + 1] <= reach ? dropBefore[i] : -1;
-                int below = dropAfter[i] >= 0 && arc[dropAfter[i]] - arc[i + 1] <= reach ? dropAfter[i] : -1;
-                DropLine aboveLine = above >= 0 ? new DropLine(river, above, river.Points[above + 1]) : default;
-                DropLine belowLine = below >= 0 ? new DropLine(river, below, river.Points[below]) : default;
-
-                // Flow along this segment: its direction, faster where the water surface drops steeply.
-                float segmentLength = Mathf.Sqrt(lengthSq);
-
-                // Past a stretch's ends (the round caps that fill the outside of bends) its water level carries on
-                // at the stretch's own slope for a few units, instead of staying at the end's level: on a steep
-                // stretch that level would otherwise spill beside the next stretch and raise flat steps of bank
-                // there, or cut the valley of the stretch above lower than its own. Not past the river's source
-                // or mouth.
-                float capReach = segmentLength > 1e-4f ? Mathf.Min(1f, CapSlopeReach / segmentLength) : 0f;
-                float levelMin = i == 0 ? 0f : -capReach;
-                float levelMax = i == river.Points.Length - 2 ? 1f : 1f + capReach;
-
-                Vector2 flow = Vector2.zero;
-                if (segmentLength > 1e-4f)
+                float level = river.Surface[k] + (river.Surface[k + 1] - river.Surface[k]) * t;
+                float halfWidth = river.HalfWidth[k] + (river.HalfWidth[k + 1] - river.HalfWidth[k]) * t;
+                float crest = level + s.RiverBankFreeboard, edge = distance - halfWidth, middle = 0f;
+                if (edge <= shoreWidth)
                 {
-                    float grade = Mathf.Max(0f, river.Surface[i] - river.Surface[i + 1]) / segmentLength;
-                    flow = ab / segmentLength * Mathf.Clamp(FlowBaseSpeed + grade * FlowGradeSpeed, FlowBaseSpeed, FlowMaxSpeed);
+                    // The channel: rounded, or for a brook more like a V; and the shore beside it.
+                    float ground = crest;
+                    if (edge > 0f)
+                    {
+                        ground = level + shoreSlope * edge;
+                    }
+                    else
+                    {
+                        float q = distance / halfWidth, power = 1.2f + 0.8f * Mathf.Clamp01((halfWidth / s.LodCells - 1.5f) * 0.25f);
+                        float depth = level - river.Bed[k] - (river.Bed[k + 1] - river.Bed[k]) * t;
+                        depth = Mathf.Min(depth, Mathf.Max(1.1f, 1.4f * shoreSlope * halfWidth / power));
+                        middle = 1f - q * q;
+                        ground = level - depth * (1f - Mathf.Pow(q, power));
+                    }
+                    raster.Channel[i] = Mathf.Min(raster.Channel[i], ground);
+                    raster.Carve[i] = Mathf.Min(raster.Carve[i], ground);
+                    if (ground > level - ShoreBand)
+                        raster.Bank[i] = Mathf.Max(raster.Bank[i], ground);
+                }
+                else
+                {
+                    // The valley of a lower stretch doesn't reach under the bank of this one.
+                    float bank = crest - BankSlope * Mathf.Max(0f, edge - bankWidth);
+                    if (edge < bankWidth + BankFade)
+                        raster.Bank[i] = Mathf.Max(raster.Bank[i], bank);
+                    raster.Carve[i] = Mathf.Min(raster.Carve[i], edge < bankWidth + BankFade ? Mathf.Max(near.Valley[i], bank) : near.Valley[i]);
                 }
 
-                for (int y = y0; y <= y1; y++)
+                // The water. How far the bigger rivers are decides how much of this one's level and current there is.
+                float before = raster.Edge[i], share = 1f;
+                if (before < float.PositiveInfinity)
                 {
-                    for (int x = x0; x <= x1; x++)
-                    {
-                        float px = origin.x + x - a.x;
-                        float py = origin.y + y - a.y;
-                        float along = lengthSq > 1e-8f ? (px * ab.x + py * ab.y) / lengthSq : 0f;
-                        if (isDrop[i] && (along < 0f || along > 1f))
-                            continue;
-                        if (below >= 0 && belowLine.Side(origin.x + x, origin.y + y) > 0f)
-                            continue;
-                        // Above the drop just upstream, this stretch only carves - and less the further above the
-                        // line, leaving a steep rock face rather than a sheer wall.
-                        float aboveFace = above >= 0 ? Mathf.Max(0f, -aboveLine.Side(origin.x + x, origin.y + y)) : 0f;
-                        if (aboveFace * DropFaceTan > ValleyFade * 2f)
-                            continue;
-                        float t = Mathf.Clamp01(along);
-                        float dx = px - ab.x * t;
-                        float dy = py - ab.y * t;
-                        float distance = Mathf.Sqrt(dx * dx + dy * dy);
-
-                        float valley = Mathf.Lerp(river.ValleyHalfWidth[i], river.ValleyHalfWidth[i + 1], t);
-                        if (distance > valley + ValleyFade)
-                            continue;
-
-                        int index = y * size + x;
-                        float faceLift = aboveFace * DropFaceTan;
-                        float level = Mathf.Clamp(along, levelMin, levelMax);
-                        float surface = Mathf.LerpUnclamped(river.Surface[i], river.Surface[i + 1], level);
-                        float bed = Mathf.LerpUnclamped(river.Bed[i], river.Bed[i + 1], level);
-                        float halfWidth = Mathf.Lerp(river.HalfWidth[i], river.HalfWidth[i + 1], t);
-                        float crest = surface + s.RiverBankFreeboard;
-                        float target;
-
-                        if (faceLift > 0f)
-                        {
-                            float faceTarget = crest + Mathf.Max(0f, distance - halfWidth) * valleyTan + faceLift;
-                            raster.Carve[index] = Mathf.Min(raster.Carve[index], faceTarget + ValleyEdgeLift(distance - valley));
-                            continue;
-                        }
-
-                        // Banks are decided once every river is drawn (see below): note how near this channel is.
-                        float edgeDistance = distance - halfWidth;
-                        if (edgeDistance <= bankWidth)
-                        {
-                            raster.BankEdgeDistance[index] = Mathf.Min(raster.BankEdgeDistance[index], edgeDistance);
-                            if (edgeDistance > 0f)
-                                banks.Add(new BankCandidate { Index = index, EdgeDistance = edgeDistance, Crest = crest });
-                        }
-
-                        if (distance <= halfWidth)
-                        {
-                            // Rounded channel: bed at the centerline, back up to bank height at the edge.
-                            float q = distance / halfWidth;
-                            target = bed + (crest - bed) * q * q;
-                            raster.Channel[index] = Mathf.Min(raster.Channel[index], target);
-
-                            if (q < raster.OwnerNorm[index])
-                            {
-                                raster.OwnerNorm[index] = q;
-                                raster.Surface[index] = surface;
-                                raster.FlowX[index] = flow.x;
-                                raster.FlowY[index] = flow.y;
-                            }
-                        }
-                        else
-                        {
-                            target = crest + (distance - halfWidth) * valleyTan;
-                        }
-
-                        // Past the valley edge the carve fades out, so the valley blends into the untouched land.
-                        raster.Carve[index] = Mathf.Min(raster.Carve[index], target + ValleyEdgeLift(distance - valley));
-
-                        if (distance < raster.HintDistance[index])
-                        {
-                            raster.HintDistance[index] = distance;
-                            raster.Hint[index] = surface;
-                            raster.HintEdgeDistance[index] = distance - halfWidth;
-                            raster.HintDirX[index] = segmentLength > 1e-4f ? ab.x / segmentLength : 0f;
-                            raster.HintDirY[index] = segmentLength > 1e-4f ? ab.y / segmentLength : 0f;
-                        }
-                    }
+                    if (edge <= bankWidth)
+                        share = WaterGenerator.SmoothStep01(before / joinReach);
+                    else if (edge >= before)
+                        continue;
+                    if (share <= 0f)
+                        continue;
+                }
+                Vector2 direction = near.Direction[k] + (near.Direction[k + 1] - near.Direction[k]) * t;
+                float length = direction.magnitude;
+                direction = length > 1e-4f ? direction / length : near.Direction[k];
+                float speed = (near.Speed[k] + (near.Speed[k + 1] - near.Speed[k]) * t) * (0.6f + 0.4f * middle);
+                if (share < 1f)
+                {
+                    level = raster.Level[i] + (level - raster.Level[i]) * share;
+                    raster.FlowX[i] += (direction.x * speed - raster.FlowX[i]) * share;
+                    raster.FlowY[i] += (direction.y * speed - raster.FlowY[i]) * share;
+                }
+                else
+                {
+                    raster.FlowX[i] = direction.x * speed;
+                    raster.FlowY[i] = direction.y * speed;
+                }
+                raster.Level[i] = level;
+                if (edge < before)
+                {
+                    raster.Edge[i] = edge;
+                    raster.DirX[i] = direction.x;
+                    raster.DirY[i] = direction.y;
                 }
             }
-
-            // Waterfalls' plunge basins, carved into the land below each lip.
-            foreach (RiverFall fall in river.Falls)
-            {
-                float basin = Waterfalls.BasinReach(fall);
-                int x0 = Mathf.Max(0, Mathf.CeilToInt(fall.Position.x - basin - origin.x));
-                int x1 = Mathf.Min(size - 1, Mathf.FloorToInt(fall.Position.x + basin - origin.x));
-                int y0 = Mathf.Max(0, Mathf.CeilToInt(fall.Position.y - basin - origin.y));
-                int y1 = Mathf.Min(size - 1, Mathf.FloorToInt(fall.Position.y + basin - origin.y));
-                for (int y = y0; y <= y1; y++)
-                {
-                    for (int x = x0; x <= x1; x++)
-                    {
-                        int index = y * size + x;
-                        raster.Carve[index] = Mathf.Min(raster.Carve[index], Waterfalls.BasinCarve(fall, origin.x + x, origin.y + y, s.RiverBankFreeboard));
-                    }
-                }
-            }
-        }
-
-        // Banks: raised to the water level of the channel they are beside - the nearest, or another about as near -
-        // not of every stretch within reach: a stretch's reach goes past its ends, so on steep water the level of
-        // the stretch above would otherwise stand beside the lower water below as raised steps.
-        for (int k = 0; k < banks.Count; k++)
-        {
-            BankCandidate bank = banks[k];
-            if (bank.EdgeDistance <= raster.BankEdgeDistance[bank.Index] + BankNearestTolerance)
-                raster.Bank[bank.Index] = Mathf.Max(raster.Bank[bank.Index], bank.Crest);
-        }
-        banks.Clear();
     }
 }

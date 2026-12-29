@@ -127,8 +127,9 @@ Every hit that goes through `CombatEntity` — weapon swings and blades, arrows 
 attacks, other players (PvP), traps — raises `Damaged`; the controller handles it (damage over time — bleeding, poison
 — never makes new wounds):
 
-1. **Where**: the `BodyPartController`'s part (the **hitbox collider** that was struck, an aimed part, the hit's
-   height) → the injury part **named like it** (a hit on the `LeftForearm` hitbox is the left forearm, never the upper
+1. **Where**: the `BodyPartController`'s part (an aimed part, the **hitbox collider** that was struck, the first hitbox a
+   blow meets as it goes on into the body, the hit's height:
+   [Inventory 10 §2](../Inventory/10-Hands-Shields-Ranged-and-Body-Parts.md#2-body-part-damage)) → the injury part **named like it** (a hit on the `LeftForearm` hitbox is the left forearm, never the upper
    arm); else the parts listing it in their *Hit Parts* (a simple profile's `Arms`); without one, the parts whose
    *Height Range* holds the hit's height. Several candidates: the **side** of the hit picks left or right, then *Hit
    Weight* (×3 for a part at the hit's height). A lost part passes the hit on to what it was attached to.
@@ -250,7 +251,8 @@ and the camera targets come down; without one the CharacterController is resized
 Turn *Lower Model When Legless* off when your crawl animations already put the hips on the ground.
 
 **Lost parts' hitboxes are switched off** (*Disable Lost Hitboxes*): hits pass where the limb was, and a hit at its height
-lands on what it was attached to.
+lands on what it was attached to. Each hitbox goes with its own segment: a lost shin switches off that shin and its foot,
+not the thigh nor the other leg. A hitbox named only `Legs` or `Arms` takes the segment of the bone it hangs on.
 
 **Animations.** The player's Animator gets (all optional — missing parameters are skipped):
 
@@ -264,9 +266,9 @@ lands on what it was attached to.
 | `IsLegless` | Bool | both legs missing |
 | `MissingLegs` / `MissingArms` | Int | 0–2 (one-legged idles, one-armed attacks and crawling) |
 
-*Tools ▸ SimpleMovements ▸ Player ▸ Complete Player Animator Controller* adds the parameters and empty **Limp** (while
-IsLimping and moving), **Hop** (its Motion Time follows HopCycle) and **Crawl** states with their transitions: drag your
-clips onto them.
+The player's controller has none of them yet: until you have clips, an injured player moves as the table above says and
+shows the usual walk. With clips, add the parameters you use and a **Limp** state (while IsLimping and moving), a **Hop**
+state (*Motion Time* = HopCycle) and a **Crawl** state (while IsCrawling), each entered from Any State.
 
 ---
 

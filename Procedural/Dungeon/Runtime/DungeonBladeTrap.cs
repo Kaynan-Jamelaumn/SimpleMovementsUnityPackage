@@ -28,6 +28,10 @@ namespace ProceduralDungeon
         public float phaseOffset;
         [Tooltip("Size of the blade's hit box (meters).")]
         public Vector3 bladeSize = new Vector3(1.6f, 0.35f, 0.15f);
+        [Tooltip("The part of the model that swings, round its own pivot (at its top, where it hangs). Empty = the child named \"Pivot\", else the first child.")]
+        public Transform swings;
+        [Tooltip("The part of it that cuts. Empty = the child of the swinging part named \"Blade\", else its lowest part.")]
+        public Transform cuts;
 
         private Transform pivot, blade;
         private readonly Dictionary<CombatEntity, float> lastHit = new Dictionary<CombatEntity, float>();
@@ -35,8 +39,8 @@ namespace ProceduralDungeon
 
         private void Start()
         {
-            pivot = transform.Find("Pivot");
-            blade = pivot != null ? pivot.Find("Blade") : null;
+            pivot = swings != null ? swings : transform.Find("Pivot");
+            blade = cuts != null ? cuts : pivot != null ? pivot.Find("Blade") : null;
             if (pivot == null && transform.childCount > 0)
             {
                 // A prefab without the "Pivot" / "Blade" names: its first child swings, its lowest part is the blade.

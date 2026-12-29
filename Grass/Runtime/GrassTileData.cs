@@ -38,7 +38,15 @@ public sealed class GrassTileData : ScriptableObject
 
     public void Write(GrassTile tile)
     {
-        tile.Write(out cells, out tufts);
-        stamp = GrassTile.Stamp(cells, tufts);
+        tile.Write(out GrassCell[] packedCells, out uint[] packedTufts);
+        Put(packedCells, packedTufts, GrassTile.Stamp(packedCells, packedTufts));
+    }
+
+    /// <summary>Takes in a tile that was packed elsewhere, on a worker thread for instance, with its <see cref="GrassTile.Stamp"/>.</summary>
+    internal void Put(GrassCell[] packedCells, uint[] packedTufts, int packedStamp)
+    {
+        cells = packedCells;
+        tufts = packedTufts;
+        stamp = packedStamp;
     }
 }

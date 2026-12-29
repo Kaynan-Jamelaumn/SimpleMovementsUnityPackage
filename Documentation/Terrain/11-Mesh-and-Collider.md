@@ -1,6 +1,6 @@
 # Terrain 11 — Mesh Generation and Mesh Collider
 
-**Scripts:** `Mesh/MeshGenerator.cs`, `Mesh/MeshData.cs`, `Mesh/MeshGenerator.Water.cs`, `Mesh/WaterMeshData.cs`,
+**Scripts:** `Mesh/MeshGenerator.cs`, `Mesh/MeshData.cs`, `Mesh/MeshGenerator.Water.cs`, `Mesh/WaterMeshBuilder.cs`, `Mesh/WaterMeshData.cs`,
 `Mesh/MeshColliderBaker.cs`, `EndlessTerrain.TerrainChunk.cs`, `Queries/LoadedTerrain.cs`.
 
 ---
@@ -132,8 +132,9 @@ settings; kept until unload; the current mesh stays until the new one is ready. 
 
 ## 6. Water mesh
 
-Same grid, same LOD and same triangulation as the terrain, 5 submeshes (ocean, lake, pond, river, waterfall), dry corners
-tucked under the shore. See [Water](09-Water.md) §7.2.
+The terrain's grid, LOD and triangulation, with cells divided further where the look has waves (*Surface Detail*); one submesh
+per look (ocean, lake, pond, river, waterfall, and those of the biomes' own lakes and ponds); dry corners tucked under
+the shore. See [Water](09-Water.md) §7.2.
 
 ---
 
@@ -211,7 +212,8 @@ tree, rock and portal models) — keep it on for them. Runtime-generated meshes 
 | Simulation | triangle colliders are costlier than primitives; the base LOD decides triangle count |
 
 Placed objects' colliders are switched off beyond **Full Object Distance** by `FarObjectSwitcher` (Rigidbodies made
-kinematic meanwhile), which greatly reduces physics cost in big views.
+kinematic meanwhile), which greatly reduces physics cost in big views. Painted trees get their trunk colliders within the same
+distance of a player, and mobs find them as holes in the NavMesh everywhere ([14](14-Object-Placement.md) §8). Grass has none.
 
 ## 8. Queries on the exact surface — `LoadedTerrain`
 

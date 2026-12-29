@@ -102,6 +102,9 @@ internal sealed class GrassView : IDisposable
     public int Candidates { get; private set; }
     public GraphicsBuffer Args => args;
 
+    /// <summary>What the player's Grass setting does to how far away grass is drawn, as a factor (Level of Detail comes on top).</summary>
+    internal static float PlayerReach => 0.5f + 0.5f * SettingsMath.GrassDetail(GameSettings.GrassQuality);
+
     /// <summary>Finds the cells of the field a camera may see. False when there are none.</summary>
     public bool Find(in GrassEye eye)
     {
@@ -111,9 +114,8 @@ internal sealed class GrassView : IDisposable
         if (Application.isPlaying)
         {
             // The player's Grass setting: fewer blades and shadows, and the grass ends a little nearer.
-            float share = SettingsMath.GrassDetail(GameSettings.GrassQuality);
-            detail *= share;
-            far *= 0.5f + 0.5f * share;
+            detail *= SettingsMath.GrassDetail(GameSettings.GrassQuality);
+            far *= PlayerReach;
             dark *= SettingsMath.GrassShadows(GameSettings.GrassQuality);
         }
         GrassLens lens = eye.Lens;

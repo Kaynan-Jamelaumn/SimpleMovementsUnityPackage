@@ -754,7 +754,7 @@ namespace GameNet
                 return;
             if (sleep)
                 playerStatus.SleepManager.StartSleeping();
-            else
+            else if (playerStatus.SleepManager.CanWake)
                 playerStatus.SleepManager.StopSleeping();
         }
 

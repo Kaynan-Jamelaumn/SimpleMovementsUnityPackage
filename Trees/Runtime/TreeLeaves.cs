@@ -34,6 +34,7 @@ internal static class TreeLeaves
     private static readonly int GiveId = Shader.PropertyToID("_TreeGive"), TintScaleId = Shader.PropertyToID("_TreeTintScale"),
         TintId = Shader.PropertyToID("_TreeTint"), LookId = Shader.PropertyToID("_TreeLook");
     private static readonly List<Tree> around = new List<Tree>();
+    private static readonly List<int> near = new List<int>();
     private static readonly RaycastHit[] hits = new RaycastHit[8];
     private static readonly Matrix4x4[] matrices = new Matrix4x4[BatchSize];
     // Always the same length: the first one a property block gets sets it for good.
@@ -118,11 +119,12 @@ internal static class TreeLeaves
         {
             if (field == null || !field.FallingLeaves || field.Stand == null || field.Data == null) continue;
             TreeCuller.Spot[] spots = field.Stand.Culler.Spots;
-            for (int i = 0; i < spots.Length; i++)
+            near.Clear();
+            field.Stand.Culler.Near(eye.x, eye.z, Near, near);
+            foreach (int i in near)
             {
                 float x = spots[i].X - eye.x, z = spots[i].Z - eye.z, away = Mathf.Sqrt(x * x + z * z);
-                if (away > Near || !(spots[i].Size > 0f)) continue;
-                TreeKind kind = field.Data.Kinds[spots[i].Kind];
+                TreeKind kind = spots[i].Kind < field.Data.Kinds.Count ? field.Data.Kinds[spots[i].Kind] : null;
                 if (kind == null || !(kind.leavesPerMinute > 0f) || kind.LeafPoints.Count == 0) continue;
                 sum += kind.leavesPerMinute * (1f / 60f) * Mathf.Clamp01(1f - 0.85f * (away - AllUpTo) / (Near - AllUpTo));
                 around.Add(new Tree { Field = field, Spot = i, Sum = sum });

@@ -63,7 +63,7 @@ Climate off, Enable Erosion off) — each is designed so that turning it off lea
 | **Threading issues** | exceptions from workers, random differences | custom code calling Unity APIs on workers; shared mutable state | — | check the console for worker exceptions |
 | **Incorrect deterministic generation** | world differs between runs | biome renamed; settings changed; Order Independent off; Reload Domain disabled without clearing caches (done in Awake) | biome names, seed, layout option | compare *Copy Settings* output |
 | **World preview mismatch** | map differs from the game | erosion and water guarantees aren't in the preview; sub-pixel features; stale caches in Play mode | preview resolution | zoom in; compare with erosion off |
-| **Portals/mobs missing** | none spawn | see [15](15-Portals-and-Mobs.md) | Portal/Mob Settings | Validate Portal Setup, F3 overlay |
+| **Portals/mobs missing** | none spawn | see [15](15-Portals-and-Mobs.md) | Portal/Mob Settings | Validate › Dungeon Portals, F3 overlay |
 
 ## 4. Resetting state
 

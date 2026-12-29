@@ -26,11 +26,11 @@ public class ItemDropManager : ScriptableObject
 {
     public const string ResourcesName = "ItemDropManager";
 
-    [Header("Every drop table of the game")]
+    // --- every drop table of the game
     [Tooltip("The registry: every table the game uses (the inspector lists every item they can drop and finds tables in the project).")]
     public List<ItemDropTable> tables = new List<ItemDropTable>();
 
-    [Header("Default tables (used when a source has none of its own)")]
+    // --- default tables (used when a source has none of its own)
     [Tooltip("Chests without their own table (dungeon chests, built-in chest placeholders).")]
     public ItemDropTable chestTable;
     [Tooltip("Urns, barrels, crates and other breakables without their own table.")]
@@ -46,7 +46,7 @@ public class ItemDropManager : ScriptableObject
     [Tooltip("Mobs only drop when a player (or a player's summon) killed them.")]
     public bool onlyPlayerKills = true;
 
-    [Header("Global multipliers")]
+    // --- global multipliers
     [Tooltip("Every item chance is multiplied by this (2 = twice as likely, capped at 100%).")]
     [Min(0f)] public float dropChanceMultiplier = 1f;
     [Tooltip("Every quantity is multiplied by this.")]
@@ -58,17 +58,17 @@ public class ItemDropManager : ScriptableObject
     [Tooltip("Chance multiplier for elites and bosses.")]
     [Min(0f)] public float eliteChanceMultiplier = 1.5f;
 
-    [Header("World")]
+    // --- world
     [Tooltip("Dropped items are spread this far around the source (meters).")]
     [Min(0f)] public float spreadRadius = 0.8f;
     [Tooltip("Height above the source the items appear at (they fall to the ground).")]
     public float dropHeight = 0.6f;
 
-    [Header("Never dropped")]
+    // --- never dropped
     [Tooltip("Items no table may drop (quest items, unfinished items).")]
     public List<ItemSO> blockedItems = new List<ItemSO>();
 
-    [Header("Debug")]
+    [Tooltip("Writes every drop into the Console.")]
     public bool logDrops;
 
     /// <summary>Raised for every drop (table, items, position, source).</summary>

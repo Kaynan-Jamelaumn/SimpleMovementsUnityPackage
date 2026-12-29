@@ -90,11 +90,11 @@ public class ItemDropTable : ScriptableObject
     public string displayName = "";
     [TextArea(1, 3)] public string notes = "";
 
-    [Header("Always")]
+    // --- always
     [Tooltip("Dropped every time (each with its own chance, quantity and tiers).")]
     public List<ItemDropEntry> guaranteed = new List<ItemDropEntry>();
 
-    [Header("Random pool")]
+    // --- random pool
     [Tooltip("How many times the pool is rolled.")]
     public DropAmount rolls = new DropAmount(1, 2);
     [Tooltip("Extra rolls per tier of the source (0.5 = one more roll every two tiers; the fraction is a chance).")]

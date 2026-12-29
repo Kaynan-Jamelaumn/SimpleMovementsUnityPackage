@@ -88,6 +88,8 @@ namespace ProceduralDungeon
                 LayoutUtil.RebuildAreaCells(floor);
             if (repairs > 0)
             {
+                LayoutUtil.RebuildAreaCells(floor);
+                new TightSpots(ctx, floor).Run();
                 CarveStage.RecordIncidentalOpenings(floor);
                 FixDoors(g);
                 LayoutUtil.RebuildAreaCells(floor);
@@ -186,11 +188,22 @@ namespace ProceduralDungeon
         }
 
         /// <summary>
-        /// Doors need a wall on each side (or the other half of a double door, itself framed) and a way through; otherwise
-        /// they become open floor. Outdoors (undercity streets) and over a chasm there are no doors.
+        /// Doors need a wall on each side (or the other half of a double door, itself framed) and a way through; a door beside
+        /// which the wall was opened gets a second half there, or else becomes open floor. Outdoors (undercity streets) and
+        /// over a chasm there are no doors.
         /// </summary>
         public static void FixDoors(TileGrid g)
         {
+            for (int i = 0; i < g.Count; i++)
+                if (g.Type[i] == CellType.Door && g.DoorTwin(i) < 0)
+                    for (int side = 0; side < 4; side++)
+                        if (g.IsRock(g.Neighbor(i, (side + 2) & 3)) && TakesHalf(g, i, g.Neighbor(i, side), side))
+                        {
+                            g.Type[g.Neighbor(i, side)] = CellType.Door;
+                            if (g.Has(i, CellFlags.Secret))
+                                g.Set(g.Neighbor(i, side), CellFlags.Secret);
+                            break;
+                        }
             for (int i = 0; i < g.Count; i++)
             {
                 if (g.Type[i] != CellType.Door)
@@ -207,6 +220,18 @@ namespace ProceduralDungeon
                     g.Clear(i, CellFlags.Secret);
                 }
             }
+        }
+
+        /// <summary>Can the cell on that side of a door take the other half of it: passage floor, with wall beyond and a way through both?</summary>
+        private static bool TakesHalf(TileGrid g, int door, int cell, int side)
+        {
+            const CellFlags without = CellFlags.Organic | CellFlags.Outdoor | CellFlags.Chasm | CellFlags.Prefab | CellFlags.Niche;
+            if (cell < 0 || g.Type[cell] != CellType.Floor || g.Area[cell] >= 0 || g.Has(cell, without) || !g.IsRock(g.Neighbor(cell, side)))
+                return false;
+            for (int d = 1; d <= 3; d += 2)
+                if (!g.IsWalkable(g.Neighbor(door, (side + d) & 3)) || !g.IsWalkable(g.Neighbor(cell, (side + d) & 3)))
+                    return false;
+            return true;
         }
 
         /// <summary>Is there wall on that side of a door - at once, or behind the other half of a double door?</summary>

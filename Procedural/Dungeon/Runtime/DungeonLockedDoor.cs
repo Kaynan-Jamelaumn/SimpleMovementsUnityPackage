@@ -19,8 +19,6 @@ namespace ProceduralDungeon
 
         public bool IsUnlocked { get; private set; }
 
-        private float nextHint;
-
         private void Start() => Initialize(true);
 
         protected override void Update()
@@ -37,9 +35,8 @@ namespace ProceduralDungeon
                 Unlock();
                 DungeonMessages.Show(this, $"The {keyName} opens the vault.");
             }
-            else if (Time.time >= nextHint)
+            else if (MayTell(6f))
             {
-                nextHint = Time.time + 6f;
                 DungeonMessages.Show(this, dungeon != null ? $"Locked. The {keyName} must be somewhere on this floor." : $"Locked. It needs the {keyName}.");
             }
         }
@@ -58,6 +55,10 @@ namespace ProceduralDungeon
                 return;
             IsUnlocked = true;
             SetClosed(false);
+            // (A wide vault door has two halves.)
+            foreach (DungeonBarrier half in Halves())
+                if (half is DungeonLockedDoor door)
+                    door.Unlock();
         }
     }
 }

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using UnityEditor;
@@ -11,7 +12,7 @@ using UnityEngine;
 // views, overlays, a readout of the spot under the mouse and a right-click menu (see TerrainGeneratorEditor.cs).
 public partial class TerrainGeneratorEditor
 {
-    private enum PreviewMode { Combined, Height, Biomes, Water, Climate, Temperature, Moisture, Slope, TriPlanar, Landforms }
+    private enum PreviewMode { Combined, Height, Biomes, Water, Climate, Temperature, Moisture, Slope, TriPlanar, Landforms, Vegetation }
 
     private static readonly int[] PreviewResolutions = { 128, 256, 384, 512, 768 };
     private static readonly string[] PreviewResolutionLabels = { "128 x 128 (fast)", "256 x 256", "384 x 384", "512 x 512", "768 x 768 (slow)" };
@@ -57,6 +58,8 @@ public partial class TerrainGeneratorEditor
         public List<Biome> Biomes = new List<Biome>();
         public Color[] BiomeColors;
         public LandformType[] Landforms;
+        public Color[] Growth;       // what the Vegetation view shows, transparent = nothing grows there
+        public bool[] Grows;         // per biome: does it have objects or ground covers?
         public int[] BiomeCounts;
         public float SeaLevel;
         public float MinHeight, MaxHeight;
@@ -96,7 +99,8 @@ public partial class TerrainGeneratorEditor
             "Water: every water body by type.\nClimate: temperature (red = hot, blue = cold) and moisture (brighter green = wetter).\n" +
             "Temperature / Moisture: each on its own.\nSlope: steepness (green flat, yellow, orange, red steep).\n" +
             "Tri-Planar: where the terrain shader projects textures from the sides (orange), from Terrain Material's slope settings.\n" +
-            "Landforms: which landform shapes the ground (from each biome's landform)."), previewMode);
+            "Landforms: which landform shapes the ground (from each biome's landform).\n" +
+            "Vegetation: each biome's clearings and its thick and thin growth (Biomes > a biome > Clearings & Patches)."), previewMode);
         if (mode != previewMode)
         {
             previewMode = mode;
@@ -242,6 +246,8 @@ public partial class TerrainGeneratorEditor
             if (view != null)
                 view.LookAt(new Vector3(world.x, height, world.y));
         });
+        if (!Application.isPlaying)
+            menu.AddItem(new GUIContent("See The Real World Here"), false, () => WorldInScene.Show(generator, world));
         menu.AddItem(new GUIContent("Test Object Placement Here"), false, () =>
         {
             RunPlacementTest(generator, world);
@@ -263,8 +269,10 @@ public partial class TerrainGeneratorEditor
     /// A button in another section that draws the World Preview in a given view around the Scene view position, and
     /// shows the map right under the button.
     /// </summary>
-    private void InlinePreviewButton(string label, string tooltip, PreviewMode mode, float size)
+    /// <param name="owner">What tells buttons with the same label apart.</param>
+    private void InlinePreviewButton(string label, string tooltip, PreviewMode mode, float size, string owner = null)
     {
+        owner = owner ?? label;
         if (GUILayout.Button(new GUIContent(label, tooltip + " Also updates the World Preview section.")))
         {
             SceneView view = SceneView.lastActiveSceneView;
@@ -272,10 +280,10 @@ public partial class TerrainGeneratorEditor
                 previewCenter = new Vector2(view.pivot.x, view.pivot.z);
             previewMode = mode;
             previewSize = size;
-            inlinePreviewOwner = label;
+            inlinePreviewOwner = owner;
             GeneratePreview((TerrainGenerator)target);
         }
-        if (inlinePreviewOwner == label && previewTexture != null && previewData != null)
+        if (inlinePreviewOwner == owner && previewTexture != null && previewData != null)
         {
             DrawPreviewImage(320f);
             DrawPreviewLegend();
@@ -382,6 +390,15 @@ public partial class TerrainGeneratorEditor
                     if (data.BiomeCounts[i] > 0 && seen.Add(data.Landforms[i]))
                         Swatch(LandformColor(data.Landforms[i]), data.Landforms[i].ToString());
                 break;
+            case PreviewMode.Vegetation:
+                Swatch(GrowthColor(1f, 0f), "Clearings");
+                Swatch(GrowthColor(0f, 0f), "Thin growth");
+                Swatch(GrowthColor(0f, 1f), "Thick growth");
+                string bare = string.Join(", ", data.Biomes.Where((biome, i) => data.BiomeCounts[i] > 0 && !data.Grows[i]).Select(biome => biome.name));
+                if (bare.Length > 0)
+                    Swatch(NothingGrows, "Nothing listed: " + bare);
+                EditorGUILayout.LabelField("The pattern every object and ground cover of a biome follows, each by its own rules (In Clearings, Follow Thick Patches). Slopes, heights, water and the other rules thin it out further.", EditorStyles.wordWrappedMiniLabel);
+                break;
         }
         if (previewMode == PreviewMode.Combined || previewMode == PreviewMode.Water)
         {
@@ -420,9 +437,9 @@ public partial class TerrainGeneratorEditor
     /// <summary>Samples the world over the preview area (in parallel, with a cancellable progress bar) and draws it.</summary>
     private void GeneratePreview(TerrainGenerator generator)
     {
-        if (generator.BiomeDefinitions == null || generator.BiomeDefinitions.Length == 0)
+        if (!HasBiomes(generator))
         {
-            EditorUtility.DisplayDialog("World Preview", "Add at least one biome first - there is nothing to generate from.", "OK");
+            EditorUtility.DisplayDialog("World Preview", "Add at least one biome with its Biome asset first - there is nothing to generate from.", "OK");
             return;
         }
 
@@ -457,14 +474,22 @@ public partial class TerrainGeneratorEditor
             bool oceans = water != null && water.OceansEnabled;
 
             var biomeIndex = new Dictionary<Biome, int>();
+            var patterns = new List<BiomePattern>();
+            var grows = new List<bool>();
             foreach (BiomeInstance instance in generator.BiomeDefinitions)
             {
                 if (instance != null && instance.BiomePrefab != null && !biomeIndex.ContainsKey(instance.BiomePrefab))
                 {
                     biomeIndex[instance.BiomePrefab] = data.Biomes.Count;
                     data.Biomes.Add(instance.BiomePrefab);
+                    patterns.Add(new BiomePattern(instance.pattern, instance.BiomePrefab.name));
+                    grows.Add(HasGrowth(generator, instance));
                 }
             }
+            data.Growth = new Color[resolution * resolution];
+            data.Grows = grows.ToArray();
+            // A pixel wider than a patch shows the average of what is in it.
+            int spots = Mathf.Clamp(Mathf.CeilToInt(data.Step / 12f), 1, 3);
 
             // Terrain, biomes and climate, a band of rows at a time so the progress bar stays responsive.
             const int band = 8;
@@ -490,6 +515,8 @@ public partial class TerrainGeneratorEditor
                             climate.Apply(position, ref temperature, ref moisture);
                         data.Temperature[index] = temperature;
                         data.Moisture[index] = moisture;
+                        if (data.Biome[index] >= 0 && data.Grows[data.Biome[index]])
+                            data.Growth[index] = GrowthColor(patterns[data.Biome[index]], x, y, data.Step, spots, generator.VoronoiSeed);
 
                         if (oceans && height < water.SeaLevel && OceanGenerator.LandSide(water, x, y) < 0f)
                             data.Water[index] = (byte)WaterBodyType.Ocean;
@@ -533,7 +560,7 @@ public partial class TerrainGeneratorEditor
                     PlacementPlan plan = PlacementPlan.Build(generator, PrefabShapeCache.Get);
                     ObjectPlacementEngine.FindLandmarkSpots(plan, data.Min, data.Min + Vector2.one * previewSize, data.Landmarks);
                     foreach (PlacementType type in plan.Types)
-                        data.LandmarkNames.Add(type.Prefab != null ? type.Prefab.name : type.Tag);
+                        data.LandmarkNames.Add(type.Def.HasSource ? type.Def.SourceName : type.Tag);
                 }
             }
 
@@ -850,6 +877,10 @@ public partial class TerrainGeneratorEditor
                         color = data.Biome[index] >= 0 ? LandformColor(data.Landforms[data.Biome[index]]) * Mathf.Lerp(1f, shade, 0.4f) : Color.gray;
                         if (ocean && (data.Biome[index] < 0 || data.Biomes[data.Biome[index]].placement != BiomePlacement.Ocean))
                             color = Color.Lerp(color, WaterColor(WaterBodyType.Ocean, 0.5f), 0.7f);
+                        break;
+                    case PreviewMode.Vegetation:
+                        color = water != 0 ? WaterColor((WaterBodyType)water, Mathf.Clamp01((data.SeaLevel - h) / 40f))
+                            : (data.Growth[index].a > 0f ? data.Growth[index] : NothingGrows) * Mathf.Lerp(1f, shade, 0.4f);
                         break;
                     default:
                         color = water != 0

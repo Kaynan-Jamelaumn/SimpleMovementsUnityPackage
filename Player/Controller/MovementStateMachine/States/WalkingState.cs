@@ -9,7 +9,7 @@ public class WalkingState : MovementState
     }
     public override void EnterState()
     {
-        Context.MovementModel.CurrentSpeed = Context.StatusController.SpeedManager.Speed;
+        Context.MovementModel.CurrentSpeed = GetBaseSpeed();
     }
     public override void ExitState()
 
@@ -17,6 +17,8 @@ public class WalkingState : MovementState
     }
     public override void UpdateState()
     {
+        // Every step: a slow, a root, a haste potion or tiredness that begins or ends on the way counts at once.
+        Context.MovementModel.CurrentSpeed = GetBaseSpeed();
         MovePlayer();
 
     }

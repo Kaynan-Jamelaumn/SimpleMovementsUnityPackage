@@ -410,11 +410,12 @@ public partial class InjuryController
         }
         if (shapeHips != null)
         {
-            // The animation writes the hips every frame; a frame it did not (culled) keeps the shift already made.
-            if (shapeHipsShifted && (shapeHips.position - shapeHipsWritten).sqrMagnitude < 1e-10f)
+            // The animation writes the hips every frame; a frame it did not (culled) keeps the shift already made (compared
+            // in the hips' own space: in the world they also move with the character).
+            if (shapeHipsShifted && (shapeHips.localPosition - shapeHipsWritten).sqrMagnitude < 1e-10f)
                 return;
             shapeHips.position += down;
-            shapeHipsWritten = shapeHips.position;
+            shapeHipsWritten = shapeHips.localPosition;
             shapeHipsShifted = true;
         }
         else if (shapeModel != null && shapeModel.parent != null)
@@ -446,7 +447,7 @@ public partial class InjuryController
             Collider c = hb != null ? hb.Collider : null;
             if (c == null)
                 continue;
-            bool lost = HitboxPartLost(hb.part);
+            bool lost = HitboxPartLost(hb);
             if (lost && c.enabled)
             {
                 c.enabled = false;
@@ -460,28 +461,37 @@ public partial class InjuryController
     }
 
     /// <summary>
-    /// Are the parts a hitbox stands for all lost? Its part name is matched to the parts named after it (or listing it in
-    /// their Hit Parts by that exact name).
+    /// Is the part a hitbox stands for lost? The part it is named after; with a broad name ("Legs") the segment of the bone
+    /// it hangs on (a lost shin switches off that shin's hitbox alone); else all the parts listing the name in their Hit Parts.
     /// </summary>
-    private bool HitboxPartLost(string partName)
+    internal bool HitboxPartLost(BodyPartHitbox hb)
     {
+        if (PartsLost(hb.part, exactly: true, out bool lost) || PartsLost(hb.Segment, exactly: true, out lost) || PartsLost(hb.part, exactly: false, out lost))
+            return lost;
+        return false;
+    }
+
+    /// <summary>Is any part named <paramref name="partName"/> (or, not <paramref name="exactly"/>, does one take its hits), and are all of them lost?</summary>
+    private bool PartsLost(string partName, bool exactly, out bool lost)
+    {
+        lost = false;
         if (string.IsNullOrWhiteSpace(partName))
             return false;
-        bool any = false;
+        bool any = false, all = true;
         string n = partName.Trim();
         for (int i = 0; i < parts.Count; i++)
         {
             InjuryBodyPart d = parts[i].Def;
-            bool match = d.IsNamed(n);
-            if (!match && d.hitParts != null)
+            bool match = exactly && d.IsNamed(n);
+            if (!exactly && d.hitParts != null)
                 for (int h = 0; h < d.hitParts.Count && !match; h++)
                     match = string.Equals(d.hitParts[h], n, System.StringComparison.OrdinalIgnoreCase);
             if (!match)
                 continue;
-            if (!parts[i].Lost)
-                return false;
             any = true;
+            all &= parts[i].Lost;
         }
+        lost = any && all;
         return any;
     }
 }

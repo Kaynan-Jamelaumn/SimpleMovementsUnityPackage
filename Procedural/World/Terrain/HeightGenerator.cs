@@ -62,25 +62,27 @@ public static class HeightGenerator
     /// plus a margin. Without erosion that needs a little padding it otherwise wouldn't have; heights are then
     /// computed per cell, so the padding doesn't change anything inside the chunk.
     /// </summary>
+    /// <param name="looks">Looks of the custom water system: the water map then also gets what their mesh needs to know (<see cref="WaterMapData.Around"/>). Null = not needed.</param>
     public static float[,] GenerateHeightMap(TerrainGenerator terrainGenerator, Vector2 globalOffset, bool buildPlacementFields,
-        out float[,] erosionDeltaMap, out WaterMapData waterMap, out PlacementFields placementFields)
+        out float[,] erosionDeltaMap, out WaterMapData waterMap, out PlacementFields placementFields, WaterLooks looks = null)
     {
         int chunkSize = terrainGenerator.ChunkSize;
         int finalSize = chunkSize + 1;
 
         bool erosionEnabled = terrainGenerator.EnableErosion;
         bool captureErosionDebug = erosionEnabled && terrainGenerator.VisualizeErosionDebug;
-        int padding = erosionEnabled ? Mathf.Max(0, terrainGenerator.ErosionPadding) : (buildPlacementFields ? PlacementFields.DefaultMargin : 0);
-        int paddedSize = finalSize + padding * 2;
-
-        int voronoiSeed = terrainGenerator.VoronoiSeed;
-        Vector2 paddedOrigin = globalOffset - new Vector2(padding, padding);
+        bool detailedWater = looks != null && looks.IsDetailed && terrainGenerator.EnableWater;
+        int padding = erosionEnabled ? Mathf.Max(0, terrainGenerator.ErosionPadding)
+            : Mathf.Max(buildPlacementFields ? PlacementFields.DefaultMargin : 0, detailedWater ? looks.Margin : 0);
+        int paddingNearRivers = erosionEnabled || !detailedWater ? padding : Mathf.Max(padding, looks.MarginNearRivers);
 
         WaterSettings waterSettings = terrainGenerator.EnableWater ? WaterSettings.From(terrainGenerator) : null;
         TerrainHeightSampler sampler = new TerrainHeightSampler(terrainGenerator, waterSettings);
         ChunkWaterContext water = waterSettings != null
-            ? WaterGenerator.CreateChunkContext(waterSettings, sampler, paddedOrigin, paddedSize)
+            ? WaterGenerator.CreateChunkContext(waterSettings, sampler, globalOffset, finalSize, ref padding, paddingNearRivers)
             : null;
+        int paddedSize = finalSize + padding * 2;
+        Vector2 paddedOrigin = globalOffset - new Vector2(padding, padding);
 
         float[,] paddedHeights;
         float[,] preErosionHeights = null;
@@ -161,6 +163,8 @@ public static class HeightGenerator
         }
 
         waterMap = water != null ? water.BuildWaterMap(paddedHeights, padding, finalSize) : null;
+        if (detailedWater && waterMap != null && waterMap.WetCells > 0)
+            waterMap.Around = water.BuildLattice(paddedHeights, padding, waterMap, looks.LodFactor, looks.MarginNearRivers);
         if (water != null)
             GenerationStats.Record(GenerationStats.WaterApply, waterApply);
         long fields = GenerationStats.Start();
@@ -329,11 +333,12 @@ public static class HeightGenerator
     /// <summary>
     /// A small, stable per-biome phase offset keeps every biome from sampling the exact same
     /// noise field (which would otherwise make adjacent biomes' shapes line up suspiciously,
-    /// and make every biome just look like a rescaled copy of the same terrain).
+    /// and make every biome just look like a rescaled copy of the same terrain). It comes from a hash of our own: from Unity 7 on
+    /// string.GetHashCode is another number at every start.
     /// </summary>
     public static float ClassicPhaseOffset(Biome biome)
     {
-        return biome.name != null ? (biome.name.GetHashCode() % 1000) * 0.137f : 0f;
+        return (LandformGenerator.StableNameHash(biome) % 1000) * 0.137f;
     }
 
     /// <summary>

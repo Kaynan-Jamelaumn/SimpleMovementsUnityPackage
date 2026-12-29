@@ -22,6 +22,9 @@ namespace ProceduralDungeon
 
         public bool IsOpen { get; private set; }
 
+        /// <summary>The other half of a wide secret door: they open together (set by the builder).</summary>
+        public DungeonSecretDoor Twin { get; set; }
+
         public event Action<DungeonSecretDoor> Opened;
 
         private float held;
@@ -58,8 +61,12 @@ namespace ProceduralDungeon
         {
             if (IsOpen || DungeonNet.IsReplica(this))
                 return;
-            ShowOpen();
-            DungeonNet.Publish(this, 1);
+            OpenThis();
+            if (Twin != null && !Twin.IsOpen)
+            {
+                Twin.OpenThis();
+                Twin.Opened?.Invoke(Twin);
+            }
             DungeonInstance dungeon = GetComponentInParent<DungeonInstance>();
             if (dungeon != null)
                 dungeon.Stats.Bump(ref dungeon.Stats.secretsFound);
@@ -67,6 +74,12 @@ namespace ProceduralDungeon
             if (searchable && held >= holdTime)
                 DungeonMessages.Show(this, "The wall gives way: a hidden passage!", true);
             Opened?.Invoke(this);
+        }
+
+        private void OpenThis()
+        {
+            ShowOpen();
+            DungeonNet.Publish(this, 1);
         }
 
         private void ShowOpen()

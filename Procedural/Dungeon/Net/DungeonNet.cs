@@ -29,6 +29,34 @@ namespace ProceduralDungeon
     }
 
     /// <summary>
+    /// Implemented by dungeon objects of which players choose a part (one book of a shelf, one mug on a table): the server calls it for
+    /// a client's validated request, like <see cref="IDungeonNetInteract"/>. What a choice means is the object's own business: it must
+    /// check it, and leave a choice that is not meant for it to the object's other parts (a desk has books and loose things).
+    /// </summary>
+    public interface IDungeonNetChoice
+    {
+        /// <summary>How close (metres, from the server's positions) a player must be to choose.</summary>
+        float NetChoiceRange { get; }
+
+        /// <summary>Does what <paramref name="player"/> chose, on the server. Returns true when something happened.</summary>
+        bool NetChoose(CombatEntity player, int choice);
+    }
+
+    /// <summary>Implemented by dungeon objects that hold things players take one by one: a client's copy shows what is left.</summary>
+    public interface IDungeonNetContents
+    {
+        /// <summary>Shows what the server's copy published on the <see cref="DungeonNet.Channel.Contents"/> channel (null = everything is there).</summary>
+        void ApplyNetContents(byte[] contents);
+    }
+
+    /// <summary>Implemented by dungeon objects with loose things on them (see <see cref="DungeonThings"/>): a client's copy shows what is left.</summary>
+    public interface IDungeonNetThings
+    {
+        /// <summary>Shows what the server's copy published on the <see cref="DungeonNet.Channel.Things"/> channel (null = everything is there).</summary>
+        void ApplyNetThings(byte[] things);
+    }
+
+    /// <summary>
     /// OPTIONAL, with <see cref="IDungeonNetInteract"/>: an object used by holding Interact (a cave's seam gathered by hand).
     /// The server uses it for a client only after the hold the client reported on it lasted this long (as it does for the
     /// world's interactables), so no client can skip the wait.
@@ -55,6 +83,10 @@ namespace ProceduralDungeon
             State = 0,
             /// <summary>Whether the object is shown (see <see cref="Presence"/>).</summary>
             Presence = 1,
+            /// <summary>What was taken out of the object (see <see cref="IDungeonNetContents"/>): a shelf's books.</summary>
+            Contents = 2,
+            /// <summary>Which of the loose things on the object were taken (see <see cref="IDungeonNetThings"/>).</summary>
+            Things = 3,
         }
 
         /// <summary>Values of the <see cref="Channel.Presence"/> channel.</summary>
@@ -79,6 +111,9 @@ namespace ProceduralDungeon
 
             /// <summary>Owning client: asks the server to use an element for this machine's player. True when sent.</summary>
             bool RequestInteract(DungeonElement element, GameObject player);
+
+            /// <summary>Owning client: asks the server for a choice of this machine's player at an element. True when sent.</summary>
+            bool RequestChoice(DungeonElement element, GameObject player, int choice);
 
             /// <summary>Owning client: tells the server this machine's player started (or stopped) holding Interact on an element. True when sent.</summary>
             bool RequestHold(DungeonElement element, GameObject player, bool holding);
@@ -156,6 +191,36 @@ namespace ProceduralDungeon
                 ApplyPresence(e, state, payload);
                 return;
             }
+            if (channel == Channel.Contents)
+            {
+                foreach (IDungeonNetContents holder in e.GetComponentsInChildren<IDungeonNetContents>(true))
+                {
+                    try
+                    {
+                        holder.ApplyNetContents(payload);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogException(ex, e);
+                    }
+                }
+                return;
+            }
+            if (channel == Channel.Things)
+            {
+                foreach (IDungeonNetThings holder in e.GetComponentsInChildren<IDungeonNetThings>(true))
+                {
+                    try
+                    {
+                        holder.ApplyNetThings(payload);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogException(ex, e);
+                    }
+                }
+                return;
+            }
             var sinks = new List<IDungeonNetState>(2);
             e.GetComponentsInChildren(true, sinks);
             foreach (IDungeonNetState sink in sinks)
@@ -181,6 +246,18 @@ namespace ProceduralDungeon
                 return false;
             DungeonElement e = DungeonNetIds.ElementOf(target);
             return e != null && e.Id >= 0 && Relay.RequestInteract(e, player);
+        }
+
+        /// <summary>
+        /// Client: this machine's player chose a part of <paramref name="target"/> (see <see cref="IDungeonNetChoice"/>): asks the
+        /// server. False when it is no element of a dungeon copy or nothing could be sent.
+        /// </summary>
+        public static bool TryRelayChoice(Component target, GameObject player, int choice)
+        {
+            if (target == null || Relay == null || !IsReplica(target))
+                return false;
+            DungeonElement e = DungeonNetIds.ElementOf(target);
+            return e != null && e.Id >= 0 && Relay.RequestChoice(e, player, choice);
         }
 
         /// <summary>
@@ -343,6 +420,16 @@ namespace ProceduralDungeon
                 e.Presence = state;
                 e.PresencePayload = payload;
                 e.HasPresence = true;
+            }
+            else if (channel == Channel.Contents)
+            {
+                e.ContentsPayload = payload;
+                e.HasContents = true;
+            }
+            else if (channel == Channel.Things)
+            {
+                e.ThingsPayload = payload;
+                e.HasThings = true;
             }
             else
             {

@@ -141,7 +141,7 @@ public sealed class WaterBasinEditor : Editor
     };
 
     // Does this look have the effects under water, and are they all off?
-    private static bool PlainUnderwater(Material look)
+    internal static bool PlainUnderwater(Material look)
     {
         foreach ((string name, float _) in Underwater)
             if (!look.HasProperty(name) || look.GetFloat(name) > 0f)

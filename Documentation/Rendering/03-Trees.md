@@ -5,6 +5,9 @@ are drawn the way the package's [grass](02-Grass.md) is: only what the camera se
 screen allows. You paint them, fill a Terrain with them, or convert the trees a scene already has. The window is
 **Tools ▸ SimpleMovements ▸ Scene ▸ Tree Painter…**
 
+**In the generated world** a biome's trees can be drawn this way, too: *Drawn As ▸ Painted Tree* on an object of the biome, or
+*Paint All Trees* ([Terrain 14 §8](../Terrain/14-Object-Placement.md)). They use the same Tree Kinds; what §1 and §5 to §9 say holds for them.
+
 The code is in `Trees/` (`Core/` the rules, `Runtime/` the drawing, `Resources/` the shaders) and `CustomEditor/Trees/` (the
 window). It needs the Universal Render Pipeline, Unity 6 or later, and the grass: both share the occlusion culling.
 
@@ -169,7 +172,7 @@ A **Tree Field** draws one painted asset. It can be moved, turned and scaled eve
 | Falling Leaves | On | See below |
 | Colliders | While Playing | §7 |
 
-The wind of a scene is that of its **first** Tree Field.
+The wind of a scene is that of its **first** Tree Field. One you made yourself comes before the generated world's.
 
 **How a tree moves** is a setting of its kind. The tab **Wind** of the painter sets it for all kinds that are switched on in
 the list, the trees already painted too. The Scene view shows it at once.
@@ -292,6 +295,7 @@ the numbers.
 - **Meant for tens of thousands of trees, not millions.** While playing, each tree has an object with its colliders. For very
   many of them, set the kinds to the Trunk collider.
 - **Trees do not bend round a player** and do not break by themselves: that is what `Shake` and `SetStanding` are for.
-- **Not for the procedural world:** its trees come from its own object placement
-  ([Terrain 14](../Terrain/14-Object-Placement.md)).
+- **In the procedural world you do not paint by hand:** its rules decide where trees stand
+  ([Terrain 14](../Terrain/14-Object-Placement.md)), and this system draws them, with colliders near the players only. A tree felled
+  there with `SetStanding` stays away, in saves and for every player.
 - **Ambient light, lamps, VR:** as for [grass](02-Grass.md#10-verification-and-limits).

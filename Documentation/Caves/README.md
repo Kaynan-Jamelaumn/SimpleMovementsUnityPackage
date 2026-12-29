@@ -2,7 +2,7 @@
 
 Natural cave entrances in the open world lead into procedurally generated caves to explore and mine. Caves have narrow
 winding tunnels, huge chambers, dead ends and branches. Standing rock formations, stalactites and rubble fill them.
-Rich ore veins, glowing crystal grottos and guarded hoards are hidden among them. Creatures grow tougher the deeper you
+Rich ore veins, glowing crystal grottos and guarded hoards are hidden among them, and herbs and mushrooms grow there that are found nowhere else. Creatures grow tougher the deeper you
 go. Deposits of every mineable material of the Crafting Database are mined with a pickaxe into the inventory and used by
 crafting. A cave keeps what you did in it, so mined seams stay mined and grow back slowly, slain creatures stay dead for
 a while, and emptied chests stay empty when you come back.
@@ -42,7 +42,7 @@ entrances in the open scenes and the terrain's settings.
 |---|---|---|
 | 01 | [Overview and Setup](01-Overview-and-Setup.md) | what is created, the full loop step by step, hand-placed entrances, existing projects, menus |
 | 02 | [Generation, Chambers and Formations](02-Generation-Chambers-Formations.md) | the cave profile, the Cave Mining Stage in the pipeline, depth, rich veins, crystal grottos, guarded hoards, deposits, formations, the never-blocks guarantee |
-| 03 | [Resources, Mining and Crafting](03-Resources-Mining-Crafting.md) | the resource table, depth bands, rarity, the 38 built-in deposits, mining with a pickaxe, inventory and crafting, adding materials |
+| 03 | [Resources, Mining and Crafting](03-Resources-Mining-Crafting.md) | the resource table, depth bands, rarity, the 38 built-in deposits, mining with a pickaxe, inventory and crafting, adding materials, plants to gather |
 | 04 | [Creatures and Depth](04-Creatures-and-Depth.md) | encounters, Deep-Dweller toughness, guarded veins, deeper caves |
 | 05 | [Entrances, Transitions and Persistence](05-Entrances-Transitions-Persistence.md) | cave mouths in the world, the passages inside, the fade, revisits and what a cave remembers |
 | 06 | [Performance, Networking and Extending](06-Performance-Networking-Extending.md) | threads, pooling, batching, kept generations, multiplayer, the build-extension API |
@@ -57,6 +57,7 @@ entrances in the open scenes and the terrain's settings.
 | What decides which ores a place holds? | 02 §3, 03 §2 |
 | How do I make an ore rarer, deeper or more common? | 03 §2 — the Resource Table |
 | How do I add a new mineable material? | 03 §6 |
+| Which herbs grow in caves, and how do I change them? | 03 §7 |
 | Why are some seams too hard for my pickaxe? | 03 §4 (*Min Pick*) |
 | How do creatures get tougher deeper down? | 04 §2 |
 | Can rocks or ore ever block a tunnel? | 02 §6 — no, and why |

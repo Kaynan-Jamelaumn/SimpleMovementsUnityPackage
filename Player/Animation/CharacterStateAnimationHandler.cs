@@ -37,13 +37,16 @@ public class CharacterStateAnimationHandler
     /// <summary>
     /// A jump clip shorter than the flight used to end in mid-air (the Animator went back to standing or walking before
     /// the character landed). Its last airborne frame is now held until the character touches the ground, then the
-    /// rest of the clip (the landing) plays. A Fall / In Air state of your own (named "Fall", "Falling", "InAir",
-    /// "Air" or tagged "Air" / "Fall") is left alone. Falling off a ledge holds the same pose.
+    /// rest of the clip (the landing) plays. Falling off a ledge holds the same pose. An Animator with an airborne
+    /// state of its own on its first layer (named Fall, Falling, InAir, Air...) does this itself: nothing is held then.
     /// </summary>
     public bool HoldJumpPoseInAir = true;
 
-    /// <summary>Where the jump clip is held (0-1 of its length): its last frame that still looks airborne.</summary>
-    public float JumpHoldAt = 0.85f;
+    /// <summary>
+    /// Where the jump clip is held (0-1 of its length): a frame that still looks airborne. A clip that contains its own
+    /// landing touches down a little after its middle.
+    /// </summary>
+    public float JumpHoldAt = 0.45f;
 
     private int jumpState;        // the Animator state the jump plays in (found after the first jump)
     private int stateAtJump;      // the state before it
@@ -100,7 +103,11 @@ public class CharacterStateAnimationHandler
         if (model == null)
             return;
         bool swimming = machine != null && machine.CurrentState != null && machine.CurrentState.StateKey == MovementStateMachine.EMovementState.Swimming;
-        bool grounded = swimming || controller == null || controller.IsGrounded();
+        float vertical = movementModel != null ? movementModel.VerticalVelocity : 0f;
+        bool climbing = movementModel != null && movementModel.IsClimbing;
+        // On its way up it has left the ground, whatever ledge it passes. Walking on air counts as standing.
+        bool grounded = swimming || controller == null ||
+                        (!climbing && vertical <= 0.1f && (MovementAnimationHandler.HeldUp(movementModel) || controller.IsGrounded()));
         bool airborne = !grounded;
         if (airborne)
             airTime += dt;
@@ -113,7 +120,6 @@ public class CharacterStateAnimationHandler
         wasAirborne = airborne;
         HoldJump(airborne, dt);
 
-        float vertical = movementModel != null ? movementModel.VerticalVelocity : 0f;
         model.SetParameterSafe("IsGrounded", grounded);
         model.SetParameterSafe("IsFalling", airborne && vertical < -0.5f);
         model.SetParameterSafe("AirTime", airTime);
@@ -163,6 +169,11 @@ public class CharacterStateAnimationHandler
         Animator anim = model.Anim;
         if (!HoldJumpPoseInAir || anim == null || !anim.isActiveAndEnabled || anim.runtimeAnimatorController == null || anim.layerCount == 0)
             return;
+        if (HasAirState(anim))
+        {
+            holding = false;
+            return;
+        }
         bool dead = entity != null && entity.IsDead;
         AnimatorStateInfo cur = anim.GetCurrentAnimatorStateInfo(0);
 
@@ -184,7 +195,8 @@ public class CharacterStateAnimationHandler
         MovementStateMachine.EMovementState state = machine != null && machine.CurrentState != null ? machine.CurrentState.StateKey : MovementStateMachine.EMovementState.Jumping;
         bool ownAnimation = state == MovementStateMachine.EMovementState.Dashing || state == MovementStateMachine.EMovementState.Rolling ||
                             state == MovementStateMachine.EMovementState.Swimming || model.IsAttacking || model.IsDashing || model.IsRolling;
-        if (!airborne || dead || jumpState == 0 || ownAnimation)
+        bool climbing = movementModel != null && movementModel.IsClimbing;
+        if (!airborne || dead || climbing || jumpState == 0 || ownAnimation)
         {
             holding = false;
             return;
@@ -217,9 +229,28 @@ public class CharacterStateAnimationHandler
         }
     }
 
-    private static bool IsAirState(AnimatorStateInfo s) =>
-        s.IsTag("Air") || s.IsTag("Fall") || s.IsTag("InAir") || s.IsName("Fall") || s.IsName("Falling") || s.IsName("InAir") ||
-        s.IsName("In Air") || s.IsName("Air") || s.IsName("Fall Loop") || s.IsName("Falling Loop") || s.IsName("FallLoop") || s.IsName("Airborne");
+    /// <summary>Names of a state that shows the character in the air.</summary>
+    public static readonly string[] AirStateNames =
+        { "Fall", "Falling", "InAir", "In Air", "Air", "Fall Loop", "Falling Loop", "FallLoop", "Airborne" };
+
+    private RuntimeAnimatorController airStateSearched; // the controller the answer below is for
+    private bool airStateFound;
+
+    /// <summary>Does the Animator have an airborne state of its own (see <see cref="AirStateNames"/>)?</summary>
+    private bool HasAirState(Animator anim)
+    {
+        RuntimeAnimatorController c = anim.runtimeAnimatorController;
+        if (ReferenceEquals(c, airStateSearched))
+            return airStateFound;
+        airStateSearched = c;
+        airStateFound = false;
+        foreach (string state in AirStateNames)
+            airStateFound |= anim.HasState(0, Animator.StringToHash(state));
+        return airStateFound;
+    }
+
+    // An airborne state found by its tag (a blend inside a state machine, another name).
+    private static bool IsAirState(AnimatorStateInfo s) => s.IsTag("Air") || s.IsTag("Fall") || s.IsTag("InAir");
 
     private void OnHit(DamageInfo info)
     {

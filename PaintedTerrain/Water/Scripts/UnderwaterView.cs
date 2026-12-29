@@ -1,9 +1,34 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
+/// <summary>The water around a camera, for <see cref="UnderwaterView"/>.</summary>
+internal struct WaterView
+{
+    /// <summary>The shader of the view below the surface.</summary>
+    public Shader Shader;
+    public Material Look;
+    public WaterWaves.Settings Waves;
+    /// <summary>Wave size of this water (0-1), and how much of its waves is left here (1 = all, 0 = calm: where another water begins).</summary>
+    public float Size, Share;
+    /// <summary>Metres between the points of the surface close to the camera.</summary>
+    public float NearCell;
+    /// <summary>World height of the still water, its depth here, and the world height of the deepest point of the bottom.</summary>
+    public float Level, Depth, Deepest;
+    /// <summary>Its place in the <see cref="WaterWaveTable"/>, and the layer to draw in.</summary>
+    public int Slot, Layer;
+}
+
+/// <summary>Knows the water around a camera: a <see cref="WaterBasin"/>, or the generated terrain (<see cref="GeneratedWater"/>).</summary>
+internal interface IWaterView
+{
+    /// <summary>The water that is over or under this place; false = none, or none that can be looked at from below.</summary>
+    bool TryGetView(Vector3 eye, out WaterView water);
+}
+
 /// <summary>
-/// The view below the surface of a <see cref="WaterBasin"/>: draws the "Underwater" shader over the picture of every camera that
-/// is in the water, with the settings of the water's own material. Nothing to set up, and no cost while no camera is in water.
+/// The view below the surface of a <see cref="WaterBasin"/> and of the generated terrain's water: draws the "Underwater" shader over the picture of
+/// every camera that is in the water, with the settings of the water's own material. Nothing to set up, and no cost while no camera is in water.
 /// Beams at half the size, specks, bubbles and the wobble need URP's render graph: <see cref="WaterUrp"/> adds them.
 /// </summary>
 internal static class UnderwaterView
@@ -21,20 +46,25 @@ internal static class UnderwaterView
         CausticsMap = Shader.PropertyToID("_CausticsMap"), WaveChaos = Shader.PropertyToID("_WaveChaos"), Water = Shader.PropertyToID("_Water"), Waves = Shader.PropertyToID("_Waves"),
         Less = Shader.PropertyToID("_SMWaterLess"), BeamsSize = Shader.PropertyToID("_SMUnderwaterBeamsSize");
 
-    private static bool listening;
+    private static readonly List<IWaterView> waters = new List<IWaterView>();
     private static Material material;
     private static Mesh screen, specks;
     private static MaterialPropertyBlock block;
 
-    /// <summary>Starts or stops looking at the cameras.</summary>
-    internal static void Listen(bool on)
+    /// <summary>Starts or stops looking for cameras in this water.</summary>
+    internal static void Listen(IWaterView water, bool on)
     {
-        if (on == listening)
+        if (on == waters.Contains(water))
             return;
-        listening = on;
         if (on)
-            RenderPipelineManager.beginCameraRendering += Draw;
-        else
+        {
+            waters.Add(water);
+            if (waters.Count == 1)
+                RenderPipelineManager.beginCameraRendering += Draw;
+            return;
+        }
+        waters.Remove(water);
+        if (waters.Count == 0)
         {
             RenderPipelineManager.beginCameraRendering -= Draw;
             Delete(material);
@@ -58,18 +88,16 @@ internal static class UnderwaterView
         if (!Wanted(camera))
             return;
         Vector3 eye = camera.transform.position;
-        for (int i = 0; i < WaterBasin.All.Count; i++)
+        for (int i = 0; i < waters.Count; i++)
         {
-            WaterBasin water = WaterBasin.All[i];
-            float depth = water == null ? 0f : water.DepthAt(eye);
-            if (depth <= 0f || !water.ReadWaves(out WaterWaves.Settings waves) || water.UnderwaterShader == null)
+            if (!waters[i].TryGetView(eye, out WaterView water))
                 continue;
             // The glass of the camera reaches a little lower than the camera itself.
             float glass = camera.nearClipPlane * (1.2f + Mathf.Tan(Mathf.Clamp(camera.fieldOfView, 1f, 150f) * 0.5f * Mathf.Deg2Rad));
-            if (eye.y > water.Level + WaterWaves.Highest(waves, water.WaveSize) + waves.Swell + glass || eye.y < water.Level - depth - 2f)
+            if (eye.y > water.Level + WaterWaves.Highest(water.Waves, water.Size) + water.Waves.Swell + glass || eye.y < water.Level - water.Depth - 2f)
                 continue;
             if (!WaterPipeline.IsOverlay(camera)) // the picture under it has the water already
-                Draw(camera, eye, water, waves, depth);
+                Draw(camera, eye, water);
             return;
         }
     }
@@ -88,15 +116,19 @@ internal static class UnderwaterView
         return false;
     }
 
-    private static void Draw(Camera camera, Vector3 eye, WaterBasin water, in WaterWaves.Settings waves, float depth)
+    private static void Draw(Camera camera, Vector3 eye, in WaterView water)
     {
-        if (material == null || material.shader != water.UnderwaterShader)
-            material = new Material(water.UnderwaterShader) { hideFlags = HideFlags.HideAndDontSave };
+        if (material == null || material.shader != water.Shader)
+        {
+            Delete(material);
+            material = new Material(water.Shader) { hideFlags = HideFlags.HideAndDontSave };
+        }
         if (screen == null)
             screen = Grid(32, 18);
         if (block == null)
             block = new MaterialPropertyBlock();
-        Material look = water.Material;
+        Material look = water.Look;
+        WaterWaves.Settings waves = water.Waves;
         foreach (int id in Numbers)
             if (look.HasProperty(id))
                 block.SetFloat(id, look.GetFloat(id));
@@ -104,18 +136,18 @@ internal static class UnderwaterView
         block.SetColor(UnderwaterColor, look.GetColor(UnderwaterColor));
         Texture caustics = look.GetTexture(CausticsMap);
         block.SetTexture(CausticsMap, caustics != null ? caustics : Texture2D.blackTexture);
-        float size = water.WaveSize;
+        float size = water.Size;
         for (int i = 0; i < WaveVariation.Count; i++)
             WaveVariation.Write(block, (WaveKind)i, waves.Variations[i]);
         block.SetFloat(WaveChaos, waves.Chaos);
-        block.SetVector(Water, new Vector4(water.Level, water.Level - water.Shape.MaxDepth, WaterWaves.Share(waves, size, depth), WaterWaves.Highest(waves, size) + waves.Swell));
-        block.SetVector(Waves, new Vector4(waves.Length, water.NearCell, waves.Swell * Mathf.Clamp01(size * 2f), water.WaveSlot));
+        block.SetVector(Water, new Vector4(water.Level, water.Deepest, WaterWaves.Share(waves, size, water.Depth) * water.Share, WaterWaves.Highest(waves, size) + waves.Swell));
+        block.SetVector(Waves, new Vector4(waves.Length, water.NearCell, waves.Swell * Mathf.Clamp01(size * 2f) * water.Share, water.Slot));
         AddTheRest(camera, look);
 
         var parameters = new RenderParams(material)
         {
             camera = camera,
-            layer = water.gameObject.layer,
+            layer = water.Layer,
             matProps = block,
             worldBounds = new Bounds(eye, Vector3.one * 20f),
             shadowCastingMode = ShadowCastingMode.Off,

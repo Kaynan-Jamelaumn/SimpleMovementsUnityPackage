@@ -38,6 +38,18 @@ namespace ProceduralDungeon
         /// <summary>Has <see cref="Presence"/> been published or applied since the object was built?</summary>
         public bool HasPresence { get; internal set; }
 
+        /// <summary>What was taken out of the object (see <see cref="IDungeonNetContents"/>) as last published or applied.</summary>
+        public byte[] ContentsPayload { get; internal set; }
+
+        /// <summary>Has <see cref="ContentsPayload"/> been published or applied since the object was built?</summary>
+        public bool HasContents { get; internal set; }
+
+        /// <summary>Which of the loose things on it were taken (see <see cref="IDungeonNetThings"/>) as last published or applied.</summary>
+        public byte[] ThingsPayload { get; internal set; }
+
+        /// <summary>Has <see cref="ThingsPayload"/> been published or applied since the object was built?</summary>
+        public bool HasThings { get; internal set; }
+
         /// <summary>Forgets the published states (the object goes back to a pool or is built again).</summary>
         internal void ResetStates()
         {
@@ -47,6 +59,10 @@ namespace ProceduralDungeon
             Presence = 0;
             PresencePayload = null;
             HasPresence = false;
+            ContentsPayload = null;
+            HasContents = false;
+            ThingsPayload = null;
+            HasThings = false;
         }
     }
 

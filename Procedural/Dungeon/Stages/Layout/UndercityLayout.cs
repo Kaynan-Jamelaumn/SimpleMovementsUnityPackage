@@ -173,7 +173,7 @@ namespace ProceduralDungeon
                         if (!Fit(g, ref lot))
                             continue;
                         if (rng.Chance(us.ruinChance))
-                            Ruin(floor, lot, us, rng, Sky, scale);
+                            Ruin(floor, lot, us, rng, Sky, scale, p.PassageCells);
                         else
                             Building(floor, lot, us, rng, Sky, scale, building++);
                     }
@@ -315,7 +315,7 @@ namespace ProceduralDungeon
         }
 
         /// <summary>A collapsed building: an open lot (outdoor) whose walls are broken towards the streets.</summary>
-        private static void Ruin(FloorLayout floor, RectInt lot, UndercitySettings us, DungeonRandom rng, System.Func<int, float> sky, float scale)
+        private static void Ruin(FloorLayout floor, RectInt lot, UndercitySettings us, DungeonRandom rng, System.Func<int, float> sky, float scale, int passage)
         {
             TileGrid g = floor.Grid;
             if (!AllCarvable(g, lot))
@@ -343,6 +343,7 @@ namespace ProceduralDungeon
                     walls.Add(i);
                 }
             }
+            WideGap(g, lot, passage, cells, walls, rng);
             Area ruin = LayoutUtil.StampCells(floor, cells, AreaKind.Room, ZoneStyle.Ruins, CellFlags.Outdoor);
             if (ruin == null)
                 return;
@@ -357,6 +358,45 @@ namespace ProceduralDungeon
                 g.RoofHeight[i] = rng.Range(1.2f, 3f) * scale;
                 g.SkyHeight[i] = sky(i);
             }
+        }
+
+        /// <summary>Breaks a ruin's wall in one more place when none of its gaps is as wide as passages are.</summary>
+        private static void WideGap(TileGrid g, RectInt lot, int width, List<int> cells, List<int> walls, DungeonRandom rng)
+        {
+            var open = new HashSet<int>(cells);
+            var places = new List<List<int>>();
+            for (int side = 0; side < 4; side++)
+            {
+                bool alongX = side < 2;
+                int length = alongX ? lot.width : lot.height;
+                for (int k = 1; k + width < length; k++)
+                {
+                    var place = new List<int>();
+                    int missing = 0;
+                    for (int n = 0; n < width; n++)
+                    {
+                        int i = alongX ? g.Index(lot.x + k + n, side == 0 ? lot.yMin : lot.yMax - 1) : g.Index(side == 2 ? lot.xMin : lot.xMax - 1, lot.y + k + n);
+                        if (!FacesStreet(g, i, lot))
+                            break;
+                        place.Add(i);
+                        if (!open.Contains(i))
+                            missing++;
+                    }
+                    if (place.Count < width)
+                        continue;
+                    if (missing == 0)
+                        return;
+                    places.Add(place);
+                }
+            }
+            if (places.Count == 0)
+                return;
+            foreach (int i in places[rng.Range(0, places.Count)])
+                if (open.Add(i))
+                {
+                    cells.Add(i);
+                    walls.Remove(i);
+                }
         }
 
         /// <summary>Shrinks a lot away from cells it may not use (open cells, reserved rock); false when too little is left.</summary>

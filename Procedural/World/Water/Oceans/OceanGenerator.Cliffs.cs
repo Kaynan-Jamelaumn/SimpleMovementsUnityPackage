@@ -42,7 +42,8 @@ public static partial class OceanGenerator
         int tiers = 1 + Mathf.Clamp(Mathf.FloorToInt(s.CliffTerraces * 2.99f * Noise01(s, x / 150f, y / 150f, CliffSalt + 11f)), 0, 2);
         float edge = 2f + 16f * Noise01(s, x / 90f, y / 90f, CliffSalt + 23f);
         float inland = distance - edge;
-        float face = 2.5f + 6f * Noise01(s, x / 50f, y / 50f, CliffSalt + 29f);
+        // (A face takes up more than one square of the mesh: else every corner would be either above or below it, and its edge a row of teeth.)
+        float face = Mathf.Max(1.7f * s.LodCells, 2.5f + 6f * Noise01(s, x / 50f, y / 50f, CliffSalt + 29f));
         float ledge = 6f + 12f * Noise01(s, x / 60f, y / 60f, CliffSalt + 37f);
 
         float rise = 0f;
@@ -56,8 +57,9 @@ public static partial class OceanGenerator
         float faces = WaterGenerator.SmoothStep01((inland + 4f) / (face + 4f)) * (1f - WaterGenerator.SmoothStep01((inland - tiers * (face + ledge)) / 12f));
         float rough = 0.1f * top * WaterGenerator.Fbm(x / 7f, y / 7f, s.Seed, CliffSalt + 51f, 2) * faces;
 
-        float foot = 0.8f * WaterGenerator.SmoothStep01(distance / 2f);
-        return s.SeaLevel + foot + rise + rough;
+        // The rock starts behind the foot, which rises from the waterline as it goes on below it.
+        float foot = FootWidth(s);
+        return s.SeaLevel + CliffFoot * Mathf.Min(distance, foot) + (rise + rough) * WaterGenerator.SmoothStep01(distance / (2f * foot));
     }
 
     /// <summary>Noise mapped to roughly 0-1 (clamped).</summary>

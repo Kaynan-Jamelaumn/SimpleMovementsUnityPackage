@@ -4,6 +4,10 @@ Dense grass made of modelled blades that bend in the wind, for as little work of
 screen allows. You paint it, fill a Terrain with it, or convert the grass a scene already has. The window is
 **Tools ▸ SimpleMovements ▸ Scene ▸ Grass Painter…**
 
+**In the generated world** grass grows by itself, by rules you set per biome in the Terrain Generator
+([Terrain 14 §3.2](../Terrain/14-Object-Placement.md)). It is planted and drawn by this same system, with the same Grass Types: what §1 and
+§5 to §7 say about look, wind, feet and speed holds for it, too.
+
 The code is in `Grass/` (`Core/` the rules, `Runtime/` the drawing, `Urp/` the link to URP, `Resources/` the shaders) and
 `CustomEditor/Grass/` (the window). It needs the Universal Render Pipeline and Unity 6 or later.
 
@@ -244,6 +248,8 @@ Forty bodies took about 0.3 ms of the CPU (measured outside Unity, without Unity
   move them in the Project window: a field knows its assets, not their folder.
 - A painted field is one asset. It holds the grass in tiles of 64 × 64 m, and an undo only keeps the tiles you touched.
 - The shaders are in `Grass/Resources/`, so they are always in builds.
+- Generated grass is in no file: its tiles are planted around the player while the game runs, always the same for the same
+  world seed and rules.
 - `Grass/Urp/` has an assembly definition of its own, because it names URP's. It needs no setting up.
 
 ## 9. From code

@@ -87,7 +87,7 @@ stateDiagram-v2
     Requested --> Applying: data found in cache
     Generating --> Applying: result queued for main thread
     Applying --> ObjectsPending: mesh, material, water uploaded,<br/>collider bake scheduled
-    ObjectsPending --> Ready: objects created (pooled)
+    ObjectsPending --> Ready: objects created (pooled),<br/>painted trees shown
     Ready --> NavMeshBuilding: within NavMesh Distance and visible
     NavMeshBuilding --> Live: spawners started
     Ready --> Live: Bake NavMesh off
@@ -118,7 +118,8 @@ Every frame:
 | Create distance | `Max View Dst + 0.25 × span` (chunks are prepared slightly before they become visible) | 310 |
 | Unload distance | `Unload Distance`, or `Max View Dst + span` when 0; never below `Create + 1` | 490 |
 | NavMesh distance | `NavMesh Distance` (0 = view distance) | 250 |
-| Full-object distance | `Full Object Distance` on the TerrainGenerator | 150 |
+| Full-object distance | `Full Object Distance` on the TerrainGenerator (painted trees have their colliders within it, too) | 150 |
+| Grass | the kinds' own *Max Distance* × *Distance (x)*, planted 16 units ahead and kept 48 longer; only on loaded chunks | per kind |
 | Full-detail LOD distance | `LOD Full Detail Distance` | 300 |
 
 "Distance to a chunk" always means the distance from the viewer to the **nearest point of the chunk's square**
@@ -158,7 +159,8 @@ In this exact order:
 5. Cancel/remove the NavMesh data.
 6. Destroy every mesh (all LOD levels, the water mesh) and the chunk's material with its splat and wetness textures
    (the shared biome texture array is kept).
-7. Hand placed objects back to the pool (or destroy them), restore far-object components.
+7. Hand placed objects back to the pool (or destroy them), restore far-object components; take the painted trees and the
+   grass of the chunk away.
 8. Destroy the chunk GameObject.
 
 ### 4.5 Caching and regeneration
@@ -174,19 +176,20 @@ Beyond the per-chunk cache, several **global, process-wide caches** make neighbo
 |---|---|---|---|
 | Voronoi points / labels / neighbourhoods | Voronoi cell | biome points | `VoronoiBiomeGenerator.ClearCache` |
 | Lakes, ponds | lake/pond grid cell | `LakeFeature` | `WaterGenerator.ClearCaches` |
-| Rivers | spring / outlet cell | traced `RiverPath` | same |
+| Rivers | spring / outlet cell | traced `RiverCourse`, with its end, levels and finished `RiverPath` | same |
 | Volcanoes, sea stacks | grid cell | feature | same |
 | Mountain massif tiles & masks | tile of 32 × 32 nodes | signed distance field | same (and Voronoi clear) |
 | Erosion tiles | chunk position | eroded heights (max 160) | same |
 | Landmark picks | region | chosen spots | `ObjectPlacementEngine.ClearCaches` |
-| Placement plan, prefab shapes | — | compiled object rules | `TerrainGenerator.RefreshGenerationCaches` |
+| Placement plan, prefab shapes, water looks | — | compiled object and cover rules, measured prefabs | `TerrainGenerator.RefreshGenerationCaches` |
 
 `TerrainGenerator.Awake` clears them all, because static fields can survive between Play sessions when *Reload
 Domain* is disabled. **If you change generation settings at runtime**, call `RefreshGenerationCaches()`, clear the
 Voronoi and water caches and `EndlessTerrain.UnloadAllChunks()` — otherwise old cached features mix with new ones.
 
 `EndlessTerrain.RemovePlacedObject` records a removed tree/rock as a `PlacedObjectId(chunkX, chunkY, index)` so it
-stays gone when the chunk is regenerated (save it with `RemovedObjects` / `SetRemovedObjects`).
+stays gone when the chunk is regenerated (save it with `RemovedObjects` / `SetRemovedObjects`). A painted tree felled with
+`TreeField.SetStanding(tree, false)` is recorded the same way ([14](14-Object-Placement.md) §8).
 
 ---
 
@@ -203,8 +206,9 @@ Every layer has its own guarantee. Together they make chunk borders invisible.
 | Erosion | Erosion is a simulation — each chunk's droplets differ near its edge | **Padding** (40 cells) gives each chunk context; with **Seamless Erosion** chunks are assembled from shared, cached world tiles crossfaded over 16 cells, with a fixed summation order so every chunk gets bit-identical floats. |
 | Mesh | Cracks between chunks at different LOD | **Skirts** (vertical strips under every edge) sized from the actual worst-case edge deviation. |
 | Textures | Visible texture seams | The package shader projects textures in **world space**; splat maps are per chunk but computed from the same world biome blend. |
-| Water mesh | Transparent water drawn twice on the border | Quads past the chunk's own extent are skipped (`lastOwnedX = mapWidth − 2`). |
-| Objects | Two trees overlapping across a border | Each chunk knows its neighbours' *possible* spots (world-consistent stages) and rejects conflicts; a candidate belongs to exactly one chunk. |
+| Water mesh | Transparent water drawn twice on the border, or waves of different height | Quads past the chunk's own extent are skipped (`lastOwnedX = mapWidth − 2`); depth, shore and wave size of a point depend on the world around it only. |
+| Objects | Two trees overlapping across a border, a rock inside a tree of the next chunk | Each chunk knows its neighbours' *possible* spots (world-consistent stages) and rejects conflicts, also between different objects; a candidate belongs to exactly one chunk. |
+| Clearings, patches, grass | A clearing or a meadow that ends at a border | The pattern is noise in world coordinates, and each point of the grass belongs to one 64 × 64 tile of the world. |
 | Portals | Duplicate portals across a border | Sites are planned per world region; each site belongs to exactly one chunk. |
 
 ---
@@ -272,7 +276,8 @@ Rules:
   like the ground.
 - **Texture LOD:** splat UVs are computed per height-map cell when skirts are on, so switching LOD never shifts
   textures. Textures themselves use GPU mipmaps.
-- **Water LOD:** the water mesh uses the **base** LOD so shorelines always match the collider-accurate terrain.
+- **Water LOD:** the water mesh keeps to the **base** LOD's surface so shorelines always match the collider-accurate
+  terrain; *Surface Detail* only divides its cells further where waves need it ([09](09-Water.md) §7.2).
 
 ### 6.3 Collider LOD
 

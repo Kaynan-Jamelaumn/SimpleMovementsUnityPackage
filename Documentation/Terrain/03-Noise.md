@@ -110,7 +110,7 @@ own wavelength folds space over itself and tears borders into self-crossing shap
 
 | Function | Type | Range | Seed input | Used for |
 |---|---|---|---|---|
-| `Mathf.PerlinNoise` via `HeightGenerator.ComputeBiomeNoise` | fBm, unnormalized | ±Σ amp | per-biome **phase** = `(name.GetHashCode() % 1000) × 0.137` | Classic biome terrain |
+| `Mathf.PerlinNoise` via `HeightGenerator.ComputeBiomeNoise` | fBm, unnormalized | ±Σ amp | per-biome **phase** = `(StableNameHash % 1000) × 0.137` | Classic biome terrain |
 | `LandformGenerator.Noise / Gradient` | Perlin gradient noise, own permutation, 8 rotated gradients, ×1.96, repeats every 256 units | −1…1 | key = hash(seed, landform, layer) → offset up to 256 units | every landform shape |
 | `LandformGenerator.Fbm / Fbm01` | normalized fBm, lacunarity 2.03, ×1.3 | −1…1 / 0…1 | same keys | landforms, mountain belts, massifs |
 | `VoronoiBiomeGenerator.FractalWarpNoise` | 3-octave Perlin fBm, lacunarity 2.3 (non-integer so octaves never realign) | −1…1 | `seed × 0.0001` | biome border warp |
@@ -121,9 +121,8 @@ own wavelength folds space over itself and tears borders into self-crossing shap
 | `WeatherModel.Gradient / Fbm01` | gradient noise **drifting over time** along the wind | 0…1 | `Seed × 7919 + layer × 104729` | weather systems |
 | `TerrainValueNoise` (HLSL) | value noise on the GPU | 0…1 | `_NoiseSeedOffset = seed × 0.618` | texture UV offsets, snow edges |
 
-> **Note on `string.GetHashCode`.** The Classic-terrain phase uses `biome.name.GetHashCode()`. On Unity's Mono and
-> IL2CPP runtimes this is stable, but .NET does not guarantee it across runtimes. Landforms and placement use the
-> stable FNV-1a `StableHash` instead. See *Potential Future Improvements*.
+> **Note on `string.GetHashCode`.** From Unity 7 on (.NET 10) it is another number at every start, so nothing of the world may
+> come from it. Classic terrain, landforms and placement all use the FNV-1a `StableHash`, which is the same everywhere.
 
 ---
 

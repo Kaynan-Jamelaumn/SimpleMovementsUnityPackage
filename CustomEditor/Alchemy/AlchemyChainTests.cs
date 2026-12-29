@@ -128,6 +128,20 @@ namespace AlchemySystem.Tests
             Assert.AreEqual("travellers_broth", Brew(0.4, 300, 0, ("Spring Water", 2, null), ("Wild Barley", 3, "ground")), "barley");
             Assert.AreEqual("travellers_broth", Brew(0.25, 300, 0.3, ("Goat Milk", 2, null), ("Honey", 1, null)), "milk and honey");
         }
+
+        [Test]
+        public void CavePack_EveryHerbBrewsWhatItPromises()
+        {
+            Assert.AreEqual("healing_draught", Brew(0.2, 300, 0, ("Spring Water", 1, null), ("Dripbell", 4, "ground")), "dripbells");
+            Assert.AreEqual("mana_potion", Brew(0.15, 240, 0, ("Spring Water", 2, null), ("Glimmer Moss", 3, "ground")), "glimmer moss");
+            Assert.AreEqual("mana_potion", Brew(0.15, 240, 0, ("Spring Water", 2, null), ("Void Lily", 2, null)), "void lilies, by day");
+            Assert.AreEqual("stoneskin_elixir", Brew(0.25, 240, 0, ("Spring Water", 2, null), ("Stonebloom", 3, "ground")), "stoneblooms bring their iron");
+            Assert.AreEqual("antidote", Brew(0.2, 300, 0, ("Spring Water", 2, null), ("Widow's Lace", 3, "ground")), "widow's lace brings its acid");
+            Assert.AreEqual("clarity_elixir", Brew(0.38, 240, 0, ("Grain Spirit", 2, null), ("Echo Orchid", 3, "ground")), "echo orchids in hot spirit");
+            Assert.AreEqual("hearthward_tonic", Brew(0.45, 300, 0, ("Lamp Oil", 2, null), ("Wyrmroot", 3, "ground")), "wyrmroot in very hot oil");
+            Assert.AreEqual("honey_mead", Brew(0.05, 1200, 0, ("Spring Water", 1, null), ("Gloomberries", 4, "ground"), ("Brewer's Yeast", 1, null)), "gloomberries ferment");
+            Assert.AreEqual("venom_extract", Brew(0.3, 240, 0, ("Grain Spirit", 2, null), ("Brood Eggs", 2, "ground")), "brood eggs");
+        }
     }
 }
 #endif

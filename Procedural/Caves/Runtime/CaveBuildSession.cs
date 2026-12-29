@@ -16,6 +16,8 @@ namespace ProceduralCaves
     /// with its mineral) with an <see cref="OreDeposit"/> set up from its resource entry - mined with a pick, a few loose
     /// stones by hand - set into the drawn wall (the mesher's contour rule) or standing on the floor; mined deposits come
     /// back as they were left (the cave's memory), growing back meanwhile;</item>
+    /// <item>plants: each becomes a small object whose plants are gathered one by one (<see cref="LooseThings"/>) and grow back;
+    /// what was gathered, and what was taken off any prop, is remembered between visits;</item>
     /// <item>rock formations per level: the mesh data is made on a dungeon worker thread from the level's grid and build
     /// seed (the same everywhere), then batched per mesh chunk with one collider each, cooked before the level's NavMesh is
     /// baked so creatures walk round them; crystal grottos glow;</item>
@@ -115,12 +117,17 @@ namespace ProceduralCaves
             entryName = null;
             if (p.Kind != PlacementKind.Resource)
                 return false;
+            if (CavePlacements.IsPlant(p))
+            {
+                BuildPlant(p, index, parent, local, rotation, out built, out prefab, out entryName);
+                return true;
+            }
             CaveResourceEntry e = rules.Resource(p.Entry);
             if (e == null)
                 return true;   // one of ours, but its entry is gone (the table was edited): nothing to build
             entryName = string.IsNullOrEmpty(e.name) ? e.craftId : e.name;
             bool onWall = p.Wave == CavePlacements.WallMount;
-            Vector3 at = onWall ? WallPosition(p, local) : local;
+            Vector3 at = onWall ? WallPosition(p, local, 0f, 0.08f) : local;
             float size = p.Scale > 0f ? p.Scale : 1f;
 
             GameObject go;
@@ -170,7 +177,10 @@ namespace ProceduralCaves
             switch (p.Kind)
             {
                 case PlacementKind.Resource:
-                    SetupDeposit(go, p, index);
+                    if (CavePlacements.IsPlant(p))
+                        SetupThings(go, index);
+                    else
+                        SetupDeposit(go, p, index);
                     break;
                 case PlacementKind.Mob:
                 case PlacementKind.Boss:
@@ -180,6 +190,7 @@ namespace ProceduralCaves
                 case PlacementKind.Loot:
                     if (RulesSide)
                         SetupContainer(go, index);
+                    SetupThings(go, index);
                     break;
                 case PlacementKind.EntrancePortal:
                 case PlacementKind.ExitPortal:
@@ -187,17 +198,21 @@ namespace ProceduralCaves
                         DressPassage(go, p);
                     break;
                 default:
-                    // Breakable props (urns, barrels, crates) stay broken between visits too.
+                    // Breakable props (urns, barrels, crates) stay broken between visits too, and what was taken off one stays gone.
                     if (RulesSide && go.GetComponent<DungeonBreakable>() != null)
                         SetupContainer(go, index);
+                    SetupThings(go, index);
                     break;
             }
         }
 
         // ------------------------------------------------------------------ deposits
 
-        /// <summary>Where a wall deposit goes: on the wall the mesher draws, leaning as it does at its height, a little out of it.</summary>
-        private Vector3 WallPosition(in Placement p, Vector3 local)
+        /// <summary>
+        /// Where something in a wall goes: on the wall the mesher draws, leaning as it does at its height (or
+        /// <paramref name="up"/> metres above its foot, where most of it is), <paramref name="outOf"/> metres out of it.
+        /// </summary>
+        private Vector3 WallPosition(in Placement p, Vector3 local, float up, float outOf)
         {
             DungeonLayout layout = ctx.Layout;
             if (layout == null || p.Floor < 0 || p.Floor >= layout.Floors.Count || layout.Floors[p.Floor] == null)
@@ -218,9 +233,9 @@ namespace ProceduralCaves
             float cs = layout.CellSize;
             int cell = g.Index(x, y);
             var walls = new RockFace(g, p.Floor, roughness, bulge, cs);
-            float distance = walls.At(cell, Dir4Util.FromDelta(dx, dy), local.y - g.FloorHeight[cell]) * cs;
+            float distance = walls.At(cell, Dir4Util.FromDelta(dx, dy), local.y + up - g.FloorHeight[cell]) * cs;
             // A little out of it: between its points the rock is not quite there.
-            return new Vector3((x + 0.5f) * cs + dx * distance, local.y, (y + 0.5f) * cs + dy * distance) + facing * 0.08f;
+            return new Vector3((x + 0.5f) * cs + dx * distance, local.y, (y + 0.5f) * cs + dy * distance) + facing * outOf;
         }
 
         /// <summary>Lumps of a deposit: its entry's range, more for a bigger rock (the same on every machine).</summary>
@@ -254,6 +269,80 @@ namespace ProceduralCaves
                 adapter.PublishState();
         }
 
+        // ------------------------------------------------------------------ plants, and what lies about
+
+        // Objects with loose things (plants, props), by their part, with the placement's id and the part's number.
+        private readonly Dictionary<LooseThings, (int id, int part)> remembered = new Dictionary<LooseThings, (int, int)>();
+
+        private void BuildPlant(in Placement p, int index, Transform parent, Vector3 local, Quaternion rotation, out GameObject built, out GameObject prefab, out string entryName)
+        {
+            built = prefab = null;
+            entryName = null;
+            CavePlantEntry e = rules.Plant(p.Entry);
+            if (e == null)
+                return;   // its entry is gone (the stage was edited): nothing to build
+            entryName = string.IsNullOrEmpty(e.name) ? e.model.ToString() : e.name;
+            bool onWall = p.Wave == CavePlacements.WallPlant;
+            // (A plant on a wall is around breast height, on a face of rock that stands out a little.)
+            Vector3 at = onWall ? WallPosition(p, local, e.prefab != null ? 0f : 1.05f, 0.1f) : local;
+            GameObject go;
+            if (e.prefab != null)
+            {
+                go = ctx.Pool.Get(e.prefab, parent, at, rotation);
+                if (go == null)
+                    return;
+                prefab = e.prefab;
+                go.transform.localScale = e.prefab.transform.localScale * (p.Scale > 0f ? p.Scale : 1f);
+            }
+            else
+            {
+                if (ctx.Primitives == null || e.model == DungeonPrimitive.None)
+                    return;
+                go = ctx.Primitives.Create(e.model, entryName, Color.clear, 0f, p.Link % 997);
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = at;
+                go.transform.localRotation = rotation;
+                // (Upwards from the floor, and no farther out of the wall.)
+                go.transform.localScale = Vector3.one * (p.Scale > 0f ? p.Scale : 1f);
+            }
+            DungeonThingSettings how = ctx.Profile != null ? ctx.Profile.Things : null;
+            float back = e.regrowMinutes * 60f * rules.Plants.regrowScale;
+            // Your own model without Loose Things is gathered whole.
+            PropTaking whole = e.prefab != null && go.GetComponentInChildren<LooseThings>(true) == null
+                ? new PropTaking { take = PropTake.TheWholeProp, finds = new List<Find> { e.gives }, count = e.count, grows = true } : null;
+            DungeonThings.Fill(go, BookDice.Mix((uint)p.Link, 0x506C616Eu), new DungeonThingSettings
+            {
+                canBeTaken = how == null || how.canBeTaken,
+                canBeGathered = how == null || how.canBeGathered,
+                coins = how != null ? how.coins : 1f,
+            }, whole, back);
+            built = go;
+        }
+
+        /// <summary>What was taken from it on an earlier visit is gone still, unless it has grown again; what is taken now is remembered.</summary>
+        private void SetupThings(GameObject go, int index)
+        {
+            if (!RulesSide || cave == null || cave.Record == null || !go.TryGetComponent(out DungeonThings all))
+                return;
+            int id = IdOf(index);
+            for (int part = 0; part < all.Holders.Count; part++)
+            {
+                LooseThings things = all.Holders[part];
+                if (things == null)
+                    continue;
+                cave.RecallThings(things, id, part);
+                if (remembered.Count == 0)
+                    LooseThings.Changed += OnThingsChanged;
+                remembered[things] = (id, part);
+            }
+        }
+
+        private void OnThingsChanged(LooseThings things, int thing)
+        {
+            if (cave != null && things != null && remembered.TryGetValue(things, out (int id, int part) of))
+                cave.KeepThings(things, of.id, of.part);
+        }
+
         private static Color RockColor(CaveResourceEntry e) => e.rockColor;
 
         /// <summary>The colour of what shows in the rock: the Crafting Database's (ores, gems, supplies) or the entry's own.</summary>
@@ -261,44 +350,42 @@ namespace ProceduralCaves
         {
             if (e == null)
                 return Color.gray;
-            if (!e.databaseColors || string.IsNullOrEmpty(e.craftId))
-                return e.mineralColor;
+            return e.databaseColors && DatabaseColor(e, out Color c) ? c : e.mineralColor;
+        }
+
+        /// <summary>
+        /// The colour the Crafting Database gives what a deposit holds. False = it has none for it: fuels, rock salt, and supplies
+        /// that were left plain white (stone, clay, sand...), which only have the colour of their entry.
+        /// </summary>
+        public static bool DatabaseColor(CaveResourceEntry e, out Color color)
+        {
+            color = Color.white;
+            if (string.IsNullOrEmpty(e.craftId))
+                return false;
             try
             {
                 CraftDatabase db = CraftDatabase.Instance;
                 CraftRules r = db != null ? db.Rules : null;
                 if (r == null)
-                    return e.mineralColor;
+                    return false;
                 switch (e.kind)
                 {
-                    case CraftStockKind.Ore:
-                    {
-                        CraftOreDefinition o = r.Ore(e.craftId);
-                        if (o != null)
-                            return Opaque(o.color);
-                        break;
-                    }
-                    case CraftStockKind.Gem:
-                    {
-                        CraftGemDefinition g = r.Gem(e.craftId);
-                        if (g != null)
-                            return Opaque(g.color);
-                        break;
-                    }
-                    case CraftStockKind.Supply:
-                    {
-                        CraftSupplyDefinition s = r.Supply(e.craftId);
-                        if (s != null)
-                            return Opaque(s.color);
-                        break;
-                    }
+                    case CraftStockKind.Ore when r.Ore(e.craftId) is CraftOreDefinition o:
+                        color = Opaque(o.color);
+                        return true;
+                    case CraftStockKind.Gem when r.Gem(e.craftId) is CraftGemDefinition g:
+                        color = Opaque(g.color);
+                        return true;
+                    case CraftStockKind.Supply when r.Supply(e.craftId) is CraftSupplyDefinition s:
+                        color = Opaque(s.color);
+                        return color != Color.white;
                 }
             }
             catch (Exception ex)
             {
                 Debug.LogException(ex);
             }
-            return e.mineralColor;
+            return false;
         }
 
         private static Color Opaque(Color c) => new Color(c.r, c.g, c.b, 1f);
@@ -646,6 +733,9 @@ namespace ProceduralCaves
         public void Teardown()
         {
             token.Cancel();
+            if (remembered.Count > 0)
+                LooseThings.Changed -= OnThingsChanged;
+            remembered.Clear();
             // What disappears from here on goes with the dungeon: nobody took it.
             if (cave != null)
                 cave.StopWatching();

@@ -16,7 +16,9 @@ namespace ProceduralCaves
     /// <item>deposits, vein by vein: each chamber and tunnel gets deposits by its size and depth (many more in special
     /// chambers); each vein is one resource, picked by how well its depth range suits the place, its weight and the
     /// chamber; its deposits sit together in the walls (at a height a pick swings at) or on open floor;</item>
-    /// <item>standing formations (stalagmites, columns, boulders, crystal clusters) in open ground.</item>
+    /// <item>standing formations (stalagmites, columns, boulders, crystal clusters) in open ground;</item>
+    /// <item>what grows there: plants, mushrooms and moss by depth, on the floor (players walk through them, so they may stand
+    /// anywhere but on the main path) and out of the walls.</item>
     /// </list>
     /// Nothing that stands in the way (a floor deposit, a formation) can ever close a passage: each stands on a cell
     /// whose eight neighbours are open floor and no two are closer than two cells, so a way round each one always stays
@@ -41,20 +43,12 @@ namespace ProceduralCaves
                     layout.Placements.AddRange(list);
         }
 
-        private enum ChamberKind : byte
-        {
-            Ordinary,
-            RichVein,
-            Grotto,
-            Hoard,
-        }
-
         /// <summary>A chamber or tunnel to spread deposits over.</summary>
         private sealed class Unit
         {
             public int Area = -1;
             public float Depth;
-            public ChamberKind Kind;
+            public CaveChamber Kind;
             public readonly List<int> Cells = new List<int>();
         }
 
@@ -72,7 +66,7 @@ namespace ProceduralCaves
             private readonly List<int> scratch = new List<int>();
             private readonly List<float> weights = new List<float>();
             private float[] areaDepth;
-            private ChamberKind[] kinds;
+            private CaveChamber[] kinds;
             private int nextVein;
 
             public FloorPlanner(DungeonContext ctx, CaveRules rules, FloorLayout floor)
@@ -92,11 +86,13 @@ namespace ProceduralCaves
                 if (g == null || wall == null || reach == null || floor.Areas.Count == 0)
                     return placements;
                 areaDepth = CaveDepth.AreaDepths(ctx, rules.Depth, floor);
-                kinds = new ChamberKind[floor.Areas.Count];
+                kinds = new CaveChamber[floor.Areas.Count];
                 ChooseChambers(ctx.Random("CaveChambers", floor.Index));
                 PlaceDeposits(ctx.Random("CaveDeposits", floor.Index));
                 if (rules.Formations.enabled)
                     PlaceFormations(ctx.Random("CaveFormations", floor.Index));
+                if (rules.Plants.enabled)
+                    PlacePlants(ctx.Random("CavePlants", floor.Index));
                 return placements;
             }
 
@@ -223,7 +219,7 @@ namespace ProceduralCaves
                 // Hoards: the rooms that guard something.
                 foreach (Area a in floor.Areas)
                     if (AreaAllowed(a) && (a.Role == AreaRole.Boss || a.Role == AreaRole.MiniBoss || a.Role == AreaRole.Treasure))
-                        kinds[a.Id] = ChamberKind.Hoard;
+                        kinds[a.Id] = CaveChamber.Hoard;
 
                 var candidates = new List<Area>();
                 void Candidates(int minCells)
@@ -231,7 +227,7 @@ namespace ProceduralCaves
                     candidates.Clear();
                     foreach (Area a in floor.Areas)
                         if (AreaAllowed(a) && a.Role == AreaRole.None && string.IsNullOrEmpty(a.Tag) && a.Kind == AreaKind.Cavern &&
-                            kinds[a.Id] == ChamberKind.Ordinary && a.Cells.Count >= minCells)
+                            kinds[a.Id] == CaveChamber.Ordinary && a.Cells.Count >= minCells)
                             candidates.Add(a);
                 }
                 Area Pick()
@@ -261,7 +257,7 @@ namespace ProceduralCaves
                         if (a == null)
                             break;
                         a.Tag = CavePlacements.RichVeinTag;
-                        kinds[a.Id] = ChamberKind.RichVein;
+                        kinds[a.Id] = CaveChamber.RichVein;
                         if (!guarded && floor.Index >= 1 && !HasRole(AreaRole.MiniBoss) && !HasRole(AreaRole.Boss) && rng.Chance(ch.guardedChance))
                         {
                             a.Role = AreaRole.MiniBoss;   // an elite and its guards (Population), the ways in close while they fight
@@ -280,7 +276,7 @@ namespace ProceduralCaves
                     if (a != null)
                     {
                         a.Tag = CavePlacements.GrottoTag;
-                        kinds[a.Id] = ChamberKind.Grotto;
+                        kinds[a.Id] = CaveChamber.Grotto;
                     }
                 }
             }
@@ -312,7 +308,7 @@ namespace ProceduralCaves
                 {
                     if (con.Failed || con.Kind != ConnectionKind.Tunnel || con.Cells.Count < 4)
                         continue;
-                    var u = new Unit { Area = -1, Kind = ChamberKind.Ordinary };
+                    var u = new Unit { Area = -1, Kind = CaveChamber.Ordinary };
                     float da = con.A >= 0 && con.A < areaDepth.Length ? areaDepth[con.A] : 0f;
                     float db = con.B >= 0 && con.B < areaDepth.Length ? areaDepth[con.B] : da;
                     u.Depth = (da + db) * 0.5f;
@@ -359,23 +355,8 @@ namespace ProceduralCaves
                     rng.Shuffle(wallCells);
                     rng.Shuffle(floorCells);
 
-                    float density = ds.perHundredCells * (1f + ds.morePerDepth * Mathf.Max(0f, u.Depth));
-                    float selectionDepth = u.Depth;
-                    switch (u.Kind)
-                    {
-                        case ChamberKind.RichVein:
-                            density *= ch.richVeinDensity;
-                            selectionDepth += ch.richVeinDepthBonus;
-                            break;
-                        case ChamberKind.Grotto:
-                            density *= ch.grottoDensity;
-                            selectionDepth += ch.grottoDepthBonus;
-                            break;
-                        case ChamberKind.Hoard:
-                            density *= ch.hoardDensity;
-                            selectionDepth += ch.hoardDepthBonus;
-                            break;
-                    }
+                    float density = ds.perHundredCells * (1f + ds.morePerDepth * Mathf.Max(0f, u.Depth)) * ch.Density(u.Kind);
+                    float selectionDepth = u.Depth + ch.DepthBonus(u.Kind);
                     float expected = density * u.Cells.Count / 100f;
                     int target = Mathf.FloorToInt(expected) + (rng.Chance(expected - Mathf.Floor(expected)) ? 1 : 0);
                     int placed = 0, guard = 0;
@@ -411,27 +392,11 @@ namespace ProceduralCaves
                 }
             }
 
-            private int PickResource(DungeonRandom rng, float depth, ChamberKind kind)
+            private int PickResource(DungeonRandom rng, float depth, CaveChamber kind)
             {
                 weights.Clear();
-                bool special = kind != ChamberKind.Ordinary;
-                for (int i = 0; i < rules.Resources.Count; i++)
-                {
-                    CaveResourceEntry e = rules.Resources[i];
-                    float w = e != null && e.enabled ? e.weight * CaveDepth.Suitability(e, depth) : 0f;
-                    if (w > 0f && e.specialChambersOnly && !special)
-                        w = 0f;
-                    if (w > 0f)
-                    {
-                        if (kind == ChamberKind.RichVein)
-                            w *= e.richVeinAffinity;
-                        else if (kind == ChamberKind.Grotto)
-                            w *= e.grottoAffinity;
-                        else if (kind == ChamberKind.Hoard)
-                            w *= 1f + (int)e.rarity * 0.5f;   // what is guarded leans to the rarer
-                    }
-                    weights.Add(w);
-                }
+                foreach (CaveResourceEntry e in rules.Resources)
+                    weights.Add(CaveDepth.Weight(e, depth, kind));
                 return rng.WeightedIndex(weights);
             }
 
@@ -512,6 +477,117 @@ namespace ProceduralCaves
                 g.Set(cell, CellFlags.Occupied);
             }
 
+            // ------------------------------------------------------------------ plants
+
+            private readonly SpatialHash2D<int> growing = new SpatialHash2D<int>(4f);
+
+            private void PlacePlants(DungeonRandom rng)
+            {
+                CavePlantSettings ps = rules.Plants;
+                if (rules.PlantKinds.Count == 0 || ps.perHundredCells <= 0f)
+                    return;
+                FloorModifier level = floor.Spec != null ? floor.Spec.Modifier : FloorModifier.None;
+                int all = 0;
+                foreach (Unit u in Units())
+                {
+                    var wallCells = new List<int>();
+                    var floorCells = new List<int>();
+                    foreach (int c in u.Cells)
+                    {
+                        if (!Free(c) || OnBoundary(c))
+                            continue;
+                        if (wall[c] < 1.6f && HasWall(c))
+                            wallCells.Add(c);
+                        // (Mostly along the walls and in corners: the middle of a chamber is trodden.)
+                        if (!g.Has(c, CellFlags.MainPath | CellFlags.Chokepoint) && (wall[c] < 2.6f || rng.Chance(0.3f)))
+                            floorCells.Add(c);
+                    }
+                    if (wallCells.Count + floorCells.Count == 0)
+                        continue;
+                    rng.Shuffle(wallCells);
+                    rng.Shuffle(floorCells);
+                    float expected = ps.perHundredCells * (u.Kind == CaveChamber.Grotto ? ps.grottoDensity : 1f) * u.Cells.Count / 100f;
+                    int target = Mathf.FloorToInt(expected) + (rng.Chance(expected - Mathf.Floor(expected)) ? 1 : 0);
+                    int placed = 0, guard = 0;
+                    while (placed < target && guard++ < target * 6 + 6 && all < ps.maxPerLevel)
+                    {
+                        weights.Clear();
+                        foreach (CavePlantEntry kind in rules.PlantKinds)
+                            weights.Add(kind.WeightAt(u.Depth, u.Kind, level));
+                        int entry = rng.WeightedIndex(weights);
+                        if (entry < 0)
+                            break;
+                        CavePlantEntry e = rules.PlantKinds[entry];
+                        bool wallOk = (e.mount & CaveMount.Wall) != 0 && wallCells.Count > 0, floorOk = (e.mount & CaveMount.Floor) != 0 && floorCells.Count > 0;
+                        if (!wallOk && !floorOk)
+                            continue;
+                        bool onWall = wallOk && (!floorOk || rng.Chance(0.5f));
+                        List<int> pool = onWall ? wallCells : floorCells;
+                        int count = Mathf.Min(Mathf.Max(1, e.patches.Random(rng)), target - placed), first = -1, group = nextVein++;
+                        for (int k = 0; k < count && all < ps.maxPerLevel; k++)
+                        {
+                            int c = TakePlantSpot(pool, first, Mathf.Max(ps.spacing, e.spread));
+                            if (c < 0)
+                                break;
+                            AddPlant(rng, entry, e, c, onWall, group);
+                            if (first < 0)
+                                first = c;
+                            placed++;
+                            all++;
+                        }
+                    }
+                }
+            }
+
+            /// <summary>The next free spot of <paramref name="pool"/>: clear of other plants, of deposits and of standing rock. -1 when none fits.</summary>
+            private int TakePlantSpot(List<int> pool, int near, float spread)
+            {
+                float spacing = Mathf.Max(1f, rules.Plants.spacing);
+                Vector2 center = near >= 0 ? g.Center(near) : default;
+                for (int i = 0; i < pool.Count; i++)
+                {
+                    int c = pool[i];
+                    Vector2 pos = g.Center(c);
+                    if ((near >= 0 && (pos - center).sqrMagnitude > spread * spread) || !Free(c) || growing.AnyWithin(pos, spacing) || deposits.AnyWithin(pos, 1.2f) || standing.AnyWithin(pos, 1.2f))
+                        continue;
+                    pool.RemoveAt(i);
+                    return c;
+                }
+                return -1;
+            }
+
+            private void AddPlant(DungeonRandom rng, int entry, CavePlantEntry e, int cell, bool onWall, int group)
+            {
+                Vector2 pos = g.Center(cell);
+                float yaw;
+                if (onWall)
+                    yaw = ((Dir4)Mathf.Max(0, WallSide(cell, rng))).Opposite().Yaw();   // it looks out of the wall, into the chamber
+                else
+                {
+                    pos += new Vector2(rng.Range(-0.2f, 0.2f), rng.Range(-0.2f, 0.2f));
+                    yaw = rng.Range(0f, 360f);
+                }
+                placements.Add(new Placement
+                {
+                    Kind = PlacementKind.Resource,
+                    Table = PlacementTable.None,
+                    Entry = entry,
+                    Floor = floor.Index,
+                    Area = g.Area[cell],
+                    Cell = pos,
+                    Height = g.FloorHeight[cell],
+                    Yaw = yaw,
+                    Group = group,
+                    Scale = Mathf.Max(0.3f, e.size.Random(rng)),
+                    // Which of its versions it is, and what its flowers turn out to be.
+                    Link = (int)(PlacementRandom.Hash(ctx.Seed, DungeonRandom.Salt("CavePlant"), floor.Index, cell, entry) & 0xFFFFF),
+                    Wave = onWall ? CavePlacements.WallPlant : CavePlacements.FloorPlant,
+                    Order = MobOrder.None,
+                });
+                growing.Add(pos, placements.Count - 1, 0.6f);
+                g.Set(cell, CellFlags.Occupied);
+            }
+
             // ------------------------------------------------------------------ standing formations
 
             private void PlaceFormations(DungeonRandom rng)
@@ -526,7 +602,7 @@ namespace ProceduralCaves
                         continue;
                     // Fighting rooms keep most of their floor clear.
                     float density = fs.standingPerHundredCells * (a.Role == AreaRole.Boss || a.Role == AreaRole.Arena || a.Role == AreaRole.MiniBoss ? 0.4f : 1f);
-                    if (kinds[a.Id] == ChamberKind.Grotto)
+                    if (kinds[a.Id] == CaveChamber.Grotto)
                         density *= 1.6f;
                     float expected = density * a.Cells.Count / 100f;
                     int target = Mathf.FloorToInt(expected) + (rng.Chance(expected - Mathf.Floor(expected)) ? 1 : 0);

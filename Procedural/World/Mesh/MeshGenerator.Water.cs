@@ -22,8 +22,14 @@ public static partial class MeshGenerator
     /// <param name="water">The chunk's water map. Null returns null.</param>
     /// <param name="lod">Must match the LOD the chunk's terrain mesh was built with, so shorelines line up.</param>
     /// <param name="globalOffset">The chunk's world offset, for world-space UVs that tile seamlessly across chunks.</param>
+    /// <param name="looks">
+    /// The looks the mesh is for (see <see cref="TerrainGenerator.GetWaterLooks"/>). With one of the custom water system among them, the same
+    /// surface gets more points, and what that system wants to know at every one: see <see cref="WaterMeshBuilder"/>.
+    /// Null, or only simple looks: the grid described above.
+    /// </param>
     /// <returns>Water mesh data, or null if this chunk has no water at all.</returns>
-    public static WaterMeshData GenerateWaterMesh(TerrainGenerator terrainGenerator, float[,] heightMap, WaterMapData water, int lod = 0, Vector2 globalOffset = default)
+    public static WaterMeshData GenerateWaterMesh(TerrainGenerator terrainGenerator, float[,] heightMap, WaterMapData water, int lod = 0, Vector2 globalOffset = default,
+        WaterLooks looks = null)
     {
         if (water == null)
             return null;
@@ -35,6 +41,11 @@ public static partial class MeshGenerator
         int mapHeight = heightMap.GetLength(1);
 
         int lodFactor = lod > 0 ? lod * 2 : 1;
+        if (looks != null && looks.IsDetailed)
+        {
+            WaterLattice lattice = water.Around != null && water.Around.Step == lodFactor ? water.Around : WaterLattice.Of(heightMap, water, lodFactor);
+            return WaterMeshBuilder.Build(looks, water, lattice, terrainGenerator.ScaleFactor, globalOffset);
+        }
         int meshWidth = (mapWidth - 1) / lodFactor;
         int meshHeight = (mapHeight - 1) / lodFactor;
 
@@ -115,16 +126,7 @@ public static partial class MeshGenerator
                 int heightMapY = Mathf.Min(y * lodFactor, mapHeight - 1);
                 float terrain = heightMap[heightMapX, heightMapY];
 
-                float waterHeight;
-                if (water.IsWet(heightMapX, heightMapY))
-                {
-                    waterHeight = water.Surface[heightMapX, heightMapY];
-                }
-                else
-                {
-                    float shore = water.ShoreLevel[heightMapX, heightMapY];
-                    waterHeight = float.IsNaN(shore) ? terrain : Mathf.Min(shore, terrain);
-                }
+                float waterHeight = WaterVertex(heightMap, water, heightMapX, heightMapY);
 
                 Vector3 position = new Vector3(heightMapX * scaleFactor, waterHeight, heightMapY * scaleFactor);
                 if (x == 0 && y == 0)
@@ -176,6 +178,44 @@ public static partial class MeshGenerator
         return meshData;
     }
 
+    /// <summary>
+    /// Height of the water mesh at a position of a chunk (cells from its corner), <see cref="float.NaN"/> where it has
+    /// none. The mesh runs on under the shore, so the ground is only under water where it is lower than this - which is
+    /// what a player sees, while the water map says it cell by cell.
+    /// </summary>
+    public static float WaterHeight(float[,] heightMap, WaterMapData water, int lodFactor, float x, float y)
+    {
+        if (water == null || (water.HasSummary && water.WetCells == 0))
+            return float.NaN;
+        int last = water.Size - 1;
+        int x0 = Mathf.Clamp(Mathf.FloorToInt(x / lodFactor) * lodFactor, 0, last), y0 = Mathf.Clamp(Mathf.FloorToInt(y / lodFactor) * lodFactor, 0, last);
+        int x1 = Mathf.Min(x0 + lodFactor, last), y1 = Mathf.Min(y0 + lodFactor, last);
+        if (!water.IsWet(x0, y0) && !water.IsWet(x1, y0) && !water.IsWet(x0, y1) && !water.IsWet(x1, y1))
+            return float.NaN;
+        return OnQuad((x - x0) / lodFactor, (y - y0) / lodFactor, WaterVertex(heightMap, water, x0, y0), WaterVertex(heightMap, water, x1, y0),
+            WaterVertex(heightMap, water, x0, y1), WaterVertex(heightMap, water, x1, y1));
+    }
+
+    /// <summary>
+    /// The height of a mesh quad at (u, v) in 0-1, from its corners: split along its (1, 0)-(0, 1) diagonal, like every
+    /// quad of the terrain and water meshes.
+    /// </summary>
+    public static float OnQuad(float u, float v, float h00, float h10, float h01, float h11)
+    {
+        return u + v <= 1f
+            ? h00 + u * (h10 - h00) + v * (h01 - h00)
+            : h11 + (1f - u) * (h01 - h11) + (1f - v) * (h10 - h11);
+    }
+
+    /// <summary>Height of a water mesh vertex: the water's surface, or at a dry one the lower of the nearby water's level and the ground.</summary>
+    private static float WaterVertex(float[,] heightMap, WaterMapData water, int x, int y)
+    {
+        if (water.IsWet(x, y))
+            return water.Surface[x, y];
+        float terrain = heightMap[x, y], shore = water.ShoreLevel[x, y];
+        return float.IsNaN(shore) ? terrain : Mathf.Min(shore, terrain);
+    }
+
     // Per-thread working memory for GenerateWaterMesh: which grid vertices are used, and the water quads found.
     [System.ThreadStatic] private static int[] scratchWaterSlots;
     [System.ThreadStatic] private static List<int> scratchWaterQuads;
@@ -204,7 +244,7 @@ public static partial class MeshGenerator
     /// Which type a quad renders as when its corners touch different water bodies: the lowest enum value
     /// wins (ocean, lake, pond, river), so e.g. a river mouth quad is drawn as the body it flows into.
     /// </summary>
-    private static WaterBodyType QuadWaterType(WaterBodyType a, WaterBodyType b, WaterBodyType c, WaterBodyType d)
+    internal static WaterBodyType QuadWaterType(WaterBodyType a, WaterBodyType b, WaterBodyType c, WaterBodyType d)
     {
         WaterBodyType best = WaterBodyType.None;
         best = PreferWaterType(best, a);

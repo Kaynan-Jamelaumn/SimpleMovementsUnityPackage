@@ -312,6 +312,10 @@ namespace ProceduralCaves.EditorTools
                 if (e.weight <= 0f)
                     problems.Add($"{owner}: resource '{e.name}' has Weight 0 (never placed).");
             }
+            if (rules.Plants.enabled)
+                foreach (CavePlantEntry e in rules.PlantKinds)
+                    if (e != null && e.enabled && e.weight > 0f && CavePlantList.ProblemOf(e) is string wrong)
+                        problems.Add($"{owner}: plant '{e.name}': {wrong}");
             foreach (CaveDepthBand band in System.Enum.GetValues(typeof(CaveDepthBand)))
             {
                 float depth = BandMiddle(rules.Depth, band);

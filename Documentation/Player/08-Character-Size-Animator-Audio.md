@@ -1,7 +1,7 @@
 # Player 08: Character size, Animator controller, movement audio, interaction
 
 **Scripts:** `Essentials/Combat/CharacterBody.cs`, `Player/RPGSystem/Archetypes/CharacterIdentity.cs`,
-`Player/Animation/CharacterStateAnimationHandler.cs`, `CustomEditor/Player/PlayerAnimatorSetup.cs`,
+`Player/Animation/CharacterStateAnimationHandler.cs`, `CustomEditor/Player/AnimatorClipCheck.cs`,
 `Player/Audio/PlayerMovementAudio.cs`, `HubWorld/Runtime/RealmAudio.cs`, `Networking/Runtime/Economy/NetInteractor.cs`.
 
 ---
@@ -46,31 +46,55 @@ Turn on **Log Changes** on the Character Body to see what was resized in the Con
 
 ## 2. Animator controller
 
-**Tools ▸ SimpleMovements ▸ Player ▸ Check Player Animator Controller** reports what your controller is missing.
-**Complete Player Animator Controller** adds it. Select the player prefab (or the controller asset) first. Nothing that
-exists is changed or removed.
+The player prefab uses `PlayerPrefab/Character/Player.controller`. Its **base layer** moves the whole body:
 
-It adds every parameter the game sets (missing ones only) and reports parameters with a wrong type:
+| State | Runs while | Plays |
+|---|---|---|
+| Idle, Walk, Run, Crouch | nothing below does (picked by IsWalking, IsRunning, IsCrouching) | the four directions, blended by MovementX and MovementZ |
+| **Death** | IsDead: dead or unconscious | Dying |
+| **Sleep** | IsSleeping | Dying (the character lies down) |
+| **Swim** | IsSwimming | Swim Idle, and Swim Down / Forward / Up by SwimPitch once SwimSpeed rises |
+| **Climbing Up** | IsClimbing (Wall Climb, ladders, vines) | Climbing Up at ClimbSpeed: backwards on the way down, held still while holding on |
+| **Jump** | JumpTrigger, while IsJumping | Jump up to its highest pose, then Fall takes over |
+| **Fall**, **Land** | IsFalling for more than 0.3 s, until IsGrounded | Falling, then Landing when the player does not keep moving |
+| **Roll**, **Dash** | IsRolling, IsDashing | Roll, Run Forward faster |
+
+All but the first row are entered from **Any State**, in that order of importance: a dead player does not swim, a
+climbing one does not fall. The **upper layer** (masked to the upper body) plays the attacks over whatever the legs do, at *AttackSpeed*,
+until IsAttacking turns off.
+
+**Give every state of the base layer a clip.** A state that plays nothing does not keep the last pose: the body folds
+into the zero pose of its muscles, **half sunk in the floor**, for as long as it is in that state. That was the "player
+snaps into the ground" bug: Fall, Swim and Death were empty. The **Player Setup Validator** (and the *Player Prefab*
+profile of the Setup Validator) finds such states; **Use Standing Clip** makes the character stand in them until they get
+a clip of their own. On the layers above the first an empty state is fine: it lets the base layer show.
+
+**Clip settings** (select the clip): *Root Transform Position (Y)* ▸ **Bake Into Pose**, *Root Transform Rotation* ▸ **Bake
+Into Pose**, *Based Upon* Original. The CharacterController moves the player and *Apply Root Motion* is off, so whatever
+is not baked is lost: a crouch that does not go down, a jump whose feet pass through the floor.
+
+The parameters the game sets (a parameter your controller does not have is skipped):
 
 | Group | Parameters |
 |---|---|
 | Locomotion | MovementX, MovementZ, MovementSpeed (Float); IsWalking, IsRunning, IsCrouching, IsJumping, IsDashing, IsRolling (Bool) |
-| Ground and air | IsGrounded, IsFalling (Bool); AirTime (Float); JumpTrigger, LandTrigger (Trigger) |
+| Ground and air | IsGrounded (default on), IsFalling (Bool); AirTime (Float); JumpTrigger, LandTrigger (Trigger) |
+| Climbing | IsClimbing (Bool); ClimbSpeed (Float, default 1: a Speed Multiplier) |
 | Swimming | IsSwimming, IsUnderwater (Bool); SwimSpeed, SwimPitch, SwimVertical (Float) |
 | Actions | DashTrigger, RollTrigger (Trigger); IsInputLocked (Bool) |
-| Attacks | IsAttacking (Bool); AttackCombo (Int); AttackTrigger, LightAttackTrigger, HeavyAttackTrigger, ChargedAttackTrigger, SpecialAttackTrigger, AlternateAttackTrigger, OffHandAttackTrigger (Trigger) |
+| Attacks | IsAttacking (Bool); AttackSpeed (Float, default 1: the Speed Multiplier of the attack states); AttackCombo (Int); AttackTrigger, LightAttackTrigger, HeavyAttackTrigger, ChargedAttackTrigger, SpecialAttackTrigger, AlternateAttackTrigger, OffHandAttackTrigger (Trigger) |
 | Blocking | IsBlocking (Bool); BlockHitTrigger, ParryTrigger, GuardBreakTrigger, ShieldBashTrigger (Trigger) |
-| State | HitTrigger, DeathTrigger (Trigger); IsStunned, IsDead (Bool) |
+| State | HitTrigger, DeathTrigger (Trigger); IsStunned, IsDead, IsSleeping, IsUnconscious (Bool) |
 
-It also adds three empty states when the controller has none; drag your clips onto them:
+`CharacterStateAnimationHandler` (created by `PlayerAnimationController`) sets the ground, air, hit, stun and death
+parameters on every machine that shows the character. With an airborne state on the base layer (named Fall, Falling,
+In Air, Air...) it leaves falling to it; without one it holds the jump clip in the air (`JumpHoldAt`).
 
-* **Swim**: Any State → Swim while IsSwimming, back to the default state when it turns off.
-* **Fall**: Any State → Fall when IsFalling and AirTime > 0.3, back when IsGrounded.
-* **Death**: Any State → Death on DeathTrigger, back when IsDead turns off (respawn).
-
-The ground, air, hit, stun and death parameters were listed before but **nothing set them**. The new
-`CharacterStateAnimationHandler` (created by `PlayerAnimationController`) drives them on every machine that shows the
-character.
+**The editor tool** that adds missing parameters and states (`CustomEditor/Player/PlayerAnimatorSetup-cs`) is switched off
+in this project: its file does not end in `.cs`, so its two menus (*Player ▸ Check* and *Complete Player Animator
+Controller*) do not exist. The player's controller does not need it. To use it on another controller, rename it to
+`PlayerAnimatorSetup.cs`: it now gives each state it adds the standing clip instead of leaving it empty, and *Check* also
+reports states that play nothing.
 
 **Footsteps in time with the animation:** add Animation Events named **OnFootstep** to your walk and run clips (on
 the frames where a foot touches the ground), and **OnLanding** to landing clips.

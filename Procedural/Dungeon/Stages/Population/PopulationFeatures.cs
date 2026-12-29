@@ -180,16 +180,18 @@ namespace ProceduralDungeon
             return true;
         }
 
+        /// <summary>The widest way in that is closed with gates (cells).</summary>
+        private const int WidestGate = 4;
+
         /// <summary>
-        /// One gate per way into the area: in the doorway when the way in is a door, else on the room's own edge cell. Both
-        /// halves of a double door get one, but count as one way in. Null when a way in can't take a gate (stairs, an
-        /// occupied cell) or there are too many.
+        /// Gates for every way into the area: in the doorway when the way in is a door, else on the room's own edge cells. One
+        /// for each cell across a way in. Null when one can't take a gate (stairs, an occupied cell, an opening too wide for
+        /// gates) or there are too many ways in.
         /// </summary>
         private List<(int cell, Dir4 along)> GateCells(Area area, bool doorways)
         {
-            var result = new List<(int, Dir4)>();
+            var result = new List<(int cell, Dir4 along)>();
             var taken = new HashSet<int>();
-            int ways = 0;
             foreach (int c in area.Cells)
             {
                 for (int d = 0; d < 4; d++)
@@ -206,15 +208,34 @@ namespace ProceduralDungeon
                         continue;
                     if (g.Has(cell, CellFlags.Occupied | CellFlags.Landing | CellFlags.Locked))
                         return null;
-                    if (cell != nb || !taken.Contains(g.DoorTwin(nb)))
-                        ways++;
                     taken.Add(cell);
                     result.Add((cell, (Dir4)d));
-                    if (ways > M.maxGatesPerRoom)
-                        return null;
                 }
             }
-            return result.Count > 0 ? result : null;
+            return result.Count > 0 && WaysClosed(result) <= M.maxGatesPerRoom ? result : null;
+        }
+
+        /// <summary>How many ways in these gates close (those side by side in one opening count as one).</summary>
+        private int WaysClosed(List<(int cell, Dir4 along)> gates)
+        {
+            var directions = new Dictionary<int, Dir4>();
+            foreach ((int cell, Dir4 along) in gates)
+                directions[cell] = along;
+            int ways = 0;
+            foreach ((int cell, Dir4 along) in gates)
+            {
+                bool Beside(int from, Dir4 side, out int next) =>
+                    (next = g.Neighbor(from, (int)side)) >= 0 && directions.TryGetValue(next, out Dir4 way) && way == along;
+                if (Beside(cell, along.Left(), out _))
+                    continue;   // (counted at its other end)
+                ways++;
+                int width = 1;
+                for (int c = cell; Beside(c, along.Right(), out int next); c = next)
+                    width++;
+                if (width > WidestGate)
+                    return int.MaxValue;
+            }
+            return ways;
         }
 
         private int AddLockPiece(PlacementKind kind, int cell, Dir4 along, int areaId, int link)
@@ -509,7 +530,7 @@ namespace ProceduralDungeon
                     continue;
                 int cell = -1;
                 foreach (int c in best.Cells)
-                    if (reach[c] && !Blocked(c) && !NearDoor(c) && wall[c] >= 1f && (cell < 0 || wall[c] > wall[cell]))
+                    if (reach[c] && !Blocked(c) && !NearDoor(c) && wall[c] >= 1f && (cell < 0 || wall[c] > wall[cell]) && AtHand(c))
                         cell = c;
                 if (cell < 0)
                     continue;
@@ -523,7 +544,7 @@ namespace ProceduralDungeon
         private bool HasKeySpot(Area a, bool[] reach)
         {
             foreach (int c in a.Cells)
-                if (reach[c] && !Blocked(c) && !NearDoor(c) && wall[c] >= 1f)
+                if (reach[c] && !Blocked(c) && !NearDoor(c) && wall[c] >= 1f && AtHand(c))
                     return true;
             return false;
         }
@@ -592,10 +613,10 @@ namespace ProceduralDungeon
             if (entry == null)
                 return false;
             int best = -1;
-            for (int pass = 0; pass < 2 && best < 0; pass++)
+            for (int pass = 0; pass < 3 && best < 0; pass++)
                 foreach (int c in area.Cells)
                 {
-                    if (Blocked(c) || NearDoor(c) || (pass == 0 && occupied.AnyWithin(CellPos(c), 0.2f)))
+                    if (Blocked(c) || NearDoor(c) || (pass == 0 && occupied.AnyWithin(CellPos(c), 0.2f)) || (pass < 2 && !ChestFits(entry, c, YawTowards(CellPos(c), area.Center))))
                         continue;
                     bool onPlates = false;
                     foreach (int plate in plates)
@@ -605,10 +626,8 @@ namespace ProceduralDungeon
                 }
             if (best < 0)
                 return false;
-            Vector2 pos = CellPos(best);
-            int index = Add(PlacementKind.Loot, PlacementTable.Loot, entry.Index, best, pos, YawTowards(pos, area.Center), 0f, -1, 1f, entry.Tier, 0.8f);
-            SetDormant(index, 0);
-            loot.Add(pos, entry.Index, 0.8f);
+            AddChest(entry, best, YawTowards(CellPos(best), area.Center));
+            loot.Add(CellPos(best), entry.Index, 0.8f);
             return true;
         }
 
@@ -624,32 +643,43 @@ namespace ProceduralDungeon
                     options.Add(c);
             Features.Shuffle(options);
             foreach (Connection c in options)
+                if (Shortcut(c, c.DoorA) || Shortcut(c, c.DoorB))
+                    return;
+        }
+
+        /// <summary>Makes a doorway of a passage the shortcut door (both halves of a wide one: they belong to the same passage and open together).</summary>
+        private bool Shortcut(Connection c, int door)
+        {
+            const CellFlags taken = CellFlags.Occupied | CellFlags.Locked | CellFlags.Secret;
+            if (door < 0 || g.Type[door] != CellType.Door || g.Has(door, taken))
+                return false;
+            int twin = g.DoorTwin(door);
+            if (twin >= 0 && g.Has(twin, taken))
+                return false;
+            // The two sides of the doorway along its passage.
+            int sideA = -1, sideB = -1;
+            Dir4 along = Dir4.North;
+            for (int d = 0; d < 2; d++)
             {
-                // (One leaf: a double door's other half would stay open.)
-                int door = c.DoorA >= 0 && g.DoorTwin(c.DoorA) < 0 ? c.DoorA : c.DoorB;
-                if (door < 0 || g.Type[door] != CellType.Door || g.DoorTwin(door) >= 0 || g.Has(door, CellFlags.Occupied | CellFlags.Locked | CellFlags.Secret))
-                    continue;
-                // The two sides of the doorway along its passage.
-                int sideA = -1, sideB = -1;
-                Dir4 along = Dir4.North;
-                for (int d = 0; d < 2; d++)
+                int n1 = g.Neighbor(door, d), n2 = g.Neighbor(door, d + 2);
+                if (n1 >= 0 && n2 >= 0 && g.IsWalkable(n1) && g.IsWalkable(n2))
                 {
-                    int n1 = g.Neighbor(door, d), n2 = g.Neighbor(door, d + 2);
-                    if (n1 >= 0 && n2 >= 0 && g.IsWalkable(n1) && g.IsWalkable(n2))
-                    {
-                        sideA = n1;
-                        sideB = n2;
-                        along = (Dir4)d;
-                    }
+                    sideA = n1;
+                    sideB = n2;
+                    along = (Dir4)d;
                 }
-                if (sideA < 0 || reach[sideA] < 0 || reach[sideB] < 0 || !StillReachable(new[] { door }, null))
-                    continue;
-                // It opens from the side that is farther from the way in.
-                Dir4 openFrom = reach[sideA] >= reach[sideB] ? along : along.Opposite();
-                AddLockPiece(PlacementKind.Shortcut, door, openFrom, g.Area[door], -1);
-                permanentlyBlocked.Add(door);
-                return;
             }
+            int[] halves = twin >= 0 ? new[] { door, twin } : new[] { door };
+            if (sideA < 0 || reach[sideA] < 0 || reach[sideB] < 0 || !StillReachable(halves, null))
+                return false;
+            // It opens from the side that is farther from the way in.
+            Dir4 openFrom = reach[sideA] >= reach[sideB] ? along : along.Opposite();
+            foreach (int half in halves)
+            {
+                AddLockPiece(PlacementKind.Shortcut, half, openFrom, g.Area[half], c.Id);
+                permanentlyBlocked.Add(half);
+            }
+            return true;
         }
     }
 }

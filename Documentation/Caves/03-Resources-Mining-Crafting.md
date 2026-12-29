@@ -42,9 +42,9 @@ resources.
 | Prefab | optional model (it gets an `OreDeposit` if it has none; give it a collider) |
 | Database Colors, Rock / Mineral Color, Glow | the generated look (§5) |
 
-The inspectors of the table and of the stage show **what each depth holds**: the most likely deposits of an ordinary
-chamber per band, as percentages, with a warning for a band that would hold nothing. *Add Missing Built-in Resources* and
-*Reset To Built-in* refill a table.
+The inspectors of the table and of the stage show **what each depth holds**: a chart over the depth, and the most likely deposits of an ordinary
+chamber at the depth clicked, as percentages, with a warning for a band that would hold nothing. *Add ▸ The Built-In Ones That Are Missing* and
+*Tools ▸ Back To The Built-In Ones* refill a table.
 
 ## 3. The built-in deposits
 
@@ -138,3 +138,49 @@ reuses them.
    resources.
 
 An entry can also give any item asset (**Item Override**), for example a quest crystal that isn't a crafting material.
+
+## 7. Plants that grow in caves only
+
+Herbs, mushrooms, moss, berries and crusts of salt grow on the floor and out of the walls, about 16 patches on a level. Players look at one and press Interact: each
+goes into the bag by itself ([Inventory 14](../Inventory/14-Everyday-Things.md)), as an ingredient for [Alchemy](../Alchemy/05-Default-Chemistry.md#cave-pack-herbs-that-grow-in-caves-only)
+or something to eat. What was gathered grows again.
+
+| Plant | Gives | Depth | Most at | On | In a patch | Weight | Back after (min) |
+|---|---|---|---|---|---|---|---|
+| Glowcaps | Glowcap Mushroom | 0–4 | 0.3 | floor | 5 | 1.5 | 20 |
+| Gloomberries | **Gloomberries** | 0–2.5 | 0.5 | floor | 3 | 1 | 30 |
+| Dripbells | **Dripbell** | 0–3.5 | 1 | floor | 5 | 1 | 25 |
+| Troll Moss | Troll Moss | 0–3 | 0.8 | floor | 3 | 0.8 | 25 |
+| Saltpetre Crust | Cave Saltpetre | 0.3–4 | 1.2 | walls | 4 | 0.5 | 45 |
+| Truffles | **Cave Truffle** (food) | 0.3–3.5 | 1.5 | floor | 2–4 | 0.3 | 60 |
+| Glacier Lichen | Glacier Lichen | 0.5–9 | 2 | walls | 5 | 3, only on frozen levels | 40 |
+| Glimmer Moss | **Glimmer Moss** | 0.6–6 | 2 | walls | 4–5 | 0.9, grottos ×2.5 | 40 |
+| Nightcaps | Nightcap | 0.8–5 | 2.2 | floor | 4 | 0.8 | 35 |
+| Stoneblooms | **Stonebloom** | 1–5.5 | 2.6 | floor | 3 | 0.6, grottos ×1.5 | 45 |
+| Widow's Lace | **Widow's Lace** | 1.2–6 | 3 | floor | 3–4 | 0.55 | 45 |
+| Giantcaps | Giantcap | 1.5–7 | 3 | floor | 2–3 | 0.4 | 60 |
+| Echo Orchids | **Echo Orchid** | 1.5–7 | 3.2 | walls | 2–3 | 0.35, grottos ×3 | 60 |
+| Bloodmoss | Bloodmoss | 1.8–7 | 3.5 | floor | 3 | 0.45 | 40 |
+| Embercaps | Embercap | 1.8–9 | 3.8 | floor | 5 | 0.6 | 45 |
+| Sulphur Crust | Cave Sulphur | 2–9 | 4 | walls | 4 | 0.5 | 60 |
+| Wyrmroot | **Wyrmroot** | 3–12 | 5 | floor | 3 | 0.3 | 90 |
+| Void Lilies | **Void Lily** | 4–12 | 6 | floor | 1–3 | 0.15, grottos ×3 | 120 |
+
+Bold: found in caves and nowhere else. The caves of ordinary dungeons (Deep Caves, the Fungal Hive's burrows) have a few of these plants among their props, too.
+
+**Changing them:** the cave's *Cave Mining Stage* › *What Grows There*. *Change Them* copies the built-in list into the stage; each plant then has its picture, what one
+gathers, a drawing of how deep it grows, how often, where, and when it is back. *Add* offers every plant of the game, those from above ground too. A prefab dropped on
+the list becomes a plant that gives what its name speaks of (*SM_Nightcap_01*). *Tools › Try It* counts them in 12 caves.
+
+| Setting (*Cave Mining Stage ▸ Plants*) | Meaning | Default |
+|---|---|---|
+| Enabled | plants grow in the cave | on |
+| Per Hundred Cells | patches for each 100 walkable cells of an ordinary chamber | 1.1 |
+| Grotto Density | in crystal grottos, against an ordinary chamber | 1.8 |
+| Spacing | smallest distance between two (cells) | 2.2 |
+| Max Per Level | most of them on one level | 60 |
+| Regrow Scale | all of them faster or slower (0 = never) | 1 |
+| Kinds | the plants; empty = the table above | empty |
+
+Plants stand where deposits, formations and ways leave room; they never block anything and players walk through them. They are placed before the creatures and props, so a
+cave made before this version looks a little different: its old memory is dropped once ([05 §4](05-Entrances-Transitions-Persistence.md#4-what-a-cave-remembers)).

@@ -1048,6 +1048,7 @@ public static partial class AlchemyDefaults
     {
         List<IngredientPreset> list = BaseIngredients();
         list.AddRange(HerbalIngredients());
+        list.AddRange(CaveIngredients());
         return list;
     }
 

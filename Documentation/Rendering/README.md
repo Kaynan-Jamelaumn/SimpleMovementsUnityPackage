@@ -7,6 +7,7 @@ Draw less without seeing less:
 - **Generated dungeons:** dungeons hide what their walls block on their own, with no baking.
 - **Grass:** dense grass that bends in the wind and under feet, painted in the Scene view, culled and simplified on the graphics card.
 - **Trees:** painted the same way, with the colliders of their prefabs, wind and falling leaves.
+- **Generated worlds** plant and draw their grass and trees with the same two systems, by rules set per biome.
 
 The first three are in one window: **Tools ▸ SimpleMovements ▸ Scene ▸ LOD and Occlusion Culling…** Grass and trees have
 their own: **Tools ▸ SimpleMovements ▸ Scene ▸ Grass Painter…** and **Tree Painter…**
@@ -45,6 +46,9 @@ left mouse button in the Scene view.
 **Trees:** the same in **Tools ▸ SimpleMovements ▸ Scene ▸ Tree Painter…**: tab **Convert** for the trees a scene has, tab
 **Paint** for new ones.
 
+**Grass and trees in the generated world:** drop the prefabs on a biome in the **Terrain Generator ▸ Biomes**
+([Terrain 14 §1.1](../Terrain/14-Object-Placement.md)).
+
 ## Find the answer to…
 
 | Question | Read |
@@ -68,6 +72,7 @@ left mouse button in the Scene view.
 | Leaves do not fall, or a trunk flutters | 03 §5, 03 §6 |
 | My NPCs walk through the trees (NavMesh) | 03 §7 (*In The Scene*) |
 | How do I fell or shake a tree from code? | 03 §9 |
+| How do grass and trees get into the generated world? | [Terrain 14 §1.1](../Terrain/14-Object-Placement.md) |
 
 Related: [UI — Responsive UI and Settings](../UI/01-Responsive-UI-and-Settings.md#53-graphics), the players'
 **Level of Detail** and **Occlusion Culling** options. [Player 18 — Character Vision](../Player/18-Character-Vision.md):

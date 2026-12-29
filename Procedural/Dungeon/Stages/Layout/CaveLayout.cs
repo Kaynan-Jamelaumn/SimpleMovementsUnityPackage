@@ -16,7 +16,8 @@ namespace ProceduralDungeon
         public void Generate(DungeonContext ctx, FloorLayout floor, DungeonRandom rng)
         {
             foreach (Area a in floor.Areas)
-                AnchorAreas.SetStyle(floor, a, ZoneStyle.Cavern);
+                if (!a.TemplateApplied && !a.Sealed)
+                    AnchorAreas.SetStyle(floor, a, ZoneStyle.Cavern);
             CaveField.Run(ctx, floor, rng, LayoutUtil.FootprintMask(floor));
         }
     }

@@ -128,7 +128,8 @@ public class PlayerInteractor : MonoBehaviour
     private CombatInputBinding clickInput;
     private bool inputBound;
     private readonly RaycastHit[] rayHits = new RaycastHit[24];
-    private readonly Collider[] overlap = new Collider[48];
+    // (A furnished room has many: what does not fit in here would not be found.)
+    private readonly Collider[] overlap = new Collider[128];
     private readonly HashSet<IInteractable> seen = new HashSet<IInteractable>(ReferenceComparer<IInteractable>.Instance);
     private readonly Dictionary<Component, LegacyInteractableTarget> legacyTargets = new Dictionary<Component, LegacyInteractableTarget>(ReferenceComparer<Component>.Instance);
 

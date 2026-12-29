@@ -9,7 +9,8 @@
 [RequireComponent(typeof(Collider))]
 public class BodyPartHitbox : MonoBehaviour
 {
-    [Tooltip("Name of the body part (as in the character's Body Part Profile: Head, UpperTorso, LeftForearm, RightShin..., or a simple profile's Arms, Legs).")]
+    [Tooltip("Name of the body part (as in the character's Body Part Profile: Head, UpperTorso, LeftForearm, RightShin..., or a simple profile's Arms, Legs). " +
+             "Arms or Legs with a detailed profile: the segment of the Humanoid bone it hangs on.")]
     public string part = "Head";
     [Tooltip("Make the collider a trigger (recommended: hitboxes must not push the character or its CharacterController).")]
     public bool forceTrigger = true;
@@ -18,6 +19,43 @@ public class BodyPartHitbox : MonoBehaviour
     private BodyPartController owner;
 
     public Collider Collider => col != null ? col : (col = GetComponent<Collider>());
+
+    private static readonly (HumanBodyBones bone, string segment)[] Segments =
+    {
+        (HumanBodyBones.Head, "Head"), (HumanBodyBones.Neck, "Neck"),
+        (HumanBodyBones.LeftHand, "LeftHand"), (HumanBodyBones.LeftLowerArm, "LeftForearm"), (HumanBodyBones.LeftUpperArm, "LeftUpperArm"),
+        (HumanBodyBones.RightHand, "RightHand"), (HumanBodyBones.RightLowerArm, "RightForearm"), (HumanBodyBones.RightUpperArm, "RightUpperArm"),
+        (HumanBodyBones.LeftFoot, "LeftFoot"), (HumanBodyBones.LeftLowerLeg, "LeftShin"), (HumanBodyBones.LeftUpperLeg, "LeftThigh"),
+        (HumanBodyBones.RightFoot, "RightFoot"), (HumanBodyBones.RightLowerLeg, "RightShin"), (HumanBodyBones.RightUpperLeg, "RightThigh"),
+    };
+
+    private string segment;
+
+    /// <summary>
+    /// The segment of the Humanoid bone it hangs on ("LeftForearm", "RightShin", "Head"), so a hitbox named only "Arms"
+    /// still knows which arm and which half of it. Empty on the trunk and on other rigs.
+    /// </summary>
+    public string Segment
+    {
+        get
+        {
+            if (segment == null)
+            {
+                Animator a = GetComponentInParent<Animator>(true);
+                if (a == null || a.avatar == null || !a.isHuman || a.GetBoneTransform(HumanBodyBones.Hips) == null)
+                    return ""; // no Humanoid (yet)
+                segment = "";
+                for (Transform t = transform; t != null && t != a.transform && segment.Length == 0; t = t.parent)
+                    foreach ((HumanBodyBones bone, string limb) in Segments)
+                        if (a.GetBoneTransform(bone) == t)
+                        {
+                            segment = limb;
+                            break;
+                        }
+            }
+            return segment;
+        }
+    }
 
     private void Awake()
     {

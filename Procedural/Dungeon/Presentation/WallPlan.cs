@@ -48,6 +48,16 @@ namespace ProceduralDungeon
             public float Spring, Crown;
         }
 
+        /// <summary>A beam under a level ceiling, from one wall to the other.</summary>
+        public struct Beam
+        {
+            /// <summary>Its two ends, on the walls' faces.</summary>
+            public Vector2 From, To;
+            public int Cell;
+            /// <summary>Of the ceiling over it (meters above the floor's base).</summary>
+            public float Height;
+        }
+
         public struct Corner
         {
             public Vector2 At;
@@ -60,6 +70,7 @@ namespace ProceduralDungeon
         public readonly List<Run> Runs = new List<Run>();
         public readonly List<Spot> Pilasters = new List<Spot>();
         public readonly List<Arch> Arches = new List<Arch>();
+        public readonly List<Beam> Beams = new List<Beam>();
         public readonly List<Corner> Corners = new List<Corner>();
 
         private const CellFlags NotBuilt = CellFlags.Organic | CellFlags.Prefab | CellFlags.Outdoor | CellFlags.Roofed | CellFlags.Chasm;
@@ -121,7 +132,7 @@ namespace ProceduralDungeon
             if (kit == null || !kit.IsUsed || g.RoofHeight != null)
                 return plan;   // (streets under an open cavern sky are façades, not rooms)
             plan.FindRuns(g);
-            if (kit.Pilaster != null || kit.Arches)
+            if (kit.Pilaster != null || kit.Arches || kit.Beam != null)
                 plan.Divide(floor, kit, cellSize);
             if (kit.Corner != null)
                 plan.FindCorners(g, kit.DoorFrame != null);
@@ -215,7 +226,7 @@ namespace ProceduralDungeon
                 }
             }
 
-            if (kit.Arches)
+            if (kit.Arches || kit.Beam != null)
                 FindArches(floor, kit, cs, spots);
             if (kit.Pilaster != null)
                 foreach ((Spot spot, _, _) in spots)
@@ -231,6 +242,7 @@ namespace ProceduralDungeon
             return lines;
         }
 
+        /// <summary>Arches (or beams, where the room is no place for one) between two spots that face each other.</summary>
         private void FindArches(FloorLayout floor, WallKitInfo kit, float cs, List<(Spot spot, Run run, float u)> spots)
         {
             TileGrid g = floor.Grid;
@@ -262,7 +274,7 @@ namespace ProceduralDungeon
                 // Nothing but this room's floor under it.
                 int left = Mathf.FloorToInt(u - 0.01f), right = Mathf.FloorToInt(u + 0.01f);
                 bool open = true;
-                float low = float.MaxValue, floorTop = float.MinValue, middle = 0f;
+                float low = float.MaxValue, high = float.MinValue, floorTop = float.MinValue, middle = 0f;
                 for (int w = line0; w < line1 && open; w++)
                     for (int s = left; s <= right; s++)
                     {
@@ -275,7 +287,9 @@ namespace ProceduralDungeon
                         for (int e = 0; e <= 1; e++)
                         {
                             Vector2 p = alongX ? new Vector2(u, w + e) : new Vector2(w + e, u);
-                            low = Mathf.Min(low, GridSurface.Ceiling(g, cell, p));
+                            float ceiling = GridSurface.Ceiling(g, cell, p);
+                            low = Mathf.Min(low, ceiling);
+                            high = Mathf.Max(high, ceiling);
                             floorTop = Mathf.Max(floorTop, GridSurface.Floor(g, cell, p));
                         }
                     }
@@ -293,8 +307,12 @@ namespace ProceduralDungeon
                 float spring = Mathf.Min(crown - rise, low - 0.15f);
                 if (spring < floorTop + 2.1f)
                     spring = floorTop + 2.1f;
-                if (crown - spring < 0.3f || crown < floorTop + 2.6f)
+                if (!kit.Arches || crown - spring < 0.3f || crown < floorTop + 2.6f)
+                {
+                    if (kit.Beam != null && high - low < 0.15f && low > floorTop + 2.6f)
+                        Beams.Add(new Beam { From = a.At, To = spots[other].spot.At, Cell = a.Cell, Height = low });
                     continue;
+                }
                 int index = Arches.Count;
                 Arches.Add(new Arch
                 {
@@ -332,6 +350,8 @@ namespace ProceduralDungeon
                         continue;
                     if (framedDoors && (g.Type[a] == CellType.Door || g.Type[b] == CellType.Door))
                         continue;   // (the door's frame goes round it)
+                    if ((g.Type[a] == CellType.Door && g.Has(a, CellFlags.Secret)) || (g.Type[b] == CellType.Door && g.Has(b, CellFlags.Secret)))
+                        continue;   // (nothing gives a secret door away)
                     // Beside the lower ceiling: where a passage opens into a hall the corner ends with the passage.
                     Corners.Add(new Corner { At = new Vector2(x, y), Cell = g.CeilingHeight[a] <= g.CeilingHeight[b] ? a : b, Yaw = rock * 90f });
                 }

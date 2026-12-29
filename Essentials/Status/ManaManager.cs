@@ -3,13 +3,17 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
+/// <summary>
+/// The resource abilities are paid with. After <see cref="RegenerationPause"/> seconds without spending any, mana
+/// regenerates by Increment Value (changed by the regeneration stats and Increment Factor) every Tick Rate seconds until
+/// it is full or some is spent again.
+/// </summary>
 public class ManaManager : StatusManager
 {
     [Header("Mana-related fields")]
+    [Tooltip("Seconds without spending mana before it starts to regenerate. Every cost starts the wait again.")]
     [SerializeField] private float manaRegenerationCooldownDuration = 5f;
-    private float manaRegenerationCooldownTimer = -5f;
 
-    private Coroutine manaRegenerationRoutine;
     private List<CoroutineInfo> manaEffectRoutines = new List<CoroutineInfo>();
 
     public List<CoroutineInfo> ManaEffectRoutines { get => manaEffectRoutines; set => manaEffectRoutines = value; }
@@ -21,19 +25,22 @@ public class ManaManager : StatusManager
             currentValue = maxValue;
     }
 
-    private void Update()
+    /// <summary>Seconds without spending mana before regeneration starts.</summary>
+    public float RegenerationPause => manaRegenerationCooldownDuration;
+
+    private void Update() => TickRegen(Time.deltaTime);
+
+    /// <summary>
+    /// Advances regeneration by <paramref name="dt"/> seconds (Update calls it every frame). Does nothing on a client's copy:
+    /// the server regenerates.
+    /// </summary>
+    public void TickRegen(float dt)
     {
-        if (IsReplica)
-            return; // regeneration runs on the server
-        // Start mana regeneration if not already regenerating and mana is below max
-        if (!isRegenerating && currentValue < maxValue && !isConsuming &&
-            Time.time - manaRegenerationCooldownTimer > manaRegenerationCooldownDuration)
-        {
-            manaRegenerationCooldownTimer = Time.time;
-            isRegenerating = true;
-            manaRegenerationRoutine = StartCoroutine(RegenerateManaRoutine());
-        }
+        if (!IsReplica)
+            TickRegenAfterPause(dt, manaRegenerationCooldownDuration, true);
     }
+
+    protected override void OnValueLost() => PauseRegeneration(manaRegenerationCooldownDuration);
 
     public void UpdateManaBar()
     {
@@ -46,10 +53,11 @@ public class ManaManager : StatusManager
         if (IsReplica) return; // costs are paid on the server
         if (currentValue <= 0) return;
 
-        manaRegenerationCooldownTimer = Time.time;
+        float before = currentValue;
         currentValue -= RemoveFactor(amount);
         currentValue = Mathf.Max(0, currentValue);
-        isConsuming = true;
+        if (currentValue < before)
+            OnValueLost(); // regeneration waits again
     }
 
     public void RestoreMana(float amount)
@@ -87,38 +95,10 @@ public class ManaManager : StatusManager
     public void StopAllManaEffectsByType(bool isBuff = true)
         => StopAllEffectsByType(ManaEffectRoutines, isBuff);
 
-    public void StopManaRegeneration()
-        => isConsuming = true;
+    /// <summary>Stops regeneration now; it starts again after the usual wait.</summary>
+    public void StopManaRegeneration() => OnValueLost();
 
     // Coroutines
-    public IEnumerator RegenerateManaRoutine()
-    {
-        if (isConsuming)
-        {
-            isRegenerating = false;
-            yield break;
-        }
-
-        isRegenerating = true;
-
-        while (currentValue < maxValue)
-        {
-            currentValue += RegenPerTick;
-            UpdateManaBar();
-
-            if (isConsuming)
-            {
-                isConsuming = false;
-                isRegenerating = false;
-                yield break;
-            }
-
-            yield return new WaitForSeconds(tickRate);
-        }
-
-        isRegenerating = false;
-    }
-
     public IEnumerator ApplyManaEffectRoutine(string effectName, float manaAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)
     {
         return ApplyEffectRoutine(
@@ -128,17 +108,9 @@ public class ManaManager : StatusManager
             tickCooldown,
             isProcedural,
             isStackable,
-            perTick =>
-            {
-                float newAmount = perTick > 0 ? AddFactor(perTick) : RemoveFactor(perTick);
-                currentValue += newAmount;
-            },
-            total =>
-            {
-                float newAmount = total > 0 ? AddFactor(total) : RemoveFactor(total);
-                currentValue += newAmount;
-            },
-            _ => currentValue = Mathf.Min(currentValue, maxValue)
+            ChangeByEffect,
+            ChangeByEffect,
+            _ => currentValue = Mathf.Clamp(currentValue, 0f, maxValue)
         );
     }
 

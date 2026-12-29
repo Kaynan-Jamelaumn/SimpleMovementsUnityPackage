@@ -336,7 +336,7 @@ public class WallClimbTrait : TraitBehaviour
         if (!grounded && wants && hasWall && timeLeft && ctx.TryConsumeStamina(staminaPerSecond * dt))
         {
             climbing = true;
-            ctx.Movement.SuspendGravity = true;
+            ctx.Movement.Climb(climbSpeed);
             ctx.Movement.VerticalVelocity = 0f;
             ctx.Move((Vector3.up * climbSpeed - hit.normal * 0.5f) * dt);
             climbTime += dt;

@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -12,12 +13,25 @@ public static class PrefabShapeCache
     /// <summary>The base is the part of the meshes within this share of the object's height from its bottom.</summary>
     private const float BaseSlice = 0.1f;
 
+    /// <summary>A mesh with more triangles than this is measured from every second, third... one: plenty for an outline.</summary>
+    private const int TrianglesRead = 40000;
+
+    /// <summary>One visible mesh of a prefab and where it sits in the root's space.</summary>
+    private struct Part
+    {
+        public Mesh Mesh;
+        public Matrix4x4 ToRoot;
+    }
+
     private static readonly Dictionary<GameObject, PrefabShape> Shapes = new Dictionary<GameObject, PrefabShape>();
+    private static readonly Dictionary<TreeKind, PrefabShape> TreeShapes = new Dictionary<TreeKind, PrefabShape>();
     private static readonly List<Vector3> Vertices = new List<Vector3>();
+    private static readonly List<int> Indices = new List<int>();
 
     public static void Clear()
     {
         Shapes.Clear();
+        TreeShapes.Clear();
     }
 
     /// <summary>The measured shape of a prefab (main thread only). <see cref="PrefabShape.Unknown"/> for null.</summary>
@@ -32,6 +46,84 @@ public static class PrefabShapeCache
         PrefabShape shape = Measure(prefab);
         Shapes[prefab] = shape;
         return shape;
+    }
+
+    /// <summary>The shape of a painted kind of tree, in the space of its foot (main thread only). It keeps its own mesh data, so it can always be read.</summary>
+    public static PrefabShape Get(TreeKind kind)
+    {
+        if (kind == null)
+            return PrefabShape.Unknown();
+        if (!TreeShapes.TryGetValue(kind, out PrefabShape shape))
+            TreeShapes[kind] = shape = Measure(kind);
+        return shape;
+    }
+
+    private static PrefabShape Measure(TreeKind kind)
+    {
+        Bounds bounds = kind.Bounds;
+        var shape = new PrefabShape { HasRenderers = kind.LevelCount > 0, RendererMin = bounds.min, RendererMax = bounds.max };
+        foreach (TreeShape collider in kind.UsedShapes())
+            if (!collider.trigger)
+                Encapsulate(ref shape.HasColliders, ref shape.ColliderMin, ref shape.ColliderMax,
+                    Matrix4x4.TRS(collider.position, collider.rotation, collider.scale), LocalBounds(collider));
+        if (shape.HasRenderers)
+        {
+            kind.ReadShape(Vertices, Indices);
+            float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+            foreach (Vector3 vertex in Vertices)
+            {
+                bottom = Mathf.Min(bottom, vertex.y);
+                top = Mathf.Max(top, vertex.y);
+            }
+            if (bottom < top)
+            {
+                float sliceTop = bottom + Mathf.Max(0.001f, (top - bottom) * BaseSlice);
+                bool has = false;
+                Vector3 min = Vector3.zero, max = Vector3.zero;
+                foreach (Vector3 vertex in Vertices)
+                {
+                    if (vertex.y > sliceTop)
+                        continue;
+                    min = has ? Vector3.Min(min, vertex) : vertex;
+                    max = has ? Vector3.Max(max, vertex) : vertex;
+                    has = true;
+                }
+                shape.HasBase = true;
+                shape.BaseMin = new Vector3(min.x, bottom, min.z);
+                shape.BaseMax = new Vector3(max.x, sliceTop, max.z);
+                shape.BeginOutline((min.x + max.x) * 0.5f, (min.z + max.z) * 0.5f, bottom, top);
+                AddOutlineTriangles(Indices, 3, shape);
+            }
+            Vertices.Clear();
+            Indices.Clear();
+        }
+        if (shape.Outline == null)
+            shape.OutlineFromBoxes();
+        return shape;
+    }
+
+    private static Bounds LocalBounds(TreeShape collider)
+    {
+        switch (collider.form)
+        {
+            case TreeShape.Form.Box: return new Bounds(collider.centre, collider.size);
+            case TreeShape.Form.Sphere: return new Bounds(collider.centre, Vector3.one * (collider.radius * 2f));
+            case TreeShape.Form.Capsule:
+                Vector3 size = Vector3.one * (collider.radius * 2f);
+                size[Mathf.Clamp(collider.direction, 0, 2)] = Mathf.Max(collider.height, collider.radius * 2f);
+                return new Bounds(collider.centre, size);
+            default:
+                if (collider.mesh != null)
+                    return collider.mesh.bounds;
+                var bounds = new Bounds();
+                if (collider.points != null && collider.points.Length > 0)
+                {
+                    bounds = new Bounds(collider.points[0], Vector3.zero);
+                    foreach (Vector3 point in collider.points)
+                        bounds.Encapsulate(point);
+                }
+                return bounds;
+        }
     }
 
     private static PrefabShape Measure(GameObject prefab)
@@ -56,8 +148,6 @@ public static class PrefabShapeCache
         shape.HasRenderers = hasRenderer;
         shape.RendererMin = rMin;
         shape.RendererMax = rMax;
-        if (hasRenderer)
-            MeasureBase(prefab, toRoot, shape);
 
         bool hasCollider = false;
         Vector3 cMin = Vector3.zero, cMax = Vector3.zero;
@@ -92,39 +182,35 @@ public static class PrefabShapeCache
         shape.HasColliders = hasCollider;
         shape.ColliderMin = cMin;
         shape.ColliderMax = cMax;
+
+        if (hasRenderer)
+            MeasureMeshes(prefab, toRoot, shape);
+        if (shape.Outline == null)
+            shape.OutlineFromBoxes();
         return shape;
     }
 
     /// <summary>
-    /// The box around the mesh vertices near the bottom of the object (root space). Skipped - leaving the other
-    /// boxes to stand in for it - when a mesh can't be read (Read/Write disabled in its import settings).
+    /// The box around the mesh vertices near the bottom of the object (root space), and how wide the object is at each
+    /// height (<see cref="PrefabShape.Outline"/>). Skipped - leaving the other boxes to stand in for it - when a mesh
+    /// can't be read (Read/Write disabled in its import settings).
     /// </summary>
-    private static void MeasureBase(GameObject prefab, Matrix4x4 toRoot, PrefabShape shape)
+    private static void MeasureMeshes(GameObject prefab, Matrix4x4 toRoot, PrefabShape shape)
     {
-        var parts = new List<KeyValuePair<Mesh, Matrix4x4>>();
-        foreach (MeshFilter filter in prefab.GetComponentsInChildren<MeshFilter>(true))
+        List<Part> parts = FullDetailParts(prefab, toRoot);
+        foreach (Part part in parts)
         {
-            if (filter.sharedMesh != null && filter.GetComponent<MeshRenderer>() != null && IsActive(filter.transform, prefab.transform))
-                parts.Add(new KeyValuePair<Mesh, Matrix4x4>(filter.sharedMesh, toRoot * filter.transform.localToWorldMatrix));
-        }
-        foreach (SkinnedMeshRenderer skinned in prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-        {
-            if (skinned.sharedMesh != null && IsActive(skinned.transform, prefab.transform))
-                parts.Add(new KeyValuePair<Mesh, Matrix4x4>(skinned.sharedMesh, toRoot * skinned.transform.localToWorldMatrix));
-        }
-        foreach (KeyValuePair<Mesh, Matrix4x4> part in parts)
-        {
-            if (!part.Key.isReadable)
+            if (!part.Mesh.isReadable)
                 return;
         }
 
         float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
-        foreach (KeyValuePair<Mesh, Matrix4x4> part in parts)
+        foreach (Part part in parts)
         {
-            part.Key.GetVertices(Vertices);
+            part.Mesh.GetVertices(Vertices);
             foreach (Vector3 vertex in Vertices)
             {
-                float y = part.Value.MultiplyPoint3x4(vertex).y;
+                float y = part.ToRoot.MultiplyPoint3x4(vertex).y;
                 bottom = Mathf.Min(bottom, y);
                 top = Mathf.Max(top, y);
             }
@@ -135,12 +221,12 @@ public static class PrefabShapeCache
         float sliceTop = bottom + Mathf.Max(0.001f, (top - bottom) * BaseSlice);
         bool has = false;
         Vector3 min = Vector3.zero, max = Vector3.zero;
-        foreach (KeyValuePair<Mesh, Matrix4x4> part in parts)
+        foreach (Part part in parts)
         {
-            part.Key.GetVertices(Vertices);
+            part.Mesh.GetVertices(Vertices);
             foreach (Vector3 vertex in Vertices)
             {
-                Vector3 p = part.Value.MultiplyPoint3x4(vertex);
+                Vector3 p = part.ToRoot.MultiplyPoint3x4(vertex);
                 if (p.y > sliceTop)
                     continue;
                 if (!has)
@@ -155,12 +241,87 @@ public static class PrefabShapeCache
                 }
             }
         }
-        Vertices.Clear();
         if (!has)
+        {
+            Vertices.Clear();
             return;
+        }
         shape.HasBase = true;
         shape.BaseMin = new Vector3(min.x, bottom, min.z);
         shape.BaseMax = new Vector3(max.x, sliceTop, max.z);
+
+        shape.BeginOutline((min.x + max.x) * 0.5f, (min.z + max.z) * 0.5f, bottom, top);
+        foreach (Part part in parts)
+            AddOutline(part, shape);
+        Vertices.Clear();
+        Indices.Clear();
+    }
+
+    /// <summary>Widens the shape's outline by every triangle of a mesh.</summary>
+    private static void AddOutline(Part part, PrefabShape shape)
+    {
+        Mesh mesh = part.Mesh;
+        mesh.GetVertices(Vertices);
+        for (int i = 0; i < Vertices.Count; i++)
+            Vertices[i] = part.ToRoot.MultiplyPoint3x4(Vertices[i]);
+        for (int s = 0; s < mesh.subMeshCount; s++)
+        {
+            MeshTopology topology = mesh.GetTopology(s);
+            int corners = topology == MeshTopology.Triangles ? 3 : topology == MeshTopology.Quads ? 4 : 0;
+            if (corners == 0)
+                continue;   // lines and points take no room
+            mesh.GetIndices(Indices, s);
+            AddOutlineTriangles(Indices, corners, shape);
+        }
+    }
+
+    /// <summary>Widens the shape's outline by triangles (or quads) between the points in <see cref="Vertices"/>.</summary>
+    private static void AddOutlineTriangles(List<int> indices, int corners, PrefabShape shape)
+    {
+        int step = corners * Mathf.Max(1, indices.Count / corners / TrianglesRead);
+        for (int i = 0; i + corners <= indices.Count; i += step)
+            for (int k = 0; k < corners; k++)
+                shape.AddOutlineEdge(Vertices[indices[i + k]], Vertices[indices[i + (k + 1) % corners]]);
+    }
+
+    /// <summary>
+    /// The prefab's visible meshes at full detail: the lower levels of its LOD Groups are left out, because a crossed-quads
+    /// tree picture is as wide at the ground as at the crown and would hide where the trunk is.
+    /// </summary>
+    private static List<Part> FullDetailParts(GameObject prefab, Matrix4x4 toRoot)
+    {
+        HashSet<Renderer> coarse = null;
+        foreach (LODGroup group in prefab.GetComponentsInChildren<LODGroup>(true))
+        {
+            LOD[] levels = group.GetLODs();
+            for (int level = 1; level < levels.Length; level++)
+            {
+                if (levels[level].renderers == null)
+                    continue;
+                foreach (Renderer renderer in levels[level].renderers)
+                {
+                    if (renderer == null || Array.IndexOf(levels[0].renderers ?? Array.Empty<Renderer>(), renderer) >= 0)
+                        continue;
+                    if (coarse == null)
+                        coarse = new HashSet<Renderer>();
+                    coarse.Add(renderer);
+                }
+            }
+        }
+
+        var parts = new List<Part>();
+        foreach (MeshFilter filter in prefab.GetComponentsInChildren<MeshFilter>(true))
+        {
+            MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
+            if (filter.sharedMesh != null && renderer != null && (coarse == null || !coarse.Contains(renderer)) && IsActive(filter.transform, prefab.transform))
+                parts.Add(new Part { Mesh = filter.sharedMesh, ToRoot = toRoot * filter.transform.localToWorldMatrix });
+        }
+        foreach (SkinnedMeshRenderer skinned in prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (skinned.sharedMesh != null && (coarse == null || !coarse.Contains(skinned)) && IsActive(skinned.transform, prefab.transform))
+                parts.Add(new Part { Mesh = skinned.sharedMesh, ToRoot = toRoot * skinned.transform.localToWorldMatrix });
+        }
+        return parts;
     }
 
     /// <summary>

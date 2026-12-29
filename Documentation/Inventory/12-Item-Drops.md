@@ -14,59 +14,63 @@ tier. Two assets do it:
    `Assets/Resources/SimpleMovements/Items/Drops/ItemDropManager.asset` (keep it there under that name) with two
    empty tables in `Assets/Resources/SimpleMovements/Items/Drops/Tables`: **Chest Drops** and **Breakable Drops**, already set as the
    manager's Chest and Breakable tables.
-2. Select **Chest Drops**, select item assets in the Project window and press **Add Selected Items To Pool** (or
-   *Add Selected As Guaranteed*). Set each entry's weight, chance, quantity and tiers.
-3. Do the same for **Breakable Drops** (it starts with 1 roll and a 50 % chance of nothing: urns are often empty).
-4. Press Play: every dungeon chest and breakable (urns, barrels, crates) without its own table now drops from these.
+2. Select **Chest Drops** and drag items, or whole folders of items, onto the list **By Chance** (what may come out) or **Always** (what comes out every time). *Add Items...*
+   opens a list of every item with its picture and a search field; several can be taken at once. Then set how often, how many and from which tier on.
+3. Do the same for **Breakable Drops** (it starts with one draw, half of them empty: urns are often empty).
+4. Look at **What Comes Out** at the top: how often each item is in a drop, before anybody plays.
+5. Press Play: every dungeon chest and breakable (urns, barrels, crates) without its own table now drops from these.
 
 Without a manager asset nothing breaks: defaults are used, but there are no default tables, so only sources with a table
 of their own drop items.
 
 ## 2. An Item Drop Table
 
-Create more with **Create ▸ SimpleMovements ▸ Items ▸ Item Drop Table** (or the manager's *Create New Drop Table*).
+Create more with **Create ▸ SimpleMovements ▸ Items ▸ Item Drop Table**, or with the manager's *New Drop Table*; or drop items on a chest, an urn or a mob in the dungeon's
+editors ([Dungeon 11 §5](../Dungeon/11-Editor-Tools-and-Testing.md#5-chests-mobs-and-drop-tables)), which makes one for them.
 
-| Field | Meaning |
-|---|---|
-| Display Name, Notes | Name in the manager and the logs (empty = the asset's name) |
-| **Guaranteed** | Entries dropped every time (each still has its own *Chance*: 0.5 = half the time) |
-| **Rolls** | How many times the pool is rolled (min – max) |
-| Extra Rolls Per Tier | More rolls at higher tiers (0.5 = one more every two tiers; the fraction is a chance) |
-| **Nothing Chance** | Chance that a roll gives nothing (an empty urn) |
-| Unique Picks | The same entry cannot come out twice in one drop |
-| **Pool** | The random items, picked by *Weight* |
-| Groups | Other tables rolled as one entry of the pool ("common materials", "rare gems"), weighted with the items |
+| In the inspector | Field | Meaning |
+|---|---|---|
+| Name, Notes | Display Name, Notes | Name in the manager and the logs (empty = the asset's name) |
+| **What Comes Out** | — | How often each item is in a drop at a tier, and how many (worked out by drawing many times). *Drop Once* shows one drop |
+| **Always** | Guaranteed | Comes out every time (each still has its own *Chance*: 50 % = half the time) |
+| **By Chance** | Pool | The random items, drawn by *How often* |
+| How Many Draws | Rolls | How many times something is drawn from *By Chance* (min – max) |
+| More Per Tier | Extra Rolls Per Tier | More draws at higher tiers (0.5 = one more every two tiers; the fraction is a chance) |
+| Empty Draws | Nothing Chance | Chance that a draw gives nothing (an empty urn) |
+| No Repeats | Unique Picks | The same row cannot come out twice in one drop |
+| *Add A Table...* | Groups | Other tables drawn as one row ("common materials", "rare gems"), with the items |
+| **Who Drops This** | — | Every chest, prop, mob and manager that uses the table |
 
-Each entry (`ItemDropEntry`):
+Each row (`ItemDropEntry`):
 
-| Field | Meaning |
-|---|---|
-| Item | The item asset (it needs a prefab to appear in the world) |
-| Weight | Relative chance among the pool's entries |
-| Chance | Chance it really drops once picked |
-| **Quantity** | How many (min – max); above the item's stack size it is split into several pickups |
-| Quantity Per Tier | Extra quantity per tier above its Min Tier |
-| Min Tier / Max Tier | The tiers of the source at which it can drop (-1 = no limit) |
+| Column | Field | Meaning |
+|---|---|---|
+| Item | Item | The item asset (it needs a prefab to appear in the world). Click the name to go to it |
+| How often | Weight | Compared with the other rows; the share is shown as a bar and in percent. Click the percentage for *Common*, *Rare*… |
+| How many | Quantity | Min – max; above the item's stack size it is split into several pickups |
+| + / tier | Quantity Per Tier | So many more per tier above its lowest |
+| Tiers | Min Tier / Max Tier | The tiers of the source at which it can drop (∞ = no limit) |
+| Chance | Chance | Chance that it really drops once drawn |
+
+**Tools** adds every item of a kind, copies the rows of another table, makes dear items rare by their price, sorts, or takes everything out. Everything can be undone.
 
 **Tier** is the source's level: the dungeon placement's tier for chests, breakables and mobs (deeper floors, treasure
 and boss rooms give higher tiers), plus the source's *Tier Bonus*; elites and bosses add the manager's bonuses. Outside
 dungeons it is 0 unless set.
 
-The inspector shows problems (items without a prefab, a group containing its own table, an empty table), registers the
-table in the manager, and **Simulate** rolls it N times at a tier: how often each item drops and how many on average.
+The inspector shows problems (items without a prefab, a table that contains itself, an empty table, one the manager does not know yet), most of them with a button that puts
+it right.
 
 ## 3. The Item Drop Manager
 
-| Section | Fields |
+| Section | What it holds |
 |---|---|
-| Every drop table | **Tables**: the registry. *Find All Drop Tables In The Project* fills it. |
-| Default tables | **Chest Table**, **Breakable Table**, **Mob Table**, **Elite Table** (empty = the Mob table with the elite bonuses), **Boss Table** (empty = Elite, else Mob); *Drop From Every Mob*; *Only Player Kills* |
-| Global multipliers | Drop Chance Multiplier, Quantity Multiplier, Elite / Boss Tier Bonus, Elite Chance Multiplier |
-| World | Spread Radius, Drop Height (items fall to the ground around the source) |
-| Never dropped | **Blocked Items**: no table drops them (quest items, unfinished items) |
-| Debug | Log Drops |
-
-The inspector lists **every item that can drop and from which tables** (blocked ones marked).
+| **Who Drops What** | The tables of *Chests*, of *Urns, Barrels, Crates*, of *Mobs*, *Elites* (empty = the Mobs' with the elite bonuses) and *Bosses* (empty = the Elites', else the Mobs'), each with what it gives in a few words; *Drop From Every Mob*; *Only Player Kills* |
+| **Every Drop Table** | All tables of the game. *New Drop Table* makes one, *Find All In The Project* fills the list, or drop tables and folders onto it |
+| **Where An Item Comes From** | Every item that can drop, and from which tables |
+| **Never Dropped** | No table drops these (quest items, unfinished items) |
+| **How Much** | Drop Chance and Quantity Multiplier, Elite / Boss Tier Bonus, Elite Chance Multiplier |
+| **In The World** | Spread Radius, Drop Height (items fall to the ground around the source); Log Drops |
 
 ## 4. Who uses which table
 
@@ -82,7 +86,7 @@ The inspector lists **every item that can drop and from which tables** (blocked 
 
 Summons never drop. With *Only Player Kills* mobs drop only when a player (or a player's summon) killed them.
 
-Dungeon loot entries also have **Roles**: an urn only in crypts, a weapon crate only in armories (empty = any room).
+Dungeon loot entries also have **Roles**: an urn only in crypts, a weapon crate only in armories (empty = any room), and a switch that turns one off without deleting it.
 With a prefab of your own, *Add Mechanics* gives it the placeholder's behaviour (a Chest placeholder makes it a chest,
 a Barrel a breakable) when it has none, so it opens / breaks and drops.
 
@@ -109,8 +113,8 @@ rewards) and returns what did not fit.
 
 | Symptom | Cause / fix |
 |---|---|
-| A chest / urn opens or breaks but drops nothing | No table: set the entry's *Drop Table* or the manager's Chest / Breakable table; check *Nothing Chance* and the entries' tiers with *Simulate* |
+| A chest / urn opens or breaks but drops nothing | No table: set the entry's *Drop Table* or the manager's Chest / Breakable table; check *Empty Draws* and the rows' tiers in *What Comes Out* |
 | "has no prefab: it cannot be dropped" | The item asset needs a world prefab |
 | Mobs drop nothing | *Drop From Every Mob* off, no Mob table, *Only Player Kills* and a non-player killer, or the mob has its own Item Drop On Death / Item Spawner |
-| An item never drops | It is in *Blocked Items*, or its Min Tier is above the source's tier |
+| An item never drops | It is under *Never Dropped*, or its lowest tier is above the source's tier (*Looked At For Tier* shows what comes out there) |
 | A custom urn prefab cannot be broken | *Add Mechanics* off on its entry, or its placeholder is not Barrel / Crate / Urn-like: pick the placeholder whose behaviour it should get |

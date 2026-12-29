@@ -3,6 +3,15 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
+/// <summary>
+/// Breath. Every Tick Rate seconds it drops by the rate of the place the character is in (under water, high up, bad air)
+/// or comes back by Increment Value in good air; at 0 the character suffocates.
+/// </summary>
+/// <remarks>
+/// One clock in <see cref="TickBreath"/> does all three. Separate coroutines used to: the one that gives breath back only
+/// started on leaving the water, so oxygen lost any other way (a poison, an attack) never came back, and the one that takes
+/// it ended for good at 0, so a potion drunk under water at that moment gave endless breath.
+/// </remarks>
 public class OxygenManager : StatusManager
 {
     [Header("Oxygen-related fields")]
@@ -12,7 +21,7 @@ public class OxygenManager : StatusManager
     [SerializeField] private float highAltitudeOxygenDrainRate = 2f;
     [Tooltip("Oxygen lost per tick in a poorly ventilated place.")]
     [SerializeField] private float poorVentilationOxygenDrainRate = 1f;
-    [Tooltip("Oxygen given back per tick by an oxygen tank.")]
+    [Tooltip("Oxygen an oxygen tank gives back per SECOND, once breath is under half (it takes the place of the loss while it lasts).")]
     [SerializeField] private float oxygenTankRestoreRate = 20f;
 
     [Header("Suffocation (out of breath)")]
@@ -39,18 +48,18 @@ public class OxygenManager : StatusManager
     [SerializeField] private float oxygenTankCapacity = 100f;
     [SerializeField] private float currentOxygenTankAmount = 0f;
 
-    private Coroutine oxygenConsumptionRoutine;
-    private Coroutine oxygenRegenerationRoutine;
-    private Coroutine oxygenDepletionRoutine;
     private List<CoroutineInfo> oxygenEffectRoutines = new List<CoroutineInfo>();
-    private bool started;
+    private float breathTimer;       // seconds until the next loss or gain
+    private bool suffocating;        // out of breath since the last step
+    private float suffocationTimer;  // seconds until the next suffocation hit
+    private int suffocationHits;     // hits dealt since breath ran out
 
     // References to other managers
     [SerializeField] private HealthManager healthManager;
 
     public OxygenEnvironment CurrentEnvironment => GetCurrentEnvironment();
     public bool IsInRestrictedEnvironment => isUnderwater || isAtHighAltitude || isInPoorVentilation;
-    public float OxygenTankPercentage => hasOxygenTank ? (currentOxygenTankAmount / oxygenTankCapacity) * 100f : 0f;
+    public float OxygenTankPercentage => hasOxygenTank && oxygenTankCapacity > 0f ? (currentOxygenTankAmount / oxygenTankCapacity) * 100f : 0f;
     public bool IsUnderwater => isUnderwater;
     public bool IsAtHighAltitude => isAtHighAltitude;
     public bool IsInPoorVentilation => isInPoorVentilation;
@@ -75,13 +84,9 @@ public class OxygenManager : StatusManager
 
     private void Start()
     {
-        started = true;
-        // A client's copy keeps the server's value and runs no routines (the server simulates breathing).
+        // A client's copy keeps the server's value (the server simulates breathing).
         if (!IsReplica)
-        {
             currentValue = maxValue;
-            oxygenConsumptionRoutine = StartCoroutine(OxygenConsumptionRoutine());
-        }
 
         // Initially hide UI if in normal environment
         UpdateUIVisibility();
@@ -89,11 +94,8 @@ public class OxygenManager : StatusManager
 
     protected override void OnReplicaChanged(bool on)
     {
-        oxygenConsumptionRoutine = null;
-        oxygenRegenerationRoutine = null;
-        oxygenDepletionRoutine = null;
-        if (!on && started)
-            UpdateOxygenConsumption();
+        breathTimer = 0f;
+        suffocating = false;
     }
 
     /// <summary>
@@ -113,20 +115,67 @@ public class OxygenManager : StatusManager
 
     private void Update()
     {
+        TickBreath(Time.deltaTime);
         UpdateOxygenBar();
-        if (IsReplica)
-            return; // suffocation damage is dealt on the server
+    }
 
-        // Check if oxygen is depleted and start health drain
-        if (currentValue <= 0 && oxygenDepletionRoutine == null)
+    /// <summary>
+    /// Advances breathing by <paramref name="dt"/> seconds (Update calls it every frame): the loss of the place the character
+    /// is in or the recovery in good air, then suffocation. Does nothing on a client's copy: the server simulates it.
+    /// </summary>
+    public void TickBreath(float dt)
+    {
+        if (IsReplica || !(dt > 0f))
+            return;
+
+        // The clock keeps running whatever the place: bobbing at the surface costs no more breath than staying under.
+        bool restricted = IsInRestrictedEnvironment;
+        float every = Mathf.Max(MinTickSeconds, tickRate);
+        breathTimer -= dt;
+        while (breathTimer <= 0f)
         {
-            oxygenDepletionRoutine = StartCoroutine(OxygenDepletionRoutine());
+            breathTimer += every;
+            if (restricted)
+                LoseBreath(every);
+            else if (currentValue < maxValue)
+                currentValue = Mathf.Clamp(currentValue + RegenTickAmount, 0f, maxValue);
         }
-        else if (currentValue > 0 && oxygenDepletionRoutine != null)
+        isConsuming = restricted && currentValue > 0f;
+        isRegenerating = !restricted && currentValue < maxValue;
+
+        TickSuffocation(dt);
+    }
+
+    private void LoseBreath(float seconds)
+    {
+        // A tank is used by itself once half the breath is gone.
+        if (hasOxygenTank && currentOxygenTankAmount > 0f && currentValue < maxValue * 0.5f)
+            UseOxygenTank(oxygenTankRestoreRate * seconds);
+        else
+            currentValue = Mathf.Max(0f, currentValue - RemoveFactor(GetOxygenDrainRate()));
+    }
+
+    // Out of breath: after the grace, a hit every Suffocation Interval until there is some again.
+    private void TickSuffocation(float dt)
+    {
+        if (currentValue > 0f)
         {
-            StopCoroutine(oxygenDepletionRoutine);
-            oxygenDepletionRoutine = null;
+            suffocating = false;
+            return;
         }
+        if (!suffocating)
+        {
+            suffocating = true;
+            suffocationHits = 0;
+            suffocationTimer = suffocationGraceSeconds;
+        }
+        else
+            suffocationTimer -= dt;
+        if (suffocationTimer > 0f)
+            return;
+        suffocationTimer = Mathf.Max(0f, suffocationTimer + Mathf.Max(0.1f, suffocationInterval));
+        // Like starvation and thirst: the character's own damage (nobody nearby is blamed for it), which can knock it out or kill it.
+        StatusDamage.Apply(this, SuffocationDamage(suffocationHits++));
     }
 
     public void UpdateOxygenBar()
@@ -167,21 +216,18 @@ public class OxygenManager : StatusManager
     {
         if (IsReplica) return; // the server decides the environment of a networked character
         isUnderwater = underwater;
-        UpdateOxygenConsumption();
     }
 
     public void SetHighAltitude(bool highAltitude)
     {
         if (IsReplica) return;
         isAtHighAltitude = highAltitude;
-        UpdateOxygenConsumption();
     }
 
     public void SetPoorVentilation(bool poorVentilation)
     {
         if (IsReplica) return;
         isInPoorVentilation = poorVentilation;
-        UpdateOxygenConsumption();
     }
 
     public void SetOxygenTank(bool hasOxygen, float tankAmount = 0f)
@@ -208,31 +254,6 @@ public class OxygenManager : StatusManager
         }
     }
 
-    private void UpdateOxygenConsumption()
-    {
-        if (IsReplica)
-            return;
-        if (oxygenConsumptionRoutine != null)
-        {
-            StopCoroutine(oxygenConsumptionRoutine);
-        }
-
-        if (oxygenRegenerationRoutine != null)
-        {
-            StopCoroutine(oxygenRegenerationRoutine);
-            oxygenRegenerationRoutine = null;
-        }
-
-        if (IsInRestrictedEnvironment)
-        {
-            oxygenConsumptionRoutine = StartCoroutine(OxygenConsumptionRoutine());
-        }
-        else
-        {
-            oxygenRegenerationRoutine = StartCoroutine(OxygenRegenerationRoutine());
-        }
-    }
-
     protected override void UpdateStatus() => UpdateBar();
     protected override float AddFactor(float amount) => ApplyFactor(amount, incrementFactor);
     protected override float RemoveFactor(float amount) => ApplyFactor(amount, decrementFactor);
@@ -249,59 +270,6 @@ public class OxygenManager : StatusManager
 
     public void StopAllOxygenEffectsByType(bool isBuff = true)
         => StopAllEffectsByType(OxygenEffectRoutines, isBuff);
-
-    // Coroutines
-    private IEnumerator OxygenConsumptionRoutine()
-    {
-        while (IsInRestrictedEnvironment && currentValue > 0)
-        {
-            float drainRate = GetOxygenDrainRate();
-
-            // Check if oxygen tank can be used automatically
-            if (hasOxygenTank && currentOxygenTankAmount > 0 && currentValue < maxValue * 0.5f)
-            {
-                UseOxygenTank(oxygenTankRestoreRate * tickRate);
-            }
-            else
-            {
-                currentValue -= RemoveFactor(drainRate);
-                currentValue = Mathf.Max(0, currentValue);
-            }
-
-            yield return new WaitForSeconds(tickRate);
-        }
-    }
-
-    private IEnumerator OxygenRegenerationRoutine()
-    {
-        while (!IsInRestrictedEnvironment && currentValue < maxValue)
-        {
-            currentValue += incrementValue;
-            currentValue = Mathf.Min(maxValue, currentValue);
-
-            yield return new WaitForSeconds(tickRate);
-        }
-    }
-
-    private IEnumerator OxygenDepletionRoutine()
-    {
-        if (suffocationGraceSeconds > 0f)
-        {
-            float until = Time.time + suffocationGraceSeconds;
-            while (currentValue <= 0 && Time.time < until)
-                yield return null;
-        }
-        int hits = 0;
-        while (currentValue <= 0)
-        {
-            float damage = SuffocationDamage(hits++);
-            if (healthManager != null && damage > 0f)
-                healthManager.ConsumeHP(damage, true);
-            yield return new WaitForSeconds(Mathf.Max(0.1f, suffocationInterval));
-        }
-
-        oxygenDepletionRoutine = null;
-    }
 
     /// <summary>The damage of the <paramref name="hit"/>-th suffocation hit (0 = the first).</summary>
     public float SuffocationDamage(int hit)
@@ -343,16 +311,8 @@ public class OxygenManager : StatusManager
             tickCooldown,
             isProcedural,
             isStackable,
-            perTick =>
-            {
-                float newAmount = perTick > 0 ? AddFactor(perTick) : RemoveFactor(perTick);
-                currentValue += newAmount;
-            },
-            total =>
-            {
-                float newAmount = total > 0 ? AddFactor(total) : RemoveFactor(total);
-                currentValue += newAmount;
-            },
+            ChangeByEffect,
+            ChangeByEffect,
             _ => currentValue = Mathf.Clamp(currentValue, 0, maxValue)
         );
     }

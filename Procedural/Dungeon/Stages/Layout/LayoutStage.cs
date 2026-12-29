@@ -12,8 +12,8 @@ namespace ProceduralDungeon
 
     /// <summary>
     /// Stage 2. Lays out every floor (in parallel): first the anchor areas (entrance, exit, landings, drop rooms,
-    /// with their shafts), then the floor style's strategy fills the rest with areas. Output: areas stamped into
-    /// the grid, not yet connected.
+    /// with their shafts) and a painted boss hall, then the floor style's strategy fills the rest with areas. Output: areas
+    /// stamped into the grid, not yet connected.
     /// </summary>
     public sealed class LayoutStage : IDungeonStage
     {
@@ -43,6 +43,7 @@ namespace ProceduralDungeon
             {
                 DungeonRandom rng = ctx.Random("Layout", floor.Index);
                 AnchorAreas.Create(ctx, floor);
+                SetPieces.Reserve(ctx, floor);
                 if (!Strategies.TryGetValue(floor.Spec.Style, out ILayoutStrategy strategy) || strategy == null)
                     strategy = Strategies[FloorStyle.Rooms];
                 strategy.Generate(ctx, floor, rng);

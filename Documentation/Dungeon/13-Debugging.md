@@ -4,10 +4,11 @@
 
 | Tool | Where | Shows |
 |---|---|---|
-| **Dungeon Preview** | Window › SimpleMovements › Dungeon Preview | every floor from above (roles, styles, heights, distance, wall distance, zones), main path, doors, placements, report — no Play mode |
-| **Batch test** | Dungeon Preview | success rate, retries, timings, areas, loops, dead ends over many seeds; the first failures with reasons |
-| **Build In Scene** | Dungeon Preview | the real geometry in the editor |
-| **Validate Portal Setup** | Tools › SimpleMovements › Dungeon | the terrain → portal → dungeon chain |
+| **Dungeon Studio › Overview** | Window › SimpleMovements › Dungeon Studio | what is wrong with a dungeon or missing, each with a button that puts it right |
+| **Dungeon Studio › Test** (or the **Dungeon Preview** window) | Window › SimpleMovements | the map of every floor (rooms, distance, ceilings, ground, width, walls, zones), the way, what is placed, any room from inside, report — no Play mode |
+| **Many Dungeons** | on the same page | success rate, retries, timings, areas, loops, dead ends over many seeds; the first failures with reasons |
+| **Build In Scene** | Dungeon Studio, Dungeon Preview | the real geometry in the editor |
+| **Dungeon Portals** | Tools › SimpleMovements › Validate | the terrain → portal → dungeon chain |
 | **Portal / DungeonManager inspectors** | Inspector | what is missing; status, progress and test buttons in Play mode |
 | **Generation report** | Profile › Validation › Log Report, or `DungeonManager.LastReport` | per-stage ms, warnings, failed attempts |
 | **Generation Stats** | Window › SimpleMovements › Generation Stats | "Dungeon: <stage>" timings, "Dungeons generated" |
@@ -19,11 +20,11 @@
 ```mermaid
 flowchart TD
     A["Something is wrong"] --> B{"Does the portal react at all?"}
-    B -- no --> P["Validate Portal Setup:<br/>trigger, PlayerStatusController (or Player tag), CharacterController/Rigidbody,<br/>profile or manager, cooldown"]
+    B -- no --> P["Validate ▸ Dungeon Portals:<br/>trigger, PlayerStatusController (or Player tag), CharacterController/Rigidbody,<br/>profile or manager, cooldown"]
     B -- yes --> C{"Does generation succeed?<br/>(Failed event, console error)"}
     C -- no --> D["read the failed attempts in the report<br/>→ reproduce the seed in the Preview"]
     C -- yes --> E{"Visible in the Preview (layout)?"}
-    E -- yes --> F["layout/roles/population settings:<br/>change one group, re-run the batch test"]
+    E -- yes --> F["layout/roles/population settings:<br/>change one group, count many dungeons again"]
     E -- no --> G{"Only after building (geometry, NavMesh, mobs)?"}
     G -- yes --> H["theme, tile kit, Build settings,<br/>NavMesh agent type, prefabs"]
     G -- no --> I["runtime: session, streamer, respawns,<br/>your gameplay code"]
@@ -38,13 +39,14 @@ style override) and the profile. Read the seed from `DungeonInstance.Seed`, or t
 
 | Problem | Symptoms | Likely causes | What to inspect | Fix |
 |---|---|---|---|---|
-| **Portal does nothing** | walking in has no effect | no trigger collider; player not tagged; no CharacterController/Rigidbody; within 3 s of leaving; no profile | Portal inspector status box, Validate Portal Setup | fix the reported item |
+| **Portal does nothing** | walking in has no effect | no trigger collider; player not tagged; no CharacterController/Rigidbody; within 3 s of leaving; no profile | the Portal's inspector, Validate › Dungeon Portals | fix the reported item |
 | **"no dungeon to build"** | console error on entering | neither a manager with a profile nor a portal profile | Portal fields | assign one |
 | **Generation fails** | player returned, `Failed` event, error with reasons | every attempt failed: tiny floors for the anchors, a required role with impossible limits, blocked landings | report › Failed Attempts | see §4 |
 | **Long wait before entering** | seconds of loading | Huge sizes, many floors, Playable Floors high, low Frame Budget | report timings, Generation Stats | smaller sizes, Playable Floors 1–2 |
 | **Frame hitches while inside** | stutter right after entering | deeper floors still building; Frame Budget high; many tile-kit pieces or props | Profiler (main thread) | lower Frame Budget, Max Placements, kit piece count |
 | **Unreachable room** | a room with no way in | should not happen (validated); a custom stage changed the grid after validation, or a prefab template without matching sockets | Preview Distance view | put custom stages before *AfterValidation*, check prefab sockets |
 | **Player falls through the floor** | falls on arrival | colliders not assigned yet (custom code teleporting early); spawn inside a prefab room without colliders | `DungeonSession.Entered` timing, prefab colliders | teleport only on Ready; give prefab rooms colliders |
+| **Too narrow** | large mobs, or a camera behind the player, don't fit through corridors, doors or between the furniture | *Min Passage Width* 1.5, or a small *Clear Way* | Studio › Floors › Corridors And Doors: Narrowest Way, Free Way In Rooms | 3 m and 1.8 m (the defaults); the NavMesh agent's radius below 1.4 m |
 | **Player stuck on stairs** | can't climb | CharacterController slope limit below the stair slope (~31°) or step offset too small | controller settings | slope limit ≥ 35° or lower *Max Stair Slope* |
 | **Cave slopes too steep** | sliding | controller slope limit < 28° | controller | raise it; or lower Floor Height Amplitude |
 | **Mobs don't spawn** | empty dungeon | no encounter prefabs and Placeholder Mobs off; Bake NavMesh off; agent type mismatch; table filters exclude every area | table entries, Build › NavMesh Agent Type Id | fix filters, match agent types |
@@ -59,14 +61,17 @@ style override) and the profile. Read the seed from `DungeonInstance.Seed`, or t
 | **Same dungeon from different portals** | — | same 8 m cell; forced Dungeon Seed | portal positions/seed | move the portal or change the seed |
 | **Different dungeon from the same portal** | — | the portal's position changed; world seed changed; request seed 0 | Portal seed and position | set Dungeon Seed or keep positions stable |
 | **Next Dungeon never ends** | endless chain | Exit Portal Action = Next Dungeon | DungeonManager | expected; use Complete Dungeon to finish |
-| **Ceilings still low** | old heights after updating | the profile asset keeps its saved values (Classic 4 / 6.5 / 3.2 m) | profile inspector › Heights (effective spacing, tallest ceiling) | click *Ceiling Heights › Standard / Tall / Cathedral* or raise *Height Scale* |
+| **Ceilings still low** | old heights after updating | the profile asset keeps its saved values (Classic 4 / 6.5 / 3.2 m) | Studio › Floors › Ceilings (they say how high everything gets) | click *Standard*, *Tall* or *Cathedral* there, or raise *Height Scale* |
 | **Ceilings flat at one height** | tall rooms cut off | *Auto Floor Spacing* off and Floor Spacing too small (report warning "Floor spacing … is tight") | report warnings | turn Auto Floor Spacing on or raise Floor Spacing |
 | **Very long stairs** | stair wells span most of a floor | tall presets raise the effective floor spacing (Cathedral ≈ 26 m) | inspector's effective spacing | raise *Max Stair Slope*, lower *Height Scale*, or use Tall instead of Cathedral |
-| **No special rooms** | only boss/treasure/arena rooms | the profile's Roles list predates them | Roles list | *Add Special Rooms* on the profile, or apply a Dungeon Type |
-| **Special rooms empty** | no furniture | own prop table and *Fill Missing Role Props* off | Population › Fill Missing Role Props | turn it on, or *Add Missing Built-in Props* on the table |
+| **No special rooms** | only boss/treasure/arena rooms | the profile's Roles list predates them, or they are switched off | Studio › Rooms | *Add* them there, or choose the kind of dungeon again |
+| **Special rooms empty** | no furniture | own prop table and *Fill Missing Role Props* off | Population › Fill Missing Role Props | turn it on, or *Tools › Take All Built-In Props Into The Table* in the props browser |
 | **Rooms sparser than expected** | few things in ordinary rooms | the profile keeps its saved *Max Placements Per Floor* (500); Purposes ▸ Chance low | Preview › Placements | raise it to 700; Chance 0.8 |
-| **No doors in the doorways** | open archways everywhere | the theme has no *Door* (and *Double Door*); Door Chance 0 | Theme › Door | assign them |
-| **Things float or stick in the wall** | own prefabs only | pivot not at the middle of the base, front not +Z | the prefab | fix the pivot; the size is measured by itself |
+| **No doors in the doorways** | open archways everywhere | the profile was saved before there were built-in doors, and its theme has no *Door*; Door Chance 0; Min Passage Width of more than two cells | Studio › Floors › Corridors And Doors | switch *Built In Doors* on, or give the theme a *Door* |
+| **My wall pieces look crowded, or the walls got decorated** | plinths, half columns, windows that are not yours | the built-in architecture | Theme › On The Walls › Built-In Pieces (Build › Built In Walls) | *If The Look Has None* or *Never* |
+| **A book can't be read or taken** | nothing happens at a shelf | the shelf has no collider; *Can Be Taken* off; the model shows its own books | the shelf's inspector | it says what is missing, with a button |
+| **A prop I don't want** | it comes back although it is not in my table | it is a prop of the theme | Studio › Props | choose it › *Switch It Off* |
+| **Things float or stick in the wall** | own prefabs only | pivot not at the middle of the base, front not +Z | Studio › Props: a note beside it | *Make A Copy That Fits* |
 | **Chandelier or pendulum in the ceiling / too low** | own prefabs only | no `DungeonFit` (Hang) on it | the prefab | add it: Height = the ceiling it was made for |
 | **Lamps go dark in the distance** | torches far away are unlit | the lamp limiter | Build › Max Lamps Lit | raise it, 0 = all lit |
 | **Room doors won't open** | players locked in | the room's event is running: mobs still alive (some may be out of sight), or a puzzle unsolved | `DungeonRoomEvent` / `DungeonPuzzle` state in the inspector | kill the remaining mobs; the gates also reopen when no living player has been in the room for *Leave Grace* (4 s), e.g. after a wipe |
@@ -108,4 +113,4 @@ Warnings (not failures): "could not route …" (a connection; reachability is st
 | Changed the profile in Play mode | the next `Generate` compiles it again (no cache to clear) |
 | Stuck inside after an error | `DungeonSession.Exit(false)` restores everything |
 | Clear a built dungeon | `DungeonManager.Clear()` (pooled objects are returned) |
-| Preview shows old results | press Generate again (the preview compiles the profile each time) |
+| Preview shows old results | it follows changes by itself; after a change to a prefab press *Another* and go back with ‹ |

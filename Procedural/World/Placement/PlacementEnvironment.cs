@@ -15,6 +15,7 @@ public sealed class PlacementEnvironment
     private readonly float[,] heightMap;
     private readonly int mapSize;
     private readonly int lod;
+    private readonly bool hasWater;
 
     // Summed-area tables of height and height squared over the fields' area, built on first use.
     private double[] sum, sumSquares;
@@ -28,9 +29,29 @@ public sealed class PlacementEnvironment
         heightMap = chunk.HeightMap;
         mapSize = heightMap != null ? heightMap.GetLength(0) : 0;
         lod = Mathf.Max(1, chunk.LodFactor);
+        hasWater = HasWaterAround();
+    }
+
+    private bool HasWaterAround()
+    {
+        if (fields == null)
+            return Chunk.Water != null && !(Chunk.Water.HasSummary && Chunk.Water.WetCells == 0);
+        if (fields.HasWater)
+            foreach (byte type in fields.WaterType)
+                if (type != 0)
+                    return true;
+        return false;
     }
 
     public bool HasFields => fields != null;
+
+    /// <summary>Is the ground known at a position, and <paramref name="margin"/> world units around it? (Beyond that, heights are those of the edge.)</summary>
+    public bool Covers(float worldX, float worldY, float margin)
+    {
+        float minX = fields != null ? fields.OriginX : Chunk.OriginX, minY = fields != null ? fields.OriginY : Chunk.OriginY;
+        int size = (fields != null ? fields.Size : mapSize) - 1;
+        return worldX - margin >= minX && worldY - margin >= minY && worldX + margin <= minX + size && worldY + margin <= minY + size;
+    }
 
     /// <summary>Terrain height at a whole world cell (from the fields around the chunk, else the chunk's own height map, clamped at its edges).</summary>
     public float CellHeight(int worldX, int worldY)
@@ -54,14 +75,8 @@ public sealed class PlacementEnvironment
     {
         int x0 = Mathf.FloorToInt(worldX / lod) * lod;
         int y0 = Mathf.FloorToInt(worldY / lod) * lod;
-        float u = (worldX - x0) / lod, v = (worldY - y0) / lod;
-        float h00 = CellHeight(x0, y0);
-        float h10 = CellHeight(x0 + lod, y0);
-        float h01 = CellHeight(x0, y0 + lod);
-        float h11 = CellHeight(x0 + lod, y0 + lod);
-        if (u + v <= 1f)
-            return h00 + u * (h10 - h00) + v * (h01 - h00);
-        return h11 + (1f - u) * (h01 - h11) + (1f - v) * (h10 - h11);
+        return MeshGenerator.OnQuad((worldX - x0) / lod, (worldY - y0) / lod,
+            CellHeight(x0, y0), CellHeight(x0 + lod, y0), CellHeight(x0, y0 + lod), CellHeight(x0 + lod, y0 + lod));
     }
 
     /// <summary>Terrain normal averaged over about <paramref name="radius"/> (at least one mesh cell), so single triangles don't decide slopes.</summary>
@@ -108,6 +123,46 @@ public sealed class PlacementEnvironment
         if (mx < 0 || my < 0 || mx >= water.Size || my >= water.Size)
             return float.NaN;
         return water.Surface[mx, my];
+    }
+
+    /// <summary>
+    /// Height of the water as it is drawn at a position (see <see cref="MeshGenerator.GenerateWaterMesh"/>), NaN where no
+    /// water is drawn. It runs on a little under the shore: only ground lower than this is under water.
+    /// </summary>
+    public float WaterHeight(float worldX, float worldY)
+    {
+        if (!hasWater)
+            return float.NaN;
+        if (fields == null)
+            return MeshGenerator.WaterHeight(heightMap, Chunk.Water, lod, worldX - Chunk.OriginX, worldY - Chunk.OriginY);
+        int x0 = Mathf.FloorToInt(worldX / lod) * lod, y0 = Mathf.FloorToInt(worldY / lod) * lod;
+        if (!Wet(x0, y0) && !Wet(x0 + lod, y0) && !Wet(x0, y0 + lod) && !Wet(x0 + lod, y0 + lod))
+            return float.NaN;
+        return MeshGenerator.OnQuad((worldX - x0) / lod, (worldY - y0) / lod,
+            WaterVertex(x0, y0), WaterVertex(x0 + lod, y0), WaterVertex(x0, y0 + lod), WaterVertex(x0 + lod, y0 + lod));
+    }
+
+    /// <summary>Is the ground (at the height <paramref name="ground"/>) under water at a position - by the water map, or by what is drawn there?</summary>
+    public bool IsUnderWater(float worldX, float worldY, float ground)
+    {
+        return hasWater && (WaterAt(worldX, worldY) != WaterBodyType.None || WaterHeight(worldX, worldY) > ground + Damp);
+    }
+
+    /// <summary>Water less deep than this is none (world units): the ground and the water meet there.</summary>
+    public const float Damp = 0.01f;
+
+    private int FieldIndex(int worldX, int worldY) =>
+        fields.Index(Mathf.Clamp(worldX - fields.OriginX, 0, fields.Size - 1), Mathf.Clamp(worldY - fields.OriginY, 0, fields.Size - 1));
+
+    private bool Wet(int worldX, int worldY) => fields.WaterType[FieldIndex(worldX, worldY)] != 0;
+
+    private float WaterVertex(int worldX, int worldY)
+    {
+        int i = FieldIndex(worldX, worldY);
+        if (fields.WaterType[i] != 0)
+            return fields.WaterSurface[i];
+        float level = fields.NearestWaterLevel[i];
+        return float.IsNaN(level) ? fields.Heights[i] : Mathf.Min(level, fields.Heights[i]);
     }
 
     /// <summary>Distance to the nearest water of the given kinds (0 on it). Far (100000) without water data.</summary>

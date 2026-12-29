@@ -110,6 +110,7 @@ public class MovementStateMachine : StateManager<MovementStateMachine.EMovementS
 
     private PlayerInput playerInput;
     private TraitManager traitManager;
+    private CombatEntity combatEntity;
     private bool deviceInputEnabled = true;
     private bool frozen;
     private bool hasSimulated;
@@ -393,8 +394,9 @@ public class MovementStateMachine : StateManager<MovementStateMachine.EMovementS
     /// Simulates one movement step of <paramref name="dt"/> seconds with <paramref name="input"/>. The order is fixed
     /// (a replay must reproduce it): sanitize the input (neutral while frozen, stunned or dead), advance the movement
     /// clock, buffer a jump press, set the move direction, look for water (and start swimming in deep water), step the
-    /// state machine, the movement traits, gravity (not while swimming), the body's rotation and stamina regeneration;
-    /// then keep the player on the streamed terrain's ready ground.
+    /// state machine, the movement traits, gravity (not while swimming; it also keeps a player that stood on the ground
+    /// on it, see <see cref="PlayerMovementController.BeginStep"/>), the body's rotation and stamina regeneration; then
+    /// keep the player on the streamed terrain's ready ground.
     /// </summary>
     /// <remarks>
     /// Gravity is applied here AND by the Jumping state while in the air: the game was tuned with that double
@@ -430,6 +432,8 @@ public class MovementStateMachine : StateManager<MovementStateMachine.EMovementS
         SampleWater();
         if (CurrentState.StateKey != EMovementState.Swimming && context.ShouldStartSwimming && CanStartSwimming())
             TransitionToState(EMovementState.Swimming);
+        // Knockbacks, pulls and leaps of abilities move the player up and down on their own: not held to the ground.
+        movementController.BeginStep(!frozen && CurrentState.StateKey != EMovementState.Swimming && !IsBeingDisplaced());
         StepMachine();
 
         if (traitManager != null && traitManager.isActiveAndEnabled)
@@ -462,6 +466,13 @@ public class MovementStateMachine : StateManager<MovementStateMachine.EMovementS
         if (guard != null && !context.IsReplaying && !heldByStreaming)
             guard.Observe(input.Sanitized(), before, stepEnd, step, CurrentState.StateKey.ToString(), frozen,
                 availabilityStateMachine == null || availabilityStateMachine.CanMove(), movementModel.CurrentSpeed);
+    }
+
+    private bool IsBeingDisplaced()
+    {
+        if (combatEntity == null)
+            combatEntity = GetComponentInParent<CombatEntity>();
+        return combatEntity != null && combatEntity.IsBeingDisplaced;
     }
 
     /// <summary>Velocity while swimming (m/s, world space; zero out of the water).</summary>

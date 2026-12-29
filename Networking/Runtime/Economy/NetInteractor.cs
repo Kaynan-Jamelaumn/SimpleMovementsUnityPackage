@@ -29,7 +29,7 @@ namespace GameNet
     /// Offline it does nothing: the interactor, NPCs and merchants work exactly as before.
     /// </summary>
     [DisallowMultipleComponent]
-    public class NetInteractor : NetworkBehaviour, IInteractionRelay, IMerchantTransactionProcessor
+    public partial class NetInteractor : NetworkBehaviour, IInteractionRelay, IMerchantTransactionProcessor
     {
         /// <summary>Metres a target may be beyond its range on the server (the client saw it in range a moment ago).</summary>
         public const float RangeTolerance = 1f;
@@ -205,9 +205,18 @@ namespace GameNet
                 UnhookOwner();
         }
 
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            WatchShelves(true);
+            WatchThings(true);
+        }
+
         public override void OnStopServer()
         {
             base.OnStopServer();
+            WatchShelves(false);
+            WatchThings(false);
             StopWatching();
             holdAnchor = deferredAnchor = null;
         }
@@ -216,6 +225,8 @@ namespace GameNet
         {
             UnhookOwner();
             StopWatching();
+            WatchShelves(false);
+            WatchThings(false);
         }
 
         /// <summary>A client's own player: interactions, NPC choices and purchases go to the server from now on.</summary>
@@ -230,6 +241,8 @@ namespace GameNet
                 interactor.Relay = this;
             Merchant.GlobalProcessor = this;
             Player.NetInteractHandler = RelayOlderInteractable;
+            HookShelves(true);
+            HookThings(true);
         }
 
         private void UnhookOwner()
@@ -237,6 +250,8 @@ namespace GameNet
             if (!ownerHooked)
                 return;
             ownerHooked = false;
+            HookShelves(false);
+            HookThings(false);
             if (Local == this)
                 Local = null;
             if (interactor != null && ReferenceEquals(interactor.Relay, this))
@@ -259,7 +274,8 @@ namespace GameNet
         // ------------------------------------------------------------------ client: the relay
         bool IInteractionRelay.TryRelay(PlayerInteractor from, IInteractable target)
         {
-            if (!CanSend || target == null)
+            // Something that asks the server itself (a field's hands, a book shelf) is used on this machine and sends its own request.
+            if (!CanSend || target == null || target is ISelfRelayedInteractable)
                 return false;
             // What a dungeon built (a cave's ore seams, its shrines and chests) every client builds on its own: such an
             // object is named to the server by its dungeon element id, not by a scene path (see ProceduralDungeon.DungeonNet).
@@ -289,7 +305,7 @@ namespace GameNet
 
         void IInteractionRelay.HoldChanged(PlayerInteractor from, IInteractable target, bool holding)
         {
-            if (!CanSend || target == null)
+            if (!CanSend || target == null || target is ISelfRelayedInteractable)
                 return;
             // A dungeon's object (a cave's seam gathered by hand): its run's server times the hold, by element id.
             if (ProceduralDungeon.DungeonNet.TryRelayHold(InteractTargets.AnchorOf(target), from != null ? from.PlayerObject : null, holding))

@@ -23,8 +23,8 @@ and drinking contests use the same table, seats, stakes, bots, window, 3D cards 
    the sitter's feet go — on the floor in front of the bench, facing the table (the Sit animation lowers the hips onto
    the bench).
 3. Set the **stakes** on the Card Table (§4) and press Play: walk to a bench, *[E] Sit*.
-4. Animations (optional): select the player prefab ▸ *Tools ▸ SimpleMovements ▸ Player ▸ Complete Player Animator
-   Controller* adds `IsSitting` and an empty **Sit** state: drag a seated idle onto it.
+4. Animations (optional): in the player's Animator Controller add a Bool `IsSitting` and a **Sit** state with a seated
+   idle, entered from Any State while IsSitting is on and left when it turns off.
 
 The inspector of the Card Table lists every problem (missing seats, a stake without an item...) and, in Play Mode,
 shows the table live with a **Watch Bots Play** button (bots fill every seat and play a test game).

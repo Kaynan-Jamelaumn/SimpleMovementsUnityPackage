@@ -19,7 +19,9 @@ public partial class TerrainGeneratorEditor : Editor
             "preferably sunken ground; each carves a basin and keeps a closed rim above its own water level. " +
             "Rivers: traced downhill from springs (or lake outlets) to the ocean or a lake, carving a channel " +
             "and valley; they overflow terrain pits through their lowest saddle. All of it is computed from " +
-            "world position + seed and shared by every chunk, so water is identical across chunk borders.",
+            "world position + seed and shared by every chunk, so water is identical across chunk borders.\n\n" +
+            "It is drawn by your custom water system (Looks). What is different from biome to biome - how likely lakes and ponds " +
+            "are, their size, depth and look - is under Biomes > a biome > Water Here.",
             MessageType.Info);
 
         DrawProp("enableWater", "Enable Water (master)");
@@ -29,16 +31,7 @@ public partial class TerrainGeneratorEditor : Editor
             DrawProp("waterLevel", "Sea Level (oceans only)");
             DrawProp("enableSwimDetection", "Swim Detection (OxygenManager)");
 
-            EditorGUILayout.Space(2);
-            EditorGUILayout.LabelField(new GUIContent("Materials (optional)", "Leave empty to use the package's own water shader (SimpleMovements/Water: depth colour, waves, flowing ripples and foam; URP and Built-in) with a colour per water type. Under HDRP, or if that shader is missing, a plain tinted transparent material is used instead."), EditorStyles.miniBoldLabel);
-            EditorGUI.indentLevel++;
-            DrawProp("waterMaterial", "Default");
-            DrawProp("oceanMaterial", "Ocean");
-            DrawProp("lakeMaterial", "Lake");
-            DrawProp("pondMaterial", "Pond");
-            DrawProp("riverMaterial", "River");
-            DrawProp("waterfallMaterial", "Waterfall");
-            EditorGUI.indentLevel--;
+            DrawWaterLooks(generator);
 
             DrawWaterGroup("Oceans", "enableOceans", WaterOceanFields);
             DrawOceanBiomeStatus(generator);
@@ -75,11 +68,11 @@ public partial class TerrainGeneratorEditor : Editor
 
         EditorGUILayout.Space(2);
         EditorGUILayout.BeginHorizontal();
-        if (GUILayout.Button(new GUIContent("Reset To Recommended", "Restores every water tuning parameter (toggles, ocean/lake/pond/shore/river settings) to its recommended value. Leaves Sea Level and the water materials untouched, since those are world/art-specific choices rather than tuning parameters.")))
+        if (GUILayout.Button(new GUIContent("Reset To Recommended", "Restores every water tuning parameter (toggles, ocean/lake/pond/shore/river settings, wave sizes, Surface Detail) to its recommended value. Leaves Sea Level and the looks untouched, since those are world/art-specific choices rather than tuning parameters.")))
         {
             ResetWaterToRecommended();
         }
-        if (GUILayout.Button(new GUIContent("Reset To Default", "Restores every water setting - including Sea Level and the water materials - to its original factory default.")))
+        if (GUILayout.Button(new GUIContent("Reset To Default", "Restores every water setting to what a new Terrain Generator starts with - including Sea Level (0) and the looks (Natural Ocean, Natural Lake and Natural River).")))
         {
             ResetWaterToDefault();
         }
@@ -180,11 +173,12 @@ public partial class TerrainGeneratorEditor : Editor
         { "riverBankFreeboard", "Bank Freeboard" },
     };
 
-    // Recommended values for every water tuning field (booleans as 1/0). Sea level and the materials are
+    // Recommended values for every water tuning field (booleans as 1/0). Sea level and the looks are
     // deliberately not here - see ResetWaterToRecommended.
     private static readonly Dictionary<string, float> WaterRecommended = new Dictionary<string, float>
     {
         { "enableWater", 1f }, { "enableSwimDetection", 1f },
+        { "oceanWaves", 1f }, { "lakeWaves", 0.6f }, { "pondWaves", 0.3f }, { "riverWaves", 0.15f }, { "waterMeshDetail", 1f },
         { "enableOceans", 1f }, { "continentScaleMultiplier", 18f }, { "oceanThreshold", -0.2f }, { "beachWidth", 30f },
         { "beachHeight", 2.5f }, { "coastBlendWidth", 140f }, { "continentalShelfWidth", 260f }, { "oceanDepth", 35f },
         { "inlandRise", 40f }, { "inlandRiseDistance", 3000f }, { "islandFrequency", 0.3f }, { "islandScaleMultiplier", 1.4f },
@@ -204,8 +198,6 @@ public partial class TerrainGeneratorEditor : Editor
         { "enableRiverJunctions", 1f }, { "enableMeanderCutoffs", 1f },
         { "wetnessDistance", 14f }, { "wetnessHeight", 4f }, { "snowLineHeight", 90f }, { "snowmeltSprings", 1f },
     };
-
-    private static readonly string[] WaterMaterialFields = { "waterMaterial", "oceanMaterial", "lakeMaterial", "pondMaterial", "riverMaterial", "waterfallMaterial" };
 
     private void DrawWaterGroup(string title, string toggleField, string[,] fields)
     {
@@ -228,7 +220,7 @@ public partial class TerrainGeneratorEditor : Editor
 
     /// <summary>
     /// Restores every water tuning parameter to its recommended value, WITHOUT touching Sea Level or the
-    /// water materials - those are world/art-specific choices (how high the sea sits in this particular
+    /// looks - those are world/art-specific choices (how high the sea sits in this particular
     /// world, what the water should look like), not tuning knobs this preset should silently override.
     /// </summary>
     private void ResetWaterToRecommended()
@@ -244,19 +236,18 @@ public partial class TerrainGeneratorEditor : Editor
                 property.floatValue = entry.Value;
         }
         serializedObject.ApplyModifiedProperties();
+        settingsChangedByButton = true;
     }
 
     /// <summary>
-    /// Restores every water setting, including Sea Level and the water materials, to its original factory
-    /// default - a full reset rather than just the tuning parameters (see <see cref="ResetWaterToRecommended"/>).
+    /// Restores every water setting, including Sea Level and the looks, to what a new Terrain Generator starts with -
+    /// a full reset rather than just the tuning parameters (see <see cref="ResetWaterToRecommended"/>).
     /// </summary>
     private void ResetWaterToDefault()
     {
         ResetWaterToRecommended();
         serializedObject.FindProperty("waterLevel").floatValue = 0f;
-        foreach (string field in WaterMaterialFields)
-            serializedObject.FindProperty(field).objectReferenceValue = null;
-        serializedObject.ApplyModifiedProperties();
+        SetLooks("NaturalOcean", "NaturalLake", "NaturalRiver");
     }
 
     /// <summary>

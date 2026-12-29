@@ -114,7 +114,7 @@ public partial class TerrainGeneratorEditor
         { "pondSpacing", "Grid size (world units) for pond placement, at most one pond per cell. Must be comfortably bigger than 2 x Max Radius." },
         { "riverSpacing", "Grid size (world units) for river springs, at most one spring per cell. Smaller = more rivers (and more tracing work the first time an area is visited)." },
         { "riverMaxLength", "Longest a river can be traced (world units). Also how far each chunk searches for rivers that might pass through it, so very large values cost more on first visit." },
-        { "riverSourceWidth", "River width at its source (world units). At high Level Of Detail, stretches narrower than about two mesh vertices are not visible." },
+        { "riverSourceWidth", "River width at its source (world units); the spring itself is a narrower brook. At high Level Of Detail rivers are made wide enough for the terrain's mesh to show them without gaps: about 1.6 of its squares." },
 
         // --- Volcanoes
         { "enableVolcanoes",
@@ -148,7 +148,7 @@ public partial class TerrainGeneratorEditor
         // --- Oceans & coasts
         { "enableOceans", "Generate oceans from a very large-scale continent field. OFF = no seas at all (lakes, ponds and rivers still work, and rivers end in lakes instead). Ocean biomes and coast settings are ignored." },
         { "beachWidth", "How far (world units) beaches rise from the waterline before the normal land takes over. Wider = broad sandy flats; narrow = the land meets the sea quickly. Cliff coasts ignore this." },
-        { "beachHeight", "How high (above sea level) the beach rises across its width. Higher = a steeper beach." },
+        { "beachHeight", "How high (above sea level) the beach rises across its width. Higher = a steeper beach. The land behind it (up to about 500 units inland) always stays above sea level, too." },
         { "coastBlendWidth", "Distance (world units) over which the beach blends into the normal inland terrain. Too small = hills that end abruptly at the beach; larger = a flatter coastal plain. Cliff tops stay flat a bit longer (up to 2.5x this)." },
         { "continentalShelfWidth", "Distance (world units) from the shore over which the seafloor slopes down to Ocean Depth. Wide = long shallow water you can wade into; narrow = deep water close to shore. Cliff coasts get a much narrower shelf automatically." },
         { "oceanDepth", "Depth of the open seafloor below sea level. Ocean biomes add their own relief (ravines, reefs) on top of this." },
@@ -172,19 +172,19 @@ public partial class TerrainGeneratorEditor
         { "seaStackMaxHeight", "Tallest a sea stack rises above the water (world units). Each stack gets a random height up to this." },
 
         // --- Lakes, ponds & shores
-        { "enableLakes", "Generate lakes: inland water in a natural (or carved) basin, each with its own flat water level and a closed shoreline. OFF = none." },
+        { "enableLakes", "Generate lakes: inland water in a natural basin, each with its own flat water level and a closed shoreline. Every lake looks for the best hollow in its grid cell and its shore runs where the ground rises, so little has to be dug. Rivers that come near flow into it. OFF = none." },
         { "lakeChance", "Base chance a grid cell gets a lake. It is then scaled by the site's biome Lake Likelihood and by how much the site is a natural hollow, so real counts are lower." },
-        { "lakeMinRadius", "Smallest lake radius (world units)." },
+        { "lakeMinRadius", "Smallest lake radius (world units). In a small hollow a lake can turn out smaller, down to about half." },
         { "lakeMaxRadius", "Largest lake radius (world units). Keep 2 x this well below Lake Spacing." },
         { "lakeMaxDepth", "Water depth at the center of the largest lakes; smaller lakes are proportionally shallower. Deeper = more of the basin is carved into the ground." },
-        { "lakeMaxSiteSlope", "Steepest ground (rise per unit) a lake may be placed on. Lower = lakes only in flat lowlands; higher = lakes can sit on hillsides (with bigger rims)." },
+        { "lakeMaxSiteSlope", "Steepest ground (rise per unit) a lake may be placed on. Lower = lakes only in flat lowlands; higher = also on gentle hillsides. Places where a lake would have to be dug deep into the land are never used." },
         { "lakeOutletChance", "Chance a lake overflows into an outlet river at the lowest point of its rim. Otherwise it is a closed lake." },
-        { "enablePonds", "Generate ponds: small, shallow water bodies in minor hollows. OFF = none." },
+        { "enablePonds", "Generate ponds: small, shallow water bodies in minor hollows, never in the way of a river. OFF = none." },
         { "pondChance", "Base chance a grid cell gets a pond, then scaled by the biome's Pond Likelihood and the site's shape." },
-        { "pondMinRadius", "Smallest pond radius (world units)." },
+        { "pondMinRadius", "Smallest pond radius (world units). At high Level Of Detail ponds are made at least about 1.6 squares of the terrain's mesh in radius (but never more than Max Radius), or only shreds of them would show." },
         { "pondMaxRadius", "Largest pond radius (world units)." },
         { "pondDepth", "Typical water depth at a pond's center." },
-        { "pondMaxSiteSlope", "Steepest ground (rise per unit) a pond may be placed on." },
+        { "pondMaxSiteSlope", "Steepest ground (rise per unit) a pond may be placed on. Places where it would have to be dug deep into the land are never used." },
         { "shoreRimWidth", "Width (world units) of the ring around every lake and pond where the ground is kept above the water, so water can never spill out. Wider = smoother, broader banks." },
         { "shoreFreeboard", "How high the rim stays above the water. Higher = more obvious banks; very low values can let water show through at coarse Level Of Detail." },
 
@@ -193,26 +193,24 @@ public partial class TerrainGeneratorEditor
         { "riverChance", "Base chance a grid cell has a spring, then scaled by the biome's River Spring Likelihood and by how high the spring is. Many springs are discarded because their river would be too short." },
         { "riverMinSpringElevation", "Springs only appear at least this high above sea level, so rivers start in the uplands rather than on the coast." },
         { "riverMinLength", "Rivers shorter than this are discarded. Higher = fewer but longer rivers." },
-        { "riverMouthWidth", "River width (world units) where it reaches the sea or a lake. Width grows from Source Width to this along the river." },
+        { "riverMouthWidth", "River width (world units) where it reaches the sea or a lake. Width grows from Source Width to this along the river; right at the sea it widens further, into an estuary." },
         { "riverWidthVariation", "How much the width wobbles along the river (0 = a smooth taper)." },
-        { "riverMeander", "How strongly rivers wind away from the straight downhill line. 0 = direct paths; 1 = strongly meandering." },
+        { "riverMeander", "How strongly rivers wind away from the straight downhill line. 0 = direct paths; 1 = strongly meandering. On steep ground they always run straight down." },
         { "riverMeanderWavelength", "Typical length (world units) of one meander bend. Larger = long, lazy bends." },
-        { "riverDepth", "Water depth at the mouth (shallower toward the source). Deeper rivers can't be waded." },
-        { "riverValleySlope", "Steepness (degrees) of the valley walls a river carves where it has to cut through higher ground. Higher = narrow gorges; lower = wide gentle valleys." },
+        { "riverDepth", "Water depth at the mouth (shallower toward the source, and where the river is only a few squares of the terrain's mesh wide). Deeper rivers can't be waded." },
+        { "riverValleySlope", "Steepness (degrees) of the valley walls a river carves where it has to cut through higher ground. Higher = narrow gorges; lower = wide gentle valleys. Beside steep mountainsides and waterfalls the walls are steeper by themselves." },
         { "riverMaxValleyWidth", "Furthest (world units) from the river's center its valley may reach." },
         { "riverBankFreeboard", "How far the banks stay above the river's water." },
         { "enableWaterfalls",
-            "Where a river's water drops at least as steeply as Min Slope, rebuild the drop as real waterfalls: a flat pool, a rock lip, a sheer fall and a plunge pool " +
-            "carved into the land below, repeated as tiers for tall drops. The land takes part: the lip is a rock ledge across the valley, curving downstream to both sides, " +
-            "so a fall never stands on its own in the middle of a slope. Happens naturally at cliffs, plateau and Highlands edges, mountain flanks, glacial valley walls and sea cliffs.\n\n" +
-            "OFF = steep rapids instead. Waterfall sheets use the Waterfall material slot (falling back to River, then Default)." },
+            "Where a river's water drops at least as steeply as Min Slope, shape the drop into real waterfalls: a steep fall, then a calmer pool, repeated as tiers for tall drops, " +
+            "and a wider, deeper plunge pool at the foot. The water follows the land - pools are only cut a little way into the slope - so a mountain keeps its shape. " +
+            "Happens naturally at cliffs, plateau and Highlands edges, mountain flanks, glacial valley walls and sea cliffs.\n\n" +
+            "OFF = steep rapids instead. Steep water of the custom water system turns white by itself; with a material in the Waterfall slot, the steepest sheets get that one." },
         { "waterfallMinDrop", "Smallest total drop (world units) that becomes a waterfall. Lower = more, smaller falls; higher = only big ones." },
-        { "waterfallTierHeight", "Tallest single fall. A drop taller than this is split into several falls with pools between them (up to 4 tiers, if the steep stretch is long enough)." },
-        { "waterfallMinSlope", "How steep (degrees) a river's water must drop for the stretch to become a waterfall. Lower = more falls: steep hillsides become cascades of falls, each with a rock ledge across the valley. Higher (40-60) = falls only at steep cliffs; rivers run as rapids elsewhere." },
+        { "waterfallTierHeight", "About how tall a single fall is. A taller drop is split into several falls with pools between them, if the steep stretch is long enough for that. Smaller = more, lower steps." },
+        { "waterfallMinSlope", "How steep (degrees) a river's water must drop for the stretch to become a waterfall. Lower = more falls: steep hillsides become cascades of falls. Higher (40-60) = falls only at steep cliffs; rivers run as rapids elsewhere." },
 
         // --- Water materials & gameplay
-        { "waterMaterial", "Material for every water type that doesn't have its own below. Empty = built-in transparent fallbacks, tinted per type." },
-        { "waterfallMaterial", "Material for waterfall sheets (the steep quads where a river drops). Empty = the River material, then Default. A foamy, fast-scrolling material works best." },
         { "enableSwimDetection", "Adds trigger volumes to water so anything with an OxygenManager knows when it is underwater. Doesn't change how water looks." },
 
         // --- Erosion
@@ -238,8 +236,8 @@ public partial class TerrainGeneratorEditor
             "Implications: higher LOD = far fewer triangles and faster meshes, but small features (narrow rivers, small ponds, sharp ridges) disappear. Heights are still generated at full resolution." },
 
         // --- Biomes & objects
-        { "biomeDefinitions", "Biomes the world can use. Each entry points to a Biome asset (its height shape, climate, erosion and water settings) and holds the objects that spawn in it. At least one is required." },
-        { "shouldSpawnObjects", "Whether biome objects (trees, rocks, etc. listed in each biome's objects) are spawned on generated chunks." },
+        { "biomeDefinitions", "Biomes the world can use. Each entry points to a Biome asset (its height shape, climate, erosion and water settings) and lists what is in it: objects, grass, clearings. At least one is required." },
+        { "shouldSpawnObjects", "Whether the objects of the biomes (trees, rocks and so on, prefabs and painted trees) are placed on generated chunks. Grass has its own switch: Grass, Trees & Wind > Grow Ground Cover." },
         { "clusterBaseFrequency", "No longer used: each object has its own Density Noise and Clustering settings (on its entry in a biome's object list)." },
         { "clusterAmplitude", "No longer used: each object has its own Density Noise and Clustering settings (on its entry in a biome's object list)." },
     };

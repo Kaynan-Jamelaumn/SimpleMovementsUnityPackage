@@ -54,6 +54,13 @@ namespace ProceduralDungeon
             return list;
         }
 
+        /// <summary>How high above its foot a built-in prop has a free top that small things may stand on (meters, 0 = none).</summary>
+        public static float TopOf(DungeonPrimitive kind) => PropModels.TryGet(kind, out PropModels.Model model) ? model.Top : 0f;
+
+        /// <summary>How several of a built-in prop are arranged in a room when its entry leaves that open (<see cref="PropPattern.Auto"/>).</summary>
+        public static PropPattern PatternOf(DungeonPrimitive kind) => FloorPopulator.UsualPattern(kind);
+
+        /// <summary>The built-in prop table. New objects each time.</summary>
         public static List<PropInfo> Props(DungeonTheme theme)
         {
             Color torch = theme != null ? theme.torchColor : new Color(1f, 0.62f, 0.3f);
@@ -530,8 +537,8 @@ namespace ProceduralDungeon
             }
             foreach (string tag in FurnishedTags)
             {
-                if (!Has(e => e.AreaTag == tag))
-                    AddAll(e => e.AreaTag == tag);
+                if (!Has(e => e.HasTag(tag)))
+                    AddAll(e => e.HasTag(tag));
             }
             if (!Has(e => e.Placeholder == DungeonPrimitive.LogTrap))
                 AddAll(e => e.Placeholder == DungeonPrimitive.LogTrap);
@@ -546,12 +553,13 @@ namespace ProceduralDungeon
                         torches = props[i];
                 if (torches != null)
                     foreach (PropInfo e in props)
-                        if (e.Placement == PropPlacement.CorridorWall)
+                        if (e.Placement == PropPlacement.CorridorWall && e.Placeholder == DungeonPrimitive.Torch)
                         {
                             e.HasPrefab = torches.HasPrefab;
                             e.Prefab = torches.Prefab;
                             e.Variants = torches.Variants;
                             e.Box = torches.Box;
+                            e.Fit = torches.Fit;
                             e.HeightOffset = torches.HeightOffset;
                             e.Scale = torches.Scale;
                             e.LightColor = torches.LightColor;
@@ -566,10 +574,10 @@ namespace ProceduralDungeon
             }
         }
 
-        private static PropInfo Prop(string name, PlacementKind kind, DungeonPrimitive primitive, PropPlacement placement, ZoneMask styles,
+        internal static PropInfo Prop(string name, PlacementKind kind, DungeonPrimitive primitive, PropPlacement placement, ZoneMask styles,
             IntRange perArea, float perHundred, float spacing, float chance, AreaRole[] roles = null, float height = 0f,
             Color? color = null, float range = 8f, FloatRange? progress = null, FloorModifierMask modifiers = FloorModifierMask.Any, string tag = "",
-            FloatRange? scale = null, PropPattern pattern = PropPattern.Auto)
+            FloatRange? scale = null, PropPattern pattern = PropPattern.Auto, string around = "", DungeonTypeMask types = DungeonTypeMask.Any)
         {
             return new PropInfo
             {
@@ -577,6 +585,7 @@ namespace ProceduralDungeon
                 Kind = kind,
                 Placeholder = primitive,
                 Box = PropBox.Of(primitive),
+                Top = TopOf(primitive),
                 Placement = placement,
                 Styles = styles,
                 PerArea = perArea,
@@ -594,6 +603,8 @@ namespace ProceduralDungeon
                 Pattern = pattern,
                 LightColor = color ?? Color.white,
                 LightRange = range,
+                Around = around,
+                Types = types,
             };
         }
 

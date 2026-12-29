@@ -387,11 +387,13 @@ public class DeathPenalty : MonoBehaviour
 
     /// <summary>
     /// Refills the needs of <paramref name="s"/> per <paramref name="rules"/> (at least those fractions; values above are
-    /// kept). Players without a Death Penalty use the default rules on every revive (PlayerStatusController).
+    /// kept) and ends the timed debuffs it died with: a poison with half its time left would kill it again. Players without a
+    /// Death Penalty use the default rules on every revive (PlayerStatusController).
     /// </summary>
     public static void Restore(PlayerStatusController s, RespawnStatusRules rules)
     {
         if (s == null || rules == null) return;
+        s.StopAllEffects(false);
         AtLeast(s.HungerManager, rules.hunger);
         AtLeast(s.ThirstManager, rules.thirst);
         AtLeast(s.StaminaManager, rules.stamina);

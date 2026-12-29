@@ -10,6 +10,8 @@ namespace ProceduralDungeon
     {
         [Tooltip("Label (reports, spawned object names).")]
         public string name = "Mob";
+        [Tooltip("Unticked: as if this entry were not in the list.")]
+        public bool enabled = true;
         [Tooltip("Mob prefab, with a NavMeshAgent of the profile's Build > NavMesh Agent Type (0 = Humanoid). Spawned on the floor's NavMesh once it is baked. Empty = the Placeholder primitive.")]
         public GameObject prefab;
         [Tooltip("Built-in stand-in used when Prefab is empty.")]

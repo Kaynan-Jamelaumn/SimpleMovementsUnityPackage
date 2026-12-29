@@ -1,8 +1,8 @@
 # Terrain 08 — Biomes
 
-**Scripts:** `Biome/Biome.cs` (ScriptableObject), `Biome/BiomeInstance.cs`, `Biome/BiomeObject.cs`, the layout in
-`Biome/Layout/*` ([06](06-Voronoi.md)), `TerrainHeightSampler.GetTextureBlend / SampleBiome`,
-`TerrainGenerator.GenerateBiomeMap`, editor presets in `TerrainGeneratorEditor.BiomePresets.cs`.
+**Scripts:** `Biome/Biome.cs` (ScriptableObject), `Biome/BiomeInstance.cs`, `Biome/BiomeObject.cs`, `Biome/GroundCover.cs`,
+`Biome/BiomeWater.cs`, the layout in `Biome/Layout/*` ([06](06-Voronoi.md)), `TerrainHeightSampler.GetTextureBlend /
+SampleBiome`, `TerrainGenerator.GenerateBiomeMap`, editor presets in `TerrainGeneratorEditor.BiomePresets.cs`.
 
 ---
 
@@ -17,9 +17,15 @@ biome is where**, so that:
 - the same seed always gives the same layout.
 
 In this project a biome is an **asset** (`Assets > Create > SimpleMovements > World > Biome`) listed in
-`TerrainGenerator > Biomes` together with its objects (`BiomeInstance { BiomePrefab, runtimeObjects }`). A biome
-**does not** by itself decide water type or ocean: oceans come from the continent field, and rivers flow through any
-biome.
+`TerrainGenerator > Biomes` together with what grows and stands in it (`BiomeInstance { BiomePrefab, runtimeObjects,
+groundCover, pattern }`). A biome **does not** by itself decide water type or ocean: oceans come from the continent field,
+and rivers flow through any biome. Its lakes and ponds can be its own, though ([09](09-Water.md) §4.3).
+
+**A new one, step by step:** Terrain Generator → Biomes → *Add Biome* → **New Biome Asset ▾** → choose one of the 15
+archetypes (§6). It makes the asset in `Assets/Resources/SimpleMovements/World/Biomes/` with a climate, erosion and shape of
+the land that fit, and gives the entry the clearings and patches of its kind. Then give it its ground texture, and
+drop trees, plants, grass and rocks on it ([14](14-Object-Placement.md) §1.1). An entry without a Biome asset is left out of the
+world until it has one; the inspector says so.
 
 ## 2. Biome definition — every field
 
@@ -42,8 +48,11 @@ biome.
 | | `rainfallErosionMultiplier` (0–3) | water erosion strength | erosion |
 | Water | `allowsWaterBodies` | lakes, ponds and springs may originate here | water |
 | | `lakeLikelihood`, `pondLikelihood`, `riverSpringLikelihood` (0–3) | per-biome feature frequency | water |
+| | `lakeWater`, `pondWater` (`BiomeWater`: look, size, depth, waves) | how its lakes and ponds differ from the world's | water |
 | Weather | `weather` (`BiomeWeather`: 12 multipliers 0–3 + presets) | how often each weather happens here | weather |
-| Objects | (in `BiomeInstance.runtimeObjects`) | trees, rocks, landmarks… | placement |
+| Objects | (in `BiomeInstance.runtimeObjects`) | trees, rocks, landmarks… | placement ([14](14-Object-Placement.md)) |
+| Grass | (in `BiomeInstance.groundCover`) | mixes of grass, flowers, reeds… | placement, Grass Painter |
+| Clearings & patches | (in `BiomeInstance.pattern`) | how much of it is open, and where it is thick and thin | placement |
 
 `ClimateFitness(T, M) = exp(−((T − idealT)/tolT)² − ((M − idealM)/tolM)²)` — 1 at the ideal climate, 0.37 one
 tolerance away, 0.02 two tolerances away.
@@ -105,9 +114,9 @@ Important consequences:
 ## 6. Biome catalogue
 
 The package ships **no biome assets** — the biomes of your world are the assets you list in the TerrainGenerator. It
-ships **15 presets** (Biome inspector → *Presets*), which are the reference archetypes this system was tuned with.
-Presets set the climate niche, erosion, noise shape, landform and placement; `weight` and `minHeight/maxHeight` are left
-to you.
+ships **15 presets** (*New Biome Asset ▾*, or for a biome you have: Climate section → its row → *Apply Preset…*),
+which are the reference archetypes this system was tuned with. Presets set the climate niche, erosion, noise shape, landform and placement;
+`weight` and `minHeight/maxHeight` are left to you (a *new* asset gets a `maxHeight` that fits its amplitude).
 
 | Preset | Ideal T | Ideal M | Tol T / M | Erosion res. | Rain mult. | Amp | Freq | Pers. | Landform | Placement |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -127,22 +136,22 @@ to you.
 | Ocean – Rocky Seabed | 0.30 | 0.50 | 0.50 / 0.50 | 0.50 | 1.0 | 8 | 1.2 | 0.50 | SeaRocky | Ocean |
 | Volcanic | 0.60 | 0.30 | 0.50 / 0.50 | 0.90 | 0.5 | 10 | 1.0 | 0.50 | Plains | Volcanic |
 
-For each archetype, what the rest of the system does with it:
+For each archetype, what the rest of the system does with it (objects and ground covers by the names of their presets):
 
-| Archetype | Typical landforms | Water behaviour | Weather preset | Typical objects (object presets) |
-|---|---|---|---|---|
-| Mountain | massifs, ridges, cliff bands, passes | many springs (set Spring Likelihood 2–3), waterfalls, snowmelt springs above the snow line | Mountains (wind, snow, sudden storms) | Rocks/Boulder, Rocks/Scree, Landmarks/On Hilltops |
-| Tundra | flat plains, frost | few lakes; cold | Tundra & Snow | Small Rock, Grass |
-| Grassland | swells, shallow basins | ponds in basins | Grassland (storms, wind, tornadoes) | Plants/Grass, Trees/Lone Tree |
-| Forest | rolling hills | normal | Temperate | Trees/Forest Tree, Plants/Bush, Mushroom (under trees) |
-| Desert | dunes, flat pans | allowsWaterBodies often off, low spring likelihood | Desert (sandstorms, heat waves) | Small Rock, Landmarks/In Valleys |
-| Swamp | wetland hummocks and hollows | pond likelihood 2–3 | Swamp & Wetland (fog, mist) | Water/Reeds, Water/Water Lily |
-| Jungle | hills, high rainfall erosion | many rivers | Rainforest | Forest Tree, Bush, Cliff Plant |
-| Beach / Coastal | low plains near the sea | coast | Coast | Trees/Palm (near the sea) |
-| Highland Forest | uplands with ledges and ravines | springs | Temperate / Mountains | Forest Tree, Boulder |
-| Glacial Valleys | U-shaped troughs, hanging valleys | lakes in trough floors | Tundra & Snow | Boulder, Scree |
-| Ocean biomes | seafloor shapes | — (always ocean) | Coast | Water/Seaweed (on the bottom) |
-| Volcanic | painted over cones, calderas, lava plains | caldera lakes | — | Rocks |
+| Archetype | Typical landforms | Water behaviour | Weather preset | Clearings & patches | Typical objects; ground covers |
+|---|---|---|---|---|---|
+| Mountain | massifs, ridges, cliff bands, passes | many springs (set Spring Likelihood 2–3), waterfalls, snowmelt springs above the snow line | Mountains (wind, snow, sudden storms) | Open Woodland | Boulder, Scree, On Hilltops (ruins, towers); Alpine Grass |
+| Tundra | flat plains, frost | few lakes; cold | Tundra & Snow | Barren | Small Rock; Alpine Grass |
+| Grassland | swells, shallow basins | ponds in basins | Grassland (storms, wind, tornadoes) | Meadow With Groves | Lone Tree, Bush; Meadow Grass, Flowers |
+| Forest | rolling hills | normal | Temperate | Natural Woodland | Forest Tree, Bush, Mushroom, Fallen Log, Stump; Woodland Grass, Forest Floor |
+| Desert | dunes, flat pans | allowsWaterBodies often off, low spring likelihood | Desert (sandstorms, heat waves) | Barren | Cactus, Small Rock, In Valleys (camps, shrines); Dry Tufts |
+| Swamp | wetland hummocks and hollows | set Ponds 2–3 and a green, still look for them (*Water Here*) | Swamp & Wetland (fog, mist) | Natural Woodland | Riverside Tree, Dead Tree, Water Lily; Reeds, Lush Banks |
+| Jungle | hills, high rainfall erosion | many rivers | Rainforest | Dense Forest | Forest Tree, Bush, Cliff Plant; Woodland Grass, Forest Floor |
+| Beach / Coastal | low plains near the sea | coast | Coast | Savanna | Palm (near the sea), Small Rock; Dry Tufts, Shore Plants |
+| Highland Forest | uplands with ledges and ravines | springs | Temperate / Mountains | Natural Woodland | Forest Tree, Boulder; Woodland Grass |
+| Glacial Valleys | U-shaped troughs, hanging valleys | lakes in trough floors | Tundra & Snow | Barren | Boulder, Scree; Alpine Grass |
+| Ocean biomes | seafloor shapes | — (always ocean) | Coast | Meadow With Groves / Natural Woodland / Open Woodland | Seaweed (on the bottom), Boulder; Seagrass |
+| Volcanic | painted over cones, calderas, lava plains | caldera lakes | — | Barren | Boulder, Scree, Dead Tree |
 
 Special effects per biome are limited to what the systems above support: texture, wetness near water (all biomes),
 snow cover (weather, all biomes above the snow line), and weather events via `BiomeWeather`.
@@ -154,8 +163,9 @@ snow cover (weather, all biomes above the snow line), and weather events via `Bi
 | Terrain height | all within the band (typically 1–3) | blend weights; relief with its own narrower weights |
 | Erosion resistance / rainfall | all | blend weights |
 | Splat textures | strongest 2–4 (**Splat Textures Per Pixel**, default 4) | renormalized |
-| Biome map (objects, gameplay) | 1 | top of texture blend |
-| Object border fade | own biome vs others | distance to border (`GetBiomeGaps`) |
+| Biome map (objects, grass, gameplay) | 1 | top of texture blend |
+| Object and grass border fade | own biome vs others | distance to border (`GetBiomeGaps`) |
+| Look of a lake or pond | 1 | the biome at its centre |
 | Weather | 5 samples within ~60 u | average of ideal climates and weather factors (centre counts 4×) |
 
 ## 8. Configuration summary
@@ -180,4 +190,5 @@ See the Voronoi, Climate and Height chapters for the layout settings. Key biome-
 | Two biomes produce identical terrain | same name (same noise phase) and settings | rename |
 | Objects of the wrong biome along coasts | ocean biome takes over within ~10 u of the waterline | expected; adjust object water rules |
 | Volcano has no special texture | no Volcanic biome | add one |
+| "Biome 4 of 5 is without its Biome asset" | an entry was added and has no asset yet: it is left out of the world | assign one, or *New Biome Asset ▾* |
 | Textures don't match height bands | `minHeight/maxHeight` don't shape terrain; *Texture Based On Voronoi Points* is the only working texturing mode in the streaming pipeline | keep it ON (see [Texturing](12-Texturing-and-Shaders.md)) |

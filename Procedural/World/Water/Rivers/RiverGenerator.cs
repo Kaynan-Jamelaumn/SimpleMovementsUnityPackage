@@ -9,13 +9,16 @@ using UnityEngine;
 /// lake's outlet), then walks the terrain downhill with some momentum and a meander wobble, until it
 /// reaches the ocean or a lake - or gets trapped in a basin, where it ends in a small lake of its own.
 ///
-/// The path is traced over the same deterministic base terrain every chunk generates from, once, and
-/// cached globally; each chunk then only rasterizes the segments that touch it. That's what keeps a
+/// The course is traced over the same deterministic base terrain every chunk generates from, once, and
+/// cached globally (a <see cref="RiverCourse"/>). Then it is settled, again once for everybody, which rivers meet: the smaller one
+/// flows into the bigger one, and both have the same water there (see RiverGenerator.Junctions.cs). Each chunk then only
+/// draws the rivers that touch it (<see cref="RiverPath"/>). That's what keeps a
 /// river continuous across chunk borders - no chunk ever decides a river's course on its own.
 ///
 /// Along the path the water surface is forced to only go downhill (it's the running minimum of the
 /// terrain beside the river), which is what lets a river cut a gorge through a rise instead of flowing
-/// uphill. The channel sits below that surface, and a valley whose width depends on how deep the cut
+/// uphill; small steps are evened out, big ones become waterfalls (RiverGenerator.Levels.cs). The channel sits below that
+/// surface, and a valley whose width depends on how deep the cut
 /// is (shallow = wide gentle valley, deep = gorge) is carved around it.
 /// </summary>
 public static partial class RiverGenerator
@@ -28,20 +31,19 @@ public static partial class RiverGenerator
     private const int PitSteps = 8;
     private const int MaxPitSpills = 40;
     // Spill search: coarse grid around a pit, and how deep a pit may be (below its lowest saddle) before
-    // it counts as an enclosed basin rather than something a river would overflow.
+    // it counts as an enclosed basin rather than something a river would overflow: the river cuts a gorge that deep.
     private const int SpillGridRadius = 30;
     private const float SpillGridSpacing = 20f;
-    private const float MaxFillDepth = 40f;
+    private const float MaxFillDepth = 20f;
     private const float CoastBias = 0.5f;
-    private const float InletReach = 1.15f;
     private const float CoastBiasEpsilon = 150f;
     private const float CarveFadeLift = 1000f;
     private const float MaxTerminalLakeRadius = 70f;
     private const int SpringSalt = 0x5A11;
     private const int OutletSalt = 0x0B7E;
 
-    private static readonly ConcurrentDictionary<long, Lazy<RiverPath>> Springs = new ConcurrentDictionary<long, Lazy<RiverPath>>();
-    private static readonly ConcurrentDictionary<long, Lazy<RiverPath>> Outlets = new ConcurrentDictionary<long, Lazy<RiverPath>>();
+    private static readonly ConcurrentDictionary<long, Lazy<RiverCourse>> Springs = new ConcurrentDictionary<long, Lazy<RiverCourse>>();
+    private static readonly ConcurrentDictionary<long, Lazy<RiverCourse>> Outlets = new ConcurrentDictionary<long, Lazy<RiverCourse>>();
 
     public static void ClearCache()
     {
@@ -50,42 +52,105 @@ public static partial class RiverGenerator
         ClearSpillHeights();
     }
 
+    /// <summary>How far from the bank the land is kept above the water, so that the water mesh ends inside it.</summary>
+    internal static float BankWidth(WaterSettings s) => Mathf.Max(4f, 1.5f * s.LodCells);
+
     /// <summary>
-    /// Adds every river that passes within influence of the given world rectangle. A river can be at
-    /// most <see cref="WaterSettings.RiverMaxLength"/> long, so only sources within that distance can
-    /// reach the rectangle.
+    /// How far a river can reach past the box of its traced points: its valley, the lake it ends in, the bend with which it flows
+    /// into another one.
     /// </summary>
+    private static float WidestReach(WaterSettings s) =>
+        Mathf.Max(s.RiverMaxValleyHalfWidth + ValleyFade + JoinLength, MaxTerminalLakeRadius * 1.4f + LakeGenerator.RimWidth(s) + LakeGenerator.DamFadeLength(s));
+
+    /// <summary>Adds every river that passes within influence of the given world rectangle.</summary>
     public static void Gather(Vector2 rectMin, Vector2 rectMax, WaterSettings s, TerrainHeightSampler sampler, List<RiverPath> into)
     {
-        GatherRivers(rectMin, rectMax, s, sampler, into, s.RiverJunctions);
+        var courses = new List<RiverCourse>();
+        GatherCourses(rectMin, rectMax, WidestReach(s), s, sampler, courses);
+        foreach (RiverCourse course in courses)
+        {
+            RiverPath river = PathOf(course, s, sampler);
+            if (river != null && river.Intersects(rectMin, rectMax))
+                into.Add(river);
+        }
     }
 
     /// <summary>
-    /// Traces every river that could reach the rectangle, spread over all CPU cores, so a following
+    /// Works out every river that could reach the rectangle, spread over all CPU cores, so a following
     /// <see cref="Gather"/> of that area only reads the cache. The rivers are exactly the same either way (each is
     /// traced once, from its own cell); this is for tools that need a large area at once, like the editor's world preview.
     /// </summary>
     public static void Prefetch(Vector2 rectMin, Vector2 rectMax, WaterSettings s, TerrainHeightSampler sampler)
     {
-        Prefetch(rectMin, rectMax, s, sampler, -1, true);
+        if (!s.RiversEnabled)
+            return;
+        TraceAll(rectMin, rectMax, WidestReach(s), s, sampler, -1);
+        var courses = new List<RiverCourse>();
+        GatherCourses(rectMin, rectMax, WidestReach(s), s, sampler, courses);
+        System.Threading.Tasks.Parallel.ForEach(courses, course => PathOf(course, s, sampler));
     }
 
     /// <summary>
-    /// As above, on at most <paramref name="maxThreads"/> threads (-1 = no limit); junctions only with
-    /// <paramref name="resolveJunctions"/>. A gather traces only the rivers themselves this way: it can run inside
-    /// a junction being resolved, which must not start resolving the others (one of them may be that very river).
+    /// Every river as it was traced whose points come within <paramref name="room"/> of the rectangle. A river can be at
+    /// most <see cref="WaterSettings.RiverMaxLength"/> long, so only sources within that distance can reach it.
     /// </summary>
-    private static void Prefetch(Vector2 rectMin, Vector2 rectMax, WaterSettings s, TerrainHeightSampler sampler, int maxThreads, bool resolveJunctions)
+    private static void GatherCourses(Vector2 rectMin, Vector2 rectMax, float room, WaterSettings s, TerrainHeightSampler sampler, List<RiverCourse> into)
     {
         if (!s.RiversEnabled)
             return;
-
-        float reach = s.RiverMaxLength + s.RiverMaxValleyHalfWidth + ValleyFade + MaxTerminalLakeRadius * 2f + TraceStep * 4f;
-        Vector2 reachVector = new Vector2(reach, reach);
-        var cells = new List<KeyValuePair<Vector2Int, bool>>();
-        AddCells(cells, rectMin - reachVector, rectMax + reachVector, s.RiverSpacing, false);
+        SourceCells(rectMin, rectMax, room, s, false, out Vector2Int min, out Vector2Int max);
+        // The first chunks of a new area can need hundreds of rivers traced: trace the missing ones on all
+        // cores but one (left for the main thread) first. Each is traced once, from its own cell, so the rivers
+        // are exactly the same either way.
+        int untraced = CountUntraced(Springs, min, max);
+        Vector2Int lakeMin = default, lakeMax = default;
         if (s.LakesEnabled)
-            AddCells(cells, rectMin - reachVector, rectMax + reachVector, LakeGenerator.EffectiveSpacing(s, false), true);
+        {
+            SourceCells(rectMin, rectMax, room, s, true, out lakeMin, out lakeMax);
+            untraced += CountUntraced(Outlets, lakeMin, lakeMax);
+        }
+        if (untraced >= ParallelTraceThreshold)
+            TraceAll(rectMin, rectMax, room, s, sampler, Mathf.Max(1, Environment.ProcessorCount - 1));
+
+        Add(Springs, min, max, false);
+        if (s.LakesEnabled)
+            Add(Outlets, lakeMin, lakeMax, true);
+
+        void Add(ConcurrentDictionary<long, Lazy<RiverCourse>> cache, Vector2Int first, Vector2Int last, bool outlet)
+        {
+            for (int cy = first.y; cy <= last.y; cy++)
+                for (int cx = first.x; cx <= last.x; cx++)
+                {
+                    RiverCourse course = GetCached(cache, new Vector2Int(cx, cy), outlet, s, sampler);
+                    if (course != null && course.IsNear(rectMin, rectMax, room))
+                        into.Add(course);
+                }
+        }
+    }
+
+    /// <summary>The cells of the spring grid (or of the lake grid, for outlets) from which a river can get this close to the rectangle.</summary>
+    private static void SourceCells(Vector2 rectMin, Vector2 rectMax, float room, WaterSettings s, bool outlets, out Vector2Int min, out Vector2Int max)
+    {
+        float reach = s.RiverMaxLength + TraceStep * 4f + room, spacing = outlets ? LakeGenerator.EffectiveSpacing(s, false) : s.RiverSpacing;
+        Vector2 around = new Vector2(reach, reach);
+        min = WaterGenerator.CellOf(rectMin - around, spacing);
+        max = WaterGenerator.CellOf(rectMax + around, spacing);
+    }
+
+    /// <summary>
+    /// Traces what is missing around the rectangle on at most <paramref name="maxThreads"/> threads (-1 = no limit). Only the tracing:
+    /// this can run while it is being settled where a river ends, which must not start with the next one (it may be that very river).
+    /// </summary>
+    private static void TraceAll(Vector2 rectMin, Vector2 rectMax, float room, WaterSettings s, TerrainHeightSampler sampler, int maxThreads)
+    {
+        var cells = new List<KeyValuePair<Vector2Int, bool>>();
+        for (int kind = 0; kind < (s.LakesEnabled ? 2 : 1); kind++)
+        {
+            SourceCells(rectMin, rectMax, room, s, kind == 1, out Vector2Int min, out Vector2Int max);
+            for (int cy = min.y; cy <= max.y; cy++)
+                for (int cx = min.x; cx <= max.x; cx++)
+                    cells.Add(new KeyValuePair<Vector2Int, bool>(new Vector2Int(cx, cy), kind == 1));
+        }
 
         // Asked for by a terrain worker (a chunk whose area has many rivers still to trace): shared with the pool's
         // other workers (see TerrainWorkerPool.For) instead of a second set of threads. Those run below the main
@@ -93,99 +158,36 @@ public static partial class RiverGenerator
         // main thread's own priority, on top of the workers, and take frames from the game while an area's rivers
         // are traced. The rivers are the same either way: each is traced once, from its own cell.
         TerrainWorkerPool pool = TerrainWorkerPool.Current;
-        if (pool != null && !resolveJunctions)
+        if (pool != null && maxThreads > 0)
         {
             pool.For(cells.Count, i => GetCached(cells[i].Value ? Outlets : Springs, cells[i].Key, cells[i].Value, s, sampler));
             return;
         }
-
-        // Base traces first (junctions compare against other rivers' base traces), then junctions.
         var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = maxThreads };
         System.Threading.Tasks.Parallel.ForEach(cells, options, cell => GetCached(cell.Value ? Outlets : Springs, cell.Key, cell.Value, s, sampler));
-        if (s.RiverJunctions && resolveJunctions)
-            System.Threading.Tasks.Parallel.ForEach(cells, options, cell => Resolve(GetCached(cell.Value ? Outlets : Springs, cell.Key, cell.Value, s, sampler), s, sampler));
-    }
-
-    private static void AddCells(List<KeyValuePair<Vector2Int, bool>> cells, Vector2 min, Vector2 max, float spacing, bool outlet)
-    {
-        Vector2Int first = WaterGenerator.CellOf(min, spacing);
-        Vector2Int last = WaterGenerator.CellOf(max, spacing);
-        for (int cy = first.y; cy <= last.y; cy++)
-            for (int cx = first.x; cx <= last.x; cx++)
-                cells.Add(new KeyValuePair<Vector2Int, bool>(new Vector2Int(cx, cy), outlet));
-    }
-
-    /// <summary>As <see cref="Gather"/>; <paramref name="resolveJunctions"/> = false gives the rivers as traced, before junctions.</summary>
-    private static void GatherRivers(Vector2 rectMin, Vector2 rectMax, WaterSettings s, TerrainHeightSampler sampler, List<RiverPath> into, bool resolveJunctions)
-    {
-        if (!s.RiversEnabled)
-            return;
-
-        float reach = s.RiverMaxLength + s.RiverMaxValleyHalfWidth + ValleyFade + MaxTerminalLakeRadius * 2f + TraceStep * 4f;
-        Vector2 reachVector = new Vector2(reach, reach);
-
-        Vector2Int min = WaterGenerator.CellOf(rectMin - reachVector, s.RiverSpacing);
-        Vector2Int max = WaterGenerator.CellOf(rectMax + reachVector, s.RiverSpacing);
-
-        // The first chunks of a new area can need hundreds of rivers traced: trace the missing ones on all
-        // cores but one (left for the main thread) first. Each is traced once, from its own cell, so the rivers
-        // are exactly the same either way.
-        if (CountUntraced(Springs, min, max) + (s.LakesEnabled ? CountUntraced(Outlets, WaterGenerator.CellOf(rectMin - reachVector, LakeGenerator.EffectiveSpacing(s, false)),
-                WaterGenerator.CellOf(rectMax + reachVector, LakeGenerator.EffectiveSpacing(s, false))) : 0) >= ParallelTraceThreshold)
-            Prefetch(rectMin, rectMax, s, sampler, Mathf.Max(1, Environment.ProcessorCount - 1), false);
-
-        for (int cy = min.y; cy <= max.y; cy++)
-        {
-            for (int cx = min.x; cx <= max.x; cx++)
-            {
-                RiverPath river = GetCached(Springs, new Vector2Int(cx, cy), false, s, sampler);
-                if (resolveJunctions)
-                    river = Resolve(river, s, sampler);
-                if (river != null && river.Intersects(rectMin, rectMax))
-                    into.Add(river);
-            }
-        }
-
-        if (!s.LakesEnabled)
-            return;
-
-        float lakeSpacing = LakeGenerator.EffectiveSpacing(s, false);
-        min = WaterGenerator.CellOf(rectMin - reachVector, lakeSpacing);
-        max = WaterGenerator.CellOf(rectMax + reachVector, lakeSpacing);
-        for (int cy = min.y; cy <= max.y; cy++)
-        {
-            for (int cx = min.x; cx <= max.x; cx++)
-            {
-                RiverPath river = GetCached(Outlets, new Vector2Int(cx, cy), true, s, sampler);
-                if (resolveJunctions)
-                    river = Resolve(river, s, sampler);
-                if (river != null && river.Intersects(rectMin, rectMax))
-                    into.Add(river);
-            }
-        }
     }
 
     /// <summary>Untraced cells a gather needs before it traces them on all cores (a few are quicker one at a time).</summary>
     private const int ParallelTraceThreshold = 24;
 
-    private static int CountUntraced(ConcurrentDictionary<long, Lazy<RiverPath>> cache, Vector2Int min, Vector2Int max)
+    private static int CountUntraced(ConcurrentDictionary<long, Lazy<RiverCourse>> cache, Vector2Int min, Vector2Int max)
     {
         int count = 0;
         for (int cy = min.y; cy <= max.y; cy++)
         {
             for (int cx = min.x; cx <= max.x; cx++)
             {
-                if (!cache.TryGetValue(WaterGenerator.CellKey(new Vector2Int(cx, cy)), out Lazy<RiverPath> lazy) || !lazy.IsValueCreated)
+                if (!cache.TryGetValue(WaterGenerator.CellKey(new Vector2Int(cx, cy)), out Lazy<RiverCourse> lazy) || !lazy.IsValueCreated)
                     count++;
             }
         }
         return count;
     }
 
-    private static RiverPath GetCached(ConcurrentDictionary<long, Lazy<RiverPath>> cache, Vector2Int cell, bool outlet, WaterSettings s, TerrainHeightSampler sampler)
+    private static RiverCourse GetCached(ConcurrentDictionary<long, Lazy<RiverCourse>> cache, Vector2Int cell, bool outlet, WaterSettings s, TerrainHeightSampler sampler)
     {
         long key = WaterGenerator.CellKey(cell);
-        if (!cache.TryGetValue(key, out Lazy<RiverPath> lazy))
+        if (!cache.TryGetValue(key, out Lazy<RiverCourse> lazy))
         {
             // Lazy + ExecutionAndPublication: many chunk threads can ask for the same river at once, but
             // it's traced exactly once and everyone gets the identical result.
@@ -196,16 +198,16 @@ public static partial class RiverGenerator
 
     // Separate from GetCached so the lambda's captured variables are only allocated when a cell is first
     // seen, not on every lookup (C# allocates a method's closure when the method starts).
-    private static Lazy<RiverPath> NewEntry(Vector2Int cell, bool outlet, WaterSettings s, TerrainHeightSampler sampler)
+    private static Lazy<RiverCourse> NewEntry(Vector2Int cell, bool outlet, WaterSettings s, TerrainHeightSampler sampler)
     {
-        return new Lazy<RiverPath>(() => SafeEvaluate(cell, outlet, s, sampler), LazyThreadSafetyMode.ExecutionAndPublication);
+        return new Lazy<RiverCourse>(() => SafeEvaluate(cell, outlet, s, sampler), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
-    private static RiverPath SafeEvaluate(Vector2Int cell, bool outlet, WaterSettings s, TerrainHeightSampler sampler)
+    private static RiverCourse SafeEvaluate(Vector2Int cell, bool outlet, WaterSettings s, TerrainHeightSampler sampler)
     {
         try
         {
-            RiverPath river = outlet ? EvaluateOutlet(cell, s, sampler) : EvaluateSpring(cell, s, sampler);
+            RiverCourse river = outlet ? EvaluateOutlet(cell, s, sampler) : EvaluateSpring(cell, s, sampler);
             if (river != null)
                 river.Rank = WaterGenerator.Hash(cell.x, cell.y, s.Seed, outlet ? OutletSalt + 1 : SpringSalt + 1);
             return river;
@@ -217,7 +219,7 @@ public static partial class RiverGenerator
         }
     }
 
-    private static RiverPath EvaluateSpring(Vector2Int cell, WaterSettings s, TerrainHeightSampler sampler)
+    private static RiverCourse EvaluateSpring(Vector2Int cell, WaterSettings s, TerrainHeightSampler sampler)
     {
         System.Random rng = new System.Random(WaterGenerator.Hash(cell.x, cell.y, s.Seed, SpringSalt));
         float roll = (float)rng.NextDouble();
@@ -255,7 +257,7 @@ public static partial class RiverGenerator
         return Trace(spring, Vector2.zero, float.PositiveInfinity, null, phase, true, s, sampler);
     }
 
-    private static RiverPath EvaluateOutlet(Vector2Int lakeCell, WaterSettings s, TerrainHeightSampler sampler)
+    private static RiverCourse EvaluateOutlet(Vector2Int lakeCell, WaterSettings s, TerrainHeightSampler sampler)
     {
         LakeFeature lake = LakeGenerator.GetLake(lakeCell, s, sampler);
         if (lake == null || !lake.HasOutlet)

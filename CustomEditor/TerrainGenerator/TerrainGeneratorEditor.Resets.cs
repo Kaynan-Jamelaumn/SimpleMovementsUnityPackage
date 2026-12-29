@@ -58,11 +58,22 @@ public partial class TerrainGeneratorEditor
         { "triplanarSharpness", 6f }, { "terrainSmoothness", 0.08f }, { "wetnessDarkening", 0.35f }, { "wetnessSmoothness", 0.55f },
     };
 
-    private static readonly string[] ObjectFields = { "shouldSpawnObjects", "objectCliffAngle", "objectSpawnBudgetMs", "maxObjectsPerFrame", "fullObjectDistance", "farObjectParts" };
+    private static readonly string[] ObjectFields = { "shouldSpawnObjects", "objectCliffAngle", "keepObjectsApart", "objectSpawnBudgetMs", "maxObjectsPerFrame", "fullObjectDistance", "farObjectParts" };
     private static readonly Dictionary<string, object> ObjectRecommended = new Dictionary<string, object>
     {
-        { "objectCliffAngle", 45f }, { "objectSpawnBudgetMs", 2f }, { "maxObjectsPerFrame", 300 }, { "fullObjectDistance", 150f },
+        { "objectCliffAngle", 45f }, { "keepObjectsApart", 1f }, { "objectSpawnBudgetMs", 2f }, { "maxObjectsPerFrame", 300 }, { "fullObjectDistance", 150f },
         { "farObjectParts", (int)(FarObjectParts.Colliders | FarObjectParts.Scripts | FarObjectParts.Animators | FarObjectParts.Audio) },
+    };
+
+    private static readonly string[] VegetationFields =
+    {
+        "enableGroundCover", "groundCoverDensity", "groundCoverDistance", "groundCoverDetail", "groundCoverShadows",
+        "paintedTreeDistance", "paintedTreeDetail", "paintedTreeShadows", "paintedTreeLeaves", "vegetationFollowsWeather",
+    };
+    private static readonly Dictionary<string, object> VegetationRecommended = new Dictionary<string, object>
+    {
+        { "enableGroundCover", true }, { "groundCoverDensity", 1f }, { "groundCoverDistance", 1f }, { "groundCoverDetail", 1f }, { "groundCoverShadows", true },
+        { "paintedTreeDistance", 1f }, { "paintedTreeDetail", 1f }, { "paintedTreeShadows", true }, { "paintedTreeLeaves", true }, { "vegetationFollowsWeather", true },
     };
 
     private static readonly string[] LodFields = { "levelOfDetail", "distanceLod", "lodFullDetailDistance", "lodDistanceStep", "lodMaxLevel", "lodSkirtDepth" };
@@ -208,6 +219,8 @@ public partial class TerrainGeneratorEditor
             { "maxPooledObjects", memory >= 16000 ? 8000 : memory >= 8000 ? 4000 : 1500 },
             { "biomeTextureQuality", (int)(video > 0 && video < 3000 ? BiomeTextureQuality.Compressed : BiomeTextureQuality.Automatic) },
             { "biomeTextureResolution", video > 0 && video < 2000 ? 512 : 0 },
+            { "groundCoverDensity", video > 0 && video < 2000 ? 0.5f : video > 0 && video < 4000 ? 0.75f : 1f },
+            { "groundCoverDistance", video > 0 && video < 2000 ? 0.6f : video > 0 && video < 4000 ? 0.8f : 1f },
         };
         ApplyValues(values);
 
@@ -218,6 +231,7 @@ public partial class TerrainGeneratorEditor
         report.AppendLine($"Main Thread Budget {values["mainThreadBudgetMs"]} ms, Spawn Budget {values["objectSpawnBudgetMs"]} ms, {values["maxObjectsPerFrame"]} objects per frame at most.");
         report.AppendLine($"Pooling on, up to {values["maxPooledObjects"]} objects.");
         report.AppendLine($"Biome textures: {(BiomeTextureQuality)(int)values["biomeTextureQuality"]}, resolution {((int)values["biomeTextureResolution"] > 0 ? values["biomeTextureResolution"].ToString() : "automatic")}.");
+        report.AppendLine($"Grass (Grass, Trees & Wind): density x{values["groundCoverDensity"]}, distance x{values["groundCoverDistance"]}.");
         report.AppendLine();
         report.Append("These suit the computer the editor runs on. If your players' machines are weaker, lower the budgets and the pool size.");
         EditorUtility.DisplayDialog("Performance settings for this computer", report.ToString(), "OK");

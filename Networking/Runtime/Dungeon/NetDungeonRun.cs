@@ -44,7 +44,7 @@ namespace GameNet
     /// <see cref="DungeonBuilder.BeginReplica"/>: each floor is meshed on a worker thread and built in order, the
     /// server-only components are switched off, and received states are applied (or kept until their floor exists).</para>
     /// <para>Nothing here runs offline: without a session the dungeon is the single-player one.</para>
-    /// <para><b>What a client may tell it.</b> The three calls a client makes (floor built, use, hold) are gated by <see cref="NetRpcGuard"/> before anything else, and only a connection that belongs to the run (it has the run's scene loaded - the only
+    /// <para><b>What a client may tell it.</b> The four calls a client makes (floor built, use, hold, choice) are gated by <see cref="NetRpcGuard"/> before anything else, and only a connection that belongs to the run (it has the run's scene loaded - the only
     /// ones that see this relay - or its player takes part in the run) is listened to at all; what the relay keeps per client is bounded and forgotten when the client leaves.</para>
     /// </remarks>
     [DisallowMultipleComponent]
@@ -80,6 +80,12 @@ namespace GameNet
         /// still has to pass every check of <see cref="ServerUsable"/>.
         /// </summary>
         private static readonly RpcId HoldRpc = NetRpcGuard.Define("dungeon.hold", burst: 40, perSecond: 30);
+
+        /// <summary>
+        /// A choice at a dungeon element (a book of a shelf read or taken): one call for each tap or completed hold of the Interact key, spaced like <see cref="InteractRpc"/> by the client itself (ClientRequestChoice, below)
+        /// and per client behind the guard.
+        /// </summary>
+        private static readonly RpcId ChooseRpc = NetRpcGuard.Define("dungeon.choose", burst: 10, perSecond: 10);
 
         [Tooltip("How close (metres) a player of the run must come to a way down (stairs, drop, climb) before the floor below is sent to the run's clients.")]
         [Min(4f)] public float revealDistance = 18f;
@@ -296,6 +302,10 @@ namespace GameNet
                     Store(e, DungeonNet.Channel.State, e.State, e.StatePayload);
                 if (e.HasPresence)
                     Store(e, DungeonNet.Channel.Presence, e.Presence, e.PresencePayload);
+                if (e.HasContents)
+                    Store(e, DungeonNet.Channel.Contents, 0, e.ContentsPayload);
+                if (e.HasThings)
+                    Store(e, DungeonNet.Channel.Things, 0, e.ThingsPayload);
             }
 
             // Floors whose chasm falls lead to the floor below.
@@ -584,6 +594,34 @@ namespace GameNet
             Use(target, player, element);
         }
 
+        /// <summary>A client's player chose a part of an element (a book of a shelf): checked like a use, then the element decides.</summary>
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerChoose(int generation, int elementId, int choice, NetworkConnection conn = null)
+        {
+            if (!NetRpcGuard.Enter(conn, ChooseRpc))
+                return;
+            if (generation != serverGeneration || serverInstance == null || serverRun == null || !serverRun.IsInside || !BelongsToRun(conn))
+                return;
+            if (!interactSpacing.TryTake(conn.ClientId) || !ServerKnows(conn, elementId, out CombatEntity player, out DungeonElement element))
+                return;
+            // (A desk has books and loose things: each part knows its own choices.)
+            foreach (IDungeonNetChoice target in element.GetComponentsInChildren<IDungeonNetChoice>(true))
+            {
+                if (!InReach(player, element, target.NetChoiceRange))
+                    continue;
+                try
+                {
+                    if (target.NetChoose(player, choice))
+                        return;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e, element);
+                    return;
+                }
+            }
+        }
+
         /// <summary>
         /// Server: may the player of <paramref name="conn"/> use element <paramref name="elementId"/> now - alive, a participant
         /// of this run and in its scene, the element known, sent to the clients and shown, and within its range of the
@@ -591,8 +629,25 @@ namespace GameNet
         /// </summary>
         private bool ServerUsable(NetworkConnection conn, int elementId, out CombatEntity player, out DungeonElement element, out IDungeonNetInteract target)
         {
-            element = null;
             target = null;
+            if (!ServerKnows(conn, elementId, out player, out element))
+                return false;
+            target = element.GetComponentInChildren<IDungeonNetInteract>(true);
+            return target != null && InReach(player, element, target.NetInteractRange);
+        }
+
+        /// <summary>Near enough, by the server's positions?</summary>
+        private static bool InReach(CombatEntity player, DungeonElement element, float range)
+        {
+            Vector3 d = player.transform.position - element.transform.position;
+            range = Mathf.Max(0f, range) + RangeTolerance;
+            return Mathf.Abs(d.y) <= 3f && new Vector2(d.x, d.z).sqrMagnitude <= range * range;
+        }
+
+        /// <summary>Server: is the player of <paramref name="conn"/> alive, in this run and its scene, and element <paramref name="elementId"/> one they were sent and can see?</summary>
+        private bool ServerKnows(NetworkConnection conn, int elementId, out CombatEntity player, out DungeonElement element)
+        {
+            element = null;
             player = conn != null ? NetObjects.PlayerOf(conn) : null;
             if (player == null || !player.IsAlive || serverInstance == null || serverRun == null || !serverRun.IsInside)
                 return false;
@@ -600,14 +655,7 @@ namespace GameNet
             if (mover == null || !serverRun.IsParticipant(mover) || player.gameObject.scene != gameObject.scene)
                 return false;   // only the players of this run, inside it
             element = serverInstance.Element(elementId);
-            if (element == null || element.Floor >= serverFloors.Count || !element.gameObject.activeInHierarchy)
-                return false;   // unknown, on a floor the client was never sent, or hidden
-            target = element.GetComponentInChildren<IDungeonNetInteract>(true);
-            if (target == null)
-                return false;
-            Vector3 d = player.transform.position - element.transform.position;
-            float range = Mathf.Max(0f, target.NetInteractRange) + RangeTolerance;
-            return Mathf.Abs(d.y) <= 3f && new Vector2(d.x, d.z).sqrMagnitude <= range * range;   // near the server's positions
+            return element != null && element.Floor < serverFloors.Count && element.gameObject.activeInHierarchy;   // not unknown, on a floor the client was never sent, or hidden
         }
 
         private static void Use(IDungeonNetInteract target, CombatEntity player, DungeonElement element)
@@ -901,7 +949,7 @@ namespace GameNet
 
         private void ApplyOrKeep(DungeonElementStateMsg s)
         {
-            if (s.channel > (byte)DungeonNet.Channel.Presence)
+            if (s.channel > (byte)DungeonNet.Channel.Things)
                 return;
             DungeonInstance replica = Replica;
             DungeonElement e = replica != null ? replica.Element(s.id) : null;
@@ -968,6 +1016,19 @@ namespace GameNet
             return true;
         }
 
+        /// <summary>Client: asks the server for a choice of this machine's player at <paramref name="element"/>.</summary>
+        private bool ClientRequestChoice(DungeonElement element, int choice)
+        {
+            if (IsServerInitialized || !IsClientInitialized || element == null || element.Dungeon != Replica || clientGeneration == 0)
+                return false;
+            double now = Time.unscaledTimeAsDouble;
+            if (now - lastClientInteract < InteractInterval)
+                return true;   // just sent one
+            lastClientInteract = now;
+            ServerChoose(clientGeneration, element.Id, choice);
+            return true;
+        }
+
         /// <summary>Client: tells the server this machine's player started or stopped holding Interact on <paramref name="element"/>.</summary>
         private bool ClientRequestHold(DungeonElement element, bool holding)
         {
@@ -1028,6 +1089,14 @@ namespace GameNet
                     return false;
                 NetDungeonRun r = ForScene(element.Dungeon.gameObject.scene);
                 return r != null && r.ClientRequestInteract(element);
+            }
+
+            public bool RequestChoice(DungeonElement element, GameObject player, int choice)
+            {
+                if (element == null || element.Dungeon == null)
+                    return false;
+                NetDungeonRun r = ForScene(element.Dungeon.gameObject.scene);
+                return r != null && r.ClientRequestChoice(element, choice);
             }
 
             public bool RequestHold(DungeonElement element, GameObject player, bool holding)

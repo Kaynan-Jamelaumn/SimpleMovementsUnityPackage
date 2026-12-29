@@ -246,7 +246,7 @@ public sealed class TreePainterWindow : EditorWindow
         return log.ToString().TrimEnd();
     }
 
-    private static Texture Preview(TreeKind kind)
+    internal static Texture Preview(TreeKind kind)
     {
         GameObject source = TreeKindBuilder.AssetOf(kind);
         Texture preview = source != null ? AssetPreview.GetAssetPreview(source) : null;

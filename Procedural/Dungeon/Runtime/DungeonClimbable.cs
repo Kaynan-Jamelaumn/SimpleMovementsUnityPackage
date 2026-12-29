@@ -74,9 +74,9 @@ namespace ProceduralDungeon
             if (!c.holding && !up && !(down && !grounded))
                 return;   // standing at the foot of the vines: walk away freely
             c.holding = true;
-            p.PlayerMovement.SuspendGravity = true;
-            p.PlayerMovement.VerticalVelocity = 0f;
             float dir = up ? 1f : down ? -1f : 0f;
+            p.PlayerMovement.Climb(dir * speed);
+            p.PlayerMovement.VerticalVelocity = 0f;
             // Keep against the middle of the shaft while climbing.
             Vector3 toCentre = b.center - p.transform.position;
             toCentre.y = 0f;

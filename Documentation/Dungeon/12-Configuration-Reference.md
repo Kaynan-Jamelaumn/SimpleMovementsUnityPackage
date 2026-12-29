@@ -6,6 +6,9 @@ not exist are listed at the end under *Not currently implemented*.
 
 Performance impact: — none · low · med · **high** (generation on the worker, or building on the main thread).
 
+The names here are those of the fields. In the **Dungeon Studio** and the inspectors they are grouped and named by what they do ([11](11-Editor-Tools-and-Testing.md));
+*All Fields*, at the end of each, shows them as they are here.
+
 ---
 
 ## 1. DungeonProfile › General
@@ -75,7 +78,7 @@ Performance impact: — none · low · med · **high** (generation on the worker
 
 ## 4b. Heights (`Ceilings`)
 
-The inspector's **Ceiling Heights** buttons set Rooms, Caves and these values together:
+The buttons under *Ceilings* (Studio › *Floors*) set Rooms, Caves and these values together:
 
 | Preset | Room / Hall / Corridor | Cave base / per wall / limits | Size bonus (per cell / max) | Vault chance / height | Door |
 |---|---|---|---|---|---|
@@ -158,13 +161,14 @@ See [16](16-Towers-Cities-Hives-Chasms.md) for what each does.
 |---|---|---|---|---|---|---|---|
 | Loop Chance | FloatRange | loop probability (by openness) | 0.08–0.4 | more alternative routes | tree-like | low | Impl. |
 | Dead End Share | FloatRange | allowed dead-end share (by complexity) | 0.15–0.4 | more dead ends | fewer | — | Impl. |
-| Corridor Width | IntRange | normal / wide corridor width | 1–2 | wider | narrower | low | Impl. |
+| **Min Passage Width** | float 1–6 m | the narrowest a way between two rooms may be: corridors, doorways, tunnels, bridges, secret passages, rounded up to cells ([05 §3](05-Connectivity-and-Corridors.md#every-way-is-wide-enough)) | 3 (two cells: double doors) | roomier; from three cells on open archways | 1.5 = single doors, tight corridors | low | Impl. |
+| Corridor Width | IntRange | normal / wide corridor width, never below Min Passage Width | 2–3 | wider | narrower | low | Impl. |
 | Wide Corridor Chance | float 0–1 | × openness × 2 | 0.4 | more wide corridors | fewer | — | Impl. |
 | Turn Penalty | float | A* cost per turn (built) | 2.5 | straighter | winding | low | Impl. |
 | Reuse Cost | float 0.05–1 | cost of walking an existing corridor | 0.35 | parallel corridors | more junctions | — | Impl. |
 | Max Connection Length | float cells | longer candidates only as a last resort | 60 | long corridors allowed | local links | — | Impl. |
 | Secret Chance | float 0–1 | loop corridors behind secret doors | 0.12 | more secrets | none | — | Impl. |
-| Double Doors | bool | wide corridors end in doors two cells wide | on | — | single doors at their side | — | Impl. |
+| Double Doors | bool | wide corridors end in doors two cells wide (always, when Min Passage Width takes two cells) | on | — | single doors at their side | — | Impl. |
 | Door Centering | float 0–20 | how much doors keep to the middle of their wall | 7 (4–10) | doors mid-wall, longer corridors | doors wherever it's shortest | — | Impl. |
 | Niche Chance / Niche Spacing | float 0–1 / int ≥ 3 | niches along built corridors | 0.55 / 5 | more / farther apart | none / closer | — | Impl. |
 | Stair Width | int 1–4 | stair well width | 2 | wider stairs (harder to fit) | narrower | — | Impl. |
@@ -181,7 +185,8 @@ See [16](16-Towers-Cities-Hives-Chasms.md) for what each does.
 
 | Variable | Type | Purpose | Typical | Status |
 |---|---|---|---|---|
-| Name, Role, Tag | string, enum, string | what is assigned | see [06 §4](06-Roles-and-Templates.md) | Impl. |
+| Enabled | bool | off = the rule is kept, but not used | on | Impl. |
+| Name, Role, Tag | string, enum, string | what is assigned. An area that has a tag from its layout (Den, Plaza…) keeps it unless the rule names one | see [06 §4](06-Roles-and-Templates.md) | Impl. |
 | Required | bool | must be placed (relaxes filters, else retry) | Boss only | Impl. |
 | Per Floor / Max Total | IntRange / int | how many | 0–1 / −1 | Impl. |
 | Min Floor / Max Floor / Last Floor Only | int / int / bool | where | 0 / −1 / off | Impl. |
@@ -190,7 +195,8 @@ See [16](16-Towers-Cities-Hives-Chasms.md) for what each does.
 | Size / Min Cells | enum / int | size preference and minimum | Any / 0 | Impl. |
 | Styles | mask | Built / Cavern / Ruins | all | Impl. |
 | Chance / Weight | float / float | optional chance / score | 1 / 1 | Impl. |
-| Templates | RoomTemplate list | fitted into the area | — | Impl. |
+| Templates | RoomTemplate list | fitted into the area; rooms are kept or made large enough for them ([06](06-Roles-and-Templates.md)) | — | Impl. |
+| Pieces | RoomPieces | walls, floor, ceiling and pillars of its own for rooms with this role (a painted room may name its own) | empty = the theme's | Impl. |
 | Secret Entrance | bool | built connections become secret (off main path only) | Secret rule | Impl. |
 | Ceiling Height | float m | this room's ceiling (× Height Scale); 0 = normal room/hall | Boss 10, Arena 8, Shrine 7, special rooms 5.5–10 | Impl. |
 | Vaulted | bool | arched ceiling (by Vault Height) | Boss, Shrine, Crypt, Throne… | Impl. |
@@ -199,8 +205,8 @@ See [16](16-Towers-Cities-Hives-Chasms.md) for what each does.
 The default list has 6 classic rules plus 22 special rooms (Guardian, Vault, Trap Gauntlet, Puzzle, Ambush, Library,
 Armory, Prison, Crypt, Laboratory, Garden, Throne, Nest, Cursed Altars, Kitchen, Gallery, Barracks, Pit Fight,
 Greenhouse, Wine Cellar, Map Room, Gas Chamber); see [15 §3](15-Types-Special-Rooms-Mechanics.md). A layout may
-suggest a role for an area (`Area.Hint`, e.g. the den's cavern for the boss); suggestions are tried first. The profile
-inspector's **Add Special Rooms** appends the missing ones to an existing list.
+suggest a role for an area (`Area.Hint`, e.g. the den's cavern for the boss); suggestions are tried first. *Add ▸
+Add The … That Are Missing* (Studio › *Rooms*) appends the missing ones to an existing list.
 
 ## 7b. Purposes (`PurposeSettings`)
 
@@ -226,7 +232,10 @@ Profiles saved before this existed get these defaults; applying a Dungeon Type s
 | Dead End Loot Chance / Room Loot Chance | float 0–1 | loot elsewhere | 0.55 / 0.15 | more loot | less | low | Impl. |
 | Vault Loot / Challenge Loot | IntRange | items in vaults / after gauntlets, puzzles, ambushes and guardians | 3–5 / 1–2 | more loot | less | low | Impl. |
 | Fill Missing Role Props | bool | special rooms, room purposes, floor styles and floor modifiers the prop table lacks get the built-in props | on | — | only the table's props | low | Impl. |
+| **Theme Props** | bool | every kind of dungeon gets the props that belong to it, besides the table's ([08 §6](08-Population.md)) | on | — | plainer rooms | med (build) | Impl. |
+| More For Theme Props | int ≥ 0 | how many more placements a floor may have for them | 1400 (500–1500) | fuller rooms on floors with very many | less to draw | caps build cost | Impl. |
 | Arrange Furniture | bool | built rooms are furnished on purpose (off: the older random scatter) | on | — | — | low | Impl. |
+| **Clear Way** | float 0–4 m | furniture, chests and boulders leave at least this much free from every doorway to every other | 1.8 | roomier | fuller rooms; 0 = just enough for one person (1.2 m) | low | Impl. |
 | Mob Furniture Clearance | float 0.3–3 cells | mobs keep this far from furniture | 0.8 | roomier fights | mobs among the furniture | — | Impl. |
 | Max Placements Per Floor | int ≥ 10 | safety cap; a floor near it gets a little less of everything. Profiles saved earlier keep their 500 | 700 | — | fewer objects | caps build cost | Impl. |
 
@@ -234,8 +243,19 @@ Profiles saved before this existed get these defaults; applying a Dungeon Type s
 
 See [08 §7](08-Population.md). Every entry field is used by population or the builder (Impl.). *Encounter › Prefab*
 needs a NavMeshAgent of the profile's agent type. *Prop › Modifiers* limits a prop to floors with those modifiers (empty =
-any floor). *Prop › Variants* holds more versions of the prefab, *Prop › Pattern* how several are arranged (Auto, Scattered,
-Spread, Row, Heap). The prop table inspector's **Add Missing Built-in Props** adds the built-in props the table lacks.
+any floor), *Types* to kinds of dungeon, *Layouts* to kinds of floors. *Prop › Variants* holds more versions of the prefab, *Prop › Pattern* how several are arranged
+(Auto, Scattered, Spread, Row, Heap). *Enabled* off on a mob or chest entry keeps it without using it; a prop is switched off with *Chance* 0.
+
+## 8a. Books (`DungeonBookSettings`)
+
+| Variable | Type | Purpose | Typical | Status |
+|---|---|---|---|---|
+| Collection | BookCollectionSO | which books there are | empty = the project's collection (`Resources/ReadableBooks/Book Collection`) | Impl. |
+| About | flags | what they are about: History, Faith, Magic, Nature, War, Craft, Household, Travel, Law, Stories, Death, Trade | nothing = by the room and the kind of dungeon | Impl. |
+| Fullness | float 0–1 | how full the shelves are | 1 (0.4 = plundered) | Impl. |
+| May Be Taken | bool | players may take the books along | on | Impl. |
+
+A shelf prefab with settings of its own keeps them. See [ReadableBooks](../../ReadableBooks/README.md#shelves).
 
 ## 8b. Mechanics (`RoomEventSettings`)
 
@@ -269,6 +289,20 @@ Locks are only placed where every required area (exit, stairs, keys) stays reach
 | Dark Light Share / Dark Encounter Bonus | float 0–1 / float | dark floors: lights kept / extra mobs | 0.2 / 0.25 | Impl. |
 | Atmosphere | bool | ambient light and fog change on modified floors (needs the theme's Apply Atmosphere) | on | Impl. |
 
+## 8d. Things (`DungeonThingSettings`)
+
+What lies about on tables, shelves and floors, and what grows there ([Inventory 14](../Inventory/14-Everyday-Things.md)).
+
+| Variable | Type | Purpose | Typical | Status |
+|---|---|---|---|---|
+| Can Be Taken | bool | players may take what lies about | on | Impl. |
+| Can Be Gathered | bool | players may gather herbs, mushrooms, berries | on | Impl. |
+| There | float 0–1 | how much of it is there; the rest was taken long before | 1 (0.4 = plundered) | Impl. |
+| Coins | float ≥ 0 | how much money the coins are | 1 | Impl. |
+| Grows Back Minutes | float ≥ 0 | after how many minutes plants have grown again | 0 = not in this run (caves 30) | Impl. |
+
+*Prop entry › Taking*: What Lies On It / Nothing / The Whole Prop (+ Finds, Count, Stays, Grows).
+
 ## 9. Theme (`DungeonTheme`)
 
 | Variable | Type | Purpose | Default | Status |
@@ -277,14 +311,16 @@ Locks are only placed where every required area (exit, stairs, keys) stays reach
 | Texture Scale | float m | metres per texture repeat (world-aligned UVs) | 3 | Impl. |
 | … Colors | Color | flat colours when a material is empty | stone greys/browns | Impl. |
 | Floor Tile, Wall Segment (required for the kit), Ceiling Tile, Door Frame, Double Door Frame, Pillar | prefabs | tile kit; the frames and the pillar also work with generated walls | empty | Impl. |
-| Wall Base, Wall Top, Pilaster, Wall Corner, Arches, Arch Width, Bay Length, Corridor Bay Length, Wall Features | prefabs, bool, floats, list | architecture on generated walls ([09 §5b](09-Meshing-and-Build.md)) | empty, off, 0.36 m, 4.2 m, 6 m, empty | Impl. |
+| Wall Base, Wall Top, Wall Band, Band Height, Pilaster, Wall Corner | prefabs, float | architecture on generated walls ([09 §5b](09-Meshing-and-Build.md)); empty = the built-in set, see Build ▸ Built In Walls | empty, 3.5 m | Impl. |
+| Arches, Arch Width, Ceiling Beam, Bay Length, Corridor Bay Length | bool, float, prefab, floats | arches or beams from pilaster to pilaster, and how far apart those stand | off, 0.36 m, empty, 4.2 m, 6 m | Impl. |
+| Wall Features | list | windows, reliefs, cracks: Prefab, Spot (Bays, Over Doors, Gables, Anywhere), Weight, Chance, Bottom, Highest, Min Wall Height, Roles, Area Tag, Corridors | empty | Impl. |
 | Module Size, Wall Prefab Height, Scale Walls To Ceiling | float, float, bool | kit scaling | 2, 4, on | Impl. |
-| Entrance Portal, Exit Portal, Door, Double Door, Secret Door | prefabs | replace primitives; without a Door, ordinary doorways stay open archways | empty | Impl. |
-| Torch Colour / Intensity / Range, Crystal Colour, Portal / Exit Portal Colour | Color / float | primitive lights and glows | warm, 9 m | Impl. |
+| Entrance Portal, Exit Portal, Door, Double Door, Secret Door | prefabs | replace the built-in models. Without a Door: the built-in door of the kind of dungeon, see Build ▸ Built In Doors | empty | Impl. |
+| Torch Colour / Intensity / Range, Crystal Colour, Portal / Exit Portal Colour | Color / float | lights and glows of the built-in models | warm, 9 m | Impl. |
 | Apply Atmosphere, Ambient Light, Fog, Fog Colour, Fog Density | bool, Color, bool, Color, float | inside lighting | on, dark | Impl. |
 | Liquid, Liquid Colour | Material, Color | flooded-floor water surface | empty → translucent teal | Impl. |
-| Gate, Locked Door, Shortcut Door, Key, Pressure Plate | prefabs | replace the mechanic primitives (the components are added when missing) | empty | Impl. |
-| Teleporter, Magic Painting, Moving Platform, Lever, Standing Lever, Nest, Tripwire, Arrow Launcher, Shifting Wall, Climb | prefabs | replace the newer mechanic primitives (components added when missing) | empty | Impl. |
+| Gate, Locked Door, Shortcut Door, Key, Pressure Plate | prefabs | replace the built-in models (the components are added when missing) | empty | Impl. |
+| Teleporter, Magic Painting, Moving Platform, Lever, Standing Lever, Nest, Tripwire, Arrow Launcher, Shifting Wall, Climb | prefabs | replace the built-in models (components added when missing) | empty | Impl. |
 | Void Material, Void Colour | Material, Color | the bottom of chasms and the astral void | empty → near-black blue | Impl. |
 
 ## 10. Build and Validation
@@ -301,8 +337,10 @@ Locks are only placed where every required area (exit, stairs, keys) stays reach
 | Cast Shadows | bool | geometry shadows | on | — | cheaper | med (GPU) | Impl. |
 | Use Tile Kit | bool | use the theme's kit | on | — | generated meshes | med | Impl. |
 | Door Frames | bool | trim at doors | on | — | — | low | Impl. |
-| Architecture | bool | dress generated walls with the theme's pieces | on | — | plain walls | low | Impl. |
+| Architecture | bool | dress generated walls with the theme's pieces and the built-in ones | on | — | plain walls | low | Impl. |
+| Built In Walls | choice | the built-in architecture of the kind of dungeon ([09 §5b](09-Meshing-and-Build.md)) | When The Theme Has None | In Every Gap: also beside the theme's own | Never: only the theme's own | low | Impl. |
 | Door Chance | float 0–1 | share of ordinary doorways with a door | 0.65 | more doors | open archways | low | Impl. |
+| **Built In Doors** | bool | without a Door in the theme, doorways get the built-in doors of the kind of dungeon (three versions each, single and double) | on for new profiles, off for those saved before it existed | — | open archways | low | Impl. |
 | Max Lamps Lit | int 0–128 | lamps lit at the same time, nearest to the camera first (0 = all) | 28 | brighter distance | cheaper | **high** (GPU) | Impl. |
 | Mark Static | bool | mark geometry static | on | — | — | — | Partial (only for editor builds outside Play mode) |
 | Max Attempts | int 1–20 | whole-dungeon retries | 6 | more resilient | fails sooner | worst case × attempts | Impl. |
@@ -330,15 +368,17 @@ Locks are only placed where every required area (exit, stairs, keys) stays reach
 | DungeonHazard › Affects, Target Tag (fallback), Damage, Apply Damage, Interval, Spike Rise, On Hit | Players, —, 10, on, 1 s, 0.25 | damage through the combat system | Impl. |
 | DungeonSecretDoor › Search Distance, Hold Time, Open Speed | 1.8 m, 1.5 s, 1.2 m/s | any player can find it | Impl. |
 | DungeonFlicker › Amount, Speed | 0.25, 7 | | Impl. |
-| DungeonDoor › Open Angle, Swing Time, Mobs Open, Mob Distance, Closes Behind Mobs, Close After, sounds | 95°, 0.65 s, on, 1.9 m, on, 0 | ordinary doors | Impl. |
-| DungeonFit › Mode, Height, Stretch From / To, Body … | Stretch, 3 m, 1 / 2 m | fits a model to its doorway's or room's height | Impl. |
+| LooseThings › Places, Seed, Can Be Taken, Range, Verb, Grows Back Seconds, Outline | —, 0, on, 2.4 m, Take, 0, on | things that can be taken one by one ([Inventory 14](../Inventory/14-Everyday-Things.md)) | Impl. |
+| BookShelf › About, Seed, Fill, Piles, Scrolls, Boards, Shows, Can Be Taken, Range | the room's, 0, 0.85, 0.16, 0.05, —, Books, on, 2.2 m | real books on a shelf ([ReadableBooks](../../ReadableBooks/README.md#shelves)) | Impl. |
+| DungeonDoor › Leaf Parts, Open Angle, Swing Time, Mobs Open, Mob Distance, Closes Behind Mobs, Close After, sounds | found by name ("Leaf…"), 95°, 0.65 s, on, 1.9 m, on, 0 | ordinary doors; levers and plates can call `Open`, `Close`, `Toggle` | Impl. |
+| DungeonFit › Mode, Height, Width, Stretch From / To, Body …, Longest | Stretch, 3 m, 1.5 m, 1 / 2 m, —, 0 | fits a model to its place: Stretch (a door), Hang (a chandelier, from any ceiling), Scale, Fill (as wide as the passage) | Impl. |
 | DungeonLampLimiter › Max Lit, Farthest, Fade Speed | from Build, 48 m, 2.5 | lamps near the camera only | Impl. |
 | DungeonMotion › Spin, Bob, Swell | 0 | turning and floating parts, while seen | Impl. |
 | Portal › Random Profiles | empty | one is picked per seed (Profile when empty) | Impl. |
 | DungeonHazard › Timing, Active / Inactive Seconds, Phase Offset, Damage Type, Element | Constant, 1.2 / 1.8 s, 0, Physical, None | Cycle = on/off traps (fire jets, steam) | Impl. |
 | DungeonBladeTrap › Affects, Damage, Amplitude, Period, Phase Offset, Blade Size | Players, 18, 55°, 2.6 s, 0, 1.6×0.35×0.15 | swinging blade from the ceiling | Impl. |
 | DungeonDartTrap › Range, Lane Width, Reload, Speed, Damage, Element, Muzzle Height | 9 m, 1.4, 1.6 s, 16, 9, Poison, 1.2 | fires when a player crosses its lane | Impl. |
-| DungeonBarrier › Opens, Travel, Speed, Open Angle | Sink, auto (collider height), 3 m/s, 100° | base of gates and locked doors: sinks into the floor, rises into the ceiling or swings open (children "Leaf…") | Impl. |
+| DungeonBarrier › Opens, Travel, Speed, Open Angle, Leaf Parts | Sink, auto (collider height), 3 m/s, 100°, by name | base of gates and locked doors: sinks into the floor, rises into the ceiling or swings open (children "Leaf…") | Impl. |
 | DungeonGate › Start Closed | off | room-event gate | Impl. |
 | DungeonLockedDoor › Reach, Key Name, Key Id | 2.2 m, Vault Key, 0 | opens for a player when the party holds its key (Key Id: only for doors placed by hand) | Impl. |
 | DungeonShortcutDoor › Reach | 2 m | opens from its far side only | Impl. |
@@ -346,14 +386,14 @@ Locks are only placed where every required area (exit, stairs, keys) stays reach
 | DungeonRoomEvent › Mode, Floor, Area, Waves, Leave Grace, Messages | set by builder, 4 s, on | LockUntilCleared / Ambush / Puzzle | Impl. |
 | DungeonPressurePlate › Radius, Sink, On Pressed, On Released | 0.75 m, 0.05 m, — | events for plates placed by hand | Impl. |
 | DungeonPuzzle › Show Time, Wrong Damage | 0.7 s, 8 | Simon-style plate order | Impl. |
-| DungeonInteractable › Hold To Use, Use Distance, Uses, Cooldown | 1.2 s, 1.8 m, 1, 2 s | base of shrines, rest points, chests, herbs | Impl. |
+| DungeonInteractable › Hold To Use, Use Distance, Uses, Cooldown | 1.2 s, 1.8 m, 1, 2 s | base of shrines, rest points, chests, pots of stew | Impl. |
 | DungeonRestPoint › Radius, Heal, Revive Fallen | 8 m, 1, on | also sets the session checkpoint | Impl. |
 | DungeonShrine › Radius, Duration, Blessings | 8 m, 150 s, Might/Swiftness/Warding… | timed stat blessing for the party | Impl. |
-| DungeonChest › Drops, Lid Angle | empty, 70° | | Impl. |
-| DungeonHerb › Heal, Message | 0.35, "The herbs soothe your wounds." | share of max health (rare herbs 0.6, stew 0.25) | Impl. |
+| DungeonChest › Drops, Lid, Lid Angle | empty, found by itself, 70° | any model: its lid turns round its back edge | Impl. |
+| DungeonHerb › Heal, Message | 0.35, "The herbs soothe your wounds." | share of max health: pots of stew (0.25), herb prefabs of your own | Impl. |
 | DungeonSecretDoor › Searchable | on | off: only `Open()` (a lever) opens it | Impl. |
 | DungeonDartTrap › Triggered Only, Volley, Dart | off, 1, empty (a plain dart) | arrow launchers: fire only when their tripwire calls `Trigger()` | Impl. |
-| DungeonBladeTrap › Axis, Knockback | Sideways, 0 | Forward Back + 6 for swinging logs | Impl. |
+| DungeonBladeTrap › Swings, Cuts, Axis, Knockback | found by themselves, Sideways, 0 | Forward Back + 6 for swinging logs | Impl. |
 | DungeonRoomEvent › Mode Pit Fight | — | waves at the gates, the champion last, crowd messages | Impl. |
 | DungeonChasm › Fall, Fall Damage, Fall Depth | from Mechanics, 4 m | a fall to the floor below or death | Impl. |
 | DungeonTeleporter › Style, Delay, Radius, Cooldown, Other End | Pad, 0.6 s, 0.9 m, 2.5 s, — | pad or painting; partner by link, or Other End when placed by hand | Impl. |
@@ -363,7 +403,7 @@ Locks are only placed where every required area (exit, stairs, keys) stays reach
 | DungeonNest › Health, Stomp, Spawn Interval, Max Alive, Max Spawns, Activation Radius | 120, 0.25, 7 s, 3, 0, 16 m | spawner | Impl. |
 | DungeonGamblingAltar › Price, Blood Cost, Curse Duration, Curses | Blood, 0.3, 240 s, Frailty/Sluggishness/Clumsiness/Dimwit | health or a curse for loot | Impl. |
 | DungeonBreakable › Hits, Debris Time | 1, 6 s | breakable barrels and crates; barrel stash | Impl. |
-| DungeonLever › Action, Handle, On Pulled | set by builder, — | open a secret door / shut a gas valve; On Pulled for levers placed by hand | Impl. |
+| DungeonLever › Action, Handle, Handle Turn, On Pulled | set by builder, found by itself, — | open a secret door / shut a gas valve; On Pulled for levers placed by hand | Impl. |
 | DungeonGasCloud › On Time, Off Time, Damage, Tick, Color | 7 s, 6 s, 5, 0.8 s, green | gas chamber | Impl. |
 | DungeonMapOverlay › Size, Opacity, Map Action Names, key controls | 0.7, 0.85, "Map", M / gamepad Select | the revealed floor map | Impl. |
 | DungeonSleeper › Wake Radius, Sneak Radius, Alarm Radius | 5 m, 1.6 m, 6 m | sleeping barracks mobs | Impl. |
@@ -391,7 +431,6 @@ Locks are only placed where every required area (exit, stairs, keys) stays reach
 - Per-floor themes (one theme per dungeon).
 - Saving a dungeon's state (killed mobs, opened chests) between visits — each visit rebuilds the dungeon fresh from
   its seed.
-- Multiplayer synchronisation.
 - Mobs crossing teleporters, moving platforms or climbs (the NavMesh doesn't link them; mobs stay on their side).
 - Real upside-down gravity (astral flips make players float, they don't walk on the ceiling).
 - Lava as a surface (molten floors use lava pool props and hazards; only water is a meshed surface).

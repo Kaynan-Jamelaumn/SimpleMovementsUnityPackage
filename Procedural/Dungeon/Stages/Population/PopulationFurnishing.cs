@@ -30,10 +30,11 @@ namespace ProceduralDungeon
             frames[area.Id] = frame = RoomFrame.Suits(g, area) ? new RoomFrame(g, area, reach) : null;
             if (frame != null)
             {
+                frame.Ways = ways;
                 frame.Plinth = PlinthDepth / Cs;
                 foreach (WallPlan.Spot s in Pilasters)
                     if (g.Area[s.Cell] == area.Id)
-                        frame.AddPilaster(s.At, s.Side, p.Walls.Pilaster.Bounds.extents.x / Cs, p.Walls.Pilaster.Bounds.max.z / Cs);
+                        frame.AddPilaster(s.At, s.Side, p.Walls.Pilaster.Foot.extents.x / Cs, p.Walls.Pilaster.Foot.max.z / Cs);
                 for (int i = 0; i < placements.Count; i++)
                     if (placements[i].Area == area.Id)
                         Tell(i);
@@ -58,59 +59,8 @@ namespace ProceduralDungeon
             int here = CellOf(q.Cell + front * 0.1f);
             if (here < 0 || q.Area < 0 || !frames.TryGetValue(q.Area, out RoomFrame f) || f == null)
                 return;
-            // (Solid here = nobody walks through it. What moves or is walked over only keeps other things off.)
-            PropBox box;
-            float reachable = -1f;
-            switch (q.Kind)
-            {
-                case PlacementKind.EntrancePortal:
-                    box = p.EntranceBox;
-                    reachable = box.Max.z / Cs + 0.6f;
-                    break;
-                case PlacementKind.ExitPortal:
-                    box = p.ExitBox;
-                    reachable = box.Max.z / Cs + 0.6f;
-                    break;
-                case PlacementKind.PlayerSpawn:
-                    box = Spot(1.6f, 2f);
-                    reachable = 0f;
-                    break;
-                case PlacementKind.Mob:
-                    box = Spot(1f * q.Scale, 2f * q.Scale);
-                    break;
-                case PlacementKind.Boss:
-                    box = Spot(3f, 4f);
-                    break;
-                case PlacementKind.Loot:
-                    if (q.Entry < 0 || q.Entry >= p.Loot.Count)
-                        return;
-                    box = p.Loot[q.Entry].Box;
-                    reachable = box.Max.z / Cs + 0.5f;
-                    break;
-                case PlacementKind.Nest:
-                    box = p.NestBox;
-                    break;
-                case PlacementKind.Teleporter:
-                    box = q.Entry == 1 ? new PropBox(-0.9f, 0.9f, 0f, 2.6f, -0.1f, 0.9f, PropBody.Flat) : Spot(1.8f, 2f);
-                    reachable = q.Entry == 1 ? 0.4f : 0f;
-                    break;
-                case PlacementKind.Lever:
-                    box = new PropBox(-0.35f, 0.35f, -1f, 0.6f, -0.1f, 0.6f, PropBody.Flat);
-                    reachable = 0.5f;
-                    break;
-                case PlacementKind.Key:
-                case PlacementKind.Switch:
-                    box = Spot(1.2f, 1.2f);
-                    reachable = 0f;
-                    break;
-                case PlacementKind.MovingPlatform:
-                case PlacementKind.RoomController:
-                case PlacementKind.AreaEffect:
-                    return;
-                default:
-                    box = Spot(1f, 1.5f);
-                    break;
-            }
+            if (!BoxOf(q, out PropBox box, out float reachable))
+                return;
             RoomFrame.Thing thing = ThingAt(box, q.Cell, Mathf.Round(q.Yaw / 90f) * 90f, 1f, q.Height - g.FloorHeight[here]);
             List<int> cells = f.Put(thing);
             if (q.Kind == PlacementKind.EntrancePortal || q.Kind == PlacementKind.ExitPortal)
@@ -129,6 +79,67 @@ namespace ProceduralDungeon
                     g.Set(c, CellFlags.Occupied);
             if (reachable >= 0f)
                 f.KeepReachable(q.Cell + front * reachable, reachable > 0f ? front : default);
+        }
+
+        /// <summary>
+        /// What something other rules placed (a portal, a chest, a mob - not a prop) keeps other things off, and how far in front
+        /// of it one must be able to stand (cells; below 0: nobody has to get there). False when there is nothing to see of it.
+        /// Solid = nobody walks through it; what moves or is walked over is Flat.
+        /// </summary>
+        private bool BoxOf(in Placement q, out PropBox box, out float reachable)
+        {
+            box = default;
+            reachable = -1f;
+            switch (q.Kind)
+            {
+                case PlacementKind.EntrancePortal:
+                    box = p.EntranceBox;
+                    reachable = box.Max.z / Cs + 0.6f;
+                    return true;
+                case PlacementKind.ExitPortal:
+                    box = p.ExitBox;
+                    reachable = box.Max.z / Cs + 0.6f;
+                    return true;
+                case PlacementKind.PlayerSpawn:
+                    box = Spot(1.6f, 2f);
+                    reachable = 0f;
+                    return true;
+                case PlacementKind.Mob:
+                    box = Spot(1f * q.Scale, 2f * q.Scale);
+                    return true;
+                case PlacementKind.Boss:
+                    box = Spot(3f, 4f);
+                    return true;
+                case PlacementKind.Loot:
+                    if (q.Entry < 0 || q.Entry >= p.Loot.Count)
+                        return false;
+                    box = p.Loot[q.Entry].Box;
+                    reachable = box.Max.z / Cs + 0.5f;
+                    return true;
+                case PlacementKind.Nest:
+                    box = p.NestBox;
+                    return true;
+                case PlacementKind.Teleporter:
+                    box = q.Entry == 1 ? new PropBox(-0.9f, 0.9f, 0f, 2.6f, -0.1f, 0.9f, PropBody.Flat) : Spot(1.8f, 2f);
+                    reachable = q.Entry == 1 ? 0.4f : 0f;
+                    return true;
+                case PlacementKind.Lever:
+                    box = new PropBox(-0.35f, 0.35f, -1f, 0.6f, -0.1f, 0.6f, PropBody.Flat);
+                    reachable = 0.5f;
+                    return true;
+                case PlacementKind.Key:
+                case PlacementKind.Switch:
+                    box = Spot(1.2f, 1.2f);
+                    reachable = 0f;
+                    return true;
+                case PlacementKind.MovingPlatform:
+                case PlacementKind.RoomController:
+                case PlacementKind.AreaEffect:
+                    return false;
+                default:
+                    box = Spot(1f, 1.5f);
+                    return true;
+            }
         }
 
         /// <summary>A square place on the floor that nothing else may take (but that people walk over).</summary>
@@ -261,7 +272,9 @@ namespace ProceduralDungeon
             if (Full || cell < 0)
                 return false;
             RoomFrame.Thing t = ThingAt(e.Box, pivot, yaw, scale, e.HeightOffset);
-            if (!f.Fits(t, gap))
+            if (!f.Fits(t, gap) || (IsUsed(e) && !AtHand(e.Box, pivot, yaw, scale)))
+                return false;
+            if (dressing && InTheWay(ThingAt(e.Box, pivot, yaw, scale, g.FloorHeight[cell] + e.HeightOffset)))
                 return false;
             if (e.Box.Body == PropBody.Wall && g.RoofHeight != null)
             {
@@ -272,9 +285,7 @@ namespace ProceduralDungeon
             }
             if (M.timeUnavoidableTraps && AlwaysDangerous(e) && Pinch(cell))
                 return false;
-            if (e.Box.Body == PropBody.Hanging && !UnderCeiling(pivot, 0.2f))
-                return false;
-            if (e.Placeholder == DungeonPrimitive.Chandelier && !HangsWell(cell))
+            if (e.Box.Body == PropBody.Hanging ? !UnderCeiling(pivot, 0.2f) || !HasCeilingFor(e.Placeholder, cell) : !UnderTheCeiling(e, cell, t))
                 return false;
             if (e.Kind == PlacementKind.Light)
             {
@@ -301,23 +312,45 @@ namespace ProceduralDungeon
             });
             foreach (int c in f.Put(t))
                 g.Set(c, CellFlags.Occupied);
-            if (e.Kind == PlacementKind.Interactable || e.Kind == PlacementKind.PointOfInterest)
+            if (e.Kind == PlacementKind.Interactable || e.Kind == PlacementKind.PointOfInterest || e.Books)
             {
                 // What people use stays free in front.
                 Vector2 front = Rotate(Vector2.up, yaw);
                 f.KeepReachable(pivot + front * (e.Box.Max.z * scale / Cs + 0.45f), front);
+                KeepAtHand(e.Kind, PlacementTable.Props, e.Index, pivot);
             }
             if (t.Body == PropBody.Solid || t.Body == PropBody.Flat)
                 occupied.Add(new Vector2((t.X0 + t.X1) * 0.5f, (t.Y0 + t.Y1) * 0.5f), placements.Count - 1, Mathf.Min(t.X1 - t.X0, t.Y1 - t.Y0) * 0.5f);
             Hash(e).Add(pivot, e.Index, 0.5f);
+            Placed(placements.Count - 1, e);
             return true;
         }
 
-        /// <summary>A ceiling to hang a lamp from: of a room, neither too low nor lost in the dark.</summary>
-        private bool HangsWell(int cell)
+        /// <summary>
+        /// Is there a ceiling to hang this from: for lamps and cages on chains one of a room, neither too low nor lost in the dark;
+        /// for whatever grows or hangs from the rock any but the open sky of a city. (What floats needs none.)
+        /// </summary>
+        private bool HasCeilingFor(DungeonPrimitive kind, int cell)
         {
+            if (!PropModels.TryGet(kind, out PropModels.Model model) || !model.Sized || model.Spans)
+                return true;
+            if (g.Has(cell, CellFlags.Outdoor))
+                return false;
             float ceiling = g.CeilingHeight[cell] - g.FloorHeight[cell];
-            return !g.Has(cell, CellFlags.Outdoor) && ceiling >= 3.6f && ceiling <= 16f;
+            bool chained = kind == DungeonPrimitive.Chandelier || kind == DungeonPrimitive.HangingCenser || kind == DungeonPrimitive.HangingCage || kind == DungeonPrimitive.HangingHooks;
+            return !chained || (ceiling >= 3.6f && ceiling <= 16f);
+        }
+
+        /// <summary>Is it lower than the ceiling is there? (What makes itself as tall as the room is.)</summary>
+        private bool UnderTheCeiling(PropInfo e, int cell, in RoomFrame.Thing t)
+        {
+            if (e.Box.Body == PropBody.Cover || t.High < 2f || e.FollowsCeiling || e.Spans)
+                return true;
+            var at = new Vector2((t.X0 + t.X1) * 0.5f, (t.Y0 + t.Y1) * 0.5f);
+            int middle = CellOf(at);
+            if (middle < 0 || !g.IsWalkable(middle))
+                middle = cell;
+            return t.High <= GridSurface.Ceiling(g, middle, at) - GridSurface.Floor(g, middle, at) - 0.04f;
         }
 
         private SpatialHash2D<int> Hash(PropInfo e)
@@ -352,11 +385,12 @@ namespace ProceduralDungeon
 
         // ------------------------------------------------------------------ which arrangement
 
-        private static PropPattern PatternOf(PropInfo e)
+        private static PropPattern PatternOf(PropInfo e) => e.Pattern != PropPattern.Auto ? e.Pattern : UsualPattern(e.Placeholder);
+
+        /// <summary>How several of a built-in prop are arranged when its entry doesn't say.</summary>
+        internal static PropPattern UsualPattern(DungeonPrimitive kind)
         {
-            if (e.Pattern != PropPattern.Auto)
-                return e.Pattern;
-            switch (e.Placeholder)
+            switch (kind)
             {
                 case DungeonPrimitive.Bookshelf:
                 case DungeonPrimitive.WineRack:
@@ -374,11 +408,26 @@ namespace ProceduralDungeon
                 case DungeonPrimitive.Hearth:
                 case DungeonPrimitive.Pots:
                 case DungeonPrimitive.Sarcophagus:
+                case DungeonPrimitive.ScrollRack:
+                case DungeonPrimitive.SpearRack:
+                case DungeonPrimitive.ChoirStalls:
+                case DungeonPrimitive.StrawBed:
+                case DungeonPrimitive.Bedroll:
+                case DungeonPrimitive.Coffin:
+                case DungeonPrimitive.UprightCoffin:
+                case DungeonPrimitive.Headstone:
+                case DungeonPrimitive.GraveMound:
+                case DungeonPrimitive.Counter:
                     return PropPattern.Row;
                 case DungeonPrimitive.Barrel:
                 case DungeonPrimitive.Crate:
                 case DungeonPrimitive.Sacks:
                 case DungeonPrimitive.Urn:
+                case DungeonPrimitive.Baskets:
+                case DungeonPrimitive.HayBale:
+                case DungeonPrimitive.ClothBales:
+                case DungeonPrimitive.IngotStack:
+                case DungeonPrimitive.WeaponBarrel:
                     return PropPattern.Heap;
                 case DungeonPrimitive.Vines:
                 case DungeonPrimitive.Mushroom:
@@ -396,6 +445,27 @@ namespace ProceduralDungeon
                 case DungeonPrimitive.Cart:
                 case DungeonPrimitive.Boulder:
                 case DungeonPrimitive.Stalagmite:
+                case DungeonPrimitive.CrystalCluster:
+                case DungeonPrimitive.OrePile:
+                case DungeonPrimitive.CoralReef:
+                case DungeonPrimitive.Seaweed:
+                case DungeonPrimitive.GiantClam:
+                case DungeonPrimitive.ShelfFungus:
+                case DungeonPrimitive.SporePod:
+                case DungeonPrimitive.Cocoon:
+                case DungeonPrimitive.Polyps:
+                case DungeonPrimitive.Bush:
+                case DungeonPrimitive.YoungTree:
+                case DungeonPrimitive.TreeStump:
+                case DungeonPrimitive.WallMoss:
+                case DungeonPrimitive.BareBricks:
+                case DungeonPrimitive.ClawMarks:
+                case DungeonPrimitive.CaveDrawing:
+                case DungeonPrimitive.Bucket:
+                case DungeonPrimitive.Broom:
+                case DungeonPrimitive.Ladder:
+                case DungeonPrimitive.Obsidian:
+                case DungeonPrimitive.CoalHeap:
                     return PropPattern.Scattered;
                 default:
                     return PropPattern.Spread;
@@ -410,15 +480,26 @@ namespace ProceduralDungeon
                 case DungeonPrimitive.Bookshelf:
                 case DungeonPrimitive.WineRack:
                 case DungeonPrimitive.StorageShelf:
+                case DungeonPrimitive.ScrollRack:
+                case DungeonPrimitive.ChoirStalls:
+                case DungeonPrimitive.Counter:
                     return 0.03f;
                 case DungeonPrimitive.WineBarrel:
                 case DungeonPrimitive.Barrel:
                 case DungeonPrimitive.Crate:
                 case DungeonPrimitive.Sacks:
                 case DungeonPrimitive.Urn:
+                case DungeonPrimitive.Baskets:
+                case DungeonPrimitive.HayBale:
+                case DungeonPrimitive.ClothBales:
+                case DungeonPrimitive.IngotStack:
+                case DungeonPrimitive.WeaponBarrel:
                     return 0.08f;
                 case DungeonPrimitive.Bed:
                     return 0.7f;
+                case DungeonPrimitive.Headstone:
+                case DungeonPrimitive.GraveMound:
+                    return 0.55f;
                 case DungeonPrimitive.Sarcophagus:
                     return 0.9f;
                 default:
@@ -452,11 +533,30 @@ namespace ProceduralDungeon
             }
         }
 
-        private static bool IsStorage(DungeonPrimitive kind) =>
-            kind == DungeonPrimitive.Barrel || kind == DungeonPrimitive.Crate || kind == DungeonPrimitive.Sacks;
-
-        /// <summary>Belongs to this kind of room (it names the room's role or tag).</summary>
-        private static bool Dedicated(PropInfo e) => e.Roles.Length > 0 || !string.IsNullOrEmpty(e.AreaTag);
+        private static bool IsStorage(DungeonPrimitive kind)
+        {
+            switch (kind)
+            {
+                case DungeonPrimitive.Barrel:
+                case DungeonPrimitive.Crate:
+                case DungeonPrimitive.Sacks:
+                case DungeonPrimitive.Baskets:
+                case DungeonPrimitive.HayBale:
+                case DungeonPrimitive.ClothBales:
+                case DungeonPrimitive.FruitCrates:
+                case DungeonPrimitive.Firewood:
+                case DungeonPrimitive.Bucket:
+                case DungeonPrimitive.Broom:
+                case DungeonPrimitive.Ladder:
+                case DungeonPrimitive.Washtub:
+                case DungeonPrimitive.RopeCoil:
+                case DungeonPrimitive.BrokenCrate:
+                case DungeonPrimitive.BrokenBarrel:
+                    return true;
+                default:
+                    return false;
+            }
+        }
 
         /// <summary>
         /// When it is its turn: first what the room is about, what goes beside that, the corners, then lights, the room's own
@@ -472,6 +572,7 @@ namespace ProceduralDungeon
                 case PropPlacement.Center: return e.Box.Body == PropBody.Solid ? 1 : 3;
                 case PropPlacement.Flanking: return 2;
                 case PropPlacement.BesideTables: return 2;
+                case PropPlacement.Around: return 2;
                 case PropPlacement.Rows: return 3;
             }
             if (e.Placeholder == DungeonPrimitive.Sarcophagus)
@@ -481,11 +582,21 @@ namespace ProceduralDungeon
                 return 4;
             if (e.Box.Body == PropBody.Wall && e.Kind == PlacementKind.Light)
                 return 5;
-            if (e.Box.Body == PropBody.Solid && Dedicated(e))
+            if (e.Box.Body == PropBody.Solid && e.Dedicated)
                 return pattern == PropPattern.Heap ? 8 : 6;
             if (e.Box.Body == PropBody.Wall)
                 return 7;
             return 9;
+        }
+
+        /// <summary>
+        /// Where little room is left, large things look for their place first (0 = the largest): a small one finds one beside them,
+        /// not the other way round.
+        /// </summary>
+        private static int BulkOf(PropInfo e)
+        {
+            float ground = e.Box.Body == PropBody.Solid ? e.Box.Width * e.Box.Depth : 0f;
+            return ground > 2f ? 0 : ground > 1.2f ? 1 : 2;
         }
 
         /// <summary>Lies or grows about the room, or must keep away from mobs: after the mobs have their places.</summary>
@@ -495,7 +606,8 @@ namespace ProceduralDungeon
                 return true;
             if (e.Kind == PlacementKind.Hazard)
                 return e.Box.Body != PropBody.Wall;
-            return e.Box.Body == PropBody.Flat && e.Placement != PropPlacement.Flanking && e.Placement != PropPlacement.Center && e.Placement != PropPlacement.BackWall;
+            return e.Box.Body == PropBody.Flat && e.Placement != PropPlacement.Flanking && e.Placement != PropPlacement.Center && e.Placement != PropPlacement.BackWall &&
+                   e.Placement != PropPlacement.Around;
         }
 
         // ------------------------------------------------------------------ the rooms
@@ -532,41 +644,73 @@ namespace ProceduralDungeon
         private void PlanShares()
         {
             float centre = 0f, furniture = 0f, clutter = 0f;
+            furnitureShare = clutterShare = 1f;
+            var many = new Dictionary<int, float>();   // of each entry
             foreach (PropInfo e in p.Props)
             {
-                if (!OnThisFloor(e) || e.Placement == PropPlacement.Doorway)
+                if (!OnThisFloor(e) || !InRooms(e))
                     continue;
                 if (IsCorridorUnit(e))
                 {
-                    if (e.Placement != PropPlacement.CorridorWall)
+                    if (e.Placement != PropPlacement.CorridorWall && !dressing)
                         continue;
                     foreach (Connection c in floor.Connections)
-                        if (!c.Failed && c.Cells.Count >= 4 && CorridorSuits(e, c))
-                            furniture += e.Chance * DarkLightFactor(e, null) * Mathf.Max(1f, c.Cells.Count / Mathf.Max(2f, e.Spacing));
+                    {
+                        if (c.Failed || c.Cells.Count < 4 || e.Placement == PropPlacement.Niche || !CorridorSuits(e, c))
+                            continue;
+                        float n = e.Chance * DarkLightFactor(e, null);
+                        if (e.Placement == PropPlacement.CorridorWall || e.Pattern == PropPattern.Spread)
+                            n *= Mathf.Max(1f, c.Cells.Count / Mathf.Max(2f, e.Spacing));
+                        else if (e.Pattern == PropPattern.Row)
+                            n *= c.Cells.Count / Mathf.Max(1f, e.Box.Depth / Cs);
+                        else
+                            n *= (e.PerArea.min + e.PerArea.max) * 0.5f + e.PerHundredCells * c.Cells.Count / 100f;
+                        furniture += n;
+                        Count(e, n);
+                    }
                     continue;
                 }
                 Round round = RoundOf(e);
                 foreach (Area area in floor.Areas)
                 {
-                    if (!TemplateAllowsPopulation(area) || !InThisArea(e, area) || (IsStorage(e.Placeholder) && !Dedicated(e) && KeepsTidy(area)))
+                    if (!TemplateAllowsPopulation(area) || !InThisArea(e, area) || (IsStorage(e.Placeholder) && !e.Dedicated && KeepsTidy(area)))
                         continue;
                     float n = e.Chance * DarkLightFactor(e, area) * ((e.PerArea.min + e.PerArea.max) * 0.5f + e.PerHundredCells * area.Cells.Count / 100f);
+                    Count(e, n);
                     if (FrameOf(area) == null)
                         clutter += n;
-                    else if (round == Round.Centre)
+                    else if (round == Round.Centre && !dressing)
                         centre += n;
-                    else if (round == Round.Furniture)
+                    else if (round <= Round.Furniture)
                         furniture += n;
                     else
                         clutter += n;
                 }
             }
-            float room = pop.maxPlacementsPerFloor * 0.75f - placements.Count - centre;
-            while (furnitureShare > 0.15f && furniture * furnitureShare + clutter * clutterShare > room)
+            // What goes round other things: so many for each of those.
+            foreach (PropInfo e in p.Props)
+            {
+                if (e.Placement != PropPlacement.Around || e.Targets == null || !Follows(e))
+                    continue;
+                float hubs = 0f;
+                foreach (int target in e.Targets)
+                    hubs += many.TryGetValue(target, out float n) ? n : 0f;
+                foreach (Placement q in placements)
+                    if (q.Table == PlacementTable.Props && e.Targets.Contains(q.Entry))
+                        hubs++;
+                furniture += hubs * e.Chance * (e.PerArea.min + e.PerArea.max) * 0.5f;
+            }
+            // (The last part of the finishing touches' limit is for what stands on tables.)
+            float room = dressing ? pop.moreForThemeProps * 0.86f : pop.maxPlacementsPerFloor * 0.75f - placements.Count - centre;
+            // (They are wishes: in rooms that are furnished already, two of three come true.)
+            float comeTrue = dressing ? 0.7f : 1f;
+            while (furnitureShare > (dressing ? 0.02f : 0.15f) && (furniture * furnitureShare + clutter * clutterShare) * comeTrue > room)
             {
                 furnitureShare -= 0.02f;
                 clutterShare = furnitureShare * furnitureShare;
             }
+
+            void Count(PropInfo e, float n) => many[e.Index] = many.TryGetValue(e.Index, out float before) ? before + n : n;
         }
 
         /// <summary>How many of them, when the floor can't hold all it would like to (a room keeps at least one of its own things).</summary>
@@ -576,23 +720,24 @@ namespace ProceduralDungeon
                 return count;
             float n = count * share;
             int less = Mathf.FloorToInt(n) + (rng.Value() < n - Mathf.Floor(n) ? 1 : 0);
-            return Dedicated(e) ? Mathf.Max(1, less) : less;
+            return e.Dedicated && !dressing ? Mathf.Max(1, less) : less;
         }
 
         /// <summary>One round of furnishing in every built room.</summary>
         private void Furnish(Round round)
         {
-            float share = round == Round.Centre ? 1f : round == Round.Furniture ? furnitureShare : clutterShare;
+            float share = round == Round.Centre && !dressing ? 1f : round <= Round.Furniture ? furnitureShare : clutterShare;
             var entries = new List<PropInfo>();
             foreach (PropInfo e in p.Props)
-                if (OnThisFloor(e) && !IsCorridorUnit(e) && e.Placement != PropPlacement.Doorway && RoundOf(e) == round)
+                if (OnThisFloor(e) && InRooms(e) && !IsCorridorUnit(e) && RoundOf(e) == round)
                     entries.Add(e);
             // (In turn; entries of the same turn keep the table's order.)
             var turns = new List<PropInfo>();
             for (int turn = 0; turn <= 9; turn++)
-                foreach (PropInfo e in entries)
-                    if (TurnOf(e) == turn)
-                        turns.Add(e);
+                for (int bulk = 0; bulk <= (dressing ? 2 : 0); bulk++)
+                    foreach (PropInfo e in entries)
+                        if (TurnOf(e) == turn && (!dressing || BulkOf(e) == bulk))
+                            turns.Add(e);
             foreach (Area area in floor.Areas)
             {
                 RoomFrame f = TemplateAllowsPopulation(area) ? FrameOf(area) : null;
@@ -601,15 +746,17 @@ namespace ProceduralDungeon
                 foreach (PropInfo e in turns)
                 {
                     // (The last tenth of the limit is for keys, chests and what else a floor can't do without.)
-                    if (Full || (round >= Round.Clutter && placements.Count >= pop.maxPlacementsPerFloor * 0.88f))
+                    if (Full || (!dressing && round >= Round.Clutter && placements.Count >= pop.maxPlacementsPerFloor * 0.88f))
                         return;
-                    if (!InThisArea(e, area) || (IsStorage(e.Placeholder) && !Dedicated(e) && KeepsTidy(area)))
+                    if (!InThisArea(e, area) || (IsStorage(e.Placeholder) && !e.Dedicated && KeepsTidy(area)))
                         continue;
                     if (!rng.Chance(e.Chance * DarkLightFactor(e, area)))
                         continue;
                     int count = Share(e, CountOf(e, area.Cells.Count), share);
-                    if (count > 0)
-                        Arrange(e, area, f, count);
+                    if (count <= 0)
+                        continue;
+                    Arrange(e, area, f, count);
+                    Surround();
                 }
             }
         }
@@ -620,8 +767,15 @@ namespace ProceduralDungeon
             return e.PerArea.Random(rng) + Mathf.FloorToInt(extra) + (rng.Value() < extra - Mathf.Floor(extra) ? 1 : 0);
         }
 
-        private bool OnThisFloor(PropInfo e) =>
-            floor.Index >= e.MinFloor && (e.MaxFloor < 0 || floor.Index <= e.MaxFloor) && e.Modifiers.Allows(floor.Spec.Modifier);
+        private bool BelongsHere(PropInfo e) =>
+            floor.Index >= e.MinFloor && (e.MaxFloor < 0 || floor.Index <= e.MaxFloor) && e.Modifiers.Allows(floor.Spec.Modifier) && e.SuitsLayout(floor.Spec.Style);
+
+        /// <summary>Does it belong on this floor, and is it its turn (some props come last, see <see cref="Dress"/>)?</summary>
+        private bool OnThisFloor(PropInfo e) => e.Dressing == dressing && BelongsHere(e);
+
+        /// <summary>Goes by rooms and corridors - not into a doorway, onto a table, or round what another entry places.</summary>
+        private static bool InRooms(PropInfo e) =>
+            e.Placement != PropPlacement.Doorway && e.Placement != PropPlacement.OnFurniture && !(e.Placement == PropPlacement.Around && e.Targets != null);
 
         private static bool IsCorridorUnit(PropInfo e) =>
             e.Placement == PropPlacement.Corridor || e.Placement == PropPlacement.Transition || e.Placement == PropPlacement.Chokepoint ||
@@ -629,9 +783,7 @@ namespace ProceduralDungeon
 
         private static bool InThisArea(PropInfo e, Area area)
         {
-            if (e.Roles.Length > 0 && System.Array.IndexOf(e.Roles, area.Role) < 0)
-                return false;
-            if (!string.IsNullOrEmpty(e.AreaTag) && e.AreaTag != area.Tag)
+            if (!e.Suits(area.Role, area.Tag))
                 return false;
             if (!e.Styles.Contains(area.Style) || !e.Progress.Contains(area.Progress) || !MainPathOk(e.MainPath, area.OnMainPath))
                 return false;
@@ -639,6 +791,19 @@ namespace ProceduralDungeon
         }
 
         private void Arrange(PropInfo e, Area area, RoomFrame f, int count)
+        {
+            int already = placements.Count;
+            ArrangeAsItGoes(e, f, count);
+            // The finishing touches take the room that is left: what finds none where it looks best stands somewhere by the walls.
+            int missing = count - (placements.Count - already);
+            if (!dressing || missing <= 0 || e.Box.Body == PropBody.Cover || e.Box.Body == PropBody.Hanging)
+                return;
+            if ((e.Placement == PropPlacement.Corner && e.Box.Body != PropBody.Wall) || e.Placement == PropPlacement.BackWall ||
+                (e.Placement == PropPlacement.WallAdjacent && PatternOf(e) != PropPattern.Scattered))
+                AlongWallsAnywhere(e, f, missing);
+        }
+
+        private void ArrangeAsItGoes(PropInfo e, RoomFrame f, int count)
         {
             float scale = e.Scale.Random(rng);   // one size for a set
             PropPattern pattern = PatternOf(e);
@@ -662,6 +827,10 @@ namespace ProceduralDungeon
                     return;
                 case PropPlacement.Flanking:
                     Flanking(e, f, count, scale);
+                    return;
+                case PropPlacement.Around:
+                    if (f.Focal.HasValue)
+                        GoRound(e, HubOf(f), count, scale);
                     return;
                 case PropPlacement.Corner:
                     if (pattern == PropPattern.Heap)
@@ -720,8 +889,9 @@ namespace ProceduralDungeon
             while (count > 1 && count * length + (count - 1) * gap > room)
                 count--;
             Vector2 offset = CentreOffset(e.Box, facing, scale);
-            // Off the middle only where the middle is taken (a pillar, a core).
+            // Off the middle only where the middle is taken (a pillar, a core) - a mosaic lies in the middle or nowhere.
             float[] shifts = { 0f, 1f, -1f, 2f, -2f, 3f, -3f };
+            float farthest = dressing && e.Box.Body == PropBody.Cover ? 0.1f : 3.1f;
             Vector2 side = northSouth ? Vector2.right : Vector2.up;
             for (int k = 0; k < count; k++)
             {
@@ -730,7 +900,7 @@ namespace ProceduralDungeon
                 for (int a = 0; a < shifts.Length && !done; a++)
                     for (int b = 0; b < shifts.Length && !done; b++)
                     {
-                        if (Mathf.Abs(shifts[a]) + Mathf.Abs(shifts[b]) > 3.1f || (count > 1 && a > 0))
+                        if (Mathf.Abs(shifts[a]) + Mathf.Abs(shifts[b]) > farthest || (count > 1 && a > 0))
                             continue;
                         Vector2 centre = f.Middle + line * (at + shifts[a]) + side * shifts[b];
                         Vector2 pivot = centre - offset;
@@ -1150,11 +1320,22 @@ namespace ProceduralDungeon
             bool pews = e.Placeholder == DungeonPrimitive.Bench || e.Placeholder == DungeonPrimitive.Chair || e.Placeholder == DungeonPrimitive.LongTable;
             float w = e.Box.Width * scale / Cs, d = e.Box.Depth * scale / Cs;
             float across = pews ? w : d, along = pews ? d : w;
-            float gap = (pews ? 0.85f : GapOf(e)) / Cs, aisle = 1.5f / Cs;
+            float gap = (pews ? 0.85f : GapOf(e)) / Cs, aisle = (pews ? 1.7f : 1.5f) / Cs;
             Vector2 back = f.Focus.Delta(), right = f.Focus.Right().Delta();
             bool vertical = f.Focus.IsVertical();
             float depth = vertical ? f.Inner.height : f.Inner.width, width = vertical ? f.Inner.width : f.Inner.height;
             Vector2 middle = f.Middle;
+            if (f.Focal.HasValue && f.FocalFacing == f.Focus.Opposite())
+            {
+                // The aisle leads straight to the altar (and to the carpet before it), also when that isn't in the middle of its wall.
+                RoomFrame.Thing focal = f.Focal.Value;
+                float beside = Vector2.Dot(new Vector2((focal.X0 + focal.X1) * 0.5f, (focal.Y0 + focal.Y1) * 0.5f) - middle, right);
+                if (Mathf.Abs(beside) < width * 0.25f)
+                {
+                    middle += right * beside;
+                    width += Mathf.Abs(beside) * 2f;   // (more room on one side; on the other what finds none stays away)
+                }
+            }
             // Leave room before the focal wall (its altar, its throne) and inside the door.
             float from = -depth * 0.5f + 1.2f, to = depth * 0.5f - (f.Focal.HasValue || pews ? 2.1f : 0.6f);
             int columns = Mathf.Max(1, Mathf.FloorToInt((width * 0.5f - aisle * 0.5f + gap) / (across + gap)));
@@ -1262,21 +1443,27 @@ namespace ProceduralDungeon
                 if (run != null)
                     u0 = run.Project(centre);
             }
+            // (The finishing touches come after the candles and statues that stand there already: farther out, then.)
+            int farther = dressing ? 3 : 1;
             for (int k = 0; k < count; k++)
             {
                 int sign = (k & 1) == 0 ? -1 : 1;
-                float off = half + 0.25f / Cs + w * 0.5f + (k / 2) * (w + 0.5f / Cs);
-                if (free && e.Box.Body != PropBody.Wall)
+                for (int step = k / 2; step < k / 2 + farther; step++)
                 {
-                    Vector2 at = centre + right * (sign * off);
-                    Dir4 facing = behind.Opposite();
-                    Put(e, f, CellOf(at), at - CentreOffset(e.Box, facing, scale), facing.Yaw(), scale);
-                }
-                else if (run != null)
-                {
-                    float wanted = u0 + sign * off, u = Nearest(f, e.Box, run, wanted, scale, e.HeightOffset);
-                    if (u >= 0f && Mathf.Abs(u - wanted) < 1f)
-                        PutOnWall(e, f, run, u, scale);
+                    float off = half + 0.25f / Cs + w * 0.5f + step * (w + 0.5f / Cs);
+                    if (free && e.Box.Body != PropBody.Wall)
+                    {
+                        Vector2 at = centre + right * (sign * off);
+                        Dir4 facing = behind.Opposite();
+                        if (Put(e, f, CellOf(at), at - CentreOffset(e.Box, facing, scale), facing.Yaw(), scale))
+                            break;
+                    }
+                    else if (run != null)
+                    {
+                        float wanted = u0 + sign * off, u = Nearest(f, e.Box, run, wanted, scale, e.HeightOffset);
+                        if (u >= 0f && Mathf.Abs(u - wanted) < 1f && PutOnWall(e, f, run, u, scale))
+                            break;
+                    }
                 }
             }
         }
@@ -1409,7 +1596,7 @@ namespace ProceduralDungeon
                     Dir4 facing = c.a.Opposite();
                     Vector2 centre = CornerSpot(entry.Box, c.at, c.a, c.b, facing, 1f, 0.05f);
                     Vector2 pivot = centre - CentreOffset(entry.Box, facing, 1f);
-                    if (!f.Fits(ThingAt(entry.Box, pivot, facing.Yaw(), 1f, 0f), 0.05f))
+                    if (!f.Fits(ThingAt(entry.Box, pivot, facing.Yaw(), 1f, 0f), 0.05f) || !AtHand(entry.Box, pivot, facing.Yaw(), 1f))
                         continue;
                     cell = c.cell;
                     pos = pivot;
@@ -1438,7 +1625,7 @@ namespace ProceduralDungeon
                     if (u < 0f || (only != null && !only.Contains(choice.run.CellAt(u))))
                         continue;
                     Vector2 pivot = AgainstWall(entry.Box, choice.run, u, 1f, out float facing, 0.03f);
-                    if (!f.Fits(ThingAt(entry.Box, pivot, facing, 1f, 0f)))
+                    if (!f.Fits(ThingAt(entry.Box, pivot, facing, 1f, 0f)) || !AtHand(entry.Box, pivot, facing, 1f))
                         continue;
                     cell = choice.run.CellAt(u);
                     pos = pivot;
@@ -1473,7 +1660,7 @@ namespace ProceduralDungeon
             foreach ((WallRun run, float u) in places)
             {
                 Vector2 pivot = AgainstWall(box, run, u, 1f, out float facing);
-                if (!f.IsFree(pivot - run.Out * 0.75f) || !f.Fits(ThingAt(box, pivot, facing, 1f, LeverHeight), 0.05f))
+                if (!f.IsFree(pivot - run.Out * 0.75f) || !f.Fits(ThingAt(box, pivot, facing, 1f, LeverHeight), 0.05f) || !AtHand(box, pivot, facing, 1f))
                     continue;
                 cell = run.CellAt(u);
                 pos = pivot;
@@ -1486,8 +1673,8 @@ namespace ProceduralDungeon
         // ------------------------------------------------------------------ corridors
 
         /// <summary>
-        /// Lights along corridors: on the walls, one every Spacing cells of the way, on alternating sides, clear of doors;
-        /// never two within half that distance (corridors that run into each other).
+        /// Along corridors: on their walls (torches, shields) or standing before them (barrels, coffins), one every Spacing cells of
+        /// the way, on alternating sides, clear of doors; never two within half that distance (corridors that run into each other).
         /// </summary>
         private void AlongCorridors(PropInfo e)
         {
@@ -1513,7 +1700,10 @@ namespace ProceduralDungeon
                     {
                         int at = middle + ((off & 1) == 0 ? off / 2 : -(off + 1) / 2);
                         if (at >= 1 && at < path.Count - 1 && (HangInCorridor(e, path, at, right, hash, step * 0.5f) || HangInCorridor(e, path, at, !right, hash, step * 0.5f)))
+                        {
+                            Surround();
                             break;
+                        }
                     }
                 }
             }
@@ -1545,15 +1735,17 @@ namespace ProceduralDungeon
                 }
         }
 
-        /// <summary>Hangs it on a corridor's wall beside cell <paramref name="at"/> of its way (across the whole width of the corridor).</summary>
+        /// <summary>Hangs it on (or stands it against) a corridor's wall beside cell <paramref name="at"/> of its way, across the whole width of the corridor.</summary>
         private bool HangInCorridor(PropInfo e, List<int> path, int at, bool right, SpatialHash2D<int> hash, float apart)
         {
             int cell = path[at];
             Dir4 ahead = Dir4Util.FromDelta(g.X(path[at + 1]) - g.X(path[at - 1]), g.Y(path[at + 1]) - g.Y(path[at - 1]));
             Dir4 side = right ? ahead.Right() : ahead.Left();
+            // (Natural walls only for what goes into caves at all.)
+            CellFlags not = CellFlags.Niche | CellFlags.Locked | CellFlags.Prefab | (e.Styles.Contains(ZoneStyle.Cavern) ? 0 : CellFlags.Organic | CellFlags.Rubble);
             for (int across = 0; across < 3; across++)
             {
-                if (cell < 0 || g.Type[cell] != CellType.Floor || g.Area[cell] >= 0 || g.Has(cell, CellFlags.Organic | CellFlags.Niche | CellFlags.Locked | CellFlags.Rubble | CellFlags.Prefab) || NearDoor(cell))
+                if (cell < 0 || g.Type[cell] != CellType.Floor || g.Area[cell] >= 0 || g.Has(cell, not) || NearDoor(cell))
                     return false;
                 int beyond = g.Neighbor(cell, (int)side);
                 if (g.IsRock(beyond))
@@ -1562,23 +1754,40 @@ namespace ProceduralDungeon
                 if (across == 2)
                     return false;
             }
-            float scale = e.Scale.Random(rng);
-            Vector2 pivot = CellPos(cell) + (Vector2)side.Delta() * (0.5f - (e.Box.Back * scale + 0.01f) / Cs);
-            if (hash.AnyWithin(pivot, apart))
+            bool stands = e.Box.Body == PropBody.Solid || e.Box.Body == PropBody.Flat;
+            if (stands && Blocked(cell))
                 return false;
-            placements.Add(new Placement
+            float scale = e.Scale.Random(rng), yaw = side.Opposite().Yaw(), lift = e.HeightOffset;
+            var what = new Piece(e.Box, scale, e.HeightOffset, e.Placeholder);
+            Vector2 pivot = CellPos(cell) + (Vector2)side.Delta() * (0.5f - (e.Box.Back * scale + 0.01f + Plinth(e.Box)) / Cs);
+            if (g.Has(cell, CellFlags.Organic))
             {
-                Kind = e.Kind, Table = PlacementTable.Props, Entry = e.Index, Floor = floor.Index, Area = g.Area[cell], Cell = pivot,
-                Height = g.FloorHeight[cell] + e.HeightOffset, Yaw = side.Opposite().Yaw(), Group = -1, Scale = scale,
-            });
-            hash.Add(pivot, e.Index, 0.1f);
-            if (e.Box.Body == PropBody.Solid)
+                if (!ByTheWall(cell, what, side, false, out pivot, out yaw, out lift))
+                    return false;
+            }
+            else if (Low(what, pivot, cell) || !(stands || e.Box.Body == PropBody.Cover ? LiesLevel(e, pivot, yaw, scale, out _) : WallBehind(what, pivot, yaw)))
+                return false;
+            if (hash.AnyWithin(pivot, apart) || !KeepsWay(what, pivot, yaw))
+                return false;
+            return Lay(e, cell, pivot, yaw, scale, lift);
+        }
+
+        /// <summary>Is there wall behind all of something that hangs in a corridor, and floor before it (it may be wider than a cell)?</summary>
+        private bool WallBehind(in Piece what, Vector2 pivot, float yaw)
+        {
+            for (int end = -1; end <= 1; end++)
             {
-                g.Set(cell, CellFlags.Occupied);
-                occupied.Add(pivot, placements.Count - 1, 0.5f);
+                float x = (end < 0 ? what.Box.Min.x + 0.05f : end > 0 ? what.Box.Max.x - 0.05f : 0f) * what.Scale / Cs;
+                int behind = CellOf(pivot + Rotate(new Vector2(x, -(what.Box.Back * what.Scale + 0.2f) / Cs), yaw)), before = CellOf(pivot + Rotate(new Vector2(x, 0.1f / Cs), yaw));
+                if (before < 0 || !g.IsWalkable(before) || (behind >= 0 && g.IsWalkable(behind)))
+                    return false;
             }
             return true;
         }
+
+        /// <summary>The ceiling is too low there for something that tall.</summary>
+        private bool Low(in Piece what, Vector2 pivot, int cell) =>
+            what.High > 2f && what.High > GridSurface.Ceiling(g, cell, pivot) - GridSurface.Floor(g, cell, pivot) - 0.04f;
 
         /// <summary>
         /// Torches along the stairs down to this floor, which are its longest walks between two rooms: on both sides in

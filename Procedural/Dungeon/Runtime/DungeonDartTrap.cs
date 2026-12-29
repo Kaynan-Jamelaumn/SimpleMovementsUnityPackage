@@ -30,7 +30,7 @@ namespace ProceduralDungeon
         public bool triggeredOnly;
         [Tooltip("Darts per trigger.")]
         [Min(1)] public int volley = 1;
-        [Tooltip("Optional. What it shoots (an arrow, a bolt): pivot at its middle, pointing along +z. Only shown - its colliders are removed. Empty = a thin dart in the trap's own material.")]
+        [Tooltip("Optional. What it shoots (an arrow, a bolt): pivot at its middle, pointing along +z. Only shown - its colliders are removed. Empty = a small feathered dart, wet with poison when its element is Poison.")]
         public GameObject dart;
 
         private struct Dart
@@ -42,13 +42,6 @@ namespace ProceduralDungeon
 
         private readonly List<Dart> darts = new List<Dart>();
         private float readyAt;
-        private Material material;
-
-        private void Start()
-        {
-            Renderer r = GetComponentInChildren<Renderer>();
-            material = r != null ? r.sharedMaterial : null;
-        }
 
         private Vector3 Muzzle => transform.position + Vector3.up * muzzleHeight + transform.forward * 0.25f;
 
@@ -141,17 +134,41 @@ namespace ProceduralDungeon
             }
             else
             {
-                visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(visual.GetComponent<Collider>());
-                visual.transform.localScale = new Vector3(0.04f, 0.04f, 0.35f);
-                if (material != null)
-                    visual.GetComponent<Renderer>().sharedMaterial = material;
+                visual = Shaft(element == ElementType.Poison);
             }
             visual.name = "Dart";
             visual.transform.rotation = transform.rotation;
             Vector3 muzzle = Muzzle + Vector3.up * lift;
             darts.Add(new Dart { visual = visual.transform, position = muzzle, travelled = 0f });
             visual.transform.position = muzzle;
+        }
+
+        // The darts of traps that have none of their own (plain, poisoned): made once, shared by all of them.
+        private static readonly Mesh[] shaftMeshes = new Mesh[2];
+        private static readonly Material[][] shaftMaterials = new Material[2][];
+
+        private static GameObject Shaft(bool poisoned)
+        {
+            int i = poisoned ? 1 : 0;
+            if (shaftMeshes[i] == null)
+            {
+                var m = new PropMesh();
+                m.Paint(new Color(0.5f, 0.36f, 0.22f)).Rod(new Vector3(0f, 0f, -0.16f), new Vector3(0f, 0f, 0.13f), 0.008f, null, 5);
+                m.Paint(new Color(0.62f, 0.64f, 0.67f), PaintFinish.Metal).Rod(new Vector3(0f, 0f, 0.12f), new Vector3(0f, 0f, 0.21f), 0.016f, 0.001f, 4);
+                if (poisoned)
+                    m.Shine(new Color(0.55f, 0.9f, 0.3f), 1.6f).Rod(new Vector3(0f, 0f, 0.15f), new Vector3(0f, 0f, 0.216f), 0.0125f, 0.001f, 4);
+                for (int k = 0; k < 3; k++)
+                    m.Push(Vector3.zero, new Vector3(0f, 0f, k * 120f)).Paint(new Color(0.75f, 0.2f, 0.16f))
+                        .Sheet(new Vector3(0f, 0.006f, -0.17f), new Vector3(0f, 0.034f, -0.18f), new Vector3(0f, 0.03f, -0.11f), new Vector3(0f, 0.006f, -0.08f)).Pop();
+                shaftMeshes[i] = m.ToMesh("Dart");
+                shaftMaterials[i] = PropPaint.For(m);
+            }
+            var go = new GameObject("Dart");
+            go.AddComponent<MeshFilter>().sharedMesh = shaftMeshes[i];
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = shaftMaterials[i];
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return go;
         }
 
         private void OnDestroy()

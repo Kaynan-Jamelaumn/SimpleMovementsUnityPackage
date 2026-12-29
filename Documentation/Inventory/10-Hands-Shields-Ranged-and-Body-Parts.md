@@ -84,10 +84,17 @@ attacks). Add your own by deriving from `BodyPartEffect`.
 
 **Where an attack lands** (`BodyPartController`):
 
-1. the attack's **Aimed Body Part** (Attack ▸ Body Part & Blocking), e.g. *Legs* for a sweep;
+1. the attack's **Aimed Body Part** (Attack ▸ Body Part & Blocking), e.g. *Legs* for a sweep. In a profile with a part per
+   segment that is the segment at the hit's height, on the side that was hit;
 2. the **collider hit**, when it carries a `BodyPartHitbox` (exact hit boxes on bones);
 3. area and periodic damage → the profile's default part;
-4. otherwise the hit point's height and side on the character.
+4. the blow **followed on into the body**: a blade, an arrow or a bullet is usually stopped by the character's capsule,
+   which stands well off the limbs. It goes on in its direction to the first hitbox in its path, else to the one it passes
+   closest to (within *Hitbox Tolerance*);
+5. otherwise (no hitboxes, no direction, or past all of them) the hit point's height and side on the character.
+
+The name of a hitbox need not match the profile exactly: in a profile of segments, a hitbox named `Arms` is the segment of
+the bone it hangs on; in a simple profile, one named `LeftForearm` belongs to `Arms`.
 
 **One hit, one part.** An attack damages a character at most once per swing (or once per *Rehit Interval*), and
 that hit counts for exactly one part, so damage is never doubled when a blade crosses the head and the torso:
@@ -134,7 +141,9 @@ ogre hits heads. Projectiles land where they touch.
    the profile has — a sphere on the head, capsules on the neck, upper and lower torso, a sphere at the groin, and
    capsules on each upper arm, forearm, hand, thigh, shin and foot (a simple profile gets Head / Torso / Arms / Legs) (triggers named `Hitbox_…`, on the
    character's layer). Adjust their radius on each object; **Remove Hitboxes** deletes them. On other rigs, add a
-   collider plus a **Body Part Hitbox** (Part = a part's name) to each bone.
+   collider plus a **Body Part Hitbox** (Part = a part's name) to each bone. Set the Animator's *Culling Mode* to
+   **Always Animate**: with another mode the hitboxes stand still while no camera sees the body, and always on a
+   dedicated server.
 
 ### Seeing them
 

@@ -97,8 +97,8 @@ Temperate, Grassland, Desert, Tundra & Snow, Rainforest, Swamp & Wetland, Mounta
 | Climate | world temperature/moisture + terrain climate + altitude | climate → weather |
 | Biomes | ideal climate, flatness (landform), multipliers | biome → weather |
 | Terrain shader | wet ground (rain, hail, snowmelt), settled snow, permanent snow caps | weather → shader |
-| Water | none (rain doesn't raise lakes or rivers) | — |
-| Vegetation | the Wind Zone makes trees/wind-aware shaders sway | weather → objects |
+| Water | none on the generated water (rain doesn't raise lakes or rivers, and waves keep the size of their look) | — |
+| Vegetation | the Wind Zone makes trees/wind-aware shaders sway; the world's painted trees and grass follow the wind's direction and strength (*Grass, Trees & Wind → Follow The Weather*) | weather → objects |
 | Snow | `snowCover += dt × (snow × 0.004 − melt × 0.004 − rain × 0.006)`, melt ∝ temperature | — |
 | Snowmelt | melting snow adds to ground wetness | — |
 | Erosion | **none** (erosion uses the static climate rainfall) | — |

@@ -15,6 +15,9 @@ public partial class TerrainGeneratorEditor
         using (new EditorGUI.DisabledScope(!shouldSpawnObjectsProp.boolValue))
         {
             EditorGUI.indentLevel++;
+            DrawProp("keepObjectsApart", "Keep Objects Apart");
+            if (serializedObject.FindProperty("keepObjectsApart").floatValue <= 0f)
+                EditorGUILayout.HelpBox("Off: different kinds of objects may grow into each other unless a relationship keeps them apart (copies of the same object still keep their spacing).", MessageType.Info);
             DrawProp("objectCliffAngle", "Cliff Angle");
             DrawProp("objectSpawnBudgetMs", "Spawn Budget (ms per frame)");
             DrawProp("maxObjectsPerFrame", "Max Objects Per Frame");
@@ -32,9 +35,10 @@ public partial class TerrainGeneratorEditor
         ResetButtons("object", ObjectRecommended, ObjectFields, "Leaves Should Spawn Objects as it is.");
 
         EditorGUILayout.HelpBox(
-            "Each object's rules are on its entry in a biome's object list (Biomes section > a biome > Runtime Objects): density, biomes and " +
-            "borders, height, slope, water, climate, distances to features, clusters, spacing, relationships to other objects, orientation, " +
-            "ground contact and landmark options. Every rule group starts as 'no constraint'.\n\n" +
+            "Each object's rules are on its entry in a biome (Biomes > a biome > Objects): density, clearings and patches, biomes and borders, " +
+            "height, slope, water, climate, distances to features, clusters, spacing, relationships to other objects, orientation, ground " +
+            "contact, landmark options and rules of your own. Every rule group starts as 'no constraint'. Objects are drawn as their prefab, or " +
+            "as painted trees (Drawn As).\n\n" +
             "Placement runs on the worker threads and is deterministic: the same seed and settings always give the same objects in the same " +
             "places, whatever order chunks load in - so a chunk that is unloaded and comes back gets exactly the same objects. Objects are then " +
             "created a few per frame, nearest chunks first (Spawn Budget).\n\n" +
@@ -91,7 +95,7 @@ public partial class TerrainGeneratorEditor
             PlacementPlan plan = result.Plan;
             for (int t = 0; t < plan.Types.Length; t++)
             {
-                string name = plan.Types[t].Prefab != null ? plan.Types[t].Prefab.name : plan.Types[t].Tag;
+                string name = plan.Types[t].Def.HasSource ? plan.Types[t].Def.SourceName : plan.Types[t].Tag;
                 placed.TryGetValue(name, out int p);
                 placed[name] = p + result.Accepted[t];
                 tried.TryGetValue(name, out int tr);
@@ -138,6 +142,8 @@ public partial class TerrainGeneratorEditor
             case ObjectPlacementEngine.Stage.Feature: return "feature distances";
             case ObjectPlacementEngine.Stage.Relations: return "relationships";
             case ObjectPlacementEngine.Stage.Spacing: return "spacing";
+            case ObjectPlacementEngine.Stage.Clearance: return "room to other objects";
+            case ObjectPlacementEngine.Stage.OwnRules: return "own rules";
             case ObjectPlacementEngine.Stage.Limits: return "limits";
             case ObjectPlacementEngine.Stage.Orientation: return "orientation";
             case ObjectPlacementEngine.Stage.Ground: return "ground fit (footprint too uneven)";

@@ -10,6 +10,8 @@ namespace ProceduralDungeon
     {
         [Tooltip("Label (reports, spawned object names).")]
         public string name = "Chest";
+        [Tooltip("Unticked: as if this entry were not in the list.")]
+        public bool enabled = true;
         [Tooltip("The loot prefab (chest, pickup...). Empty = the Placeholder primitive.")]
         public GameObject prefab;
         [Tooltip("Built-in stand-in used when Prefab is empty. With a Prefab it also says what it is: a Chest prefab without a " +

@@ -73,6 +73,9 @@ namespace ProceduralDungeon
             return Mathf.Abs(normal.x) > Mathf.Abs(normal.z) * 1.02f ? 1 : 2;
         }
 
+        /// <summary>The texture coordinates of a surface at a point (meters), seen from <paramref name="normal"/>: every face there continues the same texture.</summary>
+        public Vector2 UvAt(Vector3 p, Vector3 normal) => Uv(p, UvAxis(normal));
+
         private Vector2 Uv(Vector3 p, int axis)
         {
             float s = 1f / Mathf.Max(0.01f, TextureScale);

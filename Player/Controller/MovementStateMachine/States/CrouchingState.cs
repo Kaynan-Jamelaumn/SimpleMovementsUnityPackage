@@ -9,8 +9,7 @@ public class CrouchingState : MovementState
 
     public override void EnterState()
     {
-        Context.MovementModel.CurrentSpeed = Context.StatusController.SpeedManager.GetSpeedWithMultiplier(
-            Context.StatusController.SpeedManager.SpeedWhileCrouchingMultiplier);
+        Context.MovementModel.CurrentSpeed = GetCrouchingSpeed();
 
         BeginStaminaDrain(Context.MovementModel.AmountOfCrouchStaminaCost);
     }
@@ -22,6 +21,8 @@ public class CrouchingState : MovementState
 
     public override void UpdateState()
     {
+        // Every step: a slow, a root, a haste potion or tiredness that begins or ends on the way counts at once.
+        Context.MovementModel.CurrentSpeed = GetCrouchingSpeed();
         MovePlayer();
         TickStaminaDrain(Context.MovementModel.AmountOfCrouchStaminaCost);
     }
@@ -36,7 +37,7 @@ public class CrouchingState : MovementState
         if (!HasMoveInput())
             return MovementStateMachine.EMovementState.Idle;
 
-        if (Context.StatusController.StaminaManager.HasEnougCurrentValue(Context.MovementModel.AmountOfCrouchStaminaCost) == false ||
+        if (!HasStaminaForAction(Context.MovementModel.AmountOfCrouchStaminaCost) ||
             !Context.Input.Crouch)
             return MovementStateMachine.EMovementState.Walking;
 

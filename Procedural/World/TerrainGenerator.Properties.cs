@@ -136,6 +136,8 @@ public partial class TerrainGenerator : MonoBehaviour
     // Objects & threading
     public bool ShouldSpawnObjects => shouldSpawnObjects;
     public float ObjectCliffAngle => objectCliffAngle;
+    /// <summary>How much room objects of different types keep between them (0 = off, 1 = as much as they are wide).</summary>
+    public float KeepObjectsApart => Mathf.Max(0f, keepObjectsApart);
     public float ObjectSpawnBudgetMs => Mathf.Max(0.1f, objectSpawnBudgetMs);
     public int MaxObjectsPerFrame => Mathf.Max(1, maxObjectsPerFrame);
     public float FullObjectDistance => Mathf.Max(0f, fullObjectDistance);
@@ -143,6 +145,19 @@ public partial class TerrainGenerator : MonoBehaviour
     public int WorkerThreads => workerThreads > 0 ? workerThreads : TerrainWorkerPool.DefaultThreadCount;
     public float MainThreadBudgetMs => Mathf.Max(0.1f, mainThreadBudgetMs);
     public bool PrepareMeshesOnWorkers => prepareMeshesOnWorkers;
+
+    // Grass and painted trees
+    public bool EnableGroundCover => enableGroundCover;
+    public float GroundCoverDensity => Mathf.Max(0.01f, groundCoverDensity);
+    public float GroundCoverDistance => Mathf.Clamp(groundCoverDistance, 0.1f, 3f);
+    public float GroundCoverDetail => Mathf.Clamp(groundCoverDetail, 0.25f, 3f);
+    public bool GroundCoverShadows => groundCoverShadows;
+    public float PaintedTreeDistance => paintedTreeDistance;
+    public float PaintedTreeDetail => paintedTreeDetail;
+    public bool PaintedTreeShadows => paintedTreeShadows;
+    public bool PaintedTreeLeaves => paintedTreeLeaves;
+    /// <summary>Grass and painted trees move with the weather's wind.</summary>
+    public bool VegetationFollowsWeather => vegetationFollowsWeather;
     public bool PoolObjects => poolObjects;
     public int MaxPooledObjects => Mathf.Max(0, maxPooledObjects);
     public BiomeTextureQuality BiomeTextureQualitySetting => biomeTextureQuality;
@@ -161,19 +176,32 @@ public partial class TerrainGenerator : MonoBehaviour
     public float WetnessDarkening => wetnessDarkening;
     public float WetnessSmoothness => wetnessSmoothness;
 
-    /// <summary>True when chunks need object placement data (objects enabled and some biome lists objects).</summary>
+    /// <summary>
+    /// True when chunks need object placement data: objects or grass are switched on and some biome lists them.
+    /// </summary>
     public bool NeedsObjectPlacement
     {
         get
         {
-            if (!shouldSpawnObjects || biomeDefinitions == null)
+            if (biomeDefinitions == null)
                 return false;
             foreach (BiomeInstance instance in biomeDefinitions)
-                if (instance != null && instance.runtimeObjects != null && instance.runtimeObjects.Count > 0)
+            {
+                if (instance == null)
+                    continue;
+                if (shouldSpawnObjects && instance.runtimeObjects != null && instance.runtimeObjects.Count > 0)
                     return true;
+                if (GrowsGroundCover && instance.groundCover != null)
+                    foreach (GroundCover cover in instance.groundCover)
+                        if (cover != null && cover.HasGrass)
+                            return true;
+            }
             return false;
         }
     }
+
+    /// <summary>Does grass grow here? Not on a dedicated server, where nobody would see it.</summary>
+    public bool GrowsGroundCover => enableGroundCover && !GameNet.NetAuthority.IsHeadless;
     public float SeaLevel => waterLevel;
     public bool EnableSwimDetection => enableSwimDetection;
 
@@ -194,6 +222,25 @@ public partial class TerrainGenerator : MonoBehaviour
         }
         return specific != null ? specific : waterMaterial;
     }
+
+    /// <summary>How big the waves of a kind of water are, compared with what its material says; waterfalls have none.</summary>
+    public float WaveSizeOf(WaterBodyType type)
+    {
+        switch (type)
+        {
+            case WaterBodyType.Ocean: return oceanWaves;
+            case WaterBodyType.Lake: return lakeWaves;
+            case WaterBodyType.Pond: return pondWaves;
+            case WaterBodyType.River: return riverWaves;
+            default: return 0f;
+        }
+    }
+
+    /// <summary>How fine the surface of water with looks of the custom water system is (0 = the terrain's own spacing, 1 = normal).</summary>
+    public float WaterMeshDetail => waterMeshDetail;
+
+    /// <summary>The shader of the view below the surface of the custom water system; null = it is not in the project (or not in this build).</summary>
+    public Shader UnderwaterShader => underwaterShader != null ? underwaterShader : Shader.Find("Hidden/SimpleMovements/Underwater");
 
     public bool EnableOceans => enableWater && enableOceans;
     // Derived from VoronoiScale like ClimateNoiseScale/VoronoiWarpScale, so it stays proportioned to biome size.

@@ -125,7 +125,7 @@ Two to six drinkers (4 seats by default).
 
 ## 6. Animator parameters
 
-*Tools ▸ SimpleMovements ▸ Player ▸ Complete Player Animator Controller* adds them:
+Add the ones you use to the player's Animator Controller (one it does not have is skipped):
 
 | Parameter | Type | Meaning |
 |---|---|---|

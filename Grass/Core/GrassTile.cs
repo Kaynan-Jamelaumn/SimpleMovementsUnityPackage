@@ -27,6 +27,7 @@ public sealed class GrassTile
 
     private readonly Dictionary<(int x, int z, int type), Block> blocks = new Dictionary<(int x, int z, int type), Block>();
     private readonly List<Block> scratch = new List<Block>();
+    private Stack<List<GrassTuft>> spare; // lists of closed cells, for the next ones: only once the tile was emptied for them
 
     /// <summary>Tufts in the tile.</summary>
     public int Count { get; private set; }
@@ -63,25 +64,35 @@ public sealed class GrassTile
             : a.Cell.z != b.Cell.z ? a.Cell.z.CompareTo(b.Cell.z) : a.Cell.x.CompareTo(b.Cell.x));
 
         int total = 0;
-        foreach (Block b in scratch)
-        {
-            Pack(b);
-            total += b.Cell.count;
-        }
+        foreach (Block b in scratch) total += CountOf(b);
         cells = new GrassCell[scratch.Count];
         packed = new uint[total * GrassPacking.Stride];
         int at = 0;
         for (int i = 0; i < scratch.Count; i++)
         {
             Block b = scratch[i];
-            Array.Copy(b.Packed, b.Cell.start * GrassPacking.Stride, packed, at * GrassPacking.Stride, b.Cell.count * GrassPacking.Stride);
-            b.Cell.start = at;
+            if (b.Tufts != null) Pack(b, packed, at);
+            else
+            {
+                Array.Copy(b.Packed, b.Cell.start * GrassPacking.Stride, packed, at * GrassPacking.Stride, b.Cell.count * GrassPacking.Stride);
+                b.Cell.start = at;
+            }
+            b.Packed = packed;
             cells[i] = b.Cell;
             at += b.Cell.count;
         }
-        foreach (Block b in scratch) b.Packed = packed;
         Count = total;
         scratch.Clear();
+    }
+
+    /// <summary>Empties the tile. From then on it keeps its working memory: filling one after the other this way leaves no garbage.</summary>
+    public void Clear()
+    {
+        if (spare == null) spare = new Stack<List<GrassTuft>>();
+        foreach (Block b in blocks.Values)
+            if (b.Tufts != null) Close(b);
+        blocks.Clear();
+        Count = 0;
     }
 
     /// <summary>A number (0 or more) that stands for the contents of a packed tile: other contents, another number.</summary>
@@ -112,7 +123,7 @@ public sealed class GrassTile
         var key = (GrassPacking.CellOf(tuft.X), GrassPacking.CellOf(tuft.Z), type);
         if (!blocks.TryGetValue(key, out Block b))
         {
-            b = new Block { Cell = new GrassCell { x = key.Item1, z = key.Item2, type = type }, Tufts = new List<GrassTuft>() };
+            b = new Block { Cell = new GrassCell { x = key.Item1, z = key.Item2, type = type }, Tufts = spare != null && spare.Count > 0 ? spare.Pop() : new List<GrassTuft>() };
             blocks[key] = b;
         }
         Open(b);
@@ -201,10 +212,10 @@ public sealed class GrassTile
         if (b.Tufts == null) b.Tufts = Unpack(b);
     }
 
-    private static void Pack(Block b)
+    /// <summary>Packs an open cell into <paramref name="to"/>, its first tuft at <paramref name="start"/>, and closes it.</summary>
+    private void Pack(Block b, uint[] to, int start)
     {
         List<GrassTuft> tufts = b.Tufts;
-        if (tufts == null) return;
         GrassOrder.Sort(tufts, b.Cell.x, b.Cell.z);
         float low = float.MaxValue, high = float.MinValue, top = 0f, wide = 0f;
         foreach (GrassTuft t in tufts)
@@ -218,10 +229,19 @@ public sealed class GrassTile
         // Rounded up to what packing can store, so the bounds always hold the tufts.
         b.Cell.top = Math.Min(GrassPacking.MaxScale, top + 1f / 64f);
         b.Cell.wide = Math.Min(GrassPacking.MaxScale, wide + 1f / 64f);
-        b.Cell.start = 0;
+        b.Cell.start = start;
         b.Cell.count = tufts.Count;
-        b.Packed = new uint[tufts.Count * GrassPacking.Stride];
-        for (int i = 0; i < tufts.Count; i++) GrassPacking.Pack(tufts[i], b.Cell, b.Packed, i * GrassPacking.Stride);
+        for (int i = 0; i < tufts.Count; i++) GrassPacking.Pack(tufts[i], b.Cell, to, (start + i) * GrassPacking.Stride);
+        Close(b);
+    }
+
+    private void Close(Block b)
+    {
+        if (spare != null)
+        {
+            b.Tufts.Clear();
+            spare.Push(b.Tufts);
+        }
         b.Tufts = null;
     }
 }

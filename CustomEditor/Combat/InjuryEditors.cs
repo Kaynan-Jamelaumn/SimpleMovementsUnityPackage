@@ -703,8 +703,7 @@ public class InjurySettingsEditor : Editor
                                 "(missing, or a compound fracture) means hopping on the other, in bursts; no usable leg means crawling with " +
                                 "the arms. Without legs the collider shrinks to the waist and the model is lowered. The player's Animator " +
                                 "gets LocomotionMode, IsLimping, LimpAmount, LimpSide, IsHopping, HopCycle, IsCrawling, IsLegless, MissingLegs " +
-                                "and MissingArms: Tools ▸ SimpleMovements ▸ Player ▸ Complete Player Animator Controller adds them with empty " +
-                                "Limp, Hop and Crawl states for your clips.", MessageType.None);
+                                "and MissingArms: add the ones your Limp, Hop and Crawl states use (one it does not have is skipped).", MessageType.None);
         Props("locomotion");
         EditorGUILayout.Space(6);
         EditorGUILayout.LabelField("Falls", EditorStyles.boldLabel);

@@ -51,7 +51,8 @@ stateDiagram-v2
 | Rolling | Roll Speed × speed for Roll Duration | Roll Cost once | Cooldown |
 
 Every transition also requires `AvailabilityStateMachine.CanMove()`: nothing moves while **stunned** or **dead**.
-Stamina costs only apply when the model's **Should Consume Stamina** is on.
+Stamina costs only apply when the model's **Should Consume Stamina** is on. The speed is read every step: a slow, a
+root or a haste that begins or ends in the middle of a run counts at once.
 
 ### Jumping
 
@@ -61,8 +62,26 @@ Stamina costs only apply when the model's **Should Consume Stamina** is on.
   before landing, or on a frame the state machine is busy, still jumps.
 * The jump lasts while the player moves upward or is in the air and ends on landing, so a jump started while the
   feet still touch the ground is never lost.
-* The ground check is a short ray from the feet (`PlayerMovementController.IsGrounded`). The *Shell* object of the
-  Movement Model is its origin: put it at the feet.
+* Hitting a ceiling ends the rise: the player falls at once instead of hanging under it.
+
+### Staying on the ground (`PlayerMovementController`)
+
+The ground is felt with the **round underside of the CharacterController**, the shape that really rests on it, from
+where the controller is.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Ground Layers | everything | What counts as ground. The player's own colliders (hitboxes, weapons) and triggers never do |
+| Ground Tolerance | 0.05 m | How far under the body (on top of the controller's *Skin Width*) the ground still counts as standing on it |
+| Stay On Ground | on | Walking, running, crouching, dashing and rolling follow bumps, slopes and steps down (as high as the controller's *Step Offset*). Off: the player leaves the ground for a moment at each one |
+| Max Standing Slope | 60° | The steepest surface to stand on; the player slides down steeper ones. The controller's *Slope Limit* is the steepest it can walk **up** |
+
+* A drop higher than a step is a fall. Jumps, knockbacks, leaps, climbing and swimming are not held to the ground.
+* From code: `IsGrounded()`; `CheckGround(out GroundContact ground)` also says what is there (`Standing`, `Step`: between
+  two steps, `Steep`: it slides, `None`: in the air) with the point, the normal and the collider; `StaysOnGround`.
+* This replaced *Ground Check Distance*, one thin ray down from the feet. On a slope, at the edge of a step or on the lip
+  of a hole the ray hit nothing: the player was "in the air" while it stood there, its fall speed grew, the falling
+  animation started, and the next step snapped it down.
 
 ---
 
@@ -120,7 +139,7 @@ off never cuts the input of the others.
 | Gravity Multiplier | Higher = snappier jumps, faster falls |
 | Jump Force | Upward speed when jumping |
 | Amount Of Jump Stamina Cost | Per jump |
-| Player Shell Object | The feet (ground check origin) |
+| Player Shell Object | The object that holds the visible body and turns with the character (its position is the feet) |
 | Player Transform | What rotates to face the movement / camera |
 | Controller | The `CharacterController` |
 | Should Consume Stamina | Sprint, crouch, jump (and traits like wall climb) spend stamina |

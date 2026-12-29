@@ -237,7 +237,8 @@ public class MovementGuard : MonoBehaviour
         return path;
     }
 
-    private static Transform CommonRoot(Transform a, Transform b)
+    /// <summary>The object that holds both (one of the two when the other is its child).</summary>
+    public static Transform CommonRoot(Transform a, Transform b)
     {
         if (b.IsChildOf(a))
             return a;

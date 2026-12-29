@@ -25,6 +25,11 @@ public class GameCues : MonoBehaviour
     [Tooltip("An ingredient went into an alchemy vessel. Played on who added it.")]
     [SerializeField] private AudioCue ingredientAdded;
 
+    [Tooltip("Something that lay about was taken (a mug from a table, coins, a book's neighbour), where it lay.")]
+    [SerializeField] private AudioCue thingTaken;
+    [Tooltip("A herb, a mushroom or berries were gathered, where they grew.")]
+    [SerializeField] private AudioCue herbGathered;
+
     [Header("Characters")]
     [Tooltip("A character was knocked out. Played on them.")]
     [SerializeField] private AudioCue knockedOut;
@@ -81,6 +86,7 @@ public class GameCues : MonoBehaviour
         if (on)
         {
             HarvestableCreature.AnyHarvested += OnHarvested;
+            LooseThings.AnyTaken += OnThingTaken;
             ItemDropManager.Dropped += OnLootDropped;
             AlchemyStation.IngredientAdded += OnIngredientAdded;
             Unconsciousness.AnyKnockedOut += OnKnockedOut;
@@ -98,6 +104,7 @@ public class GameCues : MonoBehaviour
         else
         {
             HarvestableCreature.AnyHarvested -= OnHarvested;
+            LooseThings.AnyTaken -= OnThingTaken;
             ItemDropManager.Dropped -= OnLootDropped;
             AlchemyStation.IngredientAdded -= OnIngredientAdded;
             Unconsciousness.AnyKnockedOut -= OnKnockedOut;
@@ -125,6 +132,13 @@ public class GameCues : MonoBehaviour
     {
         if (lootDropped != null && items != null && items.Count > 0)
             lootDropped.Play(position);
+    }
+
+    private void OnThingTaken(LooseThings things, int thing, GameObject player)
+    {
+        AudioCue cue = things.Places[thing].grows ? herbGathered : thingTaken;
+        if (cue != null)
+            cue.Play(things.WorldOf(thing));
     }
 
     private void OnIngredientAdded(CombatEntity who, ItemSO item, int count) => On(ingredientAdded, who);

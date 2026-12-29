@@ -107,6 +107,9 @@ public sealed class FarObjectSwitcher
 
     private bool Enabled => FullDistance > 0f && Parts != 0;
 
+    /// <summary>Do objects this far from the viewer have their colliders? (Without the margin.)</summary>
+    public bool KeepsColliders(float distance) => !Enabled || (Parts & FarObjectParts.Colliders) == 0 || distance <= FullDistance;
+
     /// <summary>Starts managing a chunk's created objects (the array is read live, so objects removed later are skipped).</summary>
     public Chunk Track(Transform parent, GameObject[] objects, Func<float> distance)
     {

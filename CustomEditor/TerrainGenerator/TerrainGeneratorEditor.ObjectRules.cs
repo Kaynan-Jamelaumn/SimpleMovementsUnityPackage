@@ -6,9 +6,10 @@ using System.Text;
 using UnityEditor;
 using UnityEngine;
 
-// TerrainGeneratorEditor: the Biomes section - each biome and the objects that spawn in it, with every placement
-// rule grouped, explained and checked, presets, auto-configuration from the prefab, copy/paste and a one-chunk
-// placement test (see TerrainGeneratorEditor.cs).
+// TerrainGeneratorEditor: the Biomes section - each biome with everything that is in it: its objects, with every placement
+// rule grouped, explained and checked, presets, auto-configuration from the prefab, copy/paste and a one-chunk placement
+// test. Its grass and clearings are in .GroundCover.cs, its water in .WaterLooks.cs, dropping things on it in .Drops.cs
+// (see TerrainGeneratorEditor.cs).
 public partial class TerrainGeneratorEditor
 {
     private static readonly Dictionary<string, bool> ObjectFoldouts = new Dictionary<string, bool>();
@@ -40,93 +41,162 @@ public partial class TerrainGeneratorEditor
     {
         TerrainGenerator generator = (TerrainGenerator)target;
         EditorGUILayout.HelpBox(
-            "Each biome entry points to a Biome asset and lists the objects that spawn in it. Open an object to edit its rules - every " +
-            "field explains itself on hover. Start from a preset (Presets button) or let Auto-Configure set it up from the prefab's size and shape.",
+            "Each biome points to a Biome asset (its land, climate and texture) and lists what is in it. Drop prefabs on a biome - trees, bushes, " +
+            "rocks, mushrooms, grass, flowers: each gets the rules that suit it, chosen from its name, size and shape, and trees and grass are " +
+            "drawn by your Tree Painter and Grass Painter. Open anything to change its rules; every field explains itself on hover.",
             MessageType.None);
 
         if (biomeDefinitionsProp.arraySize == 0)
             EditorGUILayout.HelpBox("No biomes assigned - terrain generation has nothing to draw from and will fail.", MessageType.Error);
 
+        objectTags = AllTags(generator);
         for (int b = 0; b < biomeDefinitionsProp.arraySize; b++)
-        {
-            SerializedProperty biomeProp = biomeDefinitionsProp.GetArrayElementAtIndex(b);
-            SerializedProperty prefabProp = biomeProp.FindPropertyRelative("BiomePrefab");
-            SerializedProperty objectsProp = biomeProp.FindPropertyRelative("runtimeObjects");
-            Biome biome = prefabProp.objectReferenceValue as Biome;
-
-            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
-            EditorGUILayout.BeginHorizontal();
-            if (biome != null && biome.texture != null)
-                GUILayout.Label(new GUIContent(biome.texture, $"{biome.name}'s ground texture ({biome.texture.name})."), GUILayout.Width(18), GUILayout.Height(18));
-            string title = (biome != null ? biome.name : "(no biome asset)") + $"  -  {objectsProp.arraySize} object{(objectsProp.arraySize == 1 ? "" : "s")}";
-            bool open = Foldout($"biome/{b}", title, false, null, EditorStyles.foldout);
-            if (GUILayout.Button(new GUIContent("▲", "Move this biome up."), EditorStyles.miniButton, GUILayout.Width(22)) && b > 0)
-                biomeDefinitionsProp.MoveArrayElement(b, b - 1);
-            if (GUILayout.Button(new GUIContent("▼", "Move this biome down."), EditorStyles.miniButton, GUILayout.Width(22)) && b < biomeDefinitionsProp.arraySize - 1)
-                biomeDefinitionsProp.MoveArrayElement(b, b + 1);
-            if (GUILayout.Button(new GUIContent("✕", "Remove this biome (and its object list) from the generator."), EditorStyles.miniButton, GUILayout.Width(22)))
-            {
-                if (EditorUtility.DisplayDialog("Remove biome", $"Remove '{title}' and its object list from the generator?", "Remove", "Cancel"))
-                {
-                    biomeDefinitionsProp.DeleteArrayElementAtIndex(b);
-                    EditorGUILayout.EndHorizontal();
-                    EditorGUILayout.EndVertical();
-                    break;
-                }
-            }
-            EditorGUILayout.EndHorizontal();
-
-            if (open)
-            {
-                EditorGUILayout.PropertyField(prefabProp, new GUIContent("Biome Asset", "The Biome asset: its height shape, climate, erosion and water settings, and texture."));
-                if (biome == null)
-                    EditorGUILayout.HelpBox("Assign a Biome asset.", MessageType.Warning);
-
-                for (int o = 0; o < objectsProp.arraySize; o++)
-                {
-                    if (!DrawBiomeObject(generator, b, o, objectsProp.GetArrayElementAtIndex(o), biome))
-                        break;   // the list changed; drawn again next frame
-                }
-
-                EditorGUILayout.BeginHorizontal();
-                GUILayout.FlexibleSpace();
-                if (GUILayout.Button(new GUIContent("Add Object ▾", "Add an object to this biome, empty or from a preset."), GUILayout.Width(120)))
-                    ShowAddObjectMenu(generator, b);
-                using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(copiedObjectJson)))
-                {
-                    if (GUILayout.Button(new GUIContent("Paste As New", "Add the copied object (prefab and rules) to this biome."), GUILayout.Width(100)))
-                        ChangeGenerator(generator, "Paste Biome Object", g =>
-                        {
-                            var pasted = new BiomeObject();
-                            EditorJsonUtility.FromJsonOverwrite(copiedObjectJson, pasted);
-                            g.BiomeDefinitions[b].runtimeObjects.Add(pasted);
-                        });
-                }
-                EditorGUILayout.EndHorizontal();
-            }
-            EditorGUILayout.EndVertical();
-        }
+            DrawBiome(generator, b);
 
         EditorGUILayout.BeginHorizontal();
         if (GUILayout.Button(new GUIContent("Add Biome", "Add an empty biome entry; then assign its Biome asset.")))
         {
-            biomeDefinitionsProp.InsertArrayElementAtIndex(biomeDefinitionsProp.arraySize);
-            SerializedProperty added = biomeDefinitionsProp.GetArrayElementAtIndex(biomeDefinitionsProp.arraySize - 1);
-            added.FindPropertyRelative("BiomePrefab").objectReferenceValue = null;
-            added.FindPropertyRelative("runtimeObjects").ClearArray();
+            ChangeGenerator(generator, "Add Biome", g => g.BiomeDefinitions = (g.BiomeDefinitions ?? new BiomeInstance[0]).Append(new BiomeInstance()).ToArray());
+            settingsChangedByButton = true;
+            GUIUtility.ExitGUI();
         }
-        if (GUILayout.Button(new GUIContent("Test Placement", "Generates one chunk (where the Scene view is looking) and places every object in it, without entering Play mode. " +
-            "Each object then shows how many it got and which rules rejected the rest.")))
+        if (GUILayout.Button(new GUIContent("Test Placement", "Generates one chunk (where the Scene view is looking) and places everything in it, without entering Play mode. " +
+            "Each object then shows how many it got and which rules rejected the rest, each ground cover how much of the ground it covers.")))
             RunPlacementTest(generator);
         EditorGUILayout.EndHorizontal();
         if (!string.IsNullOrEmpty(testSummary))
             EditorGUILayout.HelpBox(testSummary, MessageType.None);
     }
 
+    /// <summary>One biome: its header, and when it is open everything in it.</summary>
+    private void DrawBiome(TerrainGenerator generator, int b)
+    {
+        SerializedProperty biomeProp = biomeDefinitionsProp.GetArrayElementAtIndex(b);
+        SerializedProperty prefabProp = biomeProp.FindPropertyRelative("BiomePrefab");
+        SerializedProperty objectsProp = biomeProp.FindPropertyRelative("runtimeObjects");
+        SerializedProperty coversProp = biomeProp.FindPropertyRelative("groundCover");
+        Biome biome = prefabProp.objectReferenceValue as Biome;
+
+        EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+        EditorGUILayout.BeginHorizontal();
+        if (biome != null && biome.texture != null)
+            GUILayout.Label(new GUIContent(biome.texture, $"{biome.name}'s ground texture ({biome.texture.name})."), GUILayout.Width(18), GUILayout.Height(18));
+        string title = (biome != null ? biome.name : "(no biome asset)") + $"  -  {objectsProp.arraySize} object{(objectsProp.arraySize == 1 ? "" : "s")}" +
+                       (coversProp.arraySize > 0 ? $", {coversProp.arraySize} ground cover{(coversProp.arraySize == 1 ? "" : "s")}" : "");
+        bool open = Foldout($"biome/{b}", title, false, "Prefabs can be dropped here, too.", EditorStyles.foldout);
+        if (GUILayout.Button(new GUIContent("▲", "Move this biome up."), EditorStyles.miniButton, GUILayout.Width(22)) && b > 0)
+            MoveBiome(b, b - 1);
+        if (GUILayout.Button(new GUIContent("▼", "Move this biome down."), EditorStyles.miniButton, GUILayout.Width(22)) && b < biomeDefinitionsProp.arraySize - 1)
+            MoveBiome(b, b + 1);
+        if (GUILayout.Button(new GUIContent("✕", "Remove this biome, with its objects and ground covers, from the generator."), EditorStyles.miniButton, GUILayout.Width(22)) &&
+            EditorUtility.DisplayDialog("Remove biome", $"Remove '{title}' and everything listed in it from the generator?\n\nThe Biome asset stays.", "Remove", "Cancel"))
+        {
+            biomeDefinitionsProp.DeleteArrayElementAtIndex(b);
+            RenumberFoldouts(n => n == b ? -1 : n > b ? n - 1 : n);
+            BiomesChanged();
+        }
+        EditorGUILayout.EndHorizontal();
+        TakeDrop(GUILayoutUtility.GetLastRect(), generator, b, DropTo.Whatever);
+
+        if (open)
+        {
+            EditorGUILayout.PropertyField(prefabProp, new GUIContent("Biome Asset", "The Biome asset: its height shape, climate, erosion and water settings, and texture."));
+            if (biome == null)
+                DrawMissingBiome(generator, b);
+            DropBar("Drop trees, bushes, rocks, plants or grass here", "Prefabs, kinds of trees (Tree Painter) and kinds of grass (Grass Painter). Each gets the rules that suit it: " +
+                "see the message that appears, and change what you like.", generator, b, DropTo.Whatever);
+            DrawDropReport(b);
+            DrawObjects(generator, b, biome, objectsProp);
+            DrawGroundCovers(generator, b, biome, coversProp);
+            DrawBiomePattern(generator, b, biome, biomeProp.FindPropertyRelative("pattern"));
+            if (biome != null)
+                DrawBiomeWater(generator, b, biome);
+        }
+        EditorGUILayout.EndVertical();
+    }
+
+    private void DrawMissingBiome(TerrainGenerator generator, int b)
+    {
+        EditorGUILayout.HelpBox("Assign a Biome asset, or make a new one. Until then this entry is left out of the world.", MessageType.Warning);
+        EditorGUILayout.BeginHorizontal();
+        GUILayout.FlexibleSpace();
+        if (GUILayout.Button(new GUIContent("New Biome Asset ▾", $"Makes a Biome asset from a preset (climate, erosion, shape of the land, clearings) in {SMAssets.FolderPath(SMAssets.Biomes)} and puts it here. " +
+                "Then give it its ground texture (Climate section, or select the asset), and drop its trees and plants on it."), GUILayout.Width(150)))
+            ShowNewBiomeMenu(generator, b);
+        EditorGUILayout.EndHorizontal();
+    }
+
+    private void MoveBiome(int from, int to)
+    {
+        biomeDefinitionsProp.MoveArrayElement(from, to);
+        RenumberFoldouts(n => n == from ? to : n == to ? from : n);
+        BiomesChanged();
+    }
+
+    /// <summary>What is unfolded in a biome goes with it when biomes change places. <paramref name="now"/>: a biome's new number, or -1.</summary>
+    private static void RenumberFoldouts(Func<int, int> now)
+    {
+        KeyValuePair<string, bool>[] all = ObjectFoldouts.ToArray();
+        ObjectFoldouts.Clear();
+        foreach (KeyValuePair<string, bool> old in all)
+        {
+            string[] parts = old.Key.Split('/'); // "biome/2/objects", "obj/2/5/water", "cover/2/0"
+            if (parts.Length > 1 && (parts[0] == "biome" || parts[0] == "obj" || parts[0] == "cover") && int.TryParse(parts[1], out int biome))
+            {
+                if (now(biome) < 0)
+                    continue;
+                parts[1] = now(biome).ToString();
+            }
+            ObjectFoldouts[string.Join("/", parts)] = old.Value;
+        }
+    }
+
+    /// <summary>The list of biomes changed: what is drawn next must be read again.</summary>
+    private void BiomesChanged()
+    {
+        serializedObject.ApplyModifiedProperties();
+        settingsChangedByButton = true;
+        dropReportBiome = -1;
+        ClearPatternMaps();
+        GUIUtility.ExitGUI();
+    }
+
+    /// <summary>The objects of one biome.</summary>
+    private void DrawObjects(TerrainGenerator generator, int b, Biome biome, SerializedProperty objects)
+    {
+        if (!Foldout($"biome/{b}/objects", $"Objects ({objects.arraySize})", true, "Trees, bushes, rocks, plants, landmarks: everything that is placed one by one, with its own size, turn and rules."))
+            return;
+        EditorGUI.indentLevel++;
+        for (int o = 0; o < objects.arraySize && o < generator.BiomeDefinitions[b].runtimeObjects.Count; o++)
+            DrawBiomeObject(generator, b, o, objects.GetArrayElementAtIndex(o), biome);
+
+        EditorGUILayout.BeginHorizontal();
+        GUILayout.FlexibleSpace();
+        if (objects.arraySize > 0 && GUILayout.Button(new GUIContent("Paint All Trees", "Draws every tree and bush of this biome as painted trees: thousands of them with wind, falling leaves and levels of detail for a fraction of the cost. " +
+                "Trees with scripts of their own (fruit to pick) stay prefabs. Their rules do not change."), GUILayout.Width(110)))
+        {
+            PaintAllTrees(generator, b);
+            GUIUtility.ExitGUI();
+        }
+        if (GUILayout.Button(new GUIContent("Add Object ▾", "Add an object to this biome, empty or from a preset."), GUILayout.Width(120)))
+            ShowAddObjectMenu(generator, b);
+        using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(copiedObjectJson)))
+        {
+            if (GUILayout.Button(new GUIContent("Paste As New", "Add the copied object (prefab and rules) to this biome."), GUILayout.Width(100)))
+                ChangeGenerator(generator, "Paste Biome Object", g =>
+                {
+                    var pasted = new BiomeObject();
+                    EditorJsonUtility.FromJsonOverwrite(copiedObjectJson, pasted);
+                    g.BiomeDefinitions[b].runtimeObjects.Add(pasted);
+                });
+        }
+        EditorGUILayout.EndHorizontal();
+        EditorGUI.indentLevel--;
+    }
+
     // ------------------------------------------------------------------ one object
 
-    /// <summary>Draws one biome object. False when the list was changed (stop drawing it this frame).</summary>
-    private bool DrawBiomeObject(TerrainGenerator generator, int b, int o, SerializedProperty obj, Biome owner)
+    private void DrawBiomeObject(TerrainGenerator generator, int b, int o, SerializedProperty obj, Biome owner)
     {
         BiomeObject def = generator.BiomeDefinitions[b].runtimeObjects[o];
         SerializedProperty prefab = obj.FindPropertyRelative("terrainObject");
@@ -135,13 +205,18 @@ public partial class TerrainGeneratorEditor
 
         EditorGUILayout.BeginVertical(EditorStyles.helpBox);
         EditorGUILayout.BeginHorizontal();
-        string name = prefabObject != null ? prefabObject.name : "(no prefab)";
-        Texture icon = PrefabIcon(prefabObject);
+        int indent = EditorGUI.indentLevel;
+        EditorGUI.indentLevel = 0;
+        string name = def.HasSource ? def.SourceName : "(no prefab)";
+        Texture icon = prefabObject == null && def.IsPaintedTree ? TreePainterWindow.Preview(def.treeKind) : PrefabIcon(prefabObject);
         if (icon != null)
             GUILayout.Label(new GUIContent(icon, name), GUILayout.Width(18), GUILayout.Height(18));
-        bool open = Foldout(key, name, false, Summary(generator, def));
-        GUILayout.Label(Summary(generator, def), EditorStyles.miniLabel, GUILayout.MinWidth(40));
-        if (GUILayout.Button(new GUIContent("Presets ▾", "Replace this object's rules with a preset (its prefab and Group Tag are kept)."), EditorStyles.miniButton, GUILayout.Width(66)))
+        string summary = Summary(generator, def);
+        bool open = Foldout(key, name, false, summary);
+        List<string> warnings = ObjectWarnings(generator, b, def, owner);
+        WarningMark(warnings);
+        GUILayout.Label(summary, EditorStyles.miniLabel, GUILayout.MinWidth(40));
+        if (GUILayout.Button(new GUIContent("Presets ▾", "Replace this object's rules with a preset (its prefab, how it is drawn and its Group Tag are kept)."), EditorStyles.miniButton, GUILayout.Width(66)))
             ShowPresetMenu(generator, b, o);
         if (GUILayout.Button(new GUIContent("⋯", "Copy, paste, duplicate, move or remove this object."), EditorStyles.miniButton, GUILayout.Width(22)))
             ShowObjectMenu(generator, b, o);
@@ -149,27 +224,36 @@ public partial class TerrainGeneratorEditor
 
         if (open)
         {
-            EditorGUI.indentLevel++;
+            EditorGUI.indentLevel = 1;
             EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.BeginVertical();
             EditorGUILayout.PropertyField(prefab, new GUIContent("Prefab", "The prefab to place."));
-            Texture preview = prefabObject != null ? AssetPreview.GetAssetPreview(prefabObject) : null;
-            if (preview != null)
-                GUILayout.Label(new GUIContent(preview, $"{name} as it looks (Unity's asset preview)."), GUILayout.Width(64), GUILayout.Height(64));
-            else if (prefabObject != null && AssetPreview.IsLoadingAssetPreviews())
-                Repaint();
+            DrawDrawnAs(generator, b, o, obj, def, key);
+            EditorGUILayout.EndVertical();
+            if (prefabObject != null)
+            {
+                Texture preview = AssetPreview.GetAssetPreview(prefabObject);
+                GUILayout.Label(preview != null ? new GUIContent(preview, $"{name} as it looks (Unity's asset preview).") : GUIContent.none, GUILayout.Width(64), GUILayout.Height(64));
+                if (preview == null && AssetPreview.IsLoadingAssetPreviews())
+                    Repaint();
+            }
             EditorGUILayout.EndHorizontal();
             EditorGUILayout.BeginHorizontal();
             EditorGUILayout.PropertyField(obj.FindPropertyRelative("groupTag"), new GUIContent("Group Tag", obj.FindPropertyRelative("groupTag").tooltip));
-            if (GUILayout.Button(new GUIContent("Auto-Configure", "Sets Group Tag, footprint, tilt and ground-contact limits from the prefab's measured size and shape (tall and thin like a tree, flat like a rug, round like a rock...). Density and the other rules are left alone."), EditorStyles.miniButton, GUILayout.Width(100)))
-                ChangeGenerator(generator, "Auto-Configure Biome Object", g => AutoConfigure(g.BiomeDefinitions[b].runtimeObjects[o]));
+            if (GUILayout.Button(new GUIContent("Auto-Configure", "Sets Group Tag, footprint, tilt and ground-contact limits from the measured size and shape (tall and thin like a tree, flat like a rug, round like a rock...). Density and the other rules are left alone."), EditorStyles.miniButton, GUILayout.Width(100)))
+                ChangeGenerator(generator, "Auto-Configure Biome Object", g =>
+                {
+                    PrefabShapeCache.Clear(); // measure again, in case the prefab changed
+                    ObjectShaper.Shape(g.BiomeDefinitions[b].runtimeObjects[o]);
+                });
             EditorGUILayout.EndHorizontal();
 
-            DrawObjectInfo(generator, def, owner);
+            DrawObjectInfo(generator, def, warnings);
 
             DrawDensityGroup(obj, key, generator, def);
             DrawBiomeGroup(obj, key, generator, owner);
             DrawHeightGroup(obj, key);
-            DrawSlopeGroup(obj, key, def);
+            DrawSlopeGroup(obj, key);
             DrawWaterGroup(obj, key, generator);
             DrawClimateGroup(obj, key);
             DrawFeatureGroup(obj, key);
@@ -178,12 +262,12 @@ public partial class TerrainGeneratorEditor
             DrawOrientationGroup(obj, key);
             DrawGroundGroup(obj, key, def);
             DrawLimitGroup(obj, key);
+            DrawOwnRulesGroup(obj, key);
             if (Foldout(key + "/seed", "Random Seed"))
                 DrawChildren(obj.FindPropertyRelative("seed"));
-            EditorGUI.indentLevel--;
         }
+        EditorGUI.indentLevel = indent;
         EditorGUILayout.EndVertical();
-        return true;
     }
 
     /// <summary>A small picture of the prefab: its preview once Unity has rendered one, its type icon until then.</summary>
@@ -207,17 +291,10 @@ public partial class TerrainGeneratorEditor
             parts.Add(def.limits.unique ? "unique landmark" : "landmark");
         else
             parts.Add($"{def.probabilityToSpawn:0.##}%");
-        switch (def.water.placement)
-        {
-            case WaterPlacement.DryLand: parts.Add("dry land"); break;
-            case WaterPlacement.Anywhere: parts.Add("anywhere"); break;
-            case WaterPlacement.NearWater: parts.Add("near water"); break;
-            case WaterPlacement.AwayFromWater: parts.Add("away from water"); break;
-            case WaterPlacement.Shoreline: parts.Add("shoreline"); break;
-            case WaterPlacement.InWater: parts.Add("in water (" + def.water.heightInWater + ")"); break;
-        }
-        float maxSlope = Mathf.Clamp(def.slopeThreshold * def.slopeAvoidance, 0f, 90f);
-        parts.Add(def.slope.minSlope > 0f ? $"slope {def.slope.minSlope:0}-{maxSlope:0}°" : $"slope ≤ {maxSlope:0}°");
+        if (def.drawnAs == PlacedObjectDrawing.PaintedTree)
+            parts.Add("painted");
+        parts.Add(WaterWords(def.water, true));
+        parts.Add(SlopeWords(def.slope.minSlope, Mathf.Clamp(def.slopeThreshold * def.slopeAvoidance, 0f, 90f)));
         if (def.isClusterable)
             parts.Add("clusters");
         if (def.relations.Count > 0)
@@ -225,13 +302,22 @@ public partial class TerrainGeneratorEditor
         return string.Join(" · ", parts);
     }
 
+    private static GUIContent warningIcon;
+
+    /// <summary>A small sign in the header of something that has <paramref name="warnings"/>, with all of them in its tooltip.</summary>
+    private static void WarningMark(List<string> warnings)
+    {
+        if (warnings.Count == 0)
+            return;
+        warningIcon ??= EditorGUIUtility.IconContent("console.warnicon.sml");
+        GUILayout.Label(new GUIContent(warningIcon.image, "• " + string.Join("\n• ", warnings)), GUILayout.Width(18), GUILayout.Height(18));
+    }
+
     /// <summary>What the object measures, what its rules add up to, and anything that looks wrong.</summary>
-    private void DrawObjectInfo(TerrainGenerator generator, BiomeObject def, Biome owner)
+    private void DrawObjectInfo(TerrainGenerator generator, BiomeObject def, List<string> warnings)
     {
         var info = new StringBuilder();
-        var warnings = new List<string>();
-        GameObject prefab = def.terrainObject;
-        PrefabShape shape = prefab != null ? PrefabShapeCache.Get(prefab) : null;
+        PrefabShape shape = ObjectShaper.ShapeOf(def);
 
         float maxScale = Mathf.Max(0.01f, Mathf.Max(def.scaleRange.x, def.scaleRange.y));
         float sizeRadius = 0.5f;
@@ -243,16 +329,11 @@ public partial class TerrainGeneratorEditor
             sizeRadius = Mathf.Sqrt(halfX * halfX + halfZ * halfZ);
             info.Append($"Size: {size.x:0.##} x {size.y:0.##} x {size.z:0.##} (width x height x depth, scale 1)");
             info.Append(shape.HasBase ? $", base {(shape.BaseMax.x - shape.BaseMin.x) * shape.RootScale.x:0.##} x {(shape.BaseMax.z - shape.BaseMin.z) * shape.RootScale.z:0.##}" : "");
-            info.Append(shape.HasColliders ? ", has colliders" : ", no colliders");
-            if (!shape.HasBase && def.ground.footprint == FootprintSource.Automatic)
-            {
-                bool tall = size.y > 2f * Mathf.Max(size.x, size.z);
+            info.Append(def.IsPaintedTree ? "" : shape.HasColliders ? ", has colliders" : ", no colliders");
+            if (!def.IsPaintedTree && !shape.HasBase && def.ground.footprint == FootprintSource.Automatic)
                 info.Append(shape.HasColliders ? ". Footprint: its colliders" : ". Footprint: its whole bounds");
-                if (tall && !shape.HasColliders && def.ground.footprintScale > 0.5f)
-                    warnings.Add("Tall object measured by its whole bounds (meshes not Read/Write-enabled, no colliders): trees will be rejected on slopes. Use Auto-Configure, lower Footprint Scale (Ground Contact) to about 0.25, or enable Read/Write on the model.");
-            }
         }
-        else if (prefab != null)
+        else if (def.HasSource)
         {
             info.Append("No renderers or colliders found: the pivot is treated as a point on the ground.");
         }
@@ -271,43 +352,9 @@ public partial class TerrainGeneratorEditor
             info.Append($"\nLandmark: {(def.limits.unique ? "one in the world" : $"up to {Mathf.Max(1, def.limits.maxPerRegion)} per {def.limits.regionSize:0} x {def.limits.regionSize:0} region")}.");
         }
 
-        // Checks.
-        if (prefab == null)
-            warnings.Add("No prefab: nothing is placed.");
-        if (def.probabilityToSpawn <= 0f && !(def.limits.mode == PlacementMode.Landmark && (def.limits.guaranteed || def.limits.unique)))
-            warnings.Add("Probability To Spawn is 0: this object never spawns.");
-        float maxSlope = Mathf.Clamp(def.slopeThreshold * def.slopeAvoidance, 0f, 90f);
-        if (def.slope.minSlope > maxSlope)
-            warnings.Add($"Min Slope ({def.slope.minSlope:0}°) is above the maximum ({maxSlope:0}° = Slope Threshold x Slope Avoidance): no ground qualifies.");
-        if (def.slope.surfaces == 0)
-            warnings.Add("No surface kinds allowed (Slope > Surfaces): no ground qualifies.");
-        if (def.water.placement != WaterPlacement.DryLand && def.water.placement != WaterPlacement.Anywhere && !generator.EnableWater)
-            warnings.Add("Water is turned off on the generator, so this water rule can never be met.");
-        if (def.water.placement != WaterPlacement.DryLand && def.water.placement != WaterPlacement.Anywhere && def.water.bodies == 0)
-            warnings.Add("No water bodies chosen (Water > Bodies).");
-        if (def.scaleRange.x > def.scaleRange.y)
-            warnings.Add("Scale Range: x (min) is above y (max).");
-        if (owner != null && def.biomes.forbiddenIn.Contains(owner))
-            warnings.Add("Its own biome is in Forbidden In: it can only spawn in its Also Allowed In biomes.");
-        HashSet<string> tags = AllTags(generator);
         foreach (ObjectRelation relation in def.relations)
-        {
-            if (string.IsNullOrEmpty(relation.otherTag))
-                warnings.Add("A relationship has no Other Tag.");
-            else if (!tags.Contains(relation.otherTag))
-                warnings.Add($"Relationship to '{relation.otherTag}': no object has that Group Tag (or prefab name).");
-            else if (relation.otherTag == def.EffectiveTag && (relation.kind == RelationKind.CannotSpawnNear || relation.kind == RelationKind.PreventsNearby))
-                warnings.Add($"'{relation.otherTag}' is this object's own tag - use Min Spacing for distance between copies.");
-        }
-        foreach (FeatureDistanceRule rule in def.featureDistances)
-        {
-            if (rule.feature == PlacementFeature.Custom && string.IsNullOrEmpty(rule.customTag))
-                warnings.Add("A Custom distance rule has no tag.");
-            if (rule.maxDistance > 0f && rule.minDistance > rule.maxDistance)
-                warnings.Add($"Distance rule ({rule.feature}): min is above max.");
-        }
-        if (def.limits.mode == PlacementMode.Landmark && def.limits.unique && def.limits.uniqueSearchRadius < def.limits.regionSize)
-            warnings.Add("Unique landmark: the search radius is smaller than one region - it may find no spot.");
+            if (relation.kind != RelationKind.RequiresNearby && !string.IsNullOrEmpty(relation.otherTag) && !objectTags.Contains(relation.otherTag))
+                info.Append($"\nIts relationship to '{relation.otherTag}' does nothing: no object has that Group Tag (or prefab name).");
 
         if (TestResults.TryGetValue(def, out ObjectTestResult test))
         {
@@ -322,6 +369,52 @@ public partial class TerrainGeneratorEditor
             EditorGUILayout.HelpBox(warning, MessageType.Warning);
     }
 
+    /// <summary>What keeps the object from being placed, or cannot work as it is set.</summary>
+    private List<string> ObjectWarnings(TerrainGenerator generator, int b, BiomeObject def, Biome owner)
+    {
+        var warnings = new List<string>();
+        if (!def.HasSource)
+            warnings.Add(def.drawnAs == PlacedObjectDrawing.PaintedTree ? "No Tree Kind and no prefab: nothing is placed." : "No prefab: nothing is placed.");
+        else if (def.drawnAs == PlacedObjectDrawing.PaintedTree && def.treeKind == null)
+            warnings.Add("No Tree Kind yet: copies of the prefab are placed instead. Press From Prefab.");
+        else if (def.IsPaintedTree && !def.treeKind.Ready)
+            warnings.Add($"{def.treeKind.name} cannot be drawn: it has no shape or no materials. Press From Prefab.");
+        if (def.IsPaintedTree && def.terrainObject != null)
+        {
+            string script = TreeConverter.Special(def.terrainObject);
+            if (script != null)
+                warnings.Add($"Painted trees do not have what is on the prefab: {script}. If the game needs it (fruit to pick, wood to chop), set Drawn As to Prefab.");
+        }
+        if (def.probabilityToSpawn <= 0f && !(def.limits.mode == PlacementMode.Landmark && (def.limits.guaranteed || def.limits.unique)))
+            warnings.Add("Probability To Spawn is 0: this object never spawns.");
+        if (def.scaleRange.x > def.scaleRange.y)
+            warnings.Add("Scale Range: x (min) is above y (max).");
+        CheckRules(generator, owner, def.biomes, def.slope, Mathf.Clamp(def.slopeThreshold * def.slopeAvoidance, 0f, 90f), def.water, def.featureDistances, def.pattern,
+            generator.BiomeDefinitions[b].pattern, def.ownRules, warnings);
+        foreach (ObjectRelation relation in def.relations)
+        {
+            if (string.IsNullOrEmpty(relation.otherTag))
+                warnings.Add("A relationship has no Other Tag.");
+            else if (!objectTags.Contains(relation.otherTag) && relation.kind == RelationKind.RequiresNearby)
+                warnings.Add($"It requires '{relation.otherTag}', but no object has that Group Tag (or prefab name): it is never placed.");
+            else if (relation.otherTag == def.EffectiveTag && (relation.kind == RelationKind.CannotSpawnNear || relation.kind == RelationKind.PreventsNearby))
+                warnings.Add($"'{relation.otherTag}' is this object's own tag - use Min Spacing for distance between copies.");
+        }
+        if (def.limits.mode == PlacementMode.Landmark && def.limits.unique && def.limits.uniqueSearchRadius < def.limits.regionSize)
+            warnings.Add("Unique landmark: the search radius is smaller than one region - it may find no spot.");
+        PrefabShape shape = ObjectShaper.ShapeOf(def);
+        if (!def.IsPaintedTree && shape != null && !shape.HasBase && !shape.HasColliders && def.ground.footprint == FootprintSource.Automatic && def.ground.footprintScale > 0.5f)
+        {
+            Vector3 size = ObjectShaper.SizeOf(shape);
+            if (size.y > 2f * Mathf.Max(size.x, size.z))
+                warnings.Add("Tall object measured by its whole bounds (meshes not Read/Write-enabled, no colliders): trees will be rejected on slopes. Use Auto-Configure, lower Footprint Scale (Ground Contact) to about 0.25, or enable Read/Write on the model.");
+        }
+        return warnings;
+    }
+
+    // Every Group Tag there is, read once for all the objects that are drawn.
+    private HashSet<string> objectTags = new HashSet<string>();
+
     private static HashSet<string> AllTags(TerrainGenerator generator)
     {
         var tags = new HashSet<string>();
@@ -335,26 +428,19 @@ public partial class TerrainGeneratorEditor
         return tags;
     }
 
-    // ------------------------------------------------------------------ rule groups
+    // ------------------------------------------------------------------ rule groups (most of them serve ground covers, too)
+
+    private static bool IsCover(SerializedProperty obj) => obj.FindPropertyRelative("terrainObject") == null;
 
     private void DrawDensityGroup(SerializedProperty obj, string key, TerrainGenerator generator, BiomeObject def)
     {
-        if (!Foldout(key + "/density", "Density", true, "How often it spawns, patchiness, per-chunk limit and priority."))
+        if (!Foldout(key + "/density", "Density", true, "How often it spawns, clearings and patches, per-chunk limit and priority."))
             return;
         EditorGUI.indentLevel++;
         Rel(obj, "probabilityToSpawn", "Probability To Spawn (%)");
         EditorGUILayout.LabelField($"   = about {Mathf.Max(0f, def.probabilityToSpawn):0.##} per 100 square units, {Mathf.Max(0f, def.probabilityToSpawn) * 0.01f * (generator.ChunkSize - 1) * (generator.ChunkSize - 1):N0} per chunk at most (before rules and spacing)", EditorStyles.miniLabel);
-        SerializedProperty noise = obj.FindPropertyRelative("densityNoise");
-        Rel(noise, "enabled", "Density Noise (patches)");
-        if (noise.FindPropertyRelative("enabled").boolValue)
-        {
-            EditorGUI.indentLevel++;
-            Rel(noise, "scale", "Patch Size");
-            Rel(noise, "octaves", "Octaves");
-            Rel(noise, "strength", "Strength");
-            Rel(noise, "coverage", "Coverage");
-            EditorGUI.indentLevel--;
-        }
+        DrawPatternRules(obj);
+        DrawNoise(obj.FindPropertyRelative("densityNoise"), "Density Noise (patches of its own)");
         Rel(obj, "hasMaxNumberOfObjects", "Limit Per Chunk");
         if (obj.FindPropertyRelative("hasMaxNumberOfObjects").boolValue)
         {
@@ -368,7 +454,7 @@ public partial class TerrainGeneratorEditor
 
     private void DrawBiomeGroup(SerializedProperty obj, string key, TerrainGenerator generator, Biome owner)
     {
-        if (!Foldout(key + "/biomes", "Biomes & Borders", false, "Which biomes it may also spawn in or must avoid, and how it treats biome borders."))
+        if (!Foldout(key + "/biomes", "Biomes & Borders", false, "Which biomes it may also grow in or must avoid, and how it treats biome borders."))
             return;
         EditorGUI.indentLevel++;
         SerializedProperty biomes = obj.FindPropertyRelative("biomes");
@@ -384,7 +470,8 @@ public partial class TerrainGeneratorEditor
             Rel(biomes, "incompatibleDistance", "Keep Away By");
             EditorGUI.indentLevel--;
         }
-        Rel(biomes, "footprintInBiome", "Whole Footprint In Biome");
+        if (!IsCover(obj))
+            Rel(biomes, "footprintInBiome", "Whole Footprint In Biome");
         EditorGUI.indentLevel--;
     }
 
@@ -422,14 +509,18 @@ public partial class TerrainGeneratorEditor
         EditorGUI.indentLevel--;
     }
 
-    private void DrawSlopeGroup(SerializedProperty obj, string key, BiomeObject def)
+    private void DrawSlopeGroup(SerializedProperty obj, string key)
     {
         if (!Foldout(key + "/slope", "Slope & Surface", false, "Steepness limits, preferred slope and allowed surface kinds."))
             return;
         EditorGUI.indentLevel++;
         Rel(obj, "slopeThreshold", "Max Slope (degrees)");
-        Rel(obj, "slopeAvoidance", "Slope Avoidance (x)");
-        EditorGUILayout.LabelField($"   = steepest allowed: {Mathf.Clamp(def.slopeThreshold * def.slopeAvoidance, 0f, 90f):0}°", EditorStyles.miniLabel);
+        if (!IsCover(obj))
+        {
+            Rel(obj, "slopeAvoidance", "Slope Avoidance (x)");
+            float steepest = obj.FindPropertyRelative("slopeThreshold").floatValue * obj.FindPropertyRelative("slopeAvoidance").floatValue;
+            EditorGUILayout.LabelField($"   = steepest allowed: {Mathf.Clamp(steepest, 0f, 90f):0}°", EditorStyles.miniLabel);
+        }
         SerializedProperty s = obj.FindPropertyRelative("slope");
         Rel(s, "minSlope", "Min Slope");
         Rel(s, "surfaces", "Surfaces");
@@ -463,9 +554,12 @@ public partial class TerrainGeneratorEditor
                 Rel(w, "maxShoreDistance", "Within Shore (units, 0 = 3)");
                 break;
             case WaterPlacement.InWater:
-                Rel(w, "heightInWater", "Height In Water");
-                if (w.FindPropertyRelative("heightInWater").enumValueIndex == (int)WaterHeightMode.Submerged)
-                    Rel(w, "submergedFraction", "Bottom (0) - Surface (1)");
+                if (!IsCover(obj)) // grass always stands on the bottom
+                {
+                    Rel(w, "heightInWater", "Height In Water");
+                    if (w.FindPropertyRelative("heightInWater").enumValueIndex == (int)WaterHeightMode.Submerged)
+                        Rel(w, "submergedFraction", "Bottom (0) - Surface (1)");
+                }
                 MinMax(w, "minDepth", "maxDepth", "Depth (0 max = any)");
                 MinMax(w, "minShoreDistance", "maxShoreDistance", "From Shore (0 max = any)");
                 MinMax(w, "shallowDepth", "deepDepth", "Shallow below / deep above");
@@ -564,6 +658,13 @@ public partial class TerrainGeneratorEditor
             Rel(sp, "softSpacingStrength", "Strength");
             EditorGUI.indentLevel--;
         }
+        using (new EditorGUI.DisabledScope(generator.KeepObjectsApart <= 0f))
+        {
+            Rel(sp, "clearance", "Room To Other Objects (x)");
+            Rel(sp, "extraRoom", "Extra Room");
+        }
+        if (generator.KeepObjectsApart <= 0f)
+            EditorGUILayout.LabelField("   Objects > Keep Objects Apart is off.", EditorStyles.miniLabel);
         EditorGUI.indentLevel--;
     }
 
@@ -573,7 +674,7 @@ public partial class TerrainGeneratorEditor
         if (!Foldout(key + "/relations", $"Relationships ({list.arraySize})", false, "How it relates to other objects by their Group Tag: exclusions, avoidance, attraction, requirements."))
             return;
         EditorGUI.indentLevel++;
-        string[] tags = AllTags(generator).OrderBy(t => t).ToArray();
+        string[] tags = objectTags.OrderBy(t => t).ToArray();
         for (int i = 0; i < list.arraySize; i++)
         {
             SerializedProperty rel = list.GetArrayElementAtIndex(i);
@@ -805,6 +906,7 @@ public partial class TerrainGeneratorEditor
         Undo.RecordObject(generator, undoName);
         change(generator);
         EditorUtility.SetDirty(generator);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(generator);
         serializedObject.Update();
         Repaint();
     }
@@ -819,8 +921,8 @@ public partial class TerrainGeneratorEditor
             ObjectPreset chosen = preset;
             menu.AddItem(new GUIContent(preset.Menu), false, () => ChangeGenerator(generator, "Add " + chosen.Name, g =>
             {
-                var created = new BiomeObject();
-                chosen.Apply(created);
+                BiomeObject created = chosen.Make();
+                created.groupTag = ObjectChooser.TagFor(chosen.Name) ?? "";
                 g.BiomeDefinitions[b].runtimeObjects.Add(created);
                 ObjectFoldouts[$"obj/{b}/{g.BiomeDefinitions[b].runtimeObjects.Count - 1}"] = true;
             }));
@@ -836,10 +938,7 @@ public partial class TerrainGeneratorEditor
             ObjectPreset chosen = preset;
             menu.AddItem(new GUIContent(preset.Menu), false, () => ChangeGenerator(generator, "Apply " + chosen.Name + " Preset", g =>
             {
-                BiomeObject old = g.BiomeDefinitions[b].runtimeObjects[o];
-                var fresh = new BiomeObject { terrainObject = old.terrainObject, groupTag = old.groupTag };
-                chosen.Apply(fresh);
-                g.BiomeDefinitions[b].runtimeObjects[o] = fresh;
+                g.BiomeDefinitions[b].runtimeObjects[o] = chosen.Make(g.BiomeDefinitions[b].runtimeObjects[o]);
             }));
         }
         menu.ShowAsContext();
@@ -853,12 +952,10 @@ public partial class TerrainGeneratorEditor
         {
             menu.AddItem(new GUIContent("Paste Rules (keep prefab and tag)"), false, () => ChangeGenerator(generator, "Paste Object Rules", g =>
             {
-                BiomeObject target = g.BiomeDefinitions[b].runtimeObjects[o];
-                GameObject prefab = target.terrainObject;
-                string tag = target.groupTag;
-                EditorJsonUtility.FromJsonOverwrite(copiedObjectJson, target);
-                target.terrainObject = prefab;
-                target.groupTag = tag;
+                var pasted = new BiomeObject();
+                EditorJsonUtility.FromJsonOverwrite(copiedObjectJson, pasted);
+                ObjectPresets.KeepSource(g.BiomeDefinitions[b].runtimeObjects[o], pasted);
+                g.BiomeDefinitions[b].runtimeObjects[o] = pasted;
             }));
         }
         else
@@ -881,6 +978,12 @@ public partial class TerrainGeneratorEditor
             if (other == b || generator.BiomeDefinitions[other]?.BiomePrefab == null)
                 continue;
             int to = other;
+            menu.AddItem(new GUIContent("Copy To Biome/" + generator.BiomeDefinitions[other].BiomePrefab.name), false, () => ChangeGenerator(generator, "Copy Biome Object", g =>
+            {
+                var copy = new BiomeObject();
+                EditorJsonUtility.FromJsonOverwrite(EditorJsonUtility.ToJson(g.BiomeDefinitions[b].runtimeObjects[o]), copy);
+                g.BiomeDefinitions[to].runtimeObjects.Add(copy);
+            }));
             menu.AddItem(new GUIContent("Move To Biome/" + generator.BiomeDefinitions[other].BiomePrefab.name), false, () => ChangeGenerator(generator, "Move Biome Object", g =>
             {
                 BiomeObject moved = g.BiomeDefinitions[b].runtimeObjects[o];
@@ -893,99 +996,20 @@ public partial class TerrainGeneratorEditor
         menu.ShowAsContext();
     }
 
-    private static void Swap(List<BiomeObject> list, int a, int b)
-    {
-        BiomeObject t = list[a];
-        list[a] = list[b];
-        list[b] = t;
-    }
-
-    // ------------------------------------------------------------------ auto-configure
-
-    /// <summary>Group Tag, footprint, tilt and ground-contact limits from the prefab's measured shape.</summary>
-    private static void AutoConfigure(BiomeObject def)
-    {
-        GameObject prefab = def.terrainObject;
-        if (prefab == null)
-            return;
-        if (string.IsNullOrEmpty(def.groupTag))
-            def.groupTag = prefab.name;
-
-        PrefabShapeCache.Clear();   // measure again, in case the prefab changed
-        PrefabShape shape = PrefabShapeCache.Get(prefab);
-        if (!shape.TryGetSizeBox(out Vector3 min, out Vector3 max))
-            return;
-        Vector3 size = Vector3.Scale(max - min, shape.RootScale);
-        float width = Mathf.Max(size.x, size.z), height = size.y;
-
-        bool tall = height > 2f * width;
-        bool flat = height < 0.35f * width;
-        bool large = width > 4f;
-
-        // What rests on the ground.
-        def.ground.anchor = GroundAnchor.BoundsBottom;
-        if (shape.HasBase)
-        {
-            def.ground.footprint = FootprintSource.Automatic;
-            def.ground.footprintScale = 1f;
-        }
-        else if (tall && shape.HasColliders && (shape.ColliderMax.x - shape.ColliderMin.x) < 0.6f * (max.x - min.x))
-        {
-            def.ground.footprint = FootprintSource.Colliders;
-            def.ground.footprintScale = 1f;
-        }
-        else
-        {
-            def.ground.footprint = FootprintSource.Automatic;
-            def.ground.footprintScale = tall ? 0.25f : 1f;
-        }
-
-        // Tilt and ground contact by shape.
-        if (tall)
-        {
-            // Trees, poles, pillars: stay upright.
-            def.orientation.mode = OrientationMode.RandomYaw;
-            def.orientation.terrainAlignment = 0.1f;
-            def.orientation.maxTilt = 8f;
-            def.ground.sinkDepth = 0.1f;
-            def.ground.maxPenetration = 0.4f;
-            def.ground.maxFloating = 0.1f;
-        }
-        else if (flat)
-        {
-            // Rugs, lily pads, debris: lie on the ground.
-            def.orientation.mode = OrientationMode.RandomYaw;
-            def.orientation.terrainAlignment = 1f;
-            def.orientation.maxTilt = 90f;
-            def.ground.sinkDepth = 0.02f;
-            def.ground.maxPenetration = 0.15f;
-            def.ground.maxFloating = 0.05f;
-        }
-        else
-        {
-            // Rocks, bushes, stumps: follow the ground.
-            def.orientation.mode = OrientationMode.RandomYaw;
-            def.orientation.terrainAlignment = 0.7f;
-            def.orientation.maxTilt = 35f;
-            def.ground.sinkDepth = Mathf.Clamp(height * 0.08f, 0.03f, 0.4f);
-            def.ground.maxPenetration = Mathf.Clamp(height * 0.3f, 0.2f, 1.5f);
-            def.ground.maxFloating = 0.1f;
-        }
-        if (large)
-        {
-            def.ground.maxFloating = Mathf.Max(def.ground.maxFloating, 0.15f);
-            def.biomes.footprintInBiome = true;
-        }
-        def.ground.verifyAfterSpawn = height > 0.5f;
-        def.minSpacing = 0f;   // worked out from the measured size
-    }
+    private static void Swap<T>(List<T> list, int a, int b) => (list[a], list[b]) = (list[b], list[a]);
 
     // ------------------------------------------------------------------ test placement
 
     private void RunPlacementTest(TerrainGenerator generator, Vector2? at = null)
     {
         TestResults.Clear();
+        CoverTestResults.Clear();
         testSummary = null;
+        if (!HasBiomes(generator))
+        {
+            testSummary = "Nothing to test: add a biome with its Biome asset first.";
+            return;
+        }
         try
         {
             EditorUtility.DisplayCancelableProgressBar("Test Placement", "Generating a chunk", 0.2f);
@@ -1016,12 +1040,13 @@ public partial class TerrainGeneratorEditor
             PlacementResult result = ObjectPlacementEngine.Place(plan, input);
             long ms = watch.ElapsedMilliseconds;
 
-            if (plan.Types.Length == 0 || result.Tried == null)
+            bool objects = plan.Types.Length > 0 && result.Tried != null;
+            if (!objects && result.Cover == null)
             {
-                testSummary = "Nothing to place: Should Spawn Objects is off, or no object has a prefab and a chance above 0.";
+                testSummary = "Nothing to place: no object has a prefab and a chance above 0 (or Should Spawn Objects is off), and no ground cover has a kind of grass (or Grow Ground Cover is off).";
                 return;
             }
-            for (int t = 0; t < plan.Types.Length; t++)
+            for (int t = 0; objects && t < plan.Types.Length; t++)
             {
                 TestResults[plan.Types[t].Def] = new ObjectTestResult
                 {
@@ -1038,9 +1063,20 @@ public partial class TerrainGeneratorEditor
                 biomeCounts[n] = c + 1;
             }
             int cells = biomeMap.Length;
-            testSummary = $"Test chunk ({cx}, {cz}) at world ({offset.x:0}, {offset.y:0}): {result.Objects.Count} objects placed in {ms} ms.\nBiomes there: " +
+            var grass = new List<string>();
+            for (int c = 0; result.Cover != null && c < plan.Covers.Length; c++)
+            {
+                GroundCover cover = plan.Covers[c].Def;
+                float share = Mathf.Clamp01(result.Cover.Average(c) * plan.Covers[c].Density / Mathf.Max(0.001f, cover.density * generator.GroundCoverDensity));
+                CoverTestResults[cover] = share;
+                if (share > 0.005f)
+                    grass.Add($"{cover.name} {100f * share:0}%");
+            }
+            testSummary = $"Test chunk ({cx}, {cz}) at world ({offset.x:0}, {offset.y:0}): {(objects ? result.Objects.Count : 0)} objects placed in {ms} ms" +
+                          (result.Trees != null && result.Trees.Count > 0 ? $", {result.Trees.Count} of them painted trees" : "") + ".\nBiomes there: " +
                           string.Join(", ", biomeCounts.OrderByDescending(p => p.Value).Select(p => $"{p.Key} {100f * p.Value / cells:0}%")) +
-                          "\nEach object's box shows its own result. Move the Scene view to test another place.";
+                          (result.Cover != null ? "\nGround cover: " + (grass.Count > 0 ? string.Join(", ", grass) + " of the ground" : "none here") : "") +
+                          "\nEach object's and ground cover's box shows its own result. Move the Scene view to test another place.";
             foreach (string warning in plan.Warnings)
                 testSummary += "\n" + warning;
         }

@@ -135,7 +135,8 @@ namespace ProceduralDungeon
                     r.enabled = false;   // its glow goes out
         }
 
-        private static List<Curse> Defaults()
+        /// <summary>The curses of an altar that has none of its own.</summary>
+        public static List<Curse> Defaults()
         {
             Curse Make(string name, string description, params (CombatStatType stat, float value)[] mods)
             {

@@ -355,6 +355,53 @@ public class BodyPartProfile : ScriptableObject
         return null;
     }
 
+    /// <summary>The part whose own name is <paramref name="partName"/> (aliases do not count), or null.</summary>
+    public BodyPartDefinition FindNamed(string partName)
+    {
+        if (parts == null || string.IsNullOrWhiteSpace(partName))
+            return null;
+        string n = partName.Trim();
+        for (int i = 0; i < parts.Count; i++)
+            if (parts[i] != null && string.Equals(parts[i].name, n, StringComparison.OrdinalIgnoreCase))
+                return parts[i];
+        return null;
+    }
+
+    /// <summary>
+    /// The broad part that holds the segment <paramref name="segment"/> ("LeftForearm": the left arm, else the arms), for a
+    /// profile without segments. Null when it has none.
+    /// </summary>
+    public BodyPartDefinition FindHolding(string segment)
+    {
+        if (string.IsNullOrWhiteSpace(segment))
+            return null;
+        string s = segment.Trim();
+        string side = s.StartsWith("Left", StringComparison.OrdinalIgnoreCase) ? "Left" : s.StartsWith("Right", StringComparison.OrdinalIgnoreCase) ? "Right" : "";
+        switch (BodyPartLayout.Classify(s))
+        {
+            case BodyPartLayout.Region.Head:
+            case BodyPartLayout.Region.Neck:
+                return Find("Head");
+            case BodyPartLayout.Region.UpperTorso:
+            case BodyPartLayout.Region.LowerTorso:
+                return Find("Torso");
+            case BodyPartLayout.Region.Groin:
+                return Find("Hips") ?? Find("Torso");
+            case BodyPartLayout.Region.UpperArm:
+            case BodyPartLayout.Region.Forearm:
+            case BodyPartLayout.Region.Hand:
+            case BodyPartLayout.Region.Arm:
+                return Find(side + "Arm") ?? Find("Arms");
+            case BodyPartLayout.Region.Thigh:
+            case BodyPartLayout.Region.Shin:
+            case BodyPartLayout.Region.Foot:
+            case BodyPartLayout.Region.Leg:
+                return Find(side + "Leg") ?? Find("Legs");
+            default:
+                return null;
+        }
+    }
+
     /// <summary>The default part (or the first one).</summary>
     public BodyPartDefinition Default
     {

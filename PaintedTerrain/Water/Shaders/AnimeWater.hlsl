@@ -66,9 +66,9 @@ CBUFFER_END
 struct Attributes
 {
     float4 positionOS : POSITION;
-    float4 color : COLOR;       // generated terrain water: r = depth / 10 m, g = water type, b = 0. Meshes without colours read white
+    float4 color : COLOR;       // generated terrain water: r = depth / 10 m, g = water type (1 = river ... 1.25 = waterfall), b = 0. Meshes without colours read white. With basin: b = 0.99 x how much of this water is missing (another one shows below it), a = share of the waves
     float2 current : TEXCOORD1; // rivers: direction x speed (world x, z)
-    float4 basin : TEXCOORD2;   // WaterBasin: depth (m), distance to the shore (m), wave size, metres between its points + 64 x its place in the wave table. 0 on other meshes
+    float4 basin : TEXCOORD2;   // WaterBasin, and generated terrain water with this look: depth (m), distance to the shore (m), wave size, metres between its points + 64 x its place in the wave table. 0 on other meshes
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -78,8 +78,9 @@ struct Varyings
     float3 positionWS : TEXCOORD0;
     float4 rest : TEXCOORD1;    // x and z of the still water, depth (m), distance to the shore (m)
     float4 extra : TEXCOORD2;   // current (x, z), wave size, 1 where the mesh knows its depth (2 + its place in the wave table: also where it is deep)
-    float4 more : TEXCOORD3;    // fog, 1 = waterfall, wave length (m), 0 calm ... 1 lively place
+    float4 more : TEXCOORD3;    // fog, how much it falls (0-1), wave length (m), 0 calm ... 1 lively place
     float4 shape : TEXCOORD4;   // slope of the waves (see SM_WaveOffset), and their height
+    float2 cover : TEXCOORD5;   // 1 = this water covers all below it, less where it goes over into another water; height of the still water
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
 };
@@ -101,15 +102,17 @@ float TypeWaveSize(float type)
 struct WaterPoint
 {
     float depth, shore, size, known, fall, waveLength;
+    float share; // how much of its waves there is here: 0 where another water with other waves begins, so that there is no gap between them
     float cell; // metres between the points here
     float slot; // place in the wave table, 0 = none
+    float cover; // see Varyings
 };
 
 WaterPoint ReadPoint(Attributes input, float3 positionWS)
 {
     WaterPoint p = (WaterPoint)0;
     p.depth = p.shore = 1000.0;
-    p.size = 1.0;
+    p.size = p.share = p.cover = 1.0;
     p.waveLength = _WaveLength;
     p.cell = 0.01 * distance(positionWS, _WorldSpaceCameraPos); // the generated terrain's water has bigger squares far away
     if (input.basin.z > 0.0)
@@ -118,9 +121,12 @@ WaterPoint ReadPoint(Attributes input, float3 positionWS)
         p.depth = input.basin.x;
         p.shore = input.basin.y;
         p.size = input.basin.z;
+        p.share = input.color.a;
         p.cell = max(p.cell, input.basin.w - p.slot * 64.0);
         p.waveLength = SM_WaveLengthIn(_WaveLength, p.size);
         p.known = 2.0 + p.slot;
+        p.fall = saturate((input.color.g - 1.0) * 4.0);
+        p.cover = input.color.b > 0.995 ? 1.0 : saturate(1.0 - input.color.b / 0.99);
     }
     else if (input.color.b < 0.5)
     {
@@ -129,7 +135,7 @@ WaterPoint ReadPoint(Attributes input, float3 positionWS)
         p.size = TypeWaveSize(input.color.g);
         p.cell = max(p.cell, 1.0);
         p.known = 1.0;
-        p.fall = step(1.1, input.color.g);
+        p.fall = saturate((input.color.g - 1.0) * 4.0);
     }
     else
         p.cell = max(p.cell, length(float3(UNITY_MATRIX_M._m00, UNITY_MATRIX_M._m10, UNITY_MATRIX_M._m20))); // a Unity Plane: squares of 1 m x its scale
@@ -162,8 +168,9 @@ Varyings OnTheWaves(Attributes input, float3 positionWS, WaterPoint p)
     UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
     // The water is calm at the shore, so the waves never climb the bank or uncover the bottom.
-    float height = p.size * smoothstep(0.0, _WaveFade, p.depth);
+    float height = p.size * p.share * smoothstep(0.0, _WaveFade, p.depth);
     float2 rest = positionWS.xz;
+    float still = positionWS.y;
     float3 slope = 0.0, wave = 0.0;
     float gust = 0.5;
     // Behind the camera and beside the picture nobody sees the waves: that is most of a big lake.
@@ -171,7 +178,7 @@ Varyings OnTheWaves(Attributes input, float3 positionWS, WaterPoint p)
     {
         wave = SM_WaveOffset(rest, _Time.y, _WaveHeight * height, p.waveLength, p.cell, p.slot, slope, gust);
         positionWS += wave;
-        positionWS.y += SM_Swell(rest, _Time.y, _Swell * saturate(p.size * 2.0));
+        positionWS.y += SM_Swell(rest, _Time.y, _Swell * p.share * saturate(p.size * 2.0));
     }
 
     output.positionWS = positionWS;
@@ -180,6 +187,7 @@ Varyings OnTheWaves(Attributes input, float3 positionWS, WaterPoint p)
     output.extra = float4(input.current, height, p.known);
     output.more = float4(ComputeFogFactor(output.positionCS.z), p.fall, p.waveLength, gust);
     output.shape = float4(slope, wave.y);
+    output.cover = float2(p.cover, still);
     return output;
 }
 
@@ -289,6 +297,27 @@ half FoamStreaks(float2 p, float2 along)
     [branch] if (High())
         a = saturate(((a + FoamPattern(p + along) + FoamPattern(p - along) + FoamPattern(p + along * 2.0)) * 0.25 - 0.5) * 1.6 + 0.5);
     return a;
+}
+
+// White water: the bubbles of the foam map, large and small ones, drawn out along the current into long torn streaks. across and down:
+// how p changes from pixel to pixel (it is only drawn where there is white water, and there the graphics card can't tell by itself).
+half TornStreaks(float2 p, float2 along, float reach, float2 across, float2 down)
+{
+    float size = _FoamSize * 2.7;
+    float2 q = Turn(p) / size, turned = Turn(along) * (reach * 0.1667 / size), qx = Turn(across) / size, qy = Turn(down) / size;
+    half large = 0.0;
+    [unroll] for (int i = -3; i <= 3; i++)
+        large += SAMPLE_TEXTURE2D_GRAD(_FoamMap, sampler_FoamMap, q + turned * i, qx, qy).r;
+    large *= 0.1429;
+    [branch] if (!Low())
+    {
+        size = _FoamSize * 1.13;
+        half small = 0.0;
+        [unroll] for (int k = -2; k <= 2; k++)
+            small += SAMPLE_TEXTURE2D_GRAD(_FoamMap, sampler_FoamMap, (p + along * (reach * 0.11 * k)) / size, across / size, down / size).r;
+        large = large * 0.6 + small * 0.08;
+    }
+    return saturate((large - 0.546) * 2.6 + 0.5);
 }
 
 half NetStreaks(float2 p, float2 along)
@@ -442,6 +471,18 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
     waveSlope.xy *= lerp(1.0, 0.55 + 0.8 * areas.z, _Variety);
     float3 normal = SM_WaveNormal(waveSlope + float3(ripple * detail * 0.55, 0.0));
     float3 smoothNormal = SM_WaveNormal(waveSlope + float3(ripple * detail * 0.18, 0.0));
+    half falls = (half)saturate(input.more.y);
+    // The plane of the still water: level, but a slope where a river runs downhill. Light and sky go by it, and how much water lies below
+    // the surface: straight down there would be none on a slope that is seen from below.
+    float3 still = float3(rest.x, input.cover.y, rest.y), plane = cross(ddy(still), ddx(still));
+    plane = plane.y < 0.0 ? -plane : plane;
+    bool level = !(dot(plane.xz, plane.xz) > 4e-6 * plane.y * plane.y); // less than 0.2 %: a lake or the sea
+    plane = level ? float3(0, 1, 0) : normalize(plane);
+    [branch] if (!level)
+    {
+        normal = normalize(plane + (normal - float3(0, 1, 0)));
+        smoothNormal = normalize(plane + (smoothNormal - float3(0, 1, 0)));
+    }
 
     // ---- light
     Light sun = GetMainLight();
@@ -462,7 +503,7 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
     if (hasDepth)
     {
         behind = SceneBehind(screenUV);
-        under = max(0.0, positionWS.y - behind.y);
+        under = max(0.0, dot(positionWS - behind, plane));
         through = distance(behind, positionWS);
     }
     float straightUnder = under;
@@ -474,10 +515,10 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
         if (hasDepth && !below)
         {
             float3 bentBehind = SceneBehind(bent);
-            if (bentBehind.y < positionWS.y && EyeDepth(bentBehind) > eyeDepth)
+            if (dot(positionWS - bentBehind, plane) > 0.0 && EyeDepth(bentBehind) > eyeDepth)
             {
                 behind = bentBehind;
-                under = max(0.0, positionWS.y - behind.y);
+                under = max(0.0, dot(positionWS - behind, plane));
                 through = distance(behind, positionWS);
             }
             else
@@ -592,13 +633,27 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
                 grain = min(grain, FoamPattern(q / 2.3) - 0.5 + 0.35 * crest);
             }
         }
-        // Rapids foam more here and less there. Slower water carries a few flakes along.
-        half fast = (half)saturate((speed - 1.2) * 0.45) * (half)(_RapidsFoam * lerp(1.0, 0.35 + 1.1 * areas.z, _Variety));
-        fast = max(fast, (half)(_RapidsFoam * _Variety * 0.42 * saturate(speed * 1.5 - 0.3) * smoothstep(0.50, 0.85, areas.y)));
-        half wild = max(max(crest, fast), (half)input.more.y);
+        // Slower water carries a few flakes along.
+        half wild = max(crest, (half)(_RapidsFoam * _Variety * 0.42 * saturate(speed * 1.5 - 0.3) * smoothstep(0.50, 0.85, areas.y)));
+        half shade = 0.86 + 0.16 * pattern;
+        #if defined(_FLOW)
+        // Rapids foam more here and less there, and falling water nearly everywhere - in streaks, with dark water between them.
+        half white = max((half)saturate((speed - 0.9) * 0.40) * (half)(_RapidsFoam * lerp(1.0, 0.55 + 0.75 * areas.z, _Variety)), falls);
+        half torn = 0.5;
+        float2 across = ddx(rest), down = ddy(rest);
+        [branch] if (white > 0.01)
+        {
+            float reach = lerp(2.0, 8.0, saturate(speed * 0.3));
+            torn = lerp(TornStreaks(rest - drift0 + wobble * 0.10, along, reach, across, down), TornStreaks(rest - drift1 + wobble * 0.10, along, reach, across, down), mixed);
+        }
+        foam = max(foam, Crisp(torn, lerp(0.98, 0.43, white), 0.20) * saturate(white * 5.0));
+        shade = lerp(shade, 0.52 + 0.50 * torn, saturate(white * 1.5)); // thin where the streaks end, bright in the middle
+        #else
+        wild = max(wild, falls);
+        #endif
         foam = max(foam, Crisp(wild + grain * 0.9, 0.55, 0.25) * saturate(wild * 3.0));
         foam *= _FoamColor.a * (below ? 0.45 : 1.0);
-        color = lerp(color, _FoamColor.rgb * light * (0.86 + 0.16 * pattern), foam);
+        color = lerp(color, _FoamColor.rgb * light * shade, foam);
         seen *= 1.0 - foam;
     }
 
@@ -646,7 +701,8 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
     if (!below)
         scene *= lerp(half3(1, 1, 1), _ShallowColor.rgb * 0.6 + 0.4, (half)saturate(through * 0.4));
     color += scene * (seen * bending);
-    return half4(max(color, 0.0), 1.0 - seen * (1.0 - bending));
+    // (Premultiplied: where this water ends over another one, that one shows as much more.)
+    return half4(max(color, 0.0), 1.0 - seen * (1.0 - bending)) * (half)saturate(input.cover.x);
 }
 
 #endif

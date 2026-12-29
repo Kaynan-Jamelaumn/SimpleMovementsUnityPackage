@@ -18,14 +18,18 @@ namespace ProceduralCaves
         public CaveEnemySettings Enemies = new CaveEnemySettings();
         public CavePersistenceSettings Persistence = new CavePersistenceSettings();
         public CaveAccessSettings Access = new CaveAccessSettings();
+        public CavePlantSettings Plants = new CavePlantSettings();
 
         /// <summary>The resources in table order (a placement's Entry is its index here).</summary>
         public readonly List<CaveResourceEntry> Resources = new List<CaveResourceEntry>();
 
+        /// <summary>The plants, in the order of the settings (a plant placement's Entry is its index here).</summary>
+        public readonly List<CavePlantEntry> PlantKinds = new List<CavePlantEntry>();
+
         /// <summary>A copy of the given settings and entries (null = the defaults; entries: the built-in resources).</summary>
         public static CaveRules Create(IEnumerable<CaveResourceEntry> entries, CaveDepthSettings depth = null, CaveDepositSettings deposits = null,
             CaveChamberSettings chambers = null, CaveFormationSettings formations = null, CaveEnemySettings enemies = null,
-            CavePersistenceSettings persistence = null, CaveAccessSettings access = null)
+            CavePersistenceSettings persistence = null, CaveAccessSettings access = null, CavePlantSettings plants = null)
         {
             var r = new CaveRules
             {
@@ -36,7 +40,11 @@ namespace ProceduralCaves
                 Enemies = DeepCopy.Copy(enemies) ?? new CaveEnemySettings(),
                 Persistence = DeepCopy.Copy(persistence) ?? new CavePersistenceSettings(),
                 Access = DeepCopy.Copy(access) ?? new CaveAccessSettings(),
+                Plants = DeepCopy.Copy(plants) ?? new CavePlantSettings(),
             };
+            foreach (CavePlantEntry e in r.Plants.kinds != null && r.Plants.kinds.Count > 0 ? r.Plants.kinds : CaveDefaults.Plants())
+                if (e != null)
+                    r.PlantKinds.Add(e);
             IEnumerable<CaveResourceEntry> source = entries ?? CaveDefaults.Resources();
             foreach (CaveResourceEntry e in source)
                 if (e != null)
@@ -46,6 +54,9 @@ namespace ProceduralCaves
 
         /// <summary>The resource of a Resource placement's Entry (null when out of range).</summary>
         public CaveResourceEntry Resource(int entry) => entry >= 0 && entry < Resources.Count ? Resources[entry] : null;
+
+        /// <summary>The plant of a plant placement's Entry (null when out of range).</summary>
+        public CavePlantEntry Plant(int entry) => entry >= 0 && entry < PlantKinds.Count ? PlantKinds[entry] : null;
     }
 
     /// <summary>Depth scores: how deep a place in a cave is (see <see cref="CaveDepthSettings"/>).</summary>
@@ -69,15 +80,39 @@ namespace ProceduralCaves
         /// <summary>How suited a resource is to a depth: 0 outside its range, a quarter at the range's edges, 1 at its peak.</summary>
         public static float Suitability(CaveResourceEntry e, float depth)
         {
-            if (e == null || !e.enabled || depth < e.depth.min || depth > e.depth.max)
+            return e == null || !e.enabled ? 0f : Suitability(e.depth, e.peakDepth, depth);
+        }
+
+        /// <summary>How suited a depth is to what lives in <paramref name="range"/> and is most common at <paramref name="peak"/>.</summary>
+        public static float Suitability(FloatRange range, float peak, float depth)
+        {
+            if (depth < range.min || depth > range.max)
                 return 0f;
-            float peak = Mathf.Clamp(e.peakDepth, e.depth.min, e.depth.max);
+            peak = Mathf.Clamp(peak, range.min, range.max);
             float t;
             if (depth <= peak)
-                t = peak - e.depth.min > 1e-4f ? (depth - e.depth.min) / (peak - e.depth.min) : 1f;
+                t = peak - range.min > 1e-4f ? (depth - range.min) / (peak - range.min) : 1f;
             else
-                t = e.depth.max - peak > 1e-4f ? (e.depth.max - depth) / (e.depth.max - peak) : 1f;
+                t = range.max - peak > 1e-4f ? (range.max - depth) / (range.max - peak) : 1f;
             return 0.25f + 0.75f * Mathf.Clamp01(t);
+        }
+
+        /// <summary>
+        /// How often a resource is picked at a depth, against the others, in one kind of chamber (0 = never). The depth is the
+        /// place's own; what the chamber adds to it is <see cref="CaveChamberSettings.DepthBonus"/>.
+        /// </summary>
+        public static float Weight(CaveResourceEntry e, float depth, CaveChamber chamber)
+        {
+            float w = e != null && e.enabled ? e.weight * Suitability(e, depth) : 0f;
+            if (w <= 0f || e.specialChambersOnly && chamber == CaveChamber.Ordinary)
+                return 0f;
+            switch (chamber)
+            {
+                case CaveChamber.RichVein: return w * e.richVeinAffinity;
+                case CaveChamber.Grotto: return w * e.grottoAffinity;
+                case CaveChamber.Hoard: return w * (1f + (int)e.rarity * 0.5f);   // what is guarded leans to the rarer
+                default: return w;
+            }
         }
 
         /// <summary>The depth of each area of <paramref name="floor"/> (index = area id) and of its tunnels' cells.</summary>
@@ -120,13 +155,20 @@ namespace ProceduralCaves
         public const byte FloorMount = 0;
         /// <summary>Placement.Wave of a deposit in a wall.</summary>
         public const byte WallMount = 1;
+        /// <summary>Placement.Wave of a plant on the floor.</summary>
+        public const byte FloorPlant = 2;
+        /// <summary>Placement.Wave of a plant that grows out of a wall.</summary>
+        public const byte WallPlant = 3;
 
         /// <summary>Area tag of a chamber full of ore.</summary>
         public const string RichVeinTag = "Rich Vein";
         /// <summary>Area tag of a chamber of glowing crystals and gemstone veins.</summary>
         public const string GrottoTag = "Crystal Grotto";
 
-        /// <summary>Is <paramref name="p"/> a cave deposit?</summary>
-        public static bool IsDeposit(in Placement p) => p.Kind == PlacementKind.Resource;
+        /// <summary>Is <paramref name="p"/> a cave deposit (its Entry is a resource)?</summary>
+        public static bool IsDeposit(in Placement p) => p.Kind == PlacementKind.Resource && p.Wave <= WallMount;
+
+        /// <summary>Is <paramref name="p"/> something that grows in the cave (its Entry is a plant)?</summary>
+        public static bool IsPlant(in Placement p) => p.Kind == PlacementKind.Resource && p.Wave > WallMount;
     }
 }

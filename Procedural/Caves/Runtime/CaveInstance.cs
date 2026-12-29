@@ -154,7 +154,12 @@ namespace ProceduralCaves
                     Mix(Mathf.FloorToInt(p.Cell.x));
                     Mix(Mathf.FloorToInt(p.Cell.y));
                     Mix(p.Link);
-                    if (p.Kind == PlacementKind.Resource && rules != null)
+                    if (CavePlacements.IsPlant(p) && rules != null)
+                    {
+                        CavePlantEntry e = rules.Plant(p.Entry);
+                        Mix(e != null ? e.prefab != null ? PlacementRandom.StableHash(e.name ?? "") : (int)e.model + 1 : -1);
+                    }
+                    else if (p.Kind == PlacementKind.Resource && rules != null)
                     {
                         // The same index in an edited table may be another resource.
                         CaveResourceEntry e = rules.Resource(p.Entry);
@@ -269,6 +274,22 @@ namespace ProceduralCaves
             if (Record == null || id < 0)
                 return;
             Record.Take(id);
+            CaveStore.Changed();
+        }
+
+        /// <summary>Takes away what was taken from these things on an earlier visit and has not come back since.</summary>
+        internal void RecallThings(LooseThings things, int id, int part)
+        {
+            if (Record != null && things != null)
+                things.Recall(Record.ThingsTaken(id, part, i => i < things.Places.Count && !things.Places[i].grows ? Minutes(Rules != null ? Rules.Persistence.lootReturnMinutes : 0f) : 0.0));
+        }
+
+        /// <summary>Remembers what is gone from these things now.</summary>
+        internal void KeepThings(LooseThings things, int id, int part)
+        {
+            if (Record == null || things == null || id < 0)
+                return;
+            Record.SetThings(id, part, things.Remember());
             CaveStore.Changed();
         }
 

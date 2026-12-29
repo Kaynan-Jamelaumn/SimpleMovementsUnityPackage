@@ -87,6 +87,10 @@ namespace ProceduralDungeon
         public GameObject wallBase;
         [Tooltip("Optional. Top of the walls (cornice), one module wide; pivot at its top centre on the wall's face (it hangs down from the ceiling), facing +z.")]
         public GameObject wallTop;
+        [Tooltip("Optional. A string course, a rail or a frieze that runs along the walls above the doorways, one module wide; pivot at the bottom centre on the wall's face, facing +z. Only where there is a meter of wall left above it.")]
+        public GameObject wallBand;
+        [Tooltip("Height of the Wall Band above the floor (meters). The doorways end 0.4 m above the profile's Door Height: a little higher and it passes over them.")]
+        [Min(0.5f)] public float bandHeight = 3.5f;
         [Tooltip("Optional. Half column on the walls between the bays of a room and along corridors; pivot at the bottom centre on the wall's face, facing +z. Fitted from the floor to the ceiling, or to the spring of an arch (put a Dungeon Fit on it to say which part is stretched). Furniture is placed between them.")]
         public GameObject pilaster;
         [Tooltip("Optional. Covers corners that stick out into a room; pivot at the bottom on the corner's edge, the wall at its back lying towards -x and -z. Fitted from floor to ceiling.")]
@@ -95,25 +99,31 @@ namespace ProceduralDungeon
         public bool arches;
         [Tooltip("Thickness of the arches (meters).")]
         [Range(0.1f, 1f)] public float archWidth = 0.36f;
+        [Tooltip("Optional. A beam under level ceilings from one pilaster to the one across, where there is no arch: made one meter long along x (it is stretched to its span), its pivot in the middle of its upper side.")]
+        public GameObject ceilingBeam;
         [Tooltip("Wished width of a room's bays (meters): the distance between pilasters. Every wall gets an odd number of bays, so its middle stays free.")]
         [Min(1f)] public float bayLength = 4.2f;
         [Tooltip("Distance between the pilasters (and arches) of corridors (meters).")]
         [Min(1.5f)] public float corridorBayLength = 6f;
-        [Tooltip("Things for the upper part of tall walls: blind windows, reliefs, grilles. Every room picks one kind, and it goes in the middle of each bay where the wall is high enough.")]
+        [Tooltip("Things on the walls: blind windows, reliefs and grilles for the upper part of tall walls (every room picks one kind, and it goes in the middle of each bay where the wall is high enough), something above the doors, cracks here and there.")]
         public List<WallFeature> wallFeatures = new List<WallFeature>();
 
-        /// <summary>Something for the upper part of tall walls.</summary>
+        /// <summary>Something for the walls: for the upper part of tall ones, for the place above a door, for anywhere.</summary>
         [Serializable]
         public class WallFeature
         {
             [Tooltip("Pivot at the bottom centre on the wall's face, facing +z. Merged into the walls' mesh (no scripts, no lights; Read/Write on).")]
             public GameObject prefab;
+            [Tooltip("Where it goes: in the middle of each bay of a room's walls (Bays), on the wall above doorways (Over Doors), high up in the end walls of vaulted rooms (Gables: its pivot is its middle there), or by chance on any piece of wall (Anywhere: for flat things like cracks and moss).")]
+            public WallSpot spot = WallSpot.Bays;
             [Tooltip("How often a room picks this one, compared with the others that suit it.")]
             [Min(0f)] public float weight = 1f;
-            [Tooltip("Chance that a room which picked it has it at all.")]
+            [Tooltip("Chance that a room which picked it has it at all (Anywhere: the chance for every cell of wall, so 0.05 is a lot).")]
             [Range(0f, 1f)] public float chance = 0.7f;
             [Tooltip("Height of its pivot above the floor (meters). Above 3.2 it stays clear of furniture and banners.")]
             [Min(0f)] public float bottom = 3.3f;
+            [Tooltip("Anywhere: its pivot is somewhere between Bottom and this height (meters). 0 = always at Bottom.")]
+            [Min(0f)] public float highest;
             [Tooltip("Only on walls at least this high (meters).")]
             [Min(0f)] public float minWallHeight = 6f;
             [Tooltip("Only in rooms with one of these roles (empty = any room, unless Area Tag is set).")]

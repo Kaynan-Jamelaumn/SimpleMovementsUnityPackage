@@ -89,15 +89,21 @@ public static class WorldAreas
     public static void Clear() => areas = Array.Empty<WorldArea>();
 
     /// <summary>Is (x, z) inside an area with <paramref name="rules"/> (its radius, not the blend ring)?</summary>
-    public static bool Has(WorldAreaRules rules, float x, float z)
+    public static bool Has(WorldAreaRules rules, float x, float z) => Has(rules, x, z, 0f);
+
+    /// <summary>
+    /// Does a circle of <paramref name="radius"/> around (x, z) - what an object there stands on - reach into an area with
+    /// <paramref name="rules"/> (its radius, not the blend ring)?
+    /// </summary>
+    public static bool Has(WorldAreaRules rules, float x, float z, float radius)
     {
         WorldArea[] a = areas;
         for (int i = 0; i < a.Length; i++)
         {
             if (!a[i].Has(rules))
                 continue;
-            float dx = x - a[i].center.x, dz = z - a[i].center.y;
-            if (dx * dx + dz * dz <= a[i].radius * a[i].radius)
+            float dx = x - a[i].center.x, dz = z - a[i].center.y, reach = a[i].radius + radius;
+            if (dx * dx + dz * dz <= reach * reach)
                 return true;
         }
         return false;

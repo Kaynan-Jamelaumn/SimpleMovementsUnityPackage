@@ -19,7 +19,7 @@ back).
 
 | Field | What it is |
 |---|---|
-| **Tick Rate** | Seconds between two **regeneration** ticks (health, stamina, mana gaining back). |
+| **Tick Rate** | Seconds between two **regeneration** ticks (health, stamina, mana, breath gaining back). |
 | **Consuming Tick Rate** | Seconds between two **consumption** ticks of a status that drains by itself (hunger, thirst). |
 | **Increment Value** | **How much** one regeneration tick gives. |
 | **Decrement Value** | **How much** one consumption tick removes. |
@@ -36,6 +36,37 @@ the consuming one (they never regenerate by themselves).
 **Example (hunger):** Consuming Tick Rate 6, Decrement Value 1, Decrement Factor 0 → 1 point every 6 s = 10 per
 minute; a bar of 100 lasts 10 minutes. Decrement Factor 50 → 1.5 per tick = 15 per minute. On top, other systems set
 **drain multipliers** (cold ×1.3, sleeping in a bed ×0.5...), multiplied together (`StatusManager.RateMultiplier`).
+
+### The player prefab's numbers
+
+What the values in `PlayerPrefab/Player.prefab` come to, measured by running the status code for simulated hours:
+
+| Status | Values | What that gives |
+|---|---|---|
+| Health | +1 every 0.5 s, 15 s after the last loss | from 60 to 100 in 35 s |
+| Stamina | +1 every 0.5 s while nothing spends it | empty to full in 50 s |
+| Mana | +1 every 0.5 s, 5 s after the last cost | empty to full in 55 s |
+| Hunger | 250, −1 every 6 s | 25 min from full to empty; dead after 28 |
+| Thirst | 250, −1 every 4 s | 17 min from full to empty; dead after 18 |
+| Rest | −1.5 per minute | 66 min awake until the character collapses |
+| Sanity | +0.05 per second, up to 70% | from 40 to 70 in 10 min |
+| Breath | −5 every 0.5 s under water, +1 every 0.5 s in good air | 10 s of breath, dead 10 s later; back in 50 s |
+| Body heat | follows the air | 12–25 °C: nothing; 5 °C *Chilly*, 32 °C *Warm*; −5 °C and 38 °C kill in 4 min, −25 °C and 50 °C in a minute and a half |
+
+*Consuming Tick Rate* of hunger and thirst was 0.5 in the prefab: food for 25 minutes was gone in two. For slower or
+faster needs change that one field.
+
+### What was wrong with health, mana and breath (fixed)
+
+Health and mana **never came back** after the first hit or the first spell: every loss set *Is Consuming*, which stops
+the regeneration, and nothing switched it off again. Now each loss starts a wait (*Health Regen Cooldown Duration* 15 s,
+*Mana Regeneration Cooldown Duration* 5 s); after it the value rises by *Increment Value* every *Tick Rate* until it is
+full or some is lost again. Traits and curses can bring the regeneration down to nothing, but not turn it into a loss.
+The dead and the unconscious do not regenerate, and a potion's healing over time does not lift them off 0: a revive does.
+Breath had a similar fault ([07 §2](07-Swimming-Water-and-Streamed-Ground.md)).
+
+Gains, losses and timed effects follow the clock, not the frames: the same at 15 and at 240 frames per second. An effect
+of +20 over 4 s gives exactly 20.
 
 ### What was wrong with hunger (fixed)
 
@@ -146,6 +177,7 @@ more is taken for a percentage in buffs, debuffs and conditions; flat bonuses on
 | Sleep Recovery Per Minute | 25 | Rest recovered per minute asleep, × the sleep quality, Increment Factor and the **Rest Recovery** stat |
 | Conditions | Refreshed, Rested, Sleepy, Tired, Exhausted, Falling Asleep | What rest does as it drops: §1b |
 | Collapse At Percent | 0 | Empty: the character collapses asleep where it stands (Collapsed quality: slow recovery, Groggy on waking) |
+| Collapse Wake At Percent | 30 | A collapsed character sleeps at least until its rest reaches this: the Sleep key does not wake it before (damage does) |
 | Cannot Sleep Above Percent | 95 | "You are not tired" |
 | No Sleep After Damage Seconds | 8 | "You are in danger" |
 | Wake When Rested / Wake On Damage | on / on | |
@@ -166,7 +198,8 @@ How to sleep:
   set its *Kind* (or *Custom* with its own quality), optionally a *Sleep Point* where the sleeper lies. The player
   uses it with **Interact** ("[E] Sleep  Bed") when it is free (*Capacity*); it is occupied until they wake up.
 * **Anywhere:** the **Sleep** input of the **Sleep Controller** (default Z / D-pad down; or an action named Sleep or
-  Rest) sleeps on the ground; press it again to wake up. While asleep the screen dims and shows the rest.
+  Rest) sleeps on the ground; press it again to wake up (after a collapse only from *Collapse Wake At Percent* on, about
+  4 minutes; the screen shows the key once it works). While asleep the screen dims and shows the rest.
 * **Potions and food:** a consumable with a *Sleep* effect restores rest (positive amounts), *Sleep Regeneration*
   restores it over time. Coffee-like items: a small positive amount.
 
@@ -258,7 +291,8 @@ classes, equipment and buffs add to them with the **Death Threshold** (points) a
 combat stats. While unconscious the character cannot move or act, its health does not regenerate, and the local
 player sees the countdown, how far below 0 they are and where they die. Revive with the **Support ▸ Revive** ability
 effect (optionally resurrecting the dead too), by interacting, or `Unconsciousness.Revive(fraction, reviver)`. The
-Animator gets `IsUnconscious` (without that parameter the `IsDead` pose is shown, without the death trigger).
+Animator gets `IsUnconscious` (without that parameter, as in the player's own controller, the `IsDead` pose is shown,
+without the death trigger: the character lies down).
 
 ---
 
@@ -282,8 +316,9 @@ Milestones*). The level an ability was absorbed at is saved with it.
 **Respawn:** offline, after *Respawn Delay* at *Respawn Point* (else where the player started), with *Spawn
 Protection*. In network sessions the server's NetCombatStatus respawns the player. On every revive the **Status
 Rules** refill the needs (at least: hunger 60%, thirst 60%, stamina and mana 100%, rest 60%, sanity 50%, oxygen
-full, body temperature back to ideal) — before, hunger and thirst stayed at 0 after a death. A player without a
-Death Penalty component gets these defaults too.
+full, body temperature back to ideal) — before, hunger and thirst stayed at 0 after a death — and end the timed effects
+that take something (a poison with half its time left would kill again). A player without a Death Penalty component gets
+these defaults too.
 
 ---
 
@@ -298,4 +333,5 @@ Death Penalty component gets these defaults too.
 5. Races / classes: *Survival ▸ Temperature* and Heat / Cold Resistance in *Base Combat Stats*.
 6. Choose the **Death Penalty** mode; for Milestone Regression turn the milestones on (Absorption Settings, the
    archetype or the component).
-7. Optional Animator parameters: `IsSleeping`, `IsUnconscious`.
+7. A controller of your own: the optional Animator parameters `IsSleeping` and `IsUnconscious`
+   ([08 §2](08-Character-Size-Animator-Audio.md#2-animator-controller); the player's has a Sleep state).

@@ -32,9 +32,10 @@ internal sealed class GrassInstances
         ShadowEndsId = Shader.PropertyToID("_GrassShadowEnds");
     // A property block copies them; every array has the same length because the first one sent sets it for good.
     private static readonly Vector4[] tuftData = new Vector4[BatchSize];
-    private static readonly List<int> old = new List<int>();
+    private static readonly List<(uint[] tufts, int first)> old = new List<(uint[] tufts, int first)>();
 
-    private readonly Dictionary<int, Cell> cells = new Dictionary<int, Cell>();
+    /// <summary>By the tile's packed tufts and the cell's first one: what other tiles do does not matter to a cell.</summary>
+    private readonly Dictionary<(uint[] tufts, int first), Cell> cells = new Dictionary<(uint[] tufts, int first), Cell>();
     private int version = -1, cleaned;
     private Matrix4x4 placed;
 
@@ -42,11 +43,18 @@ internal sealed class GrassInstances
     public void Draw(GrassView view, in GrassEye eye, int picture)
     {
         GrassFieldBuffers buffers = view.Buffers;
-        if (version != buffers.Version || placed != view.ToWorld)
+        if (placed != view.ToWorld)
         {
             cells.Clear();
-            version = buffers.Version;
             placed = view.ToWorld;
+        }
+        if (version != buffers.Version)
+        {
+            version = buffers.Version;
+            old.Clear();
+            foreach (KeyValuePair<(uint[] tufts, int first), Cell> entry in cells)
+                if (!buffers.Holds(entry.Key.tufts)) old.Add(entry.Key);
+            foreach ((uint[] tufts, int first) key in old) cells.Remove(key);
         }
         GrassCuller culler = buffers.Culler;
         for (int t = 0; t < buffers.Lods.Length; t++)
@@ -100,10 +108,10 @@ internal sealed class GrassInstances
 
     private Cell Get(GrassView view, int index)
     {
-        if (cells.TryGetValue(index, out Cell known)) return known;
         GrassFieldBuffers buffers = view.Buffers;
-        GrassCell cell = buffers.CellList[index];
         uint[] packed = buffers.PackedOf(index, out int start);
+        if (cells.TryGetValue((packed, start), out Cell known)) return known;
+        GrassCell cell = buffers.CellList[index];
         var made = new Cell { Batches = new Batch[(cell.count + BatchSize - 1) / BatchSize] };
         Matrix4x4 toWorld = view.ToWorld;
         float scale = view.Scale, turn = Mathf.Atan2(toWorld.m02, toWorld.m22);
@@ -122,7 +130,7 @@ internal sealed class GrassInstances
             block.SetVectorArray(TuftId, tuftData);
             made.Batches[b] = new Batch { Matrices = matrices, Block = block };
         }
-        return cells[index] = made;
+        return cells[(packed, start)] = made;
     }
 
     /// <summary>A tuft's matrix: upright, its roots on the slope of the ground (as GrassGet in SimpleMovementsGrass.hlsl).</summary>
@@ -149,8 +157,8 @@ internal sealed class GrassInstances
     {
         cleaned = picture;
         old.Clear();
-        foreach (KeyValuePair<int, Cell> entry in cells)
+        foreach (KeyValuePair<(uint[] tufts, int first), Cell> entry in cells)
             if (picture - entry.Value.LastPicture > KeepFor) old.Add(entry.Key);
-        foreach (int index in old) cells.Remove(index);
+        foreach ((uint[] tufts, int first) key in old) cells.Remove(key);
     }
 }

@@ -51,10 +51,12 @@ public class MovementAnimationHandler
 
         // Set one by one (same parameters, same order as before): a dictionary built every frame was garbage to collect.
         bool swimming = state == MovementStateMachine.EMovementState.Swimming;
-        model.SetParameterSafe("IsWalking", state == MovementStateMachine.EMovementState.Walking);
+        // Walking on air (Sky Walk holds him up): the movement still calls it a jump, but he stands or walks up there.
+        bool onAir = state == MovementStateMachine.EMovementState.Jumping && HeldUp(movementModel);
+        model.SetParameterSafe("IsWalking", state == MovementStateMachine.EMovementState.Walking || (onAir && movementModel.Movement2D.sqrMagnitude > 0.01f));
         model.SetParameterSafe("IsRunning", state == MovementStateMachine.EMovementState.Running);
         model.SetParameterSafe("IsCrouching", state == MovementStateMachine.EMovementState.Crouching);
-        model.SetParameterSafe("IsJumping", state == MovementStateMachine.EMovementState.Jumping);
+        model.SetParameterSafe("IsJumping", state == MovementStateMachine.EMovementState.Jumping && !onAir);
         model.SetParameterSafe("IsRolling", state == MovementStateMachine.EMovementState.Rolling || model.IsRolling);
         model.SetParameterSafe("IsDashing", state == MovementStateMachine.EMovementState.Dashing || model.IsDashing);
         // Swimming (optional Animator parameters): in deep water, head under the surface, up/down speed (m/s).
@@ -64,6 +66,9 @@ public class MovementAnimationHandler
         // Angle of the swim (degrees: + = rising, - = diving) and its speed (m/s), for a swim blend tree.
         model.SetParameterSafe("SwimPitch", swimming ? SwimPitch(movementStateMachine.SwimVelocity) : 0f);
         model.SetParameterSafe("SwimSpeed", swimming ? movementStateMachine.SwimVelocity.magnitude : 0f);
+        // Climbing a wall, vines or a ladder, and how fast the climbing clip plays (1 = 2.5 m/s up, negative = down).
+        model.SetParameterSafe("IsClimbing", movementModel.IsClimbing);
+        model.SetParameterSafe("ClimbSpeed", movementModel.IsClimbing ? Mathf.Clamp(movementModel.ClimbSpeed / 2.5f, -1.5f, 1.5f) : 1f);
         model.SetParameterSafe("IsAttacking", model.IsAttacking);
         model.SetParameterSafe("IsInputLocked", model.IsInputLocked);
         ApplyBodyAnimations();
@@ -93,6 +98,10 @@ public class MovementAnimationHandler
         model.SetParameterSafe("MissingLegs", l.missingLegs);
         model.SetParameterSafe("MissingArms", l.missingArms);
     }
+
+    /// <summary>In the air without falling or climbing: something (Sky Walk, floating) holds the character up.</summary>
+    public static bool HeldUp(PlayerMovementModel movement) =>
+        movement != null && movement.SuspendGravity && !movement.IsClimbing && movement.VerticalVelocity <= 0.1f;
 
     private static float SwimPitch(Vector3 v)
     {

@@ -1,7 +1,8 @@
 # Dungeon 05 — Connectivity and Corridors
 
 **Scripts:** `Stages/Connect/ConnectivityStage.cs` (stage 3: *which* areas connect),
-`Stages/Carve/CorridorRouter.cs` (stage 5: *how* each connection is carved), `Common/GraphBuilders.cs`,
+`Stages/Carve/CorridorRouter.cs` (stage 5: *how* each connection is carved), `Stages/Carve/TightSpots.cs` (stage 5: what is still
+too narrow), `Common/GraphBuilders.cs`,
 `Common/UnionFind.cs`, `Common/GridPathfinder.cs`, `Common/BinaryHeap.cs`.
 
 ---
@@ -83,8 +84,12 @@ flowchart TD
     C -- yes --> R["Breach<br/>width = max(2, Tunnel Width − 1)"]
     C -- no --> D["Corridor<br/>wide with Wide Corridor Chance × openness × 2<br/>→ max Corridor Width, else min"]
     D --> E{"a non-forced loop and<br/>rand < Secret Chance (0.12)?"}
-    E -- yes --> S["Secret, width 1"]
+    E -- yes --> S["Secret"]
     E -- no --> K["Corridor"]
+    T --> M["none narrower than Min Passage Width<br/>(3 m = two cells of 1.5 m)"]
+    R --> M
+    S --> M
+    K --> M
 ```
 
 | Kind | Meaning | Carved as |
@@ -94,7 +99,7 @@ flowchart TD
 | **Tunnel** | natural passage between caverns | winding, variable width, no doors |
 | **Opening** | areas already touching | nothing to carve |
 | **Breach** | rough passage between a cave and built structure | winding, rubble where it meets built walls |
-| **Secret** | a loop corridor behind a secret door | width 1, the ordinary end is a hidden door |
+| **Secret** | a loop corridor behind a secret door | the ordinary end is a hidden door, as wide as the way |
 
 Stage 4 can also turn corridors into **Secret** when they lead into a role area with *Secret Entrance* (the Secret
 room). See [06](06-Roles-and-Templates.md).
@@ -165,10 +170,24 @@ What each rule achieves:
 | Unrelated rooms blocked | a corridor opens **only** into the two areas it joins — no accidental doors |
 | Shafts blocked (and their neighbours) | stair wells and drop shafts stay sealed except at their landings |
 | Wall hug +3 | corridors don't scrape along a room's wall before entering it |
-| Template sockets | template rooms are entered only through their door sockets, straight on |
+| Template sockets | template rooms are entered through their door sockets, straight on; a painted room whose socket only a gap leads to gets a door in another wall |
 | Door cost (*Door Centering* 7) | a new doorway costs nothing in the middle of a straight wall, more towards its corners and next to other openings, so doors sit where a builder would put them; a corridor may take a detour for it |
 | Noise-weighted cost | tunnels meander around "hard rock" patches (noise at scale 0.14) |
 | 400 000-node cap | a hopeless search stops instead of freezing the worker |
+
+### Every way is wide enough
+
+*Min Passage Width* (Connections, 3 m) is the narrowest a way between two rooms may be: corridors, doorways, tunnels, bridges and secret passages, rounded up to
+whole cells. With 3 m, players and large mobs get through, and past each other.
+
+- **The router** walks with a square as wide as the way, so a passage keeps its width round corners, between two rooms and at its doors.
+- **`TightSpots`** looks at what is left after carving: caves that touch in a single cell, a cave that narrows to a neck, a corridor that found no room for its whole
+  width. It opens rock right beside the way that is there, and joins nothing that was not joined before. Along the edge of a floor this may reach a cell or two past the footprint.
+- **Doors, gates and vault doors** fill the whole passage, however wide it is.
+- **Furniture** leaves a way free as well: *Population ▸ Clear Way* ([08 §6](08-Population.md)).
+- **1.5 m** gives single doors and tight corridors, as in older versions. With more than two cells there are open archways instead of doors.
+
+A profile saved before this setting existed gets the 3 m too. What stays narrow: here and there a single cell beside a stair shaft, where there is no rock that may be opened.
 
 ### Double doors and niches
 
@@ -192,13 +211,14 @@ paths) then matches the carved floor.
 |---|---|---|---|
 | Loop Chance | 0.08–0.4 (lerped by openness) | more loops = more alternative routes | more corridors to route |
 | Dead End Share | 0.15–0.4 (lerped by complexity) | share of areas allowed to be dead ends | — |
-| Corridor Width | 1–2 | min = normal width, max = "wide" | wider = more cells |
+| **Min Passage Width** | 3 m (1–6) | the narrowest a way may be; 1.5 = one cell | wider = more cells |
+| Corridor Width | 2–3 | min = normal width, max = "wide" (never below Min Passage Width) | wider = more cells |
 | Wide Corridor Chance | 0.4 | × openness × 2 | — |
 | Turn Penalty | 2.5 | higher = straighter corridors | higher can expand more A* nodes |
 | Reuse Cost | 0.35 (0.05–1) | lower = more merging into existing corridors | — |
 | Max Connection Length | 60 | longest candidate used first for the tree and loops | — |
 | Secret Chance | 0.12 | loops turned into secret passages | — |
-| Double Doors | on | wide corridors end in doors two cells wide | — |
+| Double Doors | on | wide corridors end in doors two cells wide (always, when Min Passage Width takes two cells) | — |
 | Door Centering | 7 (0–20) | how much doors keep to the middle of their wall (0 = wherever the corridor is shortest) | slightly longer corridors |
 | Niche Chance / Niche Spacing | 0.55 / 5 cells | niches along built corridors | — |
 | Caves › Tunnel Width / Tunnel Winding | 2–3 / 0.9 | tunnel width and wander | winding expands more nodes |
@@ -224,6 +244,8 @@ Floors route in parallel.
 | Symptom | Cause | Fix |
 |---|---|---|
 | Report: "could not route …" | the target is walled in by reserved cells or other rooms; the socket side is blocked | usually harmless (validation repairs reachability); check templates' socket sides |
+| Corridors or doors too narrow for my player, mobs or camera | Min Passage Width 1.5, or a small Cell Size | raise it to 3 m (Studio › *Floors* › *Corridors And Doors* › *Narrowest Way*) |
+| Open archways where doors should be | Min Passage Width of more than two cells | 3 m with cells of 1.5 m |
 | Long parallel corridors | Reuse Cost high | lower it |
 | Corridors zig-zag | Turn Penalty low | raise it |
 | Doors in the corners of rooms | Door Centering 0 or low, or another room so close that the corridor can't get to the middle | raise it (4–10) |

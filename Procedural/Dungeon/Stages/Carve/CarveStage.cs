@@ -41,6 +41,8 @@ namespace ProceduralDungeon
                 }
 
                 RecordIncidentalOpenings(floor);
+                if (new TightSpots(ctx, floor).Run() > 0)
+                    RecordIncidentalOpenings(floor);
                 CorridorNiches.Add(ctx, floor);
                 LayoutUtil.RebuildAreaCells(floor);
                 GalleryPortals.Add(ctx, floor);
@@ -81,7 +83,7 @@ namespace ProceduralDungeon
             }
         }
 
-        /// <summary>Stamps templates chosen by the Roles stage into their areas (when they fit inside).</summary>
+        /// <summary>Stamps the templates chosen by the Roles stage into their areas, at the places found for them.</summary>
         private static void FitTemplates(DungeonContext ctx, FloorLayout floor)
         {
             TileGrid g = floor.Grid;
@@ -90,41 +92,8 @@ namespace ProceduralDungeon
                 if (area.TemplateIndex < 0 || area.TemplateApplied || area.Fixed)
                     continue;
                 TemplateInfo t = ctx.Profile.Templates[area.TemplateIndex];
-                var cells = new HashSet<int>(area.Cells);
-                RectInt b = area.Bounds;
-
-                bool Fits(int ox, int oy)
-                {
-                    for (int ty = 0; ty < t.Height; ty++)
-                        for (int tx = 0; tx < t.Width; tx++)
-                        {
-                            int ti = tx + ty * t.Width;
-                            if ((t.Floor[ti] || t.Pillar[ti]) && !cells.Contains(g.Index(ox + tx, oy + ty)))
-                                return false;
-                        }
-                    return true;
-                }
-
-                int bestX = int.MinValue, bestY = 0;
-                int cx = b.x + (b.width - t.Width) / 2, cy = b.y + (b.height - t.Height) / 2;
-                if (Fits(cx, cy))
-                {
-                    bestX = cx;
-                    bestY = cy;
-                }
-                else
-                {
-                    for (int y = b.y; y <= b.yMax - t.Height && bestX == int.MinValue; y++)
-                        for (int x = b.x; x <= b.xMax - t.Width; x++)
-                            if (Fits(x, y))
-                            {
-                                bestX = x;
-                                bestY = y;
-                                break;
-                            }
-                }
-
-                if (bestX == int.MinValue)
+                Vector2Int o = area.TemplateOrigin;
+                if (!Fits(area, t, o))
                 {
                     ctx.Warn($"Floor {floor.Index}: template '{t.Name}' doesn't fit {area}.");
                     area.TemplateIndex = -1;
@@ -132,7 +101,18 @@ namespace ProceduralDungeon
                 }
                 foreach (int c in area.Cells)
                     g.SetSolid(c);
-                TemplateStamp.Apply(floor, area, t, bestX, bestY);
+                TemplateStamp.Apply(floor, area, t, o.x, o.y);
+            }
+
+            bool Fits(Area area, TemplateInfo t, Vector2Int o)
+            {
+                for (int i = 0; i < t.Floor.Length; i++)
+                {
+                    int x = o.x + i % t.Width, y = o.y + i / t.Width;
+                    if ((t.Floor[i] || t.Pillar[i]) && (!g.InBounds(x, y) || g.Area[g.Index(x, y)] != area.Id))
+                        return false;
+                }
+                return true;
             }
         }
     }

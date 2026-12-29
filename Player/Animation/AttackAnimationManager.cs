@@ -25,11 +25,50 @@ public class AttackAnimationManager : MonoBehaviour
         if (Overlay == null || !Overlay.PlayAttackClips)
             return false;
         // The speed the attack was just fitted with, for the attack's whole duration.
-        if (!Overlay.Play(clip, model.Anim.speed, attackAnimState.Duration))
+        if (!Overlay.Play(clip, attackSpeed, attackAnimState.Duration))
             return false;
         overlayClip = clip;
         if (model.DebugAnimations) Debug.Log($"✓ Playing attack clip through the overlay: {clip.name}");
         return true;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // The attack's playback speed (its clip fitted to the weapon's duration). An Animator with a float parameter named
+    // AttackSpeed, used as the Speed Multiplier of its attack states, speeds up the attack alone. Without it - or when the
+    // state that plays does not use it - the whole Animator changes speed, and the legs run faster or slower with it.
+    // ---------------------------------------------------------------------------------------------------------------
+    private const string AttackSpeedParameter = "AttackSpeed";
+    private float attackSpeed = 1f;
+    private bool speedUnchecked;    // the parameter was set, the state that plays has not been looked at yet
+    private int attackStateHash;    // the state named after the clip (0 = the generic attack state of the triggers)
+
+    private void SetAttackSpeed(float speed)
+    {
+        attackSpeed = speed;
+        speedUnchecked = model.SetParameterSafe(AttackSpeedParameter, speed);
+        model.Anim.speed = speedUnchecked ? 1f : speed;
+    }
+
+    /// <summary>Falls back to the whole Animator's speed when the attack's state does not use the parameter.</summary>
+    private void CheckAttackSpeed()
+    {
+        if (!speedUnchecked)
+            return;
+        if (overlayClip != null) // plays at its own speed
+        {
+            speedUnchecked = false;
+            return;
+        }
+        for (int layer = 0; layer < model.Anim.layerCount; layer++)
+        {
+            AnimatorStateInfo state = model.Anim.IsInTransition(layer) ? model.Anim.GetNextAnimatorStateInfo(layer) : model.Anim.GetCurrentAnimatorStateInfo(layer);
+            if (attackStateHash != 0 ? state.shortNameHash != attackStateHash : !state.IsTag("Attack") && !IsAttackStateName(state))
+                continue;
+            speedUnchecked = false;
+            if (Mathf.Abs(state.speedMultiplier - attackSpeed) > 0.01f)
+                model.Anim.speed = attackSpeed;
+            return;
+        }
     }
 
     private void StopOverlay()
@@ -101,7 +140,7 @@ public class AttackAnimationManager : MonoBehaviour
 
         StopAttackAnimation();
         StopOverlay();
-        model.Anim.speed = 1.0f;
+        SetAttackSpeed(1f);
         attackAnimState.Reset();
 
         model.IsAttacking = false;
@@ -153,7 +192,7 @@ public class AttackAnimationManager : MonoBehaviour
             needsLooping = false;
         }
 
-        model.Anim.speed = adjustedSpeed;
+        SetAttackSpeed(adjustedSpeed);
         bool animationStarted = TryPlayAnimation(clip);
 
         yield return null;
@@ -164,6 +203,7 @@ public class AttackAnimationManager : MonoBehaviour
         while (elapsedTime < weaponDuration && attackAnimState.IsLocked)
         {
             elapsedTime += Time.deltaTime;
+            CheckAttackSpeed();
 
             if (needsLooping && animationStarted)
             {
@@ -197,6 +237,7 @@ public class AttackAnimationManager : MonoBehaviour
 
     private bool TryPlayAnimation(AnimationClip clip)
     {
+        attackStateHash = 0;
         try
         {
             for (int layer = 0; layer < model.Anim.layerCount; layer++)
@@ -204,6 +245,7 @@ public class AttackAnimationManager : MonoBehaviour
                 if (model.Anim.HasState(layer, Animator.StringToHash(clip.name)))
                 {
                     model.Anim.Play(clip.name, layer, 0f);
+                    attackStateHash = Animator.StringToHash(clip.name);
                     if (model.DebugAnimations) Debug.Log($"✓ Playing animation: {clip.name} on layer {layer}");
                     return true;
                 }
@@ -258,7 +300,7 @@ public class AttackAnimationManager : MonoBehaviour
         if (model.DebugAnimations) Debug.Log("Completing attack animation");
 
         StopOverlay();
-        model.Anim.speed = 1.0f;
+        SetAttackSpeed(1f);
         attackAnimState.Reset();
 
         model.IsAttacking = false;

@@ -108,8 +108,8 @@ It then offers to add the profile and the manager to **EndlessTerrain ▸ Cave E
 | *… ▸ Validate Cave Setup* | Checks every cave profile (encounters, kept generations, theme, every resource id against the Crafting Database, depth coverage, the bottom), every Cave Entrance in the open scenes and EndlessTerrain's Cave Entrances |
 | *… ▸ Help* | Opens this guide |
 
-Inspectors: the **Cave Mining Stage** and the **Resource Table** show *what each depth holds* (the most likely deposits
-of an ordinary chamber per band) and their problems. The **Cave Entrance** shows its problems and the cave's name; in
-Play mode it has *Rebuild Mouth* and *Send The Local Player In*. The **Cave Instance** on a built cave's root shows
-its record (visits, deposits remembered, creatures slain, lumps mined), the depth under the local player and *Forget
-This Cave*.
+Inspectors: the **Resource Table** is a list of every deposit with its picture, how deep it lies and how often it comes, with a chart of *what each depth holds* above it; the
+**Cave Mining Stage** has the same chart, the depth of every floor drawn over it, and everything else about caves in groups. Prefabs dropped on the table become deposits of what
+their names speak of. *Tools ▸ Try It* counts what 12 generated caves really hold. *What Grows There* in the stage has the plants the same way ([03 §7](03-Resources-Mining-Crafting.md#7-plants-that-grow-in-caves-only)). The **Cave Entrance** shows its caves, a picture of the mouth, its problems and the cave's name; in
+Play mode it has *Build It Again* and *Send Me In*. The **Cave Instance** on a built cave's root shows
+its record (visits, deposits remembered, creatures slain, lumps mined), the depth under the local player and *Forget It All*.

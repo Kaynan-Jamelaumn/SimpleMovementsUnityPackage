@@ -97,20 +97,22 @@ public sealed class TreeCuller
         }
     }
 
-    private struct Cell
+    /// <summary>The trees of one square: so many spots from the first one on, and the box around their balls.</summary>
+    public struct Cell
     {
         public int First, Count;
         public float MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
     }
 
     private Cell[] cells = Array.Empty<Cell>();
+    private int cellCount;
     private readonly float[] planes = new float[24];
     private float eyeX, eyeY, eyeZ;
     private GrassLens lens;
     private bool shadows;
     private float fallX, fallY, fallZ;
 
-    /// <summary>All trees, those of one square after the other.</summary>
+    /// <summary>All trees, those of one square after the other (see <see cref="SetTrees(Spot[],Cell[],int,int)"/> about room between them).</summary>
     public Spot[] Spots { get; private set; } = Array.Empty<Spot>();
     /// <summary>One per kind; null: not drawn.</summary>
     public TreeLods[] Kinds { get; private set; } = Array.Empty<TreeLods>();
@@ -123,6 +125,28 @@ public sealed class TreeCuller
     /// <summary>Takes over all trees of a field (sorts them by squares) with so many kinds.</summary>
     public void SetTrees(List<Spot> trees, int kinds)
     {
+        Sort(trees, out Spot[] spots, out Cell[] squares);
+        SetTrees(spots, squares, squares.Length, kinds);
+    }
+
+    /// <summary>
+    /// Takes over trees that are sorted already. Only the spots of the first <paramref name="count"/> squares are ever looked
+    /// at: between them there may be room for others.
+    /// </summary>
+    public void SetTrees(Spot[] spots, Cell[] squares, int count, int kinds)
+    {
+        Spots = spots;
+        cells = squares;
+        cellCount = count;
+        if (Kinds.Length != kinds) Kinds = new TreeLods[kinds];
+        if (Lists.Length == kinds * ListsPerKind) return;
+        Lists = new List[kinds * ListsPerKind];
+        for (int l = 0; l < Lists.Length; l++) Lists[l] = new List();
+    }
+
+    /// <summary>Sorts trees by squares. On any thread.</summary>
+    public static void Sort(List<Spot> trees, out Spot[] spots, out Cell[] squares)
+    {
         var order = new int[trees.Count];
         var keys = new long[trees.Count];
         for (int i = 0; i < order.Length; i++)
@@ -131,7 +155,7 @@ public sealed class TreeCuller
             keys[i] = ((long)Math.Floor(trees[i].X / CellSize) << 32) + (long)Math.Floor(trees[i].Z / CellSize);
         }
         Array.Sort(keys, order);
-        var spots = new Spot[order.Length];
+        spots = new Spot[order.Length];
         var found = new List<Cell>();
         for (int i = 0; i < spots.Length; i++)
         {
@@ -152,12 +176,22 @@ public sealed class TreeCuller
             if (first) found.Add(c);
             else found[found.Count - 1] = c;
         }
-        Spots = spots;
-        cells = found.ToArray();
-        if (Kinds.Length != kinds) Kinds = new TreeLods[kinds];
-        if (Lists.Length == kinds * ListsPerKind) return;
-        Lists = new List[kinds * ListsPerKind];
-        for (int l = 0; l < Lists.Length; l++) Lists[l] = new List();
+        squares = found.ToArray();
+    }
+
+    /// <summary>Adds the spots of the trees within <paramref name="radius"/> metres of a place, as seen from above.</summary>
+    public void Near(float x, float z, float radius, List<int> into)
+    {
+        for (int i = 0; i < cellCount; i++)
+        {
+            ref Cell c = ref cells[i];
+            if (c.MinX > x + radius || c.MaxX < x - radius || c.MinZ > z + radius || c.MaxZ < z - radius) continue;
+            for (int s = c.First; s < c.First + c.Count; s++)
+            {
+                float dx = Spots[s].X - x, dz = Spots[s].Z - z;
+                if (Spots[s].Size > 0f && dx * dx + dz * dz <= radius * radius) into.Add(s);
+            }
+        }
     }
 
     /// <summary>One of the six sides of the view: inside where x * nx + y * ny + z * nz + d is positive.</summary>
@@ -190,7 +224,7 @@ public sealed class TreeCuller
         float far = 0f;
         foreach (TreeLods kind in Kinds)
             if (kind != null) far = Math.Max(far, kind.End);
-        for (int i = 0; i < cells.Length; i++)
+        for (int i = 0; i < cellCount; i++)
         {
             ref Cell c = ref cells[i];
             float dx = Math.Max(0f, Math.Max(c.MinX - eyeX, eyeX - c.MaxX)), dy = Math.Max(0f, Math.Max(c.MinY - eyeY, eyeY - c.MaxY)), dz = Math.Max(0f, Math.Max(c.MinZ - eyeZ, eyeZ - c.MaxZ));

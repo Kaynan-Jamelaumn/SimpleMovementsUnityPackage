@@ -103,7 +103,8 @@ never triggers a respawn. Offline nothing changes: there is still no automatic r
   player is alive, that the name is one of `AvailableStats` (64 characters at most), and the rate limit
   (`requestInterval`). Then `ExperienceManager.UpgradeStat` checks and spends the points as usual.
 - `PlayerStatusController.StartSleeping` / `StopSleeping` on the owning client calls `ServerSetSleeping`. The server
-  refuses to put a dead or stunned player to sleep, and applies the rate limit.
+  refuses to put a dead or stunned player to sleep or to wake a collapsed one before its rest has reached *Collapse Wake
+  At Percent*, and applies the rate limit.
 
 Clients never send amounts, max values, damage, durations or positions.
 
@@ -143,5 +144,3 @@ Clients never send amounts, max values, damage, durations or positions.
 - Hit events carry no ability or weapon id. Effects that depend on the weapon should use the attacker's replicated
   equipment.
 - The dead flag and health arrive a few ticks after the hit. A client may briefly see 0 health before the death state.
-- Survival drains that use `Time.deltaTime` inside 1 s coroutines depend on the server's frame rate (cap it with
-  `HeadlessServer`).

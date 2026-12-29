@@ -54,6 +54,12 @@ public sealed class WaterMapData
     public readonly int Size;
 
     /// <summary>
+    /// The corners of the mesh's squares in and around the chunk, for the water mesh of a look of the custom water system. Only there
+    /// between generating the chunk and making that mesh; null otherwise.
+    /// </summary>
+    public WaterLattice Around { get; internal set; }
+
+    /// <summary>
     /// True once <see cref="SetSummary"/> was called (the water step does, on its worker thread): <see cref="WetCells"/>,
     /// <see cref="LowestBed"/>, <see cref="HighestSurface"/> and <see cref="HasWetness"/> then say about the whole map
     /// what would otherwise take a scan of every cell. False for a map filled by hand - scan it instead.

@@ -13,14 +13,14 @@ managers are used by mobs (mobs need at least `HealthManager` and `SpeedManager`
 
 | Manager | What it represents | Typical behaviour |
 |---|---|---|
-| `HealthManager` | Hit points | Regenerates slowly; damage / heal factors; 0 = unconscious (with `Unconsciousness`) or death |
-| `StaminaManager` | Energy for sprinting, jumping, dashing, rolling, attacks | Spent by actions, regenerates when idle |
-| `ManaManager` | Ability resource | Spent by abilities, regenerates |
+| `HealthManager` | Hit points | Regenerates after 15 s without losing any (*Health Regen Cooldown Duration*); damage / heal factors; 0 = unconscious (with `Unconsciousness`) or death |
+| `StaminaManager` | Energy for sprinting, jumping, dashing, rolling, attacks | Spent by actions, regenerates while nothing spends it |
+| `ManaManager` | Ability resource | Spent by abilities, regenerates after 5 s without spending any (*Mana Regeneration Cooldown Duration*) |
 | `HungerManager`, `ThirstManager` | Survival needs | Drain one tick every *Consuming Tick Rate* s (*Should Consume*); food and drink restore them; empty = damage |
 | `SleepManager` | Rest (100 = rested) | Drains while awake, tiredness stages, sleep in beds / on the ground restores it ([12](12-Survival-Death-and-Respawn.md)) |
 | `SanityManager` | Mental state | Auras, hits, items, abilities lower / restore it; stages of consequences ([12](12-Survival-Death-and-Respawn.md)) |
 | `BodyHeatManager` | Body temperature | Follows the weather; ideal range per race / class; heat / cold resistance; cold and heat effects ([12](12-Survival-Death-and-Respawn.md)) |
-| `OxygenManager` | Breath | Changed by status effects (drowning, thin air) |
+| `OxygenManager` | Breath | Goes down with the head under water, high up and in bad air, comes back in good air; empty = suffocation ([07 §2](07-Swimming-Water-and-Streamed-Ground.md)) |
 | `WeightManager` | Carried weight vs capacity | The inventory sets it; overweight slows the player |
 | `SpeedManager` | Movement speed | Base speed, running / crouching multipliers, slows and hastes |
 
@@ -29,7 +29,7 @@ Common fields:
 | Field | Meaning |
 |---|---|
 | Current Value / Max Value | The value and its maximum |
-| Tick Rate | **Regeneration** tick: seconds between two gains (health, stamina, mana) |
+| Tick Rate | **Regeneration** tick: seconds between two gains (health, stamina, mana, breath) |
 | Consuming Tick Rate | **Consumption** tick: seconds between two losses of a status that drains by itself (hunger, thirst) |
 | Increment Value / Decrement Value | **How much** is gained / lost per tick |
 | Increment Factor / Decrement Factor | **Percent** change of every gain / loss: +50 = 50% more, -50 = half, 0 = unchanged (it is not a multiplier: 1 means +1%) |
@@ -39,6 +39,9 @@ Common fields:
 Example: hunger with *Consuming Tick Rate* 6, *Decrement Value* 1 and *Decrement Factor* 0 loses 1 point every 6 s =
 10 per minute (a bar of 100 lasts 10 minutes). *Decrement Factor* 50 makes it 1.5 per tick (15 per minute). Cold
 (body heat) and sleeping change the drain through drain multipliers on top (`StatusManager.SetRateMultiplier`).
+
+What each status of the player prefab does in minutes and seconds: [12 §1](12-Survival-Death-and-Respawn.md#the-player-prefabs-numbers).
+Mobs use the same `HealthManager`, so they regenerate too, 15 s after the last hit; *Increment Value* 0 switches it off.
 
 The **status bars** are drawn by the [Player HUD](11-Player-HUD.md) (status frame and needs gauges). The inventory UI
 builder no longer generates the old "StatusBars" panel: it adds the Player HUD instead (an old panel in your prefab is
@@ -53,7 +56,7 @@ manager and the **player class**. Other systems reach the player's stats through
 
 | Setting | Meaning |
 |---|---|
-| Current Player Class | The `PlayerClass` asset; its base stats are applied at start (*Auto Apply Class Stats*) |
+| Current Player Class | The `PlayerClass` asset; its base stats are applied at start (*Auto Apply Class Stats*). The bars keep their fraction: a healthy character given a class with 150 health has 150 of 150 |
 | Auto Apply Starting Traits | Gives the class's starting traits at start |
 
 Inspector tools: **Complete Setup Wizard**, **Auto-Assign All Components**, **Create Missing Components**, the

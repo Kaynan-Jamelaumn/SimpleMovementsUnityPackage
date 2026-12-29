@@ -107,8 +107,11 @@ Performance impact: — none · low · med · **high**.
 |---|---|---|---|---|---|---|---|
 | Enable Water | bool | master toggle | on | — | zero cost off | — | Impl. |
 | Water Level | float | sea level (oceans only) | 0 | higher sea | — | — | Impl. |
-| Water / Ocean / Lake / Pond / River / Waterfall Material | Material | per-type materials (fallbacks) | package shader | — | — | — | Impl. |
-| Enable Swim Detection | bool | trigger box + `WaterVolume` | on | — | — | low | Impl. |
+| Looks: Oceans / Lakes / Ponds / Rivers / Waterfalls / Default | Material | per-type materials (empty ponds = lakes, waterfalls = rivers, others = Default, Default = plain water) | Natural Ocean, Lake, River | — | — | GPU | Impl. |
+| Wave Size: Oceans / Lakes / Ponds / Rivers | 0–2 | factor on the waves of the look | 1 / 0.6 / 0.3 / 0.15 | higher waves | calmer, 0 = still | — | Impl. |
+| Surface Detail (`waterMeshDetail`) | 0–2 | how fine the surface of looks with waves is | 1 | rounder waves, finer foam | 0 = the terrain's own points | med | Impl. |
+| Enable Swim Detection | bool | trigger box + `WaterVolume` (drowning) | on | — | — | low | Impl. |
+| Biome `lakeWater` / `pondWater` | per biome | look, size 0.25–2, depth 0.25–3, waves 0–2 of its lakes and ponds | as everywhere | | | — | Impl. |
 | Enable Oceans | bool | oceans | on | — | — | low | Impl. |
 | Continent Scale Multiplier | float | continent size (× Voronoi Scale) | 18 | bigger continents | smaller | — | Impl. |
 | Ocean Threshold | −0.8–0.8 | where the continent field becomes sea | −0.2 | more ocean | rarer | — | Impl. |
@@ -127,10 +130,10 @@ Performance impact: — none · low · med · **high**.
 | Shore Rim Width / Shore Freeboard | float | guaranteed shore band / height | 12 / 0.6 | safer shores | — | — | Impl. |
 | Enable Rivers, River Spacing, River Chance | | rivers | on, 1000, 0.35 | fewer / more | | **high** (tracing) | Impl. |
 | River Min Spring Elevation / Min Length / Max Length | float | spring rules, length | 10 / 350 / 2600 | fewer short rivers / longer rivers, larger search | | high | Impl. |
-| River Source / Mouth Width, Width Variation | float | width taper | 5 / 26, 0.35 | wider | narrower | — | Impl. |
+| River Source / Mouth Width, Width Variation | float | width taper; never below 1.6 mesh squares; wider still at the sea | 5 / 26, 0.35 | wider | narrower | — | Impl. |
 | River Meander / Meander Wavelength | 0–1 / float | meandering | 0.55 / 180 | twistier / longer bends | straighter | — | Impl. |
 | River Depth / Valley Slope / Max Valley Width / Bank Freeboard | floats | channel/valley | 3 / 28° / 150 / 0.8 | deeper/steeper/wider/higher | | — | Impl. |
-| Enable Waterfalls / River Junctions / Meander Cutoffs | bool | features | on | — | rapids / parallel / leaks | low | Impl. |
+| Enable Waterfalls / River Junctions / Meander Cutoffs | bool | features | on | — | rapids / rivers cross at their own levels / leaks | low | Impl. |
 | Waterfall Min Drop / Tier Height / Min Slope | float | fall detection | 4 / 12 / 17° | fewer, taller | more | — | Impl. |
 | Wetness Distance / Height | float | wet ground band | 14 / 4 | wider | narrower | — | Impl. |
 | Snow Line Height / Snowmelt Springs | float / 0–3 | springs above snow line; snow caps (shader) | 90 / 1 | more springs | — | — | Impl. |
@@ -200,6 +203,7 @@ Performance impact: — none · low · med · **high**.
 | Variable | Purpose | Typical | Increase | Decrease | Perf | Status |
 |---|---|---|---|---|---|---|
 | Should Spawn Objects | master | on | — | — | — | Impl. |
+| Keep Objects Apart | 0–1.5: room between different objects, from their measured shapes | 1 | more room | overlap; 0 = off | worker | Impl. |
 | Cluster Base Frequency / Cluster Amplitude | old global clustering | — | — | — | — | Placeholder |
 | Object Cliff Angle | "cliff" for rules | 45 | fewer cliffs | more | — | Impl. |
 | Object Spawn Budget Ms / Max Objects Per Frame | creation budget | 2 / 300 | faster appearance | smoother | main thread | Impl. |
@@ -207,8 +211,25 @@ Performance impact: — none · low · med · **high**.
 | Pool Objects / Max Pooled Objects | pooling | on / 4000 | fewer hitches | memory | — | Impl. |
 | Worker Threads / Main Thread Budget Ms / Prepare Meshes On Workers | threading | 0 / 4 / on | | | — | Impl. |
 | BiomeObject rules | per object — see [Object Placement](14-Object-Placement.md) §3 | — | — | — | — | Impl. |
+| Biome Clearings & Patches | per biome: Clearings 0–0.9, Clearing Size, Edge, Thick And Thin 0–1, Patch Size — [14](14-Object-Placement.md) §3.1 | 0.15 / 35 / 0.35 / 0.5 / 45 | more open / rougher | grown over / even | — | Impl. |
+| Ground cover rules | per biome: kinds and shares, Density 0.05–60 tufts per m², Bare Patches, Patch Size, tint, gap, and the same rule groups as objects — [14](14-Object-Placement.md) §3.2 | 8 per m² | thicker | thinner | GPU | Impl. |
 | BiomeObject.currentNumberOfThisObject, densityMap | old counters | — | — | — | — | Placeholder |
 | BiomeInstance.currentNumberOfObjects | old counter | — | — | — | — | Placeholder |
+
+### 10.1 Grass, Trees & Wind
+
+| Variable | Purpose | Typical | Increase | Decrease | Perf | Status |
+|---|---|---|---|---|---|---|
+| Grow Ground Cover | the biomes' grass and small plants | on | — | off: none | GPU, memory | Impl. |
+| Density (x) | 0.05–2: factor on every cover | 1 | thicker | thinner | **high** (GPU, memory) | Impl. |
+| Distance (x) | 0.1–3: factor on every kind's Max Distance | 1 | farther | nearer | **high** (∝ distance²) | Impl. |
+| Detail (x) | 0.25–3: how far detail is kept | 1 | finer far away | simpler sooner | GPU | Impl. |
+| Shadows | near tufts cast shadows | on | — | — | GPU | Impl. |
+| Painted Trees: Distance (x) / Detail (x) / Shadows / Falling Leaves | the same for painted trees | 1 / 1 / on / on | farther / finer | nearer / simpler | GPU | Impl. |
+| Follow The Weather | grass and trees move with the weather's wind | on | — | off: as the materials say | — | Impl. |
+
+The players' own options (*Settings ▸ Graphics*: Grass, Trees and Leaves, Wind Animation, Level of Detail, Water Quality, Water
+Waves) work on top of these, for generated vegetation and water as for painted.
 
 ## 11. Portal and mob settings (EndlessTerrain)
 

@@ -96,8 +96,14 @@ public sealed class GrassCuller
         cells = allCells ?? Array.Empty<GrassCell>();
         cellCount = Math.Min(count, cells.Length);
         types = shapes ?? Array.Empty<GrassTypeShape>();
-        if (cellBounds.Length < cellCount * 6) cellBounds = new float[cellCount * 6];
-        if (found.Length < cellCount) { found = new Found[cellCount]; sorted = new Found[cellCount]; }
+        if (found.Length < cellCount)
+        {
+            // Room to grow in once it grew: the tiles of a field around the player come and go.
+            int room = found.Length == 0 ? cellCount : cellCount + cellCount / 4;
+            found = new Found[room];
+            sorted = new Found[room];
+            cellBounds = new float[room * 6];
+        }
         if (groupFirst.Length < tileCount + 1) groupFirst = new int[tileCount + 1];
         if (groupBounds.Length < tileCount * 6) groupBounds = new float[tileCount * 6];
         groupCount = tileCount;

@@ -95,7 +95,7 @@ namespace ProceduralDungeon
             go.GetComponentsInChildren(true, Behaviours);
             bool keeps = false;
             foreach (MonoBehaviour m in Behaviours)
-                keeps |= m is IDungeonNetState || m is DungeonPressurePlate || m is DungeonKey || m is DungeonTeleporter ||
+                keeps |= m is IDungeonNetState || m is LooseThings || m is DungeonPressurePlate || m is DungeonKey || m is DungeonTeleporter ||
                          m is DungeonMovingPlatform || m is DungeonTripwire || m is DungeonHazard || m is DungeonBladeTrap ||
                          m is DungeonDartTrap;
             Behaviours.Clear();

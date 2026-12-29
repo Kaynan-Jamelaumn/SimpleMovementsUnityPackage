@@ -218,7 +218,7 @@ public sealed class GrassPainterWindow : EditorWindow
         TakeDrop(drop);
     }
 
-    private static Texture Preview(GrassType type)
+    internal static Texture Preview(GrassType type)
     {
         GameObject source = GrassTypeBuilder.SourceOf(type);
         Texture preview = source != null ? AssetPreview.GetAssetPreview(source) : null;

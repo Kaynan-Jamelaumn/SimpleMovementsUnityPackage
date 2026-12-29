@@ -4,6 +4,9 @@ A complete onboarding and reference guide to the procedural dungeons in `Scripts
 `ProceduralDungeon`), the shared helpers in `Scripts/Procedural/Common/`, and the world portal in
 `Scripts/Essentials/Portal.cs`. It is written for a developer who has never seen the system.
 
+**Making dungeons, not reading code?** *Window ▸ SimpleMovements ▸ Dungeon Studio* has everything about a dungeon in one window, and [11](11-Editor-Tools-and-Testing.md) starts
+with a table "I want to…".
+
 Every chapter goes **Concept → Implementation → Data flow → Configuration → Example → Performance → Debugging**. The
 **macro** flowchart (the whole trip from a world portal to a playable dungeon and back) is in
 [01 Architecture](01-Architecture.md). The **micro** flowcharts (one per important algorithm) are in the chapter for
@@ -17,13 +20,13 @@ that stage.
 | 02 | [Request, Profile and Seeds](02-Request-Profile-Seed.md) | `DungeonRequest`, size classes, world-position seeds, attempt seeds, random streams, `CompiledProfile`, report |
 | 03 | [Macro Plan and Anchors](03-Macro-Plan.md) | floor count, grid, footprints, openness/complexity, difficulty, style choice, floor heights per style, floor modifiers, stairs, drops, climbs, entrance and exit rooms |
 | 04 | [Layout Styles](04-Layout-Styles.md) | anchor areas, Rooms (scatter), BSP, Caverns (cellular automaton and chambers), Hybrid zones, Grid Maze, Citadel, Catacombs, room shapes (Tower, Undercity, Hive, Islands, Den and Astral: chapter 16) |
-| 05 | [Connectivity and Corridors](05-Connectivity-and-Corridors.md) | Gabriel graph, spanning tree, loops, dead ends, connection kinds, A* corridor router, doors, secret passages |
+| 05 | [Connectivity and Corridors](05-Connectivity-and-Corridors.md) | Gabriel graph, spanning tree, loops, dead ends, connection kinds, A* corridor router, how wide every way is, doors, secret passages |
 | 06 | [Roles and Templates](06-Roles-and-Templates.md) | dungeon graph, main path, progress, difficulty, role rules, relaxation, room templates |
 | 07 | [Carve, Validate and Analyse](07-Carve-Validate-Analysis.md) | template fitting, routing order, floor heights, ceilings (presets, size bonus, vaults, auto floor spacing), validation and repair, distance fields, chokepoints |
-| 08 | [Population](08-Population.md) | portals and player spawn, bosses, elites, encounter budgets, packs, ambush waves, loot tiers, special-room loot, furnished rooms, what ordinary rooms are, props and placement rules |
-| 09 | [Meshing and Build](09-Meshing-and-Build.md) | blocky and marching-squares meshing, stairs and drops, water, tile kit, architecture on generated walls, colliders, NavMesh, barriers, mobs, materials, pooling |
+| 08 | [Population](08-Population.md) | portals and player spawn, bosses, elites, encounter budgets, packs, ambush waves, loot tiers, special-room loot, furnished rooms, what ordinary rooms are, props and placement rules, the props of every kind of dungeon, things on tables, shelves of real books |
+| 09 | [Meshing and Build](09-Meshing-and-Build.md) | blocky and marching-squares meshing, stairs and drops, water, tile kit, architecture on generated walls, the built-in models, colliders, NavMesh, barriers, mobs, materials, pooling |
 | 10 | [Runtime, Session and Portals](10-Runtime-Session-Portals.md) | world portal → dungeon → world, world pause, atmosphere, floor streaming, respawns, hazards, secret doors, gameplay API |
-| 11 | [Editor Tools and Testing](11-Editor-Tools-and-Testing.md) | Dungeon Preview, setup menus, portal validation, inspectors, tests, verification results |
+| 11 | [Editor Tools and Testing](11-Editor-Tools-and-Testing.md) | "I want to…", the Dungeon Studio, painting rooms, props, chests, mobs and drop tables, the look, built-in models as prefabs, things placed by hand, setup menus, Dungeon Preview, tests, verification results |
 | 12 | [Configuration Reference](12-Configuration-Reference.md) | every setting with ranges, effects, performance and status |
 | 13 | [Debugging Guide](13-Debugging.md) | symptoms → causes → fixes |
 | 14 | [Glossary, Status and Future](14-Glossary-and-Future.md) | glossary, implementation status, potential improvements |
@@ -39,10 +42,12 @@ that stage.
 | How are floors, stairs and drops planned? | 03 |
 | How are rooms / caves / mazes laid out? | 04 |
 | How are rooms joined? How does a corridor find its way? | 05 |
+| How do I make corridors, doors and passages wider (or tighter)? | [05 §3](05-Connectivity-and-Corridors.md#every-way-is-wide-enough) — Studio › *Floors* › *Corridors And Doors*: *Narrowest Way*, and between the furniture *Free Way In Rooms* |
 | How are the boss room, treasure rooms and secrets chosen? | 06 |
 | How are floor and ceiling heights calculated? | 07 §3 |
-| How do I make ceilings higher? | 07 §3, 12 §4b — profile inspector › *Ceiling Heights* (Tall / Cathedral) or *Height Scale* |
-| How do I make a different kind of dungeon (crypt, fortress, flooded caves…)? | 15 §2 — profile inspector › *Dungeon Type › Apply*, or *Create Dungeon Type* menus |
+| How do I make ceilings higher? | 07 §3, 12 §4b — Studio › *Floors* › *Ceilings* (Tall / Cathedral) or *Height Scale* |
+| How do I make a different kind of dungeon (crypt, fortress, flooded caves…)? | 15 §2 — the Dungeon Studio, or the *Create Dungeon Type* menus |
+| Which window or button is for what? | 11 §1 |
 | What special rooms exist and what do they contain? | 15 §3, 08 §6 |
 | How do locked doors, keys, gates, puzzles and shortcuts work? | 15 §4–5 |
 | What are flooded, molten, overgrown, dark and frozen floors? | 15 §6 |
@@ -52,7 +57,11 @@ that stage.
 | How does the generator guarantee every room is reachable? | 07 §4 |
 | How are mobs, loot and props placed? How are portals placed? | 08 |
 | Why is this room a storeroom / chapel / guardroom? How do I get more of them? | 08 §6, 12 §7b |
-| How do I use my own walls, doors, chests and furniture? | 08 §6–7 (prop table), 09 §5–5b (walls), 15 §7 (theme slots) |
+| How do I use my own walls, doors, chests and furniture? | 11 §4 and §6; the rules behind them: 08 §6–7 (prop table), 09 §5–5b (walls), 15 §7 (theme slots) |
+| Where do all these props come from? How do I switch one off or change it? | 08 §6, 11 §4 |
+| How do I use the built-in models somewhere else, or change them? | 11 §7 |
+| What can players take along? What does a jar hold? How are my own props taken? | [Inventory 14](../Inventory/14-Everyday-Things.md), 08, 12 §8d |
+| Which books are on the shelves? How do I make my own shelf? | [ReadableBooks](../../ReadableBooks/README.md#shelves), 12 §8a |
 | How does the grid become meshes, colliders and a NavMesh? | 09 |
 | What runs on worker threads and what on the main thread? | 01 §6, 09 §7 |
 | How do I read dungeon data from gameplay code? | 10 §7 |

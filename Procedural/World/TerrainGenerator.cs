@@ -395,6 +395,21 @@ public partial class TerrainGenerator : MonoBehaviour
     [Tooltip("Optional material for waterfalls - the steep sheets of water where a river drops (falls back to the river material, then the default).")]
     [SerializeField] private Material waterfallMaterial;
 
+    [Tooltip("How big the waves of the oceans are, compared with what their material says (1 = as it says, 0 = no waves). Only for looks of the custom water system, e.g. Water_NaturalOcean.")]
+    [Range(0f, 2f)] [SerializeField] private float oceanWaves = 1f;
+    [Tooltip("How big the waves of the lakes are, compared with what their material says (1 = as it says, 0 = no waves). A biome can have its own lakes: see its Water settings. Only for looks of the custom water system, e.g. Water_NaturalLake.")]
+    [Range(0f, 2f)] [SerializeField] private float lakeWaves = 0.6f;
+    [Tooltip("How big the waves of the ponds are, compared with what their material says (1 = as it says, 0 = no waves). A biome can have its own ponds: see its Water settings. Only for looks of the custom water system, e.g. Water_NaturalLake.")]
+    [Range(0f, 2f)] [SerializeField] private float pondWaves = 0.3f;
+    [Tooltip("How big the waves of the rivers are, compared with what their material says (1 = as it says, 0 = no waves). Only for looks of the custom water system, e.g. Water_NaturalRiver.")]
+    [Range(0f, 2f)] [SerializeField] private float riverWaves = 0.15f;
+
+    [Tooltip("How fine the water's surface is with looks of the custom water system: they need points close enough together to show their waves and the foam at the shore. 1 = eight points to a wave (with the start values: 4 m apart on the ocean, 1 m on lakes, ponds and rivers), 2 = twice as fine, 0.5 = half as fine, 0 = the terrain's own mesh spacing (waves then only show as shading). Never coarser than the terrain, never finer than 1 m. The shoreline stays the same.")]
+    [Range(0f, 2f)] [SerializeField] private float waterMeshDetail = 1f;
+
+    // The view below the surface of the custom water system. Named here so that a build has the shader (see FindUnderwaterShader).
+    [SerializeField, HideInInspector] private Shader underwaterShader;
+
     [Tooltip("Whether water bodies get a trigger volume that drives OxygenManager.SetUnderwater for anything with an OxygenManager (player, mobs, etc). Water rendering/geometry is unaffected either way.")]
     [SerializeField] private bool enableSwimDetection = true;
 
@@ -443,7 +458,7 @@ public partial class TerrainGenerator : MonoBehaviour
     [SerializeField] private float seaStackMaxHeight = 30f;
 
     [Header("Water - Lakes")]
-    [Tooltip("Generate lakes: inland bodies of water sitting in a basin, with their own water level.")]
+    [Tooltip("Generate lakes: inland bodies of water sitting in a basin, with their own water level. Each looks for the best hollow of the land in its cell, and its shore follows the ground.")]
     [SerializeField] private bool enableLakes = true;
     [Tooltip("Size (world units) of the grid cells lakes are placed on - at most one lake per cell. Larger = sparser lakes.")]
     [SerializeField] private float lakeSpacing = 900f;
@@ -461,7 +476,7 @@ public partial class TerrainGenerator : MonoBehaviour
     [SerializeField][Range(0f, 1f)] private float lakeOutletChance = 0.5f;
 
     [Header("Water - Ponds")]
-    [Tooltip("Generate ponds: small, shallow bodies of water in minor depressions.")]
+    [Tooltip("Generate ponds: small, shallow bodies of water in minor depressions, never in the way of a river.")]
     [SerializeField] private bool enablePonds = true;
     [Tooltip("Size (world units) of the grid cells ponds are placed on - at most one pond per cell.")]
     [SerializeField] private float pondSpacing = 220f;
@@ -495,9 +510,9 @@ public partial class TerrainGenerator : MonoBehaviour
     [SerializeField] private float riverMinLength = 350f;
     [Tooltip("Longest a river can be traced. Also how far away a chunk has to look for rivers that might reach it.")]
     [SerializeField] private float riverMaxLength = 2600f;
-    [Tooltip("River width (world units) at its source.")]
+    [Tooltip("River width (world units) at its source; a spring starts as a narrower brook. Never narrower than the terrain's mesh can show without gaps (about 1.6 of its squares).")]
     [SerializeField] private float riverSourceWidth = 5f;
-    [Tooltip("River width (world units) at its mouth.")]
+    [Tooltip("River width (world units) at its mouth. Right at the sea it widens further, into an estuary.")]
     [SerializeField] private float riverMouthWidth = 26f;
     [Tooltip("How much river width wobbles along its course (0 = smooth taper from source to mouth).")]
     [SerializeField][Range(0f, 0.9f)] private float riverWidthVariation = 0.35f;
@@ -505,7 +520,7 @@ public partial class TerrainGenerator : MonoBehaviour
     [SerializeField][Range(0f, 1f)] private float riverMeander = 0.55f;
     [Tooltip("Typical length (world units) of one meander bend.")]
     [SerializeField] private float riverMeanderWavelength = 180f;
-    [Tooltip("Water depth at the river's mouth (shallower toward the source).")]
+    [Tooltip("Water depth at the river's mouth (shallower toward the source, and where the river is only a few squares of the terrain's mesh wide).")]
     [SerializeField] private float riverDepth = 3f;
     [Tooltip("Steepness (degrees) of the valley walls a river carves. Higher = narrower, steeper valleys and gorges.")]
     [SerializeField][Range(5f, 80f)] private float riverValleySlope = 28f;
@@ -515,11 +530,11 @@ public partial class TerrainGenerator : MonoBehaviour
     [SerializeField] private float riverBankFreeboard = 0.8f;
 
     [Header("Water - Waterfalls")]
-    [Tooltip("Where a river drops steeply (over a cliff, off a volcano or plateau, down into a valley), turn the drop into a real waterfall: a flat pool, a rock lip, a sheer fall and a plunge pool, instead of steep rapids.")]
+    [Tooltip("Where a river drops steeply (over a cliff, off a volcano or plateau, down into a valley), turn the drop into a real waterfall: one or more tiers of falling water with calmer pools between them and a plunge pool at the foot, instead of steep rapids.")]
     [SerializeField] private bool enableWaterfalls = true;
-    [Tooltip("Where a smaller river meets a bigger one, it flows into it: it ends at the confluence with its water stepping down to the bigger river's level (a small waterfall if the drop is steep). Off = rivers are independent and run alongside each other at their own levels.")]
+    [Tooltip("Where a smaller river comes near a bigger one, it flows into it: it turns into the bigger one in a bend, and from there on they are one river with one water level. Off = rivers are independent and run alongside and through each other at their own levels.")]
     [SerializeField] private bool enableRiverJunctions = true;
-    [Tooltip("Tidies tight river bends: where a river bends back so tightly that it would run right beside (or over) its own earlier stretch, it cuts through the neck of the bend instead, like real rivers do; and at sharp corners the water is levelled before the corner rather than dropping around it. Stops water standing against ground a lower stretch carved away.")]
+    [Tooltip("Tidies tight river bends: where a river bends back so tightly that it would run right beside (or over) its own earlier stretch, it cuts through the neck of the bend instead, like real rivers do. Stops water standing against ground a lower stretch carved away.")]
     [SerializeField] private bool enableMeanderCutoffs = true;
 
     [Header("Water - Wetness & Snowmelt")]
@@ -533,9 +548,9 @@ public partial class TerrainGenerator : MonoBehaviour
     [SerializeField][Range(0f, 3f)] private float snowmeltSprings = 1f;
     [Tooltip("Smallest drop (world units) that becomes a waterfall.")]
     [SerializeField] private float waterfallMinDrop = 4f;
-    [Tooltip("Tallest single fall; bigger drops become several falls with pools between them (a multi-tier waterfall).")]
+    [Tooltip("About how tall a single fall is; bigger drops become several falls with pools between them (a multi-tier waterfall).")]
     [SerializeField] private float waterfallTierHeight = 12f;
-    [Tooltip("How steep (degrees) a river's water must drop for the stretch to become a waterfall. Lower = more falls: steep hillsides become cascades of falls, each with a rock ledge across the valley. Higher = falls only at steep cliffs; rivers run as rapids elsewhere.")]
+    [Tooltip("How steep (degrees) a river's water must drop for the stretch to become a waterfall. Lower = more falls: steep hillsides become cascades of falls. Higher = falls only at steep cliffs; rivers run as rapids elsewhere.")]
     [SerializeField][Range(10f, 85f)] private float waterfallMinSlope = 17f;
 
     [Header("Erosion")]
@@ -740,6 +755,10 @@ public partial class TerrainGenerator : MonoBehaviour
 
     [Tooltip("Ground steeper than this (degrees) counts as a cliff for objects' 'Cliff' distance rules.")]
     [SerializeField][Range(20f, 85f)] private float objectCliffAngle = 45f;
+    [Tooltip("How much room DIFFERENT kinds of objects keep between them: 1 = as much as they are wide, so nothing grows into anything else, 0.8 = crowns may touch and overlap a little, 0 = off (only each object's own Relationships count).\n\n" +
+             "Every prefab is measured height by height: bushes and mushrooms may stand under a tree's crown, but not in its trunk, and a tree on a slope doesn't reach into the one below it. " +
+             "Copies of the same object keep their Min Spacing. An object's Clearance (under Spacing) changes its own share.")]
+    [SerializeField][Range(0f, 1.5f)] private float keepObjectsApart = 1f;
     [Tooltip("Most time (milliseconds) spent creating objects per frame. Objects of newly generated chunks appear over a few frames instead of in one hitch.")]
     [SerializeField] private float objectSpawnBudgetMs = 2f;
     [Tooltip("Most objects created per frame (whatever the time budget).")]
@@ -761,6 +780,32 @@ public partial class TerrainGenerator : MonoBehaviour
              "Objects with a Terrain Object Keep Full component on their root are always left fully on. Only what was on is switched off, " +
              "and exactly that is switched back on.")]
     [SerializeField] private FarObjectParts farObjectParts = FarObjectParts.Colliders | FarObjectParts.Scripts | FarObjectParts.Animators | FarObjectParts.Audio;
+
+    [Header("Grass & Ground Cover")]
+    [Tooltip("Grow the grass and small plants each biome lists under Grass & Ground Cover. They are drawn by the Grass Painter's system, around the viewer.")]
+    [SerializeField] private bool enableGroundCover = true;
+    [Tooltip("Factor on the density of every ground cover: lower saves work on weak graphics cards.")]
+    [SerializeField][Range(0.05f, 2f)] private float groundCoverDensity = 1f;
+    [Tooltip("Factor on how far every kind of grass is drawn (each kind's own Max Distance). Grass is only planted that far around the viewer.")]
+    [SerializeField][Range(0.1f, 3f)] private float groundCoverDistance = 1f;
+    [Tooltip("How far away grass keeps its detail: 1 = simpler and fewer tufts take over where nobody can tell them apart.")]
+    [SerializeField][Range(0.25f, 3f)] private float groundCoverDetail = 1f;
+    [Tooltip("Near tufts cast shadows (as far as each kind of grass says).")]
+    [SerializeField] private bool groundCoverShadows = true;
+
+    [Header("Painted Trees")]
+    [Tooltip("Factor on how far every kind of painted tree is drawn (each kind's own Max Distance). For the objects that are Drawn As painted trees.")]
+    [SerializeField][Range(0.1f, 3f)] private float paintedTreeDistance = 1f;
+    [Tooltip("How far away painted trees keep their detail: 1 = simpler shapes take over where nobody can tell them apart.")]
+    [SerializeField][Range(0.25f, 3f)] private float paintedTreeDetail = 1f;
+    [Tooltip("Painted trees cast shadows (as far as each kind of tree says).")]
+    [SerializeField] private bool paintedTreeShadows = true;
+    [Tooltip("Painted trees near the camera lose leaves.")]
+    [SerializeField] private bool paintedTreeLeaves = true;
+
+    [Header("Wind")]
+    [Tooltip("The biomes' grass and painted trees move with the weather: harder or less, and the way it blows. Without a Weather System in the scene they move as their materials say.")]
+    [SerializeField] private bool vegetationFollowsWeather = true;
 
     [Header("Terrain Material")]
     [Tooltip("Which shader draws the terrain.\n\nPackage (Tri-Planar): the package's own terrain shader (URP). Biome textures blended by the splat maps, projected from the sides on steep ground - cliffs, mountains, abrupt rises and drops - so they don't stretch; wet ground near water darker and glossier.\nProject Shader: your project's 'Custom/TerrainSplatMapShaderURP' (or HDRP) shader, as before.\nCustom Material: a copy of Custom Terrain Material, whose shader reads the same properties (_TextureArray, _SplatMaps, _SplatMapCount...).\n\nUnder HDRP the package shader isn't available, so the project shader is used.")]
@@ -824,11 +869,19 @@ public partial class TerrainGenerator : MonoBehaviour
     }
 
     /// <summary>
+    /// What Unity calls: with a constructor that only has optional parameters it would find none, and the default values
+    /// of the settings above come with it.
+    /// </summary>
+    public TerrainGenerator() : this(100f)
+    {
+    }
+
+    /// <summary>
     /// Constructor for the TerrainGenerator class.
     /// </summary>
     /// <param name="amplitude">Amplitude for noise generation.</param>
     /// <param name="lacunarity">Lacunarity for noise generation.</param>
-    public TerrainGenerator(float amplitude = 100f, float lacunarity = 2f)
+    public TerrainGenerator(float amplitude, float lacunarity = 2f)
     {
         this.lacunarity = lacunarity;
     }
@@ -869,4 +922,25 @@ public partial class TerrainGenerator : MonoBehaviour
         // And the compiled object rules, measured prefabs and landmark choices.
         RefreshGenerationCaches();
     }
+
+    #if UNITY_EDITOR
+    // A new generator starts with the natural looks of the custom water system (PaintedTerrain/Water/Materials). Ponds look
+    // like lakes, and waterfalls like rivers, unless they have a material of their own.
+    private void Reset()
+    {
+        FindUnderwaterShader();
+        oceanMaterial = WaterLook("ce4c5d307d2dbbc02b7e167d335b8986"); // Water_NaturalOcean
+        lakeMaterial = WaterLook("9f3c121cc3a28bab5139255d390af740");  // Water_NaturalLake
+        riverMaterial = WaterLook("5a35a0761d1291f6d65c08e3224cd8e9"); // Water_NaturalRiver
+    }
+
+    private static Material WaterLook(string guid) => UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(UnityEditor.AssetDatabase.GUIDToAssetPath(guid));
+
+    /// <summary>Notes the shader of the view below the water. Every scene of a build is asked to (WaterShaderInBuilds), because nothing else in it may name that shader.</summary>
+    internal void FindUnderwaterShader()
+    {
+        if (underwaterShader == null)
+            underwaterShader = Shader.Find("Hidden/SimpleMovements/Underwater");
+    }
+    #endif
 }

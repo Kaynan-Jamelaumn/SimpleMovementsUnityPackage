@@ -20,7 +20,7 @@ using UnityEngine;
 ///   Harvesting/    Anatomies/ (creature anatomies)
 ///   Agriculture/   Species/ (plant species), Materials/ (materials of the wells, barrels and greenhouses the menus make)
 ///   UI/            HUD/, Inventory/
-///   World/         Weather/, Hub World/, Biome Backups/, Grass/ (grass types, their materials, painted fields), Trees/ (the same for trees)
+///   World/         Weather/, Hub World/, Biomes/, Biome Backups/, Grass/ (grass types, their materials, painted fields), Trees/ (the same for trees), Water/ (your own looks of the water), Placement Rules/ (your own rules for what grows where)
 ///   Alchemy/       Equipment/ (vessels)
 ///   Dungeons/      one folder per dungeon setup
 ///   Networking/    NetWorldItem prefab, observer conditions
@@ -84,9 +84,12 @@ public static class SMAssets
     public const string World = "World";
     public const string Weather = "World/Weather";
     public const string HubWorld = "World/Hub World";
+    public const string Biomes = "World/Biomes";
     public const string BiomeBackups = "World/Biome Backups";
     public const string Grass = "World/Grass";
     public const string Trees = "World/Trees";
+    public const string Water = "World/Water";
+    public const string PlacementRules = "World/Placement Rules";
     public const string Dungeons = "Dungeons";
     public const string Minigames = "Minigames";
     public const string Networking = "Networking";

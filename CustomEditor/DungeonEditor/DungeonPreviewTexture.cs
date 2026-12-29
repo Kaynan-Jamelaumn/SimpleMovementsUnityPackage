@@ -15,11 +15,25 @@ namespace ProceduralDungeon.EditorTools
         Ceilings,
     }
 
+    /// <summary>What is marked on the map.</summary>
+    [System.Flags]
+    public enum PreviewThings
+    {
+        None = 0,
+        Mobs = 1,
+        Chests = 2,
+        /// <summary>Traps, keys, levers, portals, gates: what players have to do with.</summary>
+        Mechanics = 4,
+        /// <summary>Furniture, lights, everything that only stands there.</summary>
+        Props = 8,
+        All = 15,
+    }
+
     /// <summary>Draws a floor of a <see cref="DungeonLayout"/> into a texture (editor preview).</summary>
     public static class DungeonPreviewTexture
     {
         public static Texture2D Draw(DungeonLayout layout, int floorIndex, PreviewMode mode, int pixelsPerCell,
-            bool mainPath, bool placements, bool doors, Texture2D reuse = null)
+            bool mainPath, PreviewThings things, bool doors, Texture2D reuse = null)
         {
             FloorLayout floor = layout.Floors[floorIndex];
             TileGrid g = floor.Grid;
@@ -57,11 +71,11 @@ namespace ProceduralDungeon.EditorTools
                 }
             }
 
-            if (placements)
+            if (things != PreviewThings.None)
             {
                 foreach (Placement p in layout.Placements)
                 {
-                    if (p.Floor != floorIndex)
+                    if (p.Floor != floorIndex || (things & ThingsOf(p.Kind)) == 0)
                         continue;
                     Dot(px, w, h, Mathf.RoundToInt(p.Cell.x * s), Mathf.RoundToInt(p.Cell.y * s), Mathf.Max(1, s / 3), PlacementColor(p.Kind));
                 }
@@ -78,6 +92,23 @@ namespace ProceduralDungeon.EditorTools
                 for (int x = cx - r; x <= cx + r; x++)
                     if (x >= 0 && y >= 0 && x < w && y < h)
                         px[y * w + x] = c;
+        }
+
+        /// <summary>What a placement is marked as.</summary>
+        public static PreviewThings ThingsOf(PlacementKind kind)
+        {
+            switch (kind)
+            {
+                case PlacementKind.Mob:
+                case PlacementKind.Boss:
+                case PlacementKind.Nest: return PreviewThings.Mobs;
+                case PlacementKind.Loot: return PreviewThings.Chests;
+                case PlacementKind.Decoration:
+                case PlacementKind.Light:
+                case PlacementKind.PointOfInterest: return PreviewThings.Props;
+                case PlacementKind.RoomController: return PreviewThings.None;
+                default: return PreviewThings.Mechanics;
+            }
         }
 
         public static Color32 PlacementColor(PlacementKind k)
@@ -111,9 +142,12 @@ namespace ProceduralDungeon.EditorTools
             }
         }
 
-        public static Color32 RoleColor(Area a)
+        public static Color32 RoleColor(Area a) => RoleColor(a.Role, StyleColor(a.Style));
+
+        /// <summary>The colour a role has on the map (<paramref name="none"/> for rooms without one).</summary>
+        public static Color32 RoleColor(AreaRole role, Color32 none)
         {
-            switch (a.Role)
+            switch (role)
             {
                 case AreaRole.Entrance: return new Color32(40, 200, 90, 255);
                 case AreaRole.Exit: return new Color32(40, 220, 200, 255);
@@ -150,7 +184,7 @@ namespace ProceduralDungeon.EditorTools
                 case AreaRole.WineCellar: return new Color32(110, 40, 60, 255);
                 case AreaRole.MapRoom: return new Color32(140, 190, 230, 255);
                 case AreaRole.GasChamber: return new Color32(150, 190, 40, 255);
-                default: return StyleColor(a.Style);
+                default: return none;
             }
         }
 

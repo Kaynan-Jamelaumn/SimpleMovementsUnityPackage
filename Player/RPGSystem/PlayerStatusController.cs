@@ -227,18 +227,19 @@ public class PlayerStatusController : BaseStatusController
     {
         if (playerClass == null) return;
 
-        // Apply base stats
-        hpManager.MaxValue = playerClass.health;
-        staminaManager.MaxValue = playerClass.stamina;
-        manaManager.MaxValue = playerClass.mana;
+        // Apply base stats. The bars keep their fraction: a class given in play (character creation) with 150 health leaves a
+        // healthy character at 150 of 150, not at 100 of 150.
+        hpManager.SetMaxKeepingFraction(playerClass.health);
+        staminaManager.SetMaxKeepingFraction(playerClass.stamina);
+        manaManager.SetMaxKeepingFraction(playerClass.mana);
         speedManager.BaseSpeed = playerClass.speed;
-        hungerManager.MaxValue = playerClass.hunger;
-        thirstManager.MaxValue = playerClass.thirst;
-        weightManager.MaxValue = playerClass.weight;
-        sleepManager.MaxValue = playerClass.sleep;
-        sanityManager.MaxValue = playerClass.sanity;
-        bodyHeatManager.MaxValue = playerClass.bodyHeat;
-        oxygenManager.MaxValue = playerClass.oxygen;
+        hungerManager.SetMaxKeepingFraction(playerClass.hunger);
+        thirstManager.SetMaxKeepingFraction(playerClass.thirst);
+        weightManager.MaxValue = playerClass.weight; // what is carried stays what it is
+        sleepManager.SetMaxKeepingFraction(playerClass.sleep);
+        sanityManager.SetMaxKeepingFraction(playerClass.sanity);
+        bodyHeatManager.MaxValue = playerClass.bodyHeat; // a temperature, not a supply
+        oxygenManager.SetMaxKeepingFraction(playerClass.oxygen);
 
         // Apply starting traits if enabled. A client's copy mirrors the server's trait list and points instead: granting
         // them here as well would count them twice.
@@ -312,6 +313,7 @@ public class PlayerStatusController : BaseStatusController
         manaManager?.StopAllEffectsByType(manaManager.ManaEffectRoutines, isBuff);
         bodyHeatManager?.StopAllEffectsByType(bodyHeatManager.BodyHeatEffectRoutines, isBuff);
         oxygenManager?.StopAllEffectsByType(oxygenManager.OxygenEffectRoutines, isBuff);
+        weightManager?.StopAllEffectsByType(weightManager.WeightIncreaseEffectRoutines, isBuff);
     }
 
     // Apply attack effects

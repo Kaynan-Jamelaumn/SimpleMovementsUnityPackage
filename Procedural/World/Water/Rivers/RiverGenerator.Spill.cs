@@ -4,14 +4,15 @@ using System.Collections.Generic;
 using System.Threading;
 using UnityEngine;
 
-// RiverGenerator, part 3 of 5: finding the way out of a pit over its lowest saddle, and smoothing that route (see RiverGenerator.cs).
+// RiverGenerator: finding the way out of a pit over its lowest saddle, and smoothing that route (see RiverGenerator.cs).
 public static partial class RiverGenerator
 {
     /// <summary>
     /// Finds where a pit would overflow if it filled with water: a priority-flood on a coarse grid around
     /// the pit's lowest point, always expanding the cell that needs the least water to reach, until it
-    /// reaches ground lower than the pit (or the ocean, or a lake). That's exactly how a basin fills and
-    /// spills, so the route it took crosses the rim at its lowest saddle. Tried at a fine spacing first,
+    /// reaches ground lower than the pit (or the ocean, or a lake, if these lie lower). That's exactly how a basin fills and
+    /// spills, so the route it took crosses the rim at its lowest saddle. Water that lies higher than the pit is in the way, and so is
+    /// the lake the river flows out of. Tried at a fine spacing first,
     /// then a coarse one to catch outflows across wide basins. Returns false for a basin that would need more than
     /// <see cref="MaxFillDepth"/> of water, or whose outflow is farther than the search area - a genuinely
     /// enclosed basin, where the river ends in a terminal lake.
@@ -71,9 +72,16 @@ public static partial class RiverGenerator
                     // Only ground lower than the pit's own bottom counts as an outflow: anything higher
                     // is still part of the same (combined) basin, and would just drain back into the pit.
                     float height = SpillHeight(point, sampler);
-                    if (height < pitHeight - 1f
-                        || (s.OceansEnabled && height < s.SeaLevel && OceanGenerator.LandSide(s, point.x, point.y) < 0f)
-                        || LakeGenerator.FindLakeContaining(point, sourceLake, s, sampler) != null)
+                    LakeFeature lake = LakeGenerator.FindLakeNear(point, null, InletReach(s), s, sampler);
+                    bool sea = lake == null && s.OceansEnabled && height < s.SeaLevel && OceanGenerator.LandSide(s, point.x, point.y) < 0f;
+                    if (lake != null || sea)
+                    {
+                        if (lake == sourceLake && lake != null || !FlowsInto(sea ? s.SeaLevel : lake.Level, pitHeight))
+                            continue;
+                        found = neighbor;
+                        break;
+                    }
+                    if (height < pitHeight - 1f)
                     {
                         found = neighbor;
                         break;

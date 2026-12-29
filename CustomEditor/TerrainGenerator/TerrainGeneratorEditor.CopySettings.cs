@@ -23,7 +23,7 @@ public partial class TerrainGeneratorEditor
 
         EditorGUILayout.BeginHorizontal();
         if (GUILayout.Button(new GUIContent("Copy All",
-            "Every Terrain Generator setting, the derived world sizes, and every assigned biome with all of its values (height shape, climate, erosion, water, textures and spawnable objects).")))
+            "Every Terrain Generator setting, the derived world sizes, and every assigned biome with all of its values (height shape, climate, erosion, water, textures, objects, ground covers, clearings).")))
         {
             CopyToClipboard(BuildSettingsReport(generator, true, true), "all terrain and biome settings");
         }
@@ -33,7 +33,7 @@ public partial class TerrainGeneratorEditor
             CopyToClipboard(BuildSettingsReport(generator, true, false), "terrain generator settings");
         }
         if (GUILayout.Button(new GUIContent("Copy Biomes",
-            "Only the assigned biomes, with every value of each Biome asset and its spawnable objects.")))
+            "Only the assigned biomes, with every value of each Biome asset, its objects, ground covers and clearings.")))
         {
             CopyToClipboard(BuildSettingsReport(generator, false, true), "biome settings");
         }
@@ -146,14 +146,16 @@ public partial class TerrainGeneratorEditor
                         writer.Line(0, $"asset: {path}");
                     writer.WriteObject(biome, 0);
 
-                    // The per-instance part (spawnable objects) lives on the generator, not the Biome asset.
+                    // The per-instance part (clearings, objects, ground covers) lives on the generator, not the Biome asset.
                     SerializedObject so = new SerializedObject(generator);
                     SerializedProperty entry = so.FindProperty("biomeDefinitions").GetArrayElementAtIndex(i);
-                    SerializedProperty objects = entry.FindPropertyRelative("runtimeObjects");
-                    if (objects != null)
+                    foreach ((string field, string name) in new[] { ("pattern", "clearingsAndPatches"), ("runtimeObjects", "objects"), ("groundCover", "groundCover") })
                     {
-                        writer.Describe(0, TipFor(objects));
-                        writer.WriteProperty(objects, 0, false, "objects");
+                        SerializedProperty part = entry.FindPropertyRelative(field);
+                        if (part == null)
+                            continue;
+                        writer.Describe(0, TipFor(part));
+                        writer.WriteProperty(part, 0, false, name);
                     }
                 }
             }

@@ -20,25 +20,27 @@ public partial class TerrainGeneratorEditor : Editor
         public float Amplitude, Frequency, Persistence;
         public LandformType Landform;
         public BiomePlacement Placement;
+        /// <summary>How much of a new biome of this kind stays open: a name of <see cref="PatternPresets"/>.</summary>
+        public string Growth;
     }
 
     private static readonly BiomePresetDefinition[] BiomePresets =
     {
-        new BiomePresetDefinition { Name = "Mountain",        IdealTemperature = 0.35f, IdealMoisture = 0.45f, TemperatureTolerance = 0.35f, MoistureTolerance = 0.40f, ErosionResistance = 0.85f, RainfallErosionMultiplier = 0.8f, Amplitude = 60f, Frequency = 1.5f, Persistence = 0.50f, Landform = LandformType.Mountains },
-        new BiomePresetDefinition { Name = "Tundra",          IdealTemperature = 0.08f, IdealMoisture = 0.35f, TemperatureTolerance = 0.20f, MoistureTolerance = 0.30f, ErosionResistance = 0.55f, RainfallErosionMultiplier = 0.6f, Amplitude = 8f,  Frequency = 1.2f, Persistence = 0.45f, Landform = LandformType.Plains },
-        new BiomePresetDefinition { Name = "Grassland",       IdealTemperature = 0.55f, IdealMoisture = 0.45f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.30f, ErosionResistance = 0.35f, RainfallErosionMultiplier = 1.0f, Amplitude = 4f,  Frequency = 1.0f, Persistence = 0.40f, Landform = LandformType.Plains },
-        new BiomePresetDefinition { Name = "Forest",          IdealTemperature = 0.50f, IdealMoisture = 0.60f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.30f, ErosionResistance = 0.40f, RainfallErosionMultiplier = 1.1f, Amplitude = 10f, Frequency = 1.3f, Persistence = 0.45f, Landform = LandformType.Hills },
-        new BiomePresetDefinition { Name = "Desert",          IdealTemperature = 0.85f, IdealMoisture = 0.10f, TemperatureTolerance = 0.25f, MoistureTolerance = 0.20f, ErosionResistance = 0.20f, RainfallErosionMultiplier = 0.3f, Amplitude = 12f, Frequency = 0.8f, Persistence = 0.35f, Landform = LandformType.Dunes },
-        new BiomePresetDefinition { Name = "Swamp",           IdealTemperature = 0.60f, IdealMoisture = 0.90f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.25f, ErosionResistance = 0.25f, RainfallErosionMultiplier = 1.4f, Amplitude = 2f,  Frequency = 1.0f, Persistence = 0.30f, Landform = LandformType.Wetland },
-        new BiomePresetDefinition { Name = "Jungle",          IdealTemperature = 0.85f, IdealMoisture = 0.85f, TemperatureTolerance = 0.25f, MoistureTolerance = 0.25f, ErosionResistance = 0.35f, RainfallErosionMultiplier = 1.6f, Amplitude = 14f, Frequency = 1.4f, Persistence = 0.50f, Landform = LandformType.Hills },
-        new BiomePresetDefinition { Name = "Beach / Coastal", IdealTemperature = 0.65f, IdealMoisture = 0.55f, TemperatureTolerance = 0.35f, MoistureTolerance = 0.35f, ErosionResistance = 0.15f, RainfallErosionMultiplier = 1.2f, Amplitude = 3f,  Frequency = 0.9f, Persistence = 0.30f, Landform = LandformType.Plains },
-        new BiomePresetDefinition { Name = "Highland Forest",  IdealTemperature = 0.45f, IdealMoisture = 0.65f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.30f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.1f, Amplitude = 16f, Frequency = 1.0f, Persistence = 0.45f, Landform = LandformType.Highlands },
-        new BiomePresetDefinition { Name = "Glacial Valleys",  IdealTemperature = 0.10f, IdealMoisture = 0.45f, TemperatureTolerance = 0.20f, MoistureTolerance = 0.35f, ErosionResistance = 0.80f, RainfallErosionMultiplier = 0.7f, Amplitude = 55f, Frequency = 1.2f, Persistence = 0.50f, Landform = LandformType.Glacial },
-        new BiomePresetDefinition { Name = "Ocean - Deep Plain", IdealTemperature = 0.50f, IdealMoisture = 0.50f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 10f, Frequency = 0.8f, Persistence = 0.50f, Landform = LandformType.SeaPlain, Placement = BiomePlacement.Ocean },
-        new BiomePresetDefinition { Name = "Ocean - Ravines", IdealTemperature = 0.40f, IdealMoisture = 0.50f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 22f, Frequency = 0.8f, Persistence = 0.50f, Landform = LandformType.SeaRavines, Placement = BiomePlacement.Ocean },
-        new BiomePresetDefinition { Name = "Ocean - Coral Reef", IdealTemperature = 0.85f, IdealMoisture = 0.50f, TemperatureTolerance = 0.25f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 30f, Frequency = 0.8f, Persistence = 0.50f, Landform = LandformType.SeaReef, Placement = BiomePlacement.Ocean },
-        new BiomePresetDefinition { Name = "Ocean - Rocky Seabed", IdealTemperature = 0.30f, IdealMoisture = 0.50f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 8f, Frequency = 1.2f, Persistence = 0.50f, Landform = LandformType.SeaRocky, Placement = BiomePlacement.Ocean },
-        new BiomePresetDefinition { Name = "Volcanic", IdealTemperature = 0.60f, IdealMoisture = 0.30f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.90f, RainfallErosionMultiplier = 0.5f, Amplitude = 10f, Frequency = 1.0f, Persistence = 0.50f, Landform = LandformType.Plains, Placement = BiomePlacement.Volcanic },
+        new BiomePresetDefinition { Name = "Mountain",        IdealTemperature = 0.35f, IdealMoisture = 0.45f, TemperatureTolerance = 0.35f, MoistureTolerance = 0.40f, ErosionResistance = 0.85f, RainfallErosionMultiplier = 0.8f, Amplitude = 60f, Frequency = 1.5f, Persistence = 0.50f, Landform = LandformType.Mountains, Growth = PatternPresets.OpenWoodland },
+        new BiomePresetDefinition { Name = "Tundra",          IdealTemperature = 0.08f, IdealMoisture = 0.35f, TemperatureTolerance = 0.20f, MoistureTolerance = 0.30f, ErosionResistance = 0.55f, RainfallErosionMultiplier = 0.6f, Amplitude = 8f,  Frequency = 1.2f, Persistence = 0.45f, Landform = LandformType.Plains, Growth = PatternPresets.Barren },
+        new BiomePresetDefinition { Name = "Grassland",       IdealTemperature = 0.55f, IdealMoisture = 0.45f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.30f, ErosionResistance = 0.35f, RainfallErosionMultiplier = 1.0f, Amplitude = 4f,  Frequency = 1.0f, Persistence = 0.40f, Landform = LandformType.Plains, Growth = PatternPresets.Meadow },
+        new BiomePresetDefinition { Name = "Forest",          IdealTemperature = 0.50f, IdealMoisture = 0.60f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.30f, ErosionResistance = 0.40f, RainfallErosionMultiplier = 1.1f, Amplitude = 10f, Frequency = 1.3f, Persistence = 0.45f, Landform = LandformType.Hills, Growth = PatternPresets.Woodland },
+        new BiomePresetDefinition { Name = "Desert",          IdealTemperature = 0.85f, IdealMoisture = 0.10f, TemperatureTolerance = 0.25f, MoistureTolerance = 0.20f, ErosionResistance = 0.20f, RainfallErosionMultiplier = 0.3f, Amplitude = 12f, Frequency = 0.8f, Persistence = 0.35f, Landform = LandformType.Dunes, Growth = PatternPresets.Barren },
+        new BiomePresetDefinition { Name = "Swamp",           IdealTemperature = 0.60f, IdealMoisture = 0.90f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.25f, ErosionResistance = 0.25f, RainfallErosionMultiplier = 1.4f, Amplitude = 2f,  Frequency = 1.0f, Persistence = 0.30f, Landform = LandformType.Wetland, Growth = PatternPresets.Woodland },
+        new BiomePresetDefinition { Name = "Jungle",          IdealTemperature = 0.85f, IdealMoisture = 0.85f, TemperatureTolerance = 0.25f, MoistureTolerance = 0.25f, ErosionResistance = 0.35f, RainfallErosionMultiplier = 1.6f, Amplitude = 14f, Frequency = 1.4f, Persistence = 0.50f, Landform = LandformType.Hills, Growth = PatternPresets.DenseForest },
+        new BiomePresetDefinition { Name = "Beach / Coastal", IdealTemperature = 0.65f, IdealMoisture = 0.55f, TemperatureTolerance = 0.35f, MoistureTolerance = 0.35f, ErosionResistance = 0.15f, RainfallErosionMultiplier = 1.2f, Amplitude = 3f,  Frequency = 0.9f, Persistence = 0.30f, Landform = LandformType.Plains, Growth = PatternPresets.Savanna },
+        new BiomePresetDefinition { Name = "Highland Forest",  IdealTemperature = 0.45f, IdealMoisture = 0.65f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.30f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.1f, Amplitude = 16f, Frequency = 1.0f, Persistence = 0.45f, Landform = LandformType.Highlands, Growth = PatternPresets.Woodland },
+        new BiomePresetDefinition { Name = "Glacial Valleys",  IdealTemperature = 0.10f, IdealMoisture = 0.45f, TemperatureTolerance = 0.20f, MoistureTolerance = 0.35f, ErosionResistance = 0.80f, RainfallErosionMultiplier = 0.7f, Amplitude = 55f, Frequency = 1.2f, Persistence = 0.50f, Landform = LandformType.Glacial, Growth = PatternPresets.Barren },
+        new BiomePresetDefinition { Name = "Ocean - Deep Plain", IdealTemperature = 0.50f, IdealMoisture = 0.50f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 10f, Frequency = 0.8f, Persistence = 0.50f, Landform = LandformType.SeaPlain, Placement = BiomePlacement.Ocean, Growth = PatternPresets.Meadow },
+        new BiomePresetDefinition { Name = "Ocean - Ravines", IdealTemperature = 0.40f, IdealMoisture = 0.50f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 22f, Frequency = 0.8f, Persistence = 0.50f, Landform = LandformType.SeaRavines, Placement = BiomePlacement.Ocean, Growth = PatternPresets.OpenWoodland },
+        new BiomePresetDefinition { Name = "Ocean - Coral Reef", IdealTemperature = 0.85f, IdealMoisture = 0.50f, TemperatureTolerance = 0.25f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 30f, Frequency = 0.8f, Persistence = 0.50f, Landform = LandformType.SeaReef, Placement = BiomePlacement.Ocean, Growth = PatternPresets.Woodland },
+        new BiomePresetDefinition { Name = "Ocean - Rocky Seabed", IdealTemperature = 0.30f, IdealMoisture = 0.50f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 8f, Frequency = 1.2f, Persistence = 0.50f, Landform = LandformType.SeaRocky, Placement = BiomePlacement.Ocean, Growth = PatternPresets.OpenWoodland },
+        new BiomePresetDefinition { Name = "Volcanic", IdealTemperature = 0.60f, IdealMoisture = 0.30f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.90f, RainfallErosionMultiplier = 0.5f, Amplitude = 10f, Frequency = 1.0f, Persistence = 0.50f, Landform = LandformType.Plains, Placement = BiomePlacement.Volcanic, Growth = PatternPresets.Barren },
     };
 
     private static void ShowBiomePresetMenu(Biome biome)
@@ -50,6 +52,45 @@ public partial class TerrainGeneratorEditor : Editor
             menu.AddItem(new GUIContent(capturedPreset.Name), false, () => ApplyBiomePreset(biome, capturedPreset));
         }
         menu.ShowAsContext();
+    }
+
+    /// <summary>Lists the presets a new Biome asset can be made from, for an entry of the generator that has none.</summary>
+    private void ShowNewBiomeMenu(TerrainGenerator generator, int b)
+    {
+        var menu = new GenericMenu();
+        foreach (BiomePresetDefinition preset in BiomePresets)
+        {
+            BiomePresetDefinition chosen = preset;
+            menu.AddItem(new GUIContent(preset.Name.Replace(" / ", " - ")), false, () =>
+            {
+                Biome made = NewBiome(generator, chosen);
+                ChangeGenerator(generator, "New Biome", g =>
+                {
+                    BiomeInstance entry = g.BiomeDefinitions[b];
+                    entry.BiomePrefab = made;
+                    if (entry.runtimeObjects.Count == 0 && entry.groundCover.Count == 0)
+                        entry.pattern = PatternPresets.Named(chosen.Growth).Make();
+                });
+                settingsChangedByButton = true;
+            });
+        }
+        menu.ShowAsContext();
+    }
+
+    /// <summary>Makes a Biome asset with a preset's values and a name no other biome of the generator has.</summary>
+    private static Biome NewBiome(TerrainGenerator generator, BiomePresetDefinition preset)
+    {
+        string kind = preset.Name.Replace(" / ", " - "), name = kind;
+        for (int i = 2; System.Array.Exists(generator.BiomeDefinitions, d => d?.BiomePrefab != null && d.BiomePrefab.name == name); i++)
+            name = kind + " " + i;
+        var biome = ScriptableObject.CreateInstance<Biome>();
+        biome.name = name;
+        // The heights its objects and creatures belong to: from the plains to the peaks its amplitude makes.
+        biome.maxHeight = Mathf.Max(20f, 2.5f * preset.Amplitude);
+        ApplyBiomePreset(biome, preset);
+        AssetDatabase.CreateAsset(biome, SMAssetsEditor.UniquePath(SMAssets.Biomes, name + ".asset"));
+        AssetDatabase.SaveAssets();
+        return biome;
     }
 
     private static void ApplyBiomePreset(Biome biome, BiomePresetDefinition preset)
@@ -88,6 +129,28 @@ public partial class TerrainGeneratorEditor : Editor
         public int landform;
         // Version 3 adds the placement role.
         public int placement;
+        // Version 4 adds how the biome's own lakes and ponds differ.
+        public WaterState lakeWater, pondWater;
+    }
+
+    /// <summary>A <see cref="BiomeWater"/> in a backup: its material by GUID, which still finds it in another session.</summary>
+    [System.Serializable]
+    private class WaterState
+    {
+        public string look;
+        public float size, depth, waves;
+
+        public static WaterState Of(BiomeWater water)
+        {
+            string path = water.look != null ? AssetDatabase.GetAssetPath(water.look) : null;
+            return new WaterState { look = string.IsNullOrEmpty(path) ? "" : AssetDatabase.AssetPathToGUID(path), size = water.size, depth = water.depth, waves = water.waves };
+        }
+
+        public BiomeWater Make()
+        {
+            string path = string.IsNullOrEmpty(look) ? null : AssetDatabase.GUIDToAssetPath(look);
+            return new BiomeWater { look = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<Material>(path), size = size, depth = depth, waves = waves };
+        }
     }
 
     private static string BiomeBackupFolder => SMAssets.FolderPath(SMAssets.BiomeBackups);
@@ -128,14 +191,16 @@ public partial class TerrainGeneratorEditor : Editor
             moistureTolerance = biome.moistureTolerance,
             erosionResistance = biome.erosionResistance,
             rainfallErosionMultiplier = biome.rainfallErosionMultiplier,
-            version = 3,
+            version = 4,
             landform = (int)biome.landform,
             placement = (int)biome.placement,
             baseElevation = biome.baseElevation,
             allowsWaterBodies = biome.allowsWaterBodies,
             lakeLikelihood = biome.lakeLikelihood,
             pondLikelihood = biome.pondLikelihood,
-            riverSpringLikelihood = biome.riverSpringLikelihood
+            riverSpringLikelihood = biome.riverSpringLikelihood,
+            lakeWater = WaterState.Of(biome.lakeWater),
+            pondWater = WaterState.Of(biome.pondWater)
         };
 
         string path = GetBiomeBackupPath(biome);
@@ -188,6 +253,11 @@ public partial class TerrainGeneratorEditor : Editor
         if (snapshot.version >= 3)
         {
             biome.placement = (BiomePlacement)snapshot.placement;
+        }
+        if (snapshot.version >= 4)
+        {
+            biome.lakeWater = snapshot.lakeWater.Make();
+            biome.pondWater = snapshot.pondWater.Make();
         }
         EditorUtility.SetDirty(biome);
         Debug.Log($"[TerrainGenerator] Loaded biome state for '{biome.name}' from {path}");

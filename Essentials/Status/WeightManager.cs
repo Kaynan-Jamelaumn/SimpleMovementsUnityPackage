@@ -54,7 +54,7 @@ public class WeightManager : StatusManager
         if (IsReplica) return;
         if (currentValue > 0)
         {
-            currentValue -= amount;
+            currentValue = Mathf.Max(0f, currentValue - amount);
             UpdateWeightBar();
         }
     }
@@ -67,9 +67,14 @@ public class WeightManager : StatusManager
     /// <summary>Carried weight may exceed the max (overloaded), so a replicated value is only kept above 0.</summary>
     protected override float ClampReplicated(float value) => Mathf.Max(0f, value);
 
+    /// <summary>
+    /// The speed left of <paramref name="baseSpeed"/> with the weight carried: all of it empty-handed, about 82% of it at 70% of
+    /// the carry limit, 59% at the limit and less and less above it.
+    /// </summary>
     public float CalculateSpeedBasedOnWeight(float baseSpeed)
     {
-        if (!shouldHaveWeight) return baseSpeed;
+        if (!shouldHaveWeight || currentValue <= 0f) return baseSpeed;
+        if (maxValue <= 0f) return 0f; // cannot carry anything at all, and carries something
 
         float weightPercentage = currentValue / maxValue;
         float speedFactor = -SpeedReductionFactor;

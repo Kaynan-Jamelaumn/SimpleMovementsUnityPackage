@@ -16,6 +16,8 @@ using static DataStructure;
 /// reach of any viewer and is generated, shown and given its NavMesh by its distance to the nearest one; its level of
 /// detail follows the first (primary) viewer, the one this machine looks through. With a single viewer (the
 /// <see cref="viewer"/> field, single player) everything behaves exactly as with one viewer before.
+/// <para>The biomes' grass grows around the primary viewer only (see <see cref="GroundCoverStreamer"/>): nobody else sees
+/// it here. Their painted trees are drawn in every chunk that is shown (see <see cref="GeneratedTrees"/>).</para>
 /// </remarks>
 /// <example>
 /// Attach the `EndlessTerrain` script to an empty GameObject.
@@ -134,6 +136,9 @@ public partial class EndlessTerrain : MonoBehaviour
     readonly List<TerrainChunk> leavingScratch = new List<TerrainChunk>();
     readonly List<Vector2Int> offsets = new List<Vector2Int>();
     int offsetsRange = -1;
+    // Grows the biomes' grass around the primary viewer, and draws the chunks' painted trees; made once there are any.
+    GroundCoverStreamer groundCover;
+    GeneratedTrees generatedTrees;
     // The most erosion tiles this terrain has asked ErosionTiles to keep (see UpdateVisibleChunks).
     int erosionTilesReserved;
     // Whether chunk materials use the package terrain shader, looked up once per frame (see PackageShaderMeshes).
@@ -250,16 +255,32 @@ public partial class EndlessTerrain : MonoBehaviour
         caveSettings?.ValidateSettings();
     }
 
+    /// <summary>
+    /// The world is only shown, in the Editor's Scene view without Play mode (see WorldInScene): it has no NavMesh, portals,
+    /// mobs, caves or colliders of its own, and what it makes gets the hide flags of this object, so that nothing of it is saved.
+    /// </summary>
+    internal bool OnlyToLookAt { get; private set; }
+
+    /// <summary>Chunks further from the viewer than this get no objects, trees and grass until it comes nearer (world units).</summary>
+    internal float ObjectsWithin { get; set; } = float.PositiveInfinity;
+
     void Start()
     {
-        mapGenerator = Object.FindAnyObjectByType<TerrainGenerator>();
+        TerrainGenerator found = Object.FindAnyObjectByType<TerrainGenerator>();
 
-        if (mapGenerator == null)
+        if (found == null)
         {
+            mapGenerator = null;
             Debug.LogError("TerrainGenerator not found! Please add a TerrainGenerator to the scene.");
             return;
         }
 
+        Begin(found);
+    }
+
+    void Begin(TerrainGenerator with)
+    {
+        mapGenerator = with;
         generator = mapGenerator;
         chunkSize = mapGenerator.ChunkSize - 1;
 
@@ -288,11 +309,110 @@ public partial class EndlessTerrain : MonoBehaviour
         activeTerrains.Remove(this);
     }
 
+    #if UNITY_EDITOR
+    /// <summary>Makes a world that is only to be looked at, on an object of its own. Update it with <see cref="LookAround"/>.</summary>
+    internal static EndlessTerrain MakeToLookAt(GameObject holder, TerrainGenerator with, bool hdrpShaders)
+    {
+        EndlessTerrain world = holder.AddComponent<EndlessTerrain>();
+        world.OnlyToLookAt = true;
+        world.bakeNavMesh = false;
+        world.shouldHaveMaxChunkPerSide = false;
+        world.shouldUseHDRPShaders = hdrpShaders;
+        world.Begin(with);
+        return world;
+    }
+
+    /// <summary>What Update does while the game runs.</summary>
+    internal void LookAround() => Update();
+
+    /// <summary>Takes the whole world away, before its object is destroyed (which tells nobody outside Play mode).</summary>
+    internal void EndLooking()
+    {
+        OnDestroy();
+        if (mapGenerator == generator)
+            mapGenerator = null;
+    }
+
+    /// <summary>How far it has come: the chunks that belong to it, those that are complete, and their objects.</summary>
+    internal void Count(out int chunks, out int complete, out int objects)
+    {
+        chunks = terrainChunkDictionary.Count;
+        complete = objects = 0;
+        foreach (TerrainChunk chunk in terrainChunkDictionary.Values)
+        {
+            if (chunk.IsComplete)
+                complete++;
+            objects += chunk.ObjectCount;
+        }
+    }
+    #endif
+
+    /// <summary>Destroys something the world made, in Play mode or outside of it.</summary>
+    static void Discard(Object made)
+    {
+        if (Application.isPlaying)
+            Destroy(made);
+        else
+            DestroyImmediate(made);
+    }
+
     void Update()
     {
         if (mapGenerator == null || !CollectViewers()) return;
 
         UpdateVisibleChunks();
+        UpdateGroundCover();
+        generatedTrees?.Update();
+    }
+
+    /// <summary>The grass around the viewer this machine looks through; null while none grew yet.</summary>
+    public GroundCoverStreamer GroundCover => groundCover;
+
+    void UpdateGroundCover()
+    {
+        if (groundCover == null)
+        {
+            if (!mapGenerator.GrowsGroundCover)
+                return;
+            groundCover = new GroundCoverStreamer(mapGenerator, transform,
+                coord => terrainChunkDictionary.TryGetValue(new Vector2(coord.x, coord.y), out TerrainChunk chunk) && !chunk.WaitsForObjects, RemovedIn);
+        }
+        groundCover.Update(viewerPoints[0], maxViewDst);
+    }
+
+    /// <summary>
+    /// Plants the grass around a place anew (world position, radius). For when the game changed something there while its
+    /// grass was already standing: an area without objects was added (<see cref="WorldAreas"/>), or felled trees should leave no
+    /// bare spots.
+    /// </summary>
+    public void ReplantGroundCover(Vector3 center, float radius)
+    {
+        groundCover?.Replant(Flat(center), radius);
+    }
+
+    /// <summary>The painted trees of the chunks that are shown; null while there were none yet.</summary>
+    public GeneratedTrees PaintedTrees => generatedTrees;
+
+    /// <summary>A chunk's painted trees come into view with it, or go.</summary>
+    internal void ShowTrees(Vector2Int coord, ChunkTrees trees, bool show)
+    {
+        if (!show)
+        {
+            generatedTrees?.Hide(trees);
+            return;
+        }
+        generatedTrees ??= new GeneratedTrees(mapGenerator, transform);
+        generatedTrees.Show(trees, RemovedIn(coord), index => RemovePlacedObjectById(new PlacedObjectId(coord.x, coord.y, index)));
+    }
+
+    /// <summary>The placement indices of the objects that were removed from a chunk, null when there are none.</summary>
+    HashSet<int> RemovedIn(Vector2Int coord)
+    {
+        HashSet<int> indices = null;
+        foreach (PlacedObjectId id in removedObjects)
+            if (id.ChunkX == coord.x && id.ChunkY == coord.y)
+                (indices ??= new HashSet<int>()).Add(id.Index);
+        return indices;
     }
 
     /// <summary>
@@ -566,6 +686,8 @@ public partial class EndlessTerrain : MonoBehaviour
         terrainChunkDictionary.Clear();
         terrainChunksVisibleLastUpdate.Clear();
         dataCache.Clear();
+        groundCover?.Clear();
+        generatedTrees?.Clear();
     }
 
     void OnDestroy()
@@ -605,7 +727,7 @@ public partial class EndlessTerrain : MonoBehaviour
                 var id = new PlacedObjectId((int)chunk.Coord.x, (int)chunk.Coord.y, index);
                 removedObjects.Add(id);
                 chunk.ForgetObject(index);
-                Destroy(placedObject);
+                Discard(placedObject);
                 PlacedObjectRemoved?.Invoke(this, id);
                 return true;
             }
@@ -654,7 +776,7 @@ public partial class EndlessTerrain : MonoBehaviour
         {
             GameObject placed = chunk.TakeObject(id.Index);
             if (placed != null)
-                Destroy(placed);
+                Discard(placed);
         }
     }
 

@@ -172,7 +172,7 @@ namespace SimpleMovements.Setup
             // ---------------------------------------------------------------- references
             p.Add(SetupRequirement.Make("References", "Animator with a controller", SetupLevel.Recommended)
                 .Explain("The model's Animator plays the movement, attack and hit animations. Without an Animator Controller the character stays in its bind pose.",
-                         "Add your model with its Animator as a child; Player ▸ Complete Player Animator Controller adds the parameters the scripts use.")
+                         "Add your model with its Animator as a child. The player's own controller is PlayerPrefab/Character/Player; Documentation ▸ Player 08 §2 lists the parameters the scripts set.")
                 .Checks(ctx =>
                 {
                     var animator = ctx.Root.GetComponentInChildren<Animator>(true);
@@ -182,6 +182,23 @@ namespace SimpleMovements.Setup
                         return SetupResult.Wrong($"'{animator.name}' has no Animator Controller.", animator);
                     return SetupResult.Ok($"'{animator.runtimeAnimatorController.name}' on '{animator.name}' ({(animator.isHuman ? "Humanoid" : "Generic")}).", animator);
                 }));
+            p.Add(SetupRequirement.Make("References", "Animator states have a clip", SetupLevel.Recommended)
+                .Explain("A state of the Animator's first layer that plays nothing does not keep the last pose: the body folds into the floor for as long as it is in it (an empty Fall state: at every ledge).",
+                         "Animator window: give each state a clip. The button puts the standing clip in the empty ones until they have their own.")
+                .Checks(ctx =>
+                {
+                    var animator = ctx.Root.GetComponentInChildren<Animator>(true);
+                    if (animator == null || animator.runtimeAnimatorController == null)
+                        return SetupResult.Skip("No Animator Controller.");
+                    List<string> empty = AnimatorClipCheck.StatesWithoutClip(animator.runtimeAnimatorController);
+                    return empty.Count == 0 ? SetupResult.Ok("Every state of the first layer plays something.", animator)
+                        : SetupResult.Wrong("Nothing plays in " + string.Join(", ", empty) + ".", animator.runtimeAnimatorController);
+                })
+                .Fixes("Use The Standing Clip", ctx =>
+                {
+                    var animator = ctx.Root.GetComponentInChildren<Animator>(true);
+                    return animator != null && AnimatorClipCheck.UseStandingClip(animator.runtimeAnimatorController) > 0;
+                }, fixesAsset: true));
             p.Add(SetupRequirement.Make("References", "Weapon Controller ▸ Hand", SetupLevel.Recommended)
                 .Explain("Weapons are held at this object (the right hand bone): without it they float at the player's feet.",
                          "Weapon Controller ▸ Hand Game Object: the right hand bone of the model.")
@@ -234,7 +251,12 @@ namespace SimpleMovements.Setup
                     if (parts == null)
                         return SetupResult.Skip("No Body Part Controller.");
                     int n = ctx.Root.GetComponentsInChildren<BodyPartHitbox>(true).Length;
-                    return n > 0 ? SetupResult.Ok($"{n} hitbox(es).", parts) : SetupResult.Missing("None: hits are located by height.", parts);
+                    if (n == 0)
+                        return SetupResult.Missing("None: hits are located by height.", parts);
+                    var animator = ctx.Root.GetComponentInChildren<Animator>(true);
+                    return animator == null || animator.cullingMode == AnimatorCullingMode.AlwaysAnimate ? SetupResult.Ok($"{n} hitbox(es).", parts)
+                        : SetupResult.Note($"{n} hitbox(es), but the Animator's Culling Mode is {animator.cullingMode}: they stand still while no camera sees the body, " +
+                                           "and always on a dedicated server. Set it to Always Animate.", animator);
                 }));
             p.Add(SetupRequirement.Make("References", "Camera", SetupLevel.Recommended)
                 .Explain("The player brings its own camera rig (first / third person, Cinemachine). The camera needs a Cinemachine Brain to follow the player's Cinemachine cameras.",

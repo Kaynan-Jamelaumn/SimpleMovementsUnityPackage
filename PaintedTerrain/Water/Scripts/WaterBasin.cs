@@ -18,7 +18,7 @@ using UnityEngine.Rendering;
 [DisallowMultipleComponent]
 [AddComponentMenu("SimpleMovements/Water Basin")]
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer), typeof(SwimmableWater))]
-public sealed class WaterBasin : MonoBehaviour, IWaterShape
+public sealed class WaterBasin : MonoBehaviour, IWaterShape, IWaveSource, IWaterView
 {
     [Tooltip("How big the waves are here, compared to what the water's material says. Small ponds get smaller waves by themselves.")]
     [SerializeField, Range(0f, 2f)] private float waves = 1f;
@@ -40,13 +40,11 @@ public sealed class WaterBasin : MonoBehaviour, IWaterShape
     private bool gridRead;
     private Mesh mesh;
     private MeshRenderer view;
-    private WaveVariation[] variations;
+    private readonly WaveReader reader = new WaveReader();
     private WaterWaves.Settings waveSettings;
     private int wavesReadAt = -1;
     private int slot;      // place in the WaterWaveTable, 0 = none
     private float nearCell; // metres between the points of the surface close to the camera
-    private Shader seen;
-    private bool tessellated;
     private float[] flow; // of this shape and direction: takes a moment to work out
     private WaterShape flowShape;
     private float flowDirection;
@@ -143,9 +141,6 @@ public sealed class WaterBasin : MonoBehaviour, IWaterShape
 
     /// <summary>Place of its waves in the <see cref="WaterWaveTable"/>; 0 = none.</summary>
     internal int WaveSlot => slot;
-
-    /// <summary>Metres between the points of the surface that is drawn close to the camera. Up to date after <see cref="ReadWaves"/>.</summary>
-    internal float NearCell => nearCell;
 
     /// <summary>The shader of the view below the surface.</summary>
     internal Shader UnderwaterShader => underwater;
@@ -251,49 +246,30 @@ public sealed class WaterBasin : MonoBehaviour, IWaterShape
         settings = waveSettings;
         if (Application.isPlaying && wavesReadAt == Time.frameCount) // many things may float on it
             return true;
-        settings = default;
-        Material m = Material;
-        if (Shape == null || m == null || !m.HasProperty(Ids.WaveSharpness))
+        TryGetComponent(out WaterWaveVariations own);
+        if (Shape == null || !reader.Read(Material, WaveSize, Shape.Cell, own, out settings, out float near))
             return false;
-        settings.Height = m.GetFloat(Ids.WaveHeight);
-        settings.Length = WaterWaves.LengthIn(m.GetFloat(Ids.WaveLength), WaveSize);
-        settings.Speed = m.GetFloat(Ids.WaveSpeed);
-        settings.Sharpness = m.GetFloat(Ids.WaveSharpness);
-        settings.Direction = m.GetFloat(Ids.WaveDirection);
-        settings.CalmDepth = m.GetFloat(Ids.WaveFade);
-        settings.Swell = m.GetFloat(Ids.Swell);
-        settings.Less = Application.isPlaying ? GameSettings.WaterWavesLess : 0;
-        settings.Variations = variations ?? (variations = new WaveVariation[WaveVariation.Count]);
-        if (TryGetComponent(out WaterWaveVariations own) && own.isActiveAndEnabled)
-            own.ReadShown(variations, out settings.Chaos);
-        else if (WaveVariation.Has(m))
-        {
-            settings.Chaos = m.GetFloat(Ids.WaveChaos);
-            for (int i = 0; i < variations.Length; i++)
-                variations[i] = WaveVariation.Read(m, (WaveKind)i);
-        }
-        else
-            return false;
-        nearCell = Shape.Cell;
-        if (m.shader != seen)
-        {
-            seen = m.shader;
-            tessellated = seen.name == TessellatedShader;
-        }
-        if (tessellated && Shader.GetGlobalVector(Ids.Less).x < 0.5f) // the same as in AnimeWaterTessellation.hlsl
-            nearCell = Mathf.Clamp(m.GetFloat(Ids.TessSpacing), nearCell / 48f, nearCell);
+        nearCell = near;
         waveSettings = settings;
         wavesReadAt = Time.frameCount;
         return true;
     }
 
-    private static class Ids
+    bool IWaveSource.ReadWaves(out WaterWaves.Settings settings) => ReadWaves(out settings);
+
+    /// <summary>What the view below the surface needs of this water; false where it has none, or no waves to look at.</summary>
+    bool IWaterView.TryGetView(Vector3 eye, out WaterView water)
     {
-        public static readonly int WaveHeight = Shader.PropertyToID("_WaveHeight"), WaveLength = Shader.PropertyToID("_WaveLength"),
-            WaveSpeed = Shader.PropertyToID("_WaveSpeed"), WaveSharpness = Shader.PropertyToID("_WaveSharpness"),
-            WaveDirection = Shader.PropertyToID("_WaveDirection"), WaveFade = Shader.PropertyToID("_WaveFade"),
-            WaveChaos = Shader.PropertyToID("_WaveChaos"), Swell = Shader.PropertyToID("_Swell"),
-            TessSpacing = Shader.PropertyToID("_TessSpacing"), Less = Shader.PropertyToID("_SMWaterLess");
+        water = default;
+        float depth = DepthAt(eye);
+        if (depth <= 0f || !ReadWaves(out WaterWaves.Settings waves) || underwater == null)
+            return false;
+        water = new WaterView
+        {
+            Shader = underwater, Look = Material, Waves = waves, Size = WaveSize, Share = 1f, NearCell = nearCell, Slot = slot,
+            Level = Level, Depth = depth, Deepest = Level - Shape.MaxDepth, Layer = gameObject.layer,
+        };
+        return true;
     }
 
     // ------------------------------------------------------------------------------------------------ drawing
@@ -302,7 +278,7 @@ public sealed class WaterBasin : MonoBehaviour, IWaterShape
     {
         all.Add(this);
         slot = WaterWaveTable.Take(this);
-        UnderwaterView.Listen(true);
+        UnderwaterView.Listen(this, true);
         if (TryGetComponent(out SwimmableWater water))
             water.Follow(this);
         Build();
@@ -327,8 +303,7 @@ public sealed class WaterBasin : MonoBehaviour, IWaterShape
         all.Remove(this);
         WaterWaveTable.Leave(this);
         slot = 0;
-        if (all.Count == 0)
-            UnderwaterView.Listen(false);
+        UnderwaterView.Listen(this, false);
         Clear();
     }
 

@@ -129,6 +129,14 @@ public class Biome : ScriptableObject
     [Tooltip("How likely a river spring is to appear in this biome (0 = never, 1 = normal, 3 = very common - e.g. mountains).")]
     [Range(0f, 3f)] public float riverSpringLikelihood = 1f;
 
+    /// <summary>What is different about the lakes of this biome: another look, bigger, deeper, calmer.</summary>
+    [Tooltip("What is different about the lakes of this biome: another look, bigger or smaller, deeper or shallower, calmer or wilder. A lake belongs to the biome at its centre.")]
+    public BiomeWater lakeWater = new BiomeWater();
+
+    /// <summary>What is different about the ponds of this biome.</summary>
+    [Tooltip("What is different about the ponds of this biome: another look, bigger or smaller, deeper or shallower, calmer or wilder. A pond belongs to the biome at its centre.")]
+    public BiomeWater pondWater = new BiomeWater();
+
     [Header("Weather")]
     /// <summary>How often each kind of weather happens in this biome, relative to what its climate gives (see <see cref="WeatherSystem"/>).</summary>
     [Tooltip("How often each kind of weather happens in this biome, relative to what its climate gives - 1 = as the climate says, 0 = never, up to 3 = much more often. The climate already decides most of it: Ideal Temperature and Ideal Moisture above (and the altitude) make dry, hot biomes get sandstorms and heat waves, cold ones snow and blizzards, wet ones rain and fog. Right-click the biome's header (or the three dots) for presets: Desert, Tundra, Rainforest... Only used when the scene has a Weather System.")]

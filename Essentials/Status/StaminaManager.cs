@@ -69,13 +69,13 @@ public class StaminaManager : StatusManager
             return;
         }
         if (RegenAmount())
-            regenTimer = tickRate;
+            regenTimer = Mathf.Max(0f, regenTimer + tickRate); // what this step overshot counts for the next amount
     }
 
     // Adds one regeneration amount; false (and regeneration stops) when something is spending stamina over time.
     private bool RegenAmount()
     {
-        currentValue += RegenPerTick;
+        currentValue += RegenTickAmount;
         UpdateStaminaBar();
         if (!isConsuming)
             return true;
@@ -163,7 +163,7 @@ public class StaminaManager : StatusManager
 
         while (currentValue < maxValue)
         {
-            currentValue += RegenPerTick;
+            currentValue += RegenTickAmount;
             UpdateStaminaBar();
 
             if (isConsuming)
@@ -216,17 +216,9 @@ public class StaminaManager : StatusManager
             tickCooldown,
             isProcedural,
             isStackable,
-            perTick =>
-            {
-                float newAmount = perTick > 0 ? AddFactor(perTick) : RemoveFactor(perTick);
-                currentValue += newAmount;
-            },
-            total =>
-            {
-                float newAmount = total > 0 ? AddFactor(total) : RemoveFactor(total);
-                currentValue += newAmount;
-            },
-            _ => currentValue = Mathf.Min(currentValue, maxValue)
+            ChangeByEffect,
+            ChangeByEffect,
+            _ => currentValue = Mathf.Clamp(currentValue, 0f, maxValue)
         );
     }
     public IEnumerator ApplyStaminaHealFactorEffectRoutine(string effectName, float staminaHealFactorAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)

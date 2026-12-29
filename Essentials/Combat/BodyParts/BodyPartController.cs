@@ -7,8 +7,8 @@ using UnityEngine;
 /// part, makes only the armour covering that part protect fully, and runs the part's effects (stagger, slow, sever...).
 /// <para>
 /// Location, in order: the part the attack aimed at (a leg sweep), the <see cref="BodyPartHitbox"/> collider that was
-/// struck, the hitbox nearest the hit point, then the hit's height and side on the body. Damage over time has no
-/// location; area damage uses the profile's default part.
+/// struck, the first hitbox the blow meets as it goes on into the body, the hitbox nearest the hit point, then the hit's
+/// height and side on the body. Damage over time has no location; area damage uses the profile's default part.
 /// </para>
 /// It plugs into the combat system (<see cref="CombatEntity"/> interceptor, <see cref="CombatStats"/> defense), so
 /// weapons, projectiles and abilities of players and mobs all use it. Add it to a character, or turn on
@@ -30,7 +30,8 @@ public class BodyPartController : MonoBehaviour, IDamageInterceptor, ILocational
 
     [Tooltip("The body parts. Empty = Combat Settings' default profile, else a built-in detailed humanoid (head, neck, torso, groin, and each limb segment by segment).")]
     [SerializeField] private BodyPartProfile profile;
-    [Tooltip("Hits closer than this to a hitbox collider count as hitting it (metres), for hits that report only a point.")]
+    [Tooltip("Hits closer than this to a hitbox collider count as hitting it (metres). A blow or a shot is stopped by the character's capsule, which " +
+             "stands off the body: it is followed on into the body, to the first hitbox in its path, else the one it passes this close to.")]
     [SerializeField, Min(0f)] private float hitboxTolerance = 0.15f;
     [Tooltip("For profiles with length bands (four-legged animals, fish, serpents): the body's length front to back, in metres, " +
              "centred on the character's pivot. 0 = measured from its model (its meshes, else its colliders).")]
@@ -261,14 +262,14 @@ public class BodyPartController : MonoBehaviour, IDamageInterceptor, ILocational
 
         BodyPartDefinition part = null;
         if (!string.IsNullOrWhiteSpace(info.aimedBodyPart))
-            part = p.Find(info.aimedBodyPart);
+            part = PartAt(p, info.aimedBodyPart, info.point);
         if (part == null && info.hitCollider != null)
         {
             BodyPartHitbox hb = info.hitCollider.GetComponent<BodyPartHitbox>();
             if (hb != null)
                 part = p.whenSeveralParts == SeveralPartsRule.NearestToContact || info.point == Vector3.zero
-                    ? p.Find(hb.part)
-                    : NearestHitbox(p, info.point) ?? p.Find(hb.part);
+                    ? PartOf(p, hb, info.point)
+                    : NearestHitbox(p, info.point) ?? PartOf(p, hb, info.point);
         }
         if (part == null && info.isPeriodic)
             part = p.Default; // damage over time: no new wound location
@@ -276,10 +277,99 @@ public class BodyPartController : MonoBehaviour, IDamageInterceptor, ILocational
         if (part == null && (noPoint || (info.delivery == DamageDelivery.Area && p.areaDamageUsesDefaultPart)))
             part = p.Default;
         if (part == null && hitboxes.Count > 0)
-            part = NearestHitbox(p, info.point);
+            part = HitboxAlong(p, info.point, info.direction) ?? NearestHitbox(p, info.point);
         if (part == null)
             part = LocateByHeight(p, info.point);
         return Redirect(p, part);
+    }
+
+    /// <summary>
+    /// The part <paramref name="partName"/> means for a hit at <paramref name="point"/>. A broad name ("Legs") in a profile with
+    /// a part per segment is the segment at the hit's height, on the hit's side - not always the first one listed.
+    /// </summary>
+    private BodyPartDefinition PartAt(BodyPartProfile p, string partName, Vector3 point)
+    {
+        BodyPartDefinition named = p.FindNamed(partName);
+        if (named != null)
+            return named;
+        BodyPartDefinition best = p.Find(partName);
+        if (best == null || entity == null || point == Vector3.zero)
+            return best;
+        float h01 = Height01(point), lateral = Lateral(point), along = p.UsesLength ? Along(point) : -1f;
+        if (Mathf.Abs(lateral) < 0.05f)
+            lateral = UnityEngine.Random.value < 0.5f ? -0.05f : 0.05f; // right in the middle: either side
+        float bestMiss = float.MaxValue;
+        for (int i = 0; i < p.parts.Count; i++)
+        {
+            BodyPartDefinition d = p.parts[i];
+            if (d == null || !d.Matches(partName))
+                continue;
+            float miss = d.HeightDistance(h01) + (along >= 0f ? d.LengthDistance(along) : 0f);
+            if (d.side == BodySide.Left ? lateral > 0f : d.side == BodySide.Right && lateral < 0f)
+                miss += 1f; // the other side's limb
+            if (miss < bestMiss - 1e-5f)
+            {
+                best = d;
+                bestMiss = miss;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The part a hit at <paramref name="point"/> on hitbox <paramref name="h"/> lands on: the part it is named after; with a
+    /// broad name ("Arms") in a profile of segments, the segment of the bone it hangs on (else the one at the point); with a
+    /// segment's name in a simple profile, the broad part that holds it.
+    /// </summary>
+    private BodyPartDefinition PartOf(BodyPartProfile p, BodyPartHitbox h, Vector3 point)
+    {
+        BodyPartDefinition part = p.FindNamed(h.part);
+        if (part != null)
+            return part;
+        part = p.FindNamed(h.Segment);
+        if (part != null && part.Matches(h.part))
+            return part;
+        return PartAt(p, h.part, point) ?? p.FindHolding(h.part);
+    }
+
+    /// <summary>
+    /// A blow or a shot is stopped by the character's capsule, which stands off the body. Followed on along its
+    /// <paramref name="direction"/>: the first hitbox it goes into, else the one it passes closest to (within Hitbox
+    /// Tolerance). Null when it misses them all, or has no direction.
+    /// </summary>
+    private BodyPartDefinition HitboxAlong(BodyPartProfile p, Vector3 point, Vector3 direction)
+    {
+        if (entity == null || direction.sqrMagnitude < 1e-6f)
+            return null;
+        Vector3 dir = direction.normalized, closest = point;
+        float depth = Mathf.Max(0.1f, entity.Radius * 2f), closestDistance = float.MaxValue;
+        for (float d = 0f; d <= depth;)
+        {
+            Vector3 at = point + dir * d;
+            float distance = HitboxDistance(at);
+            if (distance < closestDistance)
+            {
+                closestDistance = distance;
+                closest = at;
+            }
+            if (distance < 0.005f)
+                break; // it is in one
+            d += Mathf.Max(0.02f, distance); // none is nearer than that, so nothing is skipped
+        }
+        return NearestHitbox(p, closest);
+    }
+
+    /// <summary>How far <paramref name="point"/> is from the nearest hitbox (0 inside one).</summary>
+    private float HitboxDistance(Vector3 point)
+    {
+        float sqr = float.MaxValue;
+        for (int i = 0; i < hitboxes.Count; i++)
+        {
+            Collider c = hitboxes[i] != null ? hitboxes[i].Collider : null;
+            if (c != null && c.enabled && c.gameObject.activeInHierarchy)
+                sqr = Mathf.Min(sqr, (c.ClosestPoint(point) - point).sqrMagnitude);
+        }
+        return Mathf.Sqrt(sqr);
     }
 
     /// <summary>
@@ -289,7 +379,7 @@ public class BodyPartController : MonoBehaviour, IDamageInterceptor, ILocational
     private BodyPartDefinition NearestHitbox(BodyPartProfile p, Vector3 point)
     {
         BodyPartDefinition best = null;
-        float bestSqr = float.MaxValue;
+        float bestSqr = float.MaxValue, bestCentre = float.MaxValue;
         float tol = hitboxTolerance * hitboxTolerance;
         for (int i = hitboxes.Count - 1; i >= 0; i--)
         {
@@ -302,9 +392,11 @@ public class BodyPartController : MonoBehaviour, IDamageInterceptor, ILocational
             float d = (closest - point).sqrMagnitude;
             if (d > tol)
                 continue;
-            BodyPartDefinition part = p.Find(h.part);
+            BodyPartDefinition part = PartOf(p, h, point);
             if (part == null)
                 continue;
+            // Inside two at once (where the neck meets the chest): the one whose middle is nearer.
+            float centre = (c.bounds.center - point).sqrMagnitude;
             bool better;
             switch (p.whenSeveralParts)
             {
@@ -315,13 +407,14 @@ public class BodyPartController : MonoBehaviour, IDamageInterceptor, ILocational
                     better = best == null || part.damageMultiplier < best.damageMultiplier || (part.damageMultiplier == best.damageMultiplier && d < bestSqr);
                     break;
                 default:
-                    better = d < bestSqr;
+                    better = d < bestSqr - 1e-8f || (d <= bestSqr + 1e-8f && centre < bestCentre);
                     break;
             }
             if (better)
             {
                 best = part;
                 bestSqr = d;
+                bestCentre = centre;
             }
         }
         return best;
@@ -331,14 +424,18 @@ public class BodyPartController : MonoBehaviour, IDamageInterceptor, ILocational
     {
         if (entity == null)
             return p.Default;
-        Vector3 basePos = entity.BasePosition;
-        float h01 = Mathf.Clamp01((point.y - basePos.y) / Mathf.Max(0.1f, entity.Height));
-        Vector3 right = entity.transform.right;
-        right.y = 0f;
-        Vector3 offset = point - basePos;
-        offset.y = 0f;
-        float lateral = right.sqrMagnitude > 1e-6f ? Vector3.Dot(offset, right.normalized) / Mathf.Max(0.05f, entity.Radius) : 0f;
-        return p.Locate(h01, lateral, p.UsesLength ? Along(point) : -1f);
+        return p.Locate(Height01(point), Lateral(point), p.UsesLength ? Along(point) : -1f);
+    }
+
+    /// <summary>The height of <paramref name="point"/> on the body: 0 = feet, 1 = top of the head.</summary>
+    private float Height01(Vector3 point) => Mathf.Clamp01((point.y - entity.BasePosition.y) / Mathf.Max(0.1f, entity.Height));
+
+    /// <summary>How far <paramref name="point"/> is to the character's right (+) or left (-), in body radii.</summary>
+    private float Lateral(Vector3 point)
+    {
+        Vector3 right = entity.transform.right, offset = point - entity.BasePosition;
+        right.y = offset.y = 0f;
+        return right.sqrMagnitude > 1e-6f ? Vector3.Dot(offset, right.normalized) / Mathf.Max(0.05f, entity.Radius) : 0f;
     }
 
     // ------------------------------------------------------------------ length (horizontal bodies)

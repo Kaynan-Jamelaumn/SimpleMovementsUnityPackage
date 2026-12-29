@@ -3,7 +3,8 @@
 **Scripts:** `Presentation/DungeonMeshing.cs`, `Presentation/DungeonMesher.cs`, `Presentation/LinkMesher.cs`,
 `Presentation/MeshBuffers.cs`, `Presentation/RockFace.cs`, `Presentation/GridSurface.cs`, `Presentation/WallPlan.cs`,
 `Presentation/WallKit.cs`, `Presentation/WallDetails.cs`, `Presentation/TileKitPlanner.cs`, `Build/DungeonBuilder.cs`,
-`Build/DungeonMaterials.cs`, `Build/DungeonObjectPool.cs`, `Build/DungeonPrimitives.cs`, `Config/DungeonTheme.cs`,
+`Build/DungeonMaterials.cs`, `Build/DungeonObjectPool.cs`, `Build/DungeonPrimitives.cs` (+ `DungeonPrimitivesModels.cs`,
+`DungeonPrimitivesMore.cs`), `Props/` (the built-in models), `Config/DungeonTheme.cs`,
 (shared) `Procedural/World/.../MeshColliderBaker.cs`.
 
 ---
@@ -162,24 +163,75 @@ those of the room next to them); the planner uses a cell's own piece where it ha
 mesher skips only the parts that cell gets as a piece. Rooms with pieces work without a theme tile kit (Build ▸ *Use
 Tile Kit* on).
 
-## 5b. Architecture on generated walls (optional)
+## 5b. Architecture on generated walls
 
-A theme can **dress** the generated walls instead of replacing them: no tile kit needed, rooms may have any height, and
-a dressed floor costs a few objects more, not thousands (`WallDetails` copies the pieces' meshes into one mesh per
-chunk, on the worker thread, without colliders).
+The generated walls are **dressed**: plinths, cornices, half columns, door frames, windows, cracks. No tile kit is needed,
+rooms may have any height, and a dressed floor costs a few objects more, not thousands (`WallDetails` copies the pieces'
+meshes into one mesh per chunk, on the worker thread, without colliders). The pieces come from the theme, from the built-in
+set of the kind of dungeon, or from both.
 
 | Theme slot | Goes | Made |
 |---|---|---|
 | **Wall Base** / **Wall Top** | along the foot of the walls / under the ceiling | one module wide, pivot on the wall's face, facing +z |
+| **Wall Band**, *Band Height* | along the walls above the doorways (a string course, a rail, a frieze), where a metre of wall is left above it | one module wide, pivot at the bottom centre on the wall's face |
 | **Pilaster** | between the bays of rooms and along corridors | pivot at the bottom centre on the wall's face; fitted from floor to ceiling, or to the spring of an arch |
+| **Ceiling Beam** | under level ceilings from one pilaster to the one across, where there is no arch | one metre long along x (stretched to its span), pivot in the middle of its upper side |
 | **Wall Corner** | on corners that stick out into a room | pivot at the bottom on the corner's edge |
 | **Arches** (on / off, *Arch Width*) | from pilaster to pilaster across the room's shorter side and across corridors | generated: underside in the Trim material, the wall above in the Built Wall material |
-| **Wall Features** | in the middle of each bay, high up on tall walls: blind windows, reliefs, grilles | pivot at the bottom centre on the wall's face; per entry: weight, chance, height, minimum wall height, roles, area tag, corridors |
+| **Wall Features** | see below | pivot at the bottom centre on the wall's face; per entry: spot, weight, chance, height, minimum wall height, roles, area tag, corridors |
 | **Pillar**, **Door Frame**, **Double Door Frame** | pillar cells, doorways | as in the tile kit; merged into the walls' mesh too |
+
+A wall feature's **Spot** says where it hangs:
+
+| Spot | Where | Its numbers |
+|---|---|---|
+| *Bays* | in the middle of each bay of a room, high up on tall walls: blind windows, reliefs, grilles. Every room picks one | *Chance* per room, *Bottom* = height of the pivot |
+| *Over Doors* | on the wall above doorways | the same |
+| *Gables* | high up in the end walls of vaulted rooms: a rose window | *Chance* per room; its pivot is its middle, its height comes from the vault |
+| *Anywhere* | by chance on any piece of wall: cracks, moss, stains | *Chance* per cell of wall (0.05 is a lot), pivot between *Bottom* and *Highest* |
 
 `WallPlan` decides where they go, from the grid alone: every wall gets an odd number of bays (about *Bay Length*), so its
 middle (doors, thrones, altars) always lies between two pilasters. The furnishing step knows the pilasters and keeps
-furniture out of them. The pieces' meshes need *Read/Write* on. Build ▸ *Architecture* switches all of it off.
+furniture out of them; it moves the furniture forward by the depth of the plinth. The pieces' meshes need *Read/Write* on.
+They are only seen: nothing of them collides, except that a pillar's box is as wide as the pillar's foot.
+
+### Built-in architecture
+
+Every kind of dungeon brings a set of its own (`PropModels.Walls`, in `Props/Models/Walls*.cs`), modelled in code like the
+props and painted in the theme's colours. What is made of the building's own stone takes the theme's *Built Wall* and *Trim*
+materials.
+
+| Kind | On its walls |
+|---|---|
+| Classic | plinth, ledge, cornice, half columns and beams; barred and round windows, lions' heads, blind arches |
+| Cathedral | clustered shafts with arches, clustered pillars; stained glass up to four metres high, saints in niches, rose windows, tympana |
+| Crypt | bands of bones, skull piers with low arches; skull niches, bone crosses, bones in the wall |
+| Fortress | sloping foot, corbel table, buttresses, quoins; arrow slits, shields and swords, coats of arms |
+| Labyrinth | meander, red half columns and pillars, painted beams; bull's horns and heads, double axes, chalk marks |
+| Prison | rough blocks, iron bands, iron-bound piers and pillars; cell windows and numbers, tally marks |
+| Deep Caves | mine posts, pit props and round timbers in its built parts; boarded walls, seams of ore, pick marks |
+| Sunken Temple | stepped plinth, frieze of waves, lotus columns; sea medallions, shells, coral, barnacles |
+| Volcanic Forge | iron skirting, pipes, girders, furnace pillars; furnace mouths, cogwheels, gauges, soot |
+| Frozen Depths | snow drifts, iced ledges, icicles, iced columns; frozen windows, frost, blooms of ice |
+| Overgrown Ruins | mossy plinth, ivy on the ledges, roots from the cornice; old faces, windows in the green, stone suns, moss |
+| Tower | wainscot, frieze of stars, carved posts and beams; moonlit windows, star charts, formulas |
+| Undercity | timber posts and beams, tiled roofs over the doors; shuttered windows, house signs |
+| Fungal Hive | swellings, ribs, drips; glowing cells, shelf fungi (in built parts: a hive's own walls are not dressed) |
+| Chasm Islands | dry stones, bound poles and masts; flags in the wind, eagles |
+| Dragon's Den | scales, teeth, scorched piers, horns round the doors; the dragon's eye, claw marks, glowing cracks |
+| Astral Void | dark slabs, lines of light, crystal prisms; constellations, eclipses, phases of the moon |
+
+Build ▸ **Built In Walls** says when they are there:
+
+| Value | Meaning |
+|---|---|
+| *When The Theme Has None* (default) | as long as the theme has no piece of its own on the walls |
+| *In Every Gap* | also beside the theme's own pieces, wherever it leaves a place empty. Pilasters, beam and arches count as one place (they come from one hand), and so do the wall features of one spot |
+| *Never* | only the theme's pieces |
+
+Build ▸ *Architecture* off = plain walls, whatever the theme has. To change a built-in piece, make a prefab of it: *Make One*
+beside its place in the theme's inspector, or *Tools ▸ SimpleMovements ▸ Dungeon ▸ Built-In Models...* (group *Architecture*).
+The theme's inspector then switches the dungeon to *In Every Gap*, so that everything else stays as it was.
 
 **Pieces that fit any height:** put a **`DungeonFit`** on a prefab to say how it adapts: *Stretch* lengthens only a band of
 it (the shaft of a column; its foot and head keep their shape), *Hang* hangs it from the ceiling and lengthens the
@@ -213,23 +265,27 @@ sequenceDiagram
   `NavMeshObstacle` as soon as they are built, so the floor bakes open and a closed barrier carves its doorway. Gates
   start open with their colliders off.
 - **Mobs:** encounter prefabs (with a NavMeshAgent of *NavMesh Agent Type Id*) are instantiated at the nearest NavMesh
-  point. Entries without a prefab use a placeholder primitive when *Placeholder Mobs* is on.
+  point. Entries without a prefab use a stand-in creature when *Placeholder Mobs* is on.
 
 ## 7. Placements → objects
+
+Everything has a built-in model, so a dungeon is complete without a single prefab; a prefab in the theme or in a table takes the model's place.
 
 | Placement | Object |
 |---|---|
 | PlayerSpawn | empty "Player Spawn" marker |
-| EntrancePortal / ExitPortal | theme's portal prefab (pooled) or primitive portal + `DungeonPortal` (entrance: *Return To World*; exit: the manager's *Exit Portal Action*) |
-| Loot | entry prefab (pooled) or primitive (chest, barrel…) |
-| (doorways without a lock or a secret) | theme's Door / Double Door + `DungeonDoor`, on *Door Chance* of them; kept out of the NavMesh, mobs open them |
-| Props (Interactable, POI, Hazard, Decoration, Light) | one of the entry's prefab versions or primitive (torches and braziers get a `Light` + `DungeonFlicker`; the spike trap gets `DungeonHazard`), scaled |
+| EntrancePortal / ExitPortal | theme's portal prefab (pooled) or the built-in portal + `DungeonPortal` (entrance: *Return To World*; exit: the manager's *Exit Portal Action*) |
+| Loot | entry prefab (pooled) or built-in model (chest, barrel…) |
+| (doorways without a lock or a secret) | theme's Door / Double Door, else the built-in door of the kind of dungeon (*Built In Doors*) + `DungeonDoor`, on *Door Chance* of them; kept out of the NavMesh, mobs open them |
+| Props (Interactable, POI, Hazard, Decoration, Light) | one of the entry's prefab versions, or one of the versions of the built-in model (torches and braziers get a `Light` + `DungeonFlicker`; the spike trap gets `DungeonHazard`), scaled |
+| Props with books on them (bookcases, lecterns, desks, tables…), prefabs too | + `BookShelf` (real books, chosen by the room, the kind of dungeon and the seed) + `DungeonBooks` (the same books for every player), see [ReadableBooks](../../ReadableBooks/README.md#shelves) |
+| Props with loose things on them (mugs, bread, candles, herbs…), and prefabs with a `LooseThings` | `LooseThings`: which parts of the mesh can be taken, with the colliders and lights that go with them + `DungeonThings` (the same finds for every player), see [Inventory 14](../Inventory/14-Everyday-Things.md) |
 | Mob / Boss | encounter prefab or placeholder (after the NavMesh); elites scaled by *Elite Scale* |
-| Key | theme's Key prefab or primitive key + `DungeonKey` |
-| LockedDoor | theme's Locked Door or primitive vault door + `DungeonLockedDoor` (`DungeonBarrier`) |
-| Gate | theme's Gate or primitive portcullis + `DungeonGate`, starts open |
-| Shortcut | theme's Shortcut Door or primitive door + `DungeonShortcutDoor` |
-| Switch | theme's Pressure Plate or primitive plate + `DungeonPressurePlate` |
+| Key | theme's Key prefab or the built-in key + `DungeonKey` |
+| LockedDoor | theme's Locked Door or the built-in vault door + `DungeonLockedDoor` (`DungeonBarrier`) |
+| Gate | theme's Gate or the built-in portcullis + `DungeonGate`, starts open |
+| Shortcut | theme's Shortcut Door or the built-in one with a bar + `DungeonShortcutDoor` |
+| Switch | theme's Pressure Plate or the built-in plate + `DungeonPressurePlate` |
 | RoomController | empty object + `DungeonRoomEvent` (Lock Until Cleared / Ambush / Pit Fight) or `DungeonPuzzle` |
 | Teleporter | theme's Teleporter or a rune pad (Entry 0) / magic painting on the wall (Entry 1) + `DungeonTeleporter` |
 | MovingPlatform | theme's Moving Platform or a stone deck + `DungeonMovingPlatform` (waypoints from the connection's track, deck level with the ledges), kinematic Rigidbody, kept out of the NavMesh |
@@ -244,12 +300,12 @@ sequenceDiagram
 | Void (chasm floors) | "Void" mesh object at the chasm's bottom (collider, NavMesh ignore) |
 
 **Dormant** placements (ambush waves, a boss's or puzzle's reward) are built with `SetActive(false)` and revealed by
-their room's event. Hazard primitives get their components: spike trap `DungeonHazard` (constant), fire jet
+their room's event. Hazards get their components: spike trap `DungeonHazard` (constant), fire jet
 `DungeonHazard` (Cycle, fire), spore vent `DungeonHazard` (Cycle, poison), lava pool `DungeonHazard` (constant, fire),
 poisonous plant `DungeonHazard` (constant, poison), blade pendulum `DungeonBladeTrap` and swinging log
 `DungeonBladeTrap` (Forward Back, with a shove; both hung from the ceiling height at that cell, like giant roots and
-stalactites), dart wall `DungeonDartTrap`. Interactable primitives get `DungeonShrine` (altar), `DungeonRestPoint`
-(fountain), `DungeonChest` (chests), `DungeonHerb` (herb patch; rare herbs 60%; pots of stew 25%),
+stalactites), dart wall `DungeonDartTrap`. What players use gets `DungeonShrine` (altar), `DungeonRestPoint`
+(fountain), `DungeonChest` (chests), `DungeonHerb` (pots of stew: heals 25% on the spot; prefabs of your own with the placeholder Herb Patch or Rare Herb; the built-in herbs are gathered as items),
 `DungeonGamblingAltar` (blood / cursed altar), `DungeonMapTable` (map table), `DungeonBreakable` (barrels, crates,
 wine barrels) and `DungeonSpectators` (stands). The instance gets a `PlaceholderMob` factory so nests can hatch stand-ins. The dungeon root gets `DungeonFloorAtmosphere` (floor modifier
 light and fog) next to the floor streamer.
@@ -258,18 +314,25 @@ Every spawned object gets a `DungeonSpawned` component (kind, floor, area, tier,
 so gameplay code knows what it is. Pooled prefab instances return to `DungeonObjectPool` on teardown and are reused by
 the next dungeon (components implementing `IPooledTerrainObject` get their reset calls).
 
-**Primitives** (`DungeonPrimitives`): chest, barrel, crate, torch, brazier, crystal, altar, pillar, rubble, spike
-trap, fountain, bookshelf, bones, mushroom, placeholder mob and boss, both portals, and sarcophagus, table, candles,
-weapon rack, armor stand, cage, alchemy table, cauldron, vines, herb patch, throne, banner, statue, pedestal, fire trap,
-blade trap, dart trap, lava pool, spore vent, ice spikes, cobweb, key, gate, locked door, pressure plate, and
-(`DungeonPrimitivesMore.cs`) lamp post, market stall, cart, well, debris, bed, long table, bench, stove, pots, painting,
-planter, rare herb, poison plant, wine rack, wine barrel, map table, blood and cursed altars, nest, egg sac, fungus,
-spectators, gold pile, dragon bones, giant root, stalactite, star mote, railing, tripwire, log trap, gas vent, lever,
-teleporter pad, moving platform, a stone slab (shifting wall), the climbing root, and for the furnished rooms and caves
-chair, rug, carpet, urn, storage shelf, sacks, chandelier, hearth, workbench, burial shelf, magic circle, runestone,
-obelisk, arcane orb, floating book, boulder and stalagmite. They are built from Unity
-primitives with one collider each and lights where they glow. The pivot is at the base, facing +z (a lever's at its
-plate, a moving platform's at its deck top).
+### The built-in models (`Props/`)
+
+More than 300 things are modelled in code, most of them in several versions: furniture, statues, plants, traps, portals, doors, levers, stand-in creatures, and what belongs to
+one kind of dungeon only (organs, sarcophagi, mine carts, market stalls…).
+
+```mermaid
+flowchart LR
+    A["PropModels<br/>(Props/Models, by subject)<br/>puts the shape together"] --> D["PropDesign: one mesh, solid boxes,<br/>moving parts, lights, places for books,<br/>which parts can be taken"]
+    P["PropPalette<br/>stone from the theme's walls;<br/>wood, cloth, plants from the kind of dungeon"] --> A
+    D --> W["PropWorkshop: every design once per dungeon,<br/>prepared on the worker threads"]
+    W --> B["DungeonPrimitives (main thread)<br/>mesh, colliders, lights, books,<br/>and the components that make it work"]
+```
+
+- **The same table** is dark in a crypt, bleached in the ice and mossy in a ruin: the colours come with the kind of dungeon and the theme.
+- **Cost:** one mesh and at most four materials each, shared by everything that looks the same. Only when somebody takes something the object gets a mesh of its own,
+  without that part.
+- **Colliders** are a few boxes; what players use can always be aimed at, some of it by a trigger only.
+- **The pivot** is at the base, facing +z (a lever's at its plate, a moving platform's at its deck top).
+- **As prefabs:** *Tools ▸ SimpleMovements ▸ Dungeon ▸ Built-In Models…* takes any of them out, to be used anywhere or changed ([11 §7](11-Editor-Tools-and-Testing.md#7-the-built-in-models-as-prefabs)).
 
 ## 8. Configuration (Build settings and theme)
 
@@ -284,18 +347,18 @@ plate, a moving platform's at its deck top).
 | Cast Shadows | on | geometry shadows | off is cheaper |
 | Use Tile Kit | on | use the theme's kit when present | many kit pieces = many GameObjects |
 | Door Frames | on | trim around doors | — |
-| Architecture | on | dress generated walls with the theme's pieces (§5b) | a few more meshes per floor |
-| Door Chance | 0.65 | share of the ordinary doorways with a door (the theme's Door; the rest are open archways) | — |
+| Architecture | on | dress generated walls (§5b) | a few more meshes per floor |
+| Built In Walls | When The Theme Has None | the built-in architecture of the kind of dungeon: where the theme has none, in every gap, never (§5b) | the same |
+| Door Chance | 0.65 | share of the ordinary doorways with a door (the rest are open archways) | — |
+| Built In Doors | on (off in profiles saved before it existed) | without a Door in the theme, the doors of the kind of dungeon | — |
 | Max Lamps Lit | 28 (0 = all) | only the torches, braziers and candles nearest to the camera are lit; they fade in and out (`DungeonLampLimiter`) | the biggest saver on the GPU |
 | Mark Static | on | mark geometry static (editor builds outside Play mode) | — |
 | Playable Floors (DungeonManager) | 2 (1–4) | floors finished before *Ready* | lower = faster entry |
 | Theme: materials, colours, Texture Scale | flat colours, 3 m | look of generated meshes | — |
 | Theme: tile kit (Floor Tile, Wall Segment, Ceiling Tile, Door Frame, Pillar, Module Size 2, Wall Prefab Height 4, Scale Walls To Ceiling) | empty | modular built areas | — |
-| Theme: Entrance/Exit Portal, Door, Secret Door prefabs | empty | replace primitives | — |
-| Theme: Gate, Locked Door, Shortcut Door, Key, Pressure Plate prefabs | empty | replace the mechanic primitives | — |
-| Theme: Teleporter, Moving Platform, Lever, Nest prefabs | empty | replace the newer mechanic primitives | — |
-| Theme: Double Door, Magic Painting, Standing Lever, Tripwire, Arrow Launcher, Shifting Wall, Climb prefabs | empty | replace the rest of them | — |
-| Theme: architecture (Wall Base, Wall Top, Pilaster, Wall Corner, Arches, Bay Lengths, Wall Features) | empty | dresses generated walls (§5b) | — |
+| Theme: Entrance/Exit Portal, Door, Double Door, Secret Door prefabs | empty | replace the built-in models | — |
+| Theme: Gate, Locked Door, Shortcut Door, Key, Pressure Plate, Teleporter, Magic Painting, Moving Platform, Lever, Standing Lever, Nest, Tripwire, Arrow Launcher, Shifting Wall, Climb prefabs | empty | the same | — |
+| Theme: architecture (Wall Base, Wall Band, Wall Top, Pilaster, Ceiling Beam, Wall Corner, Arches, Bay Lengths, Wall Features) | empty (the built-in set of the kind of dungeon) | dresses generated walls (§5b) | — |
 | Theme: Void Material / Void Color | near-black blue | the chasm's bottom | — |
 | Theme: Liquid material / colour | translucent teal | flooded floors' water | one extra transparent mesh |
 | Heights › Door Height | 3 m | door openings and frame headers; barriers are door height + 0.4 m | — |

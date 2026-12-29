@@ -136,10 +136,14 @@ public static class TreeConverter
         foreach (string word in TreeWords.In(name))
         {
             if (OtherNames.Contains(word)) return false;
-            tree |= TreeNames.Contains(word) || (word.EndsWith("tree", StringComparison.Ordinal) || word.EndsWith("trees", StringComparison.Ordinal)) && word.IndexOf("street", StringComparison.Ordinal) < 0;
+            tree |= IsTreeWord(word);
         }
         return tree;
     }
+
+    /// <summary>Does a word (in small letters) name a tree or a bush?</summary>
+    internal static bool IsTreeWord(string word) =>
+        TreeNames.Contains(word) || (word.EndsWith("tree", StringComparison.Ordinal) || word.EndsWith("trees", StringComparison.Ordinal)) && word.IndexOf("street", StringComparison.Ordinal) < 0;
 
     /// <summary>The object that is the whole tree a mesh belongs to, or null: it belongs to none.</summary>
     private static GameObject RootOf(GameObject o)
@@ -174,7 +178,7 @@ public static class TreeConverter
     }
 
     /// <summary>What a tree has that a painted one could not do, or null.</summary>
-    private static string Special(GameObject root)
+    internal static string Special(GameObject root)
     {
         foreach (Component c in root.GetComponentsInChildren<Component>(true))
         {

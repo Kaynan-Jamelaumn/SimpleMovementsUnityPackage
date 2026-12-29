@@ -40,6 +40,8 @@ public static class LoadedTerrain
         public int LodFactor = 1;
         public float[,] Heights;
         public WaterMapData Water;
+        /// <summary>Which look its water has where, for the moving surface (null: no water, or simple looks).</summary>
+        public DrawnWater Drawn;
         public Biome[,] Biomes;
         /// <summary>Its objects' placements (null until decided) and the rules they were placed with.</summary>
         public PlacementResult Placements;
@@ -94,6 +96,9 @@ public static class LoadedTerrain
     {
         Chunks.Clear();
     }
+
+    /// <summary>The loaded chunk at a place of the chunk grid, if any.</summary>
+    public static bool TryGetChunk(Vector2Int coord, out Chunk chunk) => Chunks.TryGetValue(coord, out chunk);
 
     /// <summary>The loaded chunk covering a world position (x, z), if any.</summary>
     public static bool TryGetChunk(float x, float z, out Chunk chunk)
@@ -217,13 +222,7 @@ public static class LoadedTerrain
         int lod = Mathf.Max(1, chunk.LodFactor);
         int x0 = Mathf.FloorToInt(x / lod) * lod;
         int z0 = Mathf.FloorToInt(z / lod) * lod;
-        float u = (x - x0) / lod, v = (z - z0) / lod;
-        float h00 = chunk.CellHeight(x0, z0);
-        float h10 = chunk.CellHeight(x0 + lod, z0);
-        float h01 = chunk.CellHeight(x0, z0 + lod);
-        float h11 = chunk.CellHeight(x0 + lod, z0 + lod);
-        if (u + v <= 1f)
-            return h00 + u * (h10 - h00) + v * (h01 - h00);
-        return h11 + (1f - u) * (h01 - h11) + (1f - v) * (h10 - h11);
+        return MeshGenerator.OnQuad((x - x0) / lod, (z - z0) / lod,
+            chunk.CellHeight(x0, z0), chunk.CellHeight(x0 + lod, z0), chunk.CellHeight(x0, z0 + lod), chunk.CellHeight(x0 + lod, z0 + lod));
     }
 }

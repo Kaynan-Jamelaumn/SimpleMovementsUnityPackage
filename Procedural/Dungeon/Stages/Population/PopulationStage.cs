@@ -11,8 +11,9 @@ namespace ProceduralDungeon
     /// rooms, mob packs spent from a per-area budget (difficulty x progress x size x role, never near the spawn, never in
     /// doorways - ambush waves hidden until sprung), loot (treasure rooms, bosses, vaults, challenge rooms, dead ends),
     /// props from the prop table (lights, points of interest, the furniture of special and ordinary rooms, traps, the floor
-    /// modifier's hazards, decorations - arranged in built rooms, see PopulationFurnishing.cs, scattered in caves), and
-    /// finally the mechanics: vault keys, puzzle plates, room events and shortcut doors (see PopulationFeatures.cs).
+    /// modifier's hazards, decorations - arranged in built rooms, see PopulationFurnishing.cs, scattered in caves), the
+    /// mechanics: vault keys, puzzle plates, room events and shortcut doors (see PopulationFeatures.cs), and finally, in the
+    /// room that is left, what gives this kind of dungeon its look, and small things on tables (see PopulationDressing.cs).
     /// </summary>
     public sealed class PopulationStage : IDungeonStage
     {
@@ -37,7 +38,8 @@ namespace ProceduralDungeon
         private readonly TileGrid g;
         private readonly CompiledProfile p;
         private readonly PopulationSettings pop;
-        private readonly DungeonRandom rng;
+        // (The props that come last have their own, see Dress: with or without them, everything else is the same.)
+        private DungeonRandom rng;
         private readonly List<Placement> placements = new List<Placement>();
         private readonly SpatialHash2D<int> occupied = new SpatialHash2D<int>(4f);
         private readonly SpatialHash2D<int> mobs = new SpatialHash2D<int>(4f);
@@ -45,6 +47,8 @@ namespace ProceduralDungeon
         private readonly Dictionary<int, SpatialHash2D<int>> propHashes = new Dictionary<int, SpatialHash2D<int>>();
         private readonly float[] wall;
         private readonly int[] reach;
+        // What nothing solid may cut.
+        private readonly FreeWays ways;
         private int nextGroup;
 
         public FloorPopulator(DungeonContext ctx, FloorLayout floor)
@@ -57,6 +61,10 @@ namespace ProceduralDungeon
             rng = ctx.Random("Population", floor.Index);
             wall = floor.WallDistance;
             reach = floor.DistanceFromArrival;
+            ways = new FreeWays(g, pop.clearWay, Cs);
+            foreach (Placement there in ctx.Layout.Placements)   // what a custom stage has put here already: ore must be reached, too
+                if (there.Floor == floor.Index && there.Kind == PlacementKind.Resource)
+                    ways.MustReach(there.Cell);
             nextGroup = floor.Index * 100000;
         }
 
@@ -94,13 +102,15 @@ namespace ProceduralDungeon
             PlaceMechanics();
             PlaceTraps();
             TimeUnavoidableTraps();
+            Dress();
+            SetTables();
             return placements;
         }
 
-        private bool Full => placements.Count >= pop.maxPlacementsPerFloor;
+        private bool Full => dressing ? placements.Count - before >= pop.moreForThemeProps : placements.Count >= pop.maxPlacementsPerFloor;
 
         /// <summary>Nearly full: what is left is for keys, plates, levers and traps, not for one more torch.</summary>
-        private bool Crowded => placements.Count >= pop.maxPlacementsPerFloor * 0.92f;
+        private bool Crowded => dressing ? Full : placements.Count >= pop.maxPlacementsPerFloor * 0.92f;
 
         // ------------------------------------------------------------------ helpers
 
@@ -131,8 +141,46 @@ namespace ProceduralDungeon
             });
             occupied.Add(pos, placements.Count - 1, radius);
             g.Set(cell, CellFlags.Occupied);
+            if (kind == PlacementKind.EntrancePortal || kind == PlacementKind.ExitPortal)
+            {
+                PropBox box = kind == PlacementKind.EntrancePortal ? p.EntranceBox : p.ExitBox;
+                ways.Stand(GroundOf(box, pos, yaw, 1f));
+                ways.MustReach(pos + Rotate(Vector2.up, yaw) * (box.Max.z / Cs + 1f));
+            }
+            else if (kind == PlacementKind.Boss || kind == PlacementKind.PlayerSpawn)
+                ways.MustReach(pos);
+            else
+                KeepAtHand(kind, table, entry, pos);
             Tell(placements.Count - 1);
             return placements.Count - 1;
+        }
+
+        /// <summary>How near players must be able to get to what they use (meters).</summary>
+        private const float ArmsLength = 2f;
+
+        /// <summary>Do players go up to it and use it (chests, keys, levers, altars, shelves with books)?</summary>
+        private bool IsUsed(PlacementKind kind, PlacementTable table, int entry) =>
+            kind == PlacementKind.Loot || kind == PlacementKind.Key || kind == PlacementKind.Lever || kind == PlacementKind.Interactable ||
+            kind == PlacementKind.PointOfInterest || (table == PlacementTable.Props && entry >= 0 && p.Props[entry].Books);
+
+        private bool IsUsed(PropInfo e) => IsUsed(e.Kind, PlacementTable.Props, e.Index);
+
+        /// <summary>Could players walk up to something that stands (hangs, lies) there - not only from a corner nobody gets into?</summary>
+        private bool AtHand(in PropBox box, Vector2 pivot, float yaw, float scale)
+        {
+            WideWays.Ground? ground = null;
+            if (box.Body == PropBody.Solid)
+                ground = GroundOf(box, pivot, yaw, scale);
+            return ways.Reaches(pivot, ArmsLength / Cs, ground);
+        }
+
+        private bool AtHand(int cell) => ways.Reaches(CellPos(cell), ArmsLength / Cs);
+
+        /// <summary>What players use must be left within reach.</summary>
+        private void KeepAtHand(PlacementKind kind, PlacementTable table, int entry, Vector2 pos)
+        {
+            if (IsUsed(kind, table, entry))
+                ways.MustReach(pos, ArmsLength / Cs);
         }
 
         /// <summary>Cells of an area that open onto something else (doors, corridors, other areas, stairs).</summary>
@@ -537,7 +585,8 @@ namespace ProceduralDungeon
                     if (!g.InBounds(x, y))
                         continue;
                     int c = g.Index(x, y);
-                    if (dx * dx + dy * dy <= e.PackRadius * e.PackRadius && reach[c] >= 0)
+                    // (A pack stays together: not half of it in a room and half outside its door.)
+                    if (dx * dx + dy * dy <= e.PackRadius * e.PackRadius && reach[c] >= 0 && g.Area[c] == g.Area[center])
                         around.Add(c);
                 }
             rng.Shuffle(around);
@@ -621,7 +670,7 @@ namespace ProceduralDungeon
                         loot.Add(where, entry.Index, 0.8f);
                         continue;
                     }
-                    var what = new Piece(entry.Box, 1f, 0f, entry.Placeholder);
+                    var what = new Piece(entry.Box, 1f, 0f, entry.Placeholder, used: true);
                     if (!FindSpot(spots, farEnd ? PropPlacement.Anywhere : entry.Placement, what, loot, 2f, 0f, out int cell, out Vector2 pos, out float yaw, out float lift) &&
                         !(farEnd && FindSpot(area.Cells, entry.Placement, what, loot, 2f, 0f, out cell, out pos, out yaw, out lift)))
                         break;
@@ -660,12 +709,16 @@ namespace ProceduralDungeon
         private void PlaceProps()
         {
             FillNiches();
+            var entries = new List<PropInfo>();
             foreach (PropInfo e in p.Props)
+                if (OnThisFloor(e) && e.Placement != PropPlacement.Niche && e.Placement != PropPlacement.OnFurniture && e.Placement != PropPlacement.Around)
+                    entries.Add(e);
+            if (dressing)
+                entries = PassagesThenLargeFirst(entries);
+            foreach (PropInfo e in entries)
             {
                 if (Crowded)
                     return;
-                if (!OnThisFloor(e) || e.Placement == PropPlacement.Niche)
-                    continue;
                 SpatialHash2D<int> hash = Hash(e);
                 if (e.Placement == PropPlacement.CorridorWall)
                 {
@@ -690,8 +743,12 @@ namespace ProceduralDungeon
                         float progress = (floor.Areas[c.A].Progress + floor.Areas[c.B].Progress) * 0.5f;
                         if (!e.Progress.Contains(progress) || !MainPathOk(e.MainPath, c.OnMainPath))
                             continue;
+                        if (dressing && (c.Kind.IsJump() || c.Kind == ConnectionKind.Bridge))
+                            continue;
                         if (e.Placement == PropPlacement.Corridor && e.Box.Body == PropBody.Wall)
                             OnCorridorWall(e, c, hash);   // it hangs on a side wall and faces across (darts)
+                        else if (e.Placement == PropPlacement.Corridor && (e.Pattern == PropPattern.Row || e.Pattern == PropPattern.Spread))
+                            AlongTheWay(e, c, hash);      // rails, carpets, the timbers of a mine
                         else
                             PlaceUnit(e, c.Cells, hash, DarkLightFactor(e, null));
                     }
@@ -735,34 +792,52 @@ namespace ProceduralDungeon
             count = Share(e, count, clutterShare);
             for (int k = 0; k < count && !Crowded; k++)
             {
-                var what = new Piece(e.Box, e.Scale.Random(rng), e.HeightOffset, e.Placeholder);
+                bool aside = e.Placement == PropPlacement.Corridor && e.Kind == PlacementKind.Decoration && e.Box.Body != PropBody.Hanging;
+                var what = new Piece(e.Box, e.Scale.Random(rng), e.HeightOffset, e.Placeholder, aside, IsUsed(e));
                 if (!FindSpot(cells, e.Placement, what, hash, e.Spacing, e.AwayFromMobs, out int cell, out Vector2 pos, out float yaw, out float lift))
                     return;
                 // Nobody could get past lava or a poison plant where the way squeezes through one cell: not there.
                 if (M.timeUnavoidableTraps && AlwaysDangerous(e) && Pinch(cell))
                     continue;
-                if (e.Placement == PropPlacement.Corridor && e.Kind == PlacementKind.Decoration)
-                    ToTheSide(cell, what, ref pos, ref yaw, ref lift);
+                if (dressing)
+                {
+                    if (Lay(e, cell, pos, yaw, what.Scale, lift))
+                        Surround();
+                    continue;
+                }
                 Add(e.Kind, PlacementTable.Props, e.Index, cell, pos, yaw, lift, -1, what.Scale, 0, 0.7f);
                 Stood(what, pos, yaw);
                 hash.Add(pos, e.Index, 0.5f);
+                Placed(placements.Count - 1, e);
+                Surround();
             }
         }
 
-        /// <summary>What only lies about in a corridor (bones) lies beside its wall, not in the middle of the way.</summary>
+        /// <summary>
+        /// What only decorates a corridor stands or lies beside its wall, not in the middle of the way: solid things with their
+        /// backs to it, the rest as it fell.
+        /// </summary>
         private void ToTheSide(int cell, in Piece what, ref Vector2 pos, ref float yaw, ref float lift)
         {
             int side = WallSide(cell);
+            bool solid = what.Box.Body == PropBody.Solid, natural = g.Has(cell, CellFlags.Organic);
+            if (solid && side >= 0 && ByTheWall(cell, what, natural ? (Dir4?)null : (Dir4)side, false, out Vector2 at, out float turn, out float height))
+            {
+                pos = at;
+                yaw = turn;
+                lift = height;
+                return;
+            }
             yaw = rng.Range(0f, 360f);
             if (side < 0)
                 return;
             Vector2 beside = pos + (Vector2)((Dir4)side).Delta() * 0.22f;
-            if (g.Has(cell, CellFlags.Organic))
+            if (natural)
             {
                 // Between natural walls only where there is room for it, on the ground there.
-                if (!StandsFree(what, beside, yaw, 0f, out float height))
+                if (!StandsFree(what, beside, yaw, 0f, out float ground))
                     return;
-                lift = height - g.FloorHeight[cell] + what.Lift;
+                lift = ground - g.FloorHeight[cell] + what.Lift;
             }
             pos = beside;
         }
@@ -862,7 +937,7 @@ namespace ProceduralDungeon
                     continue;
                 if (awayFromMobs > 0f && mobs.AnyWithin(p0, awayFromMobs))
                     continue;
-                if (occupied.AnyWithin(p0, 0.9f))
+                if (!dressing && occupied.AnyWithin(p0, 0.9f))
                     continue;
 
                 cell = c;
@@ -889,14 +964,29 @@ namespace ProceduralDungeon
                         break;
                     case PropPlacement.Corridor:
                     case PropPlacement.Chokepoint:
-                        // Along the corridor (traps swing and shoot along or across it).
-                        yaw = g.IsWalkable(g.Neighbor(c, 0)) || g.IsWalkable(g.Neighbor(c, 2)) ? 0f : 90f;
+                        // Along the corridor (traps swing and shoot along or across it); what hangs, in the middle of its width.
+                        if (g.Across(c, 4, across, out Dir4 along))
+                        {
+                            yaw = along.Yaw();
+                            if (what.Box.Body == PropBody.Hanging)
+                                pos = (CellPos(across[0]) + CellPos(across[across.Count - 1])) * 0.5f;
+                        }
+                        else
+                            yaw = OpenCells(c, 0) >= OpenCells(c, 1) ? 0f : 90f;
+                        if (what.Aside)
+                            ToTheSide(c, what, ref pos, ref yaw, ref lift);
                         break;
                     default:
                         fits = OnTheGround(c, what, out pos, out yaw, out lift);
                         break;
                 }
-                if (what.Box.Body == PropBody.Hanging && !UnderCeiling(pos, 0.2f))
+                if (what.Box.Body == PropBody.Hanging && (!UnderCeiling(pos, 0.2f) || !HasCeilingFor(what.Kind, c)))
+                    fits = false;
+                if (fits && dressing && Clashes(ThingAt(what.Box, pos, yaw, what.Scale, g.FloorHeight[c] + lift), 0.05f))
+                    fits = false;
+                if (fits && (placement == PropPlacement.Corridor || placement == PropPlacement.Chokepoint || placement == PropPlacement.Doorway) && !KeepsWay(what, pos, yaw))
+                    fits = false;
+                if (fits && what.Used && !AtHand(what.Box, pos, yaw, what.Scale))
                     fits = false;
                 // In a furnished room, not into what stands there.
                 if (fits && frames.TryGetValue(g.Area[c], out RoomFrame frame) && frame != null && placement != PropPlacement.Doorway &&
@@ -907,6 +997,18 @@ namespace ProceduralDungeon
             }
             cell = -1;
             return false;
+        }
+
+        private readonly List<int> across = new List<int>();
+
+        /// <summary>How far one can go both ways from a cell, north and south (0) or east and west (1).</summary>
+        private int OpenCells(int cell, int dir)
+        {
+            int count = 0;
+            for (int side = 0; side < 2; side++)
+                for (int c = g.Neighbor(cell, dir + side * 2), n = 0; n < 6 && g.IsWalkable(c); c = g.Neighbor(c, dir + side * 2), n++)
+                    count++;
+            return count;
         }
 
         /// <summary>Is the cell in a corner (two walls at right angles)?</summary>

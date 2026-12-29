@@ -135,7 +135,8 @@ public partial class EndlessTerrain : MonoBehaviour
             if (enableDebugging)
                 Debug.Log($"Creating TerrainChunk {count} at coord: {coord}, position: {position}, size: {size}, scaleFactor: {scaleFactor}, globalOffset: {globalOffset}");
 
-            meshObject = new GameObject("Terrain Chunk" + count);
+            // (Named by its place: an object on it has the same path on the server and on every client, see SceneObjectPath.)
+            meshObject = new GameObject($"Terrain Chunk {Mathf.RoundToInt(coord.x)},{Mathf.RoundToInt(coord.y)}");
             // Used by TerrainMonitor and gameplay code to recognise the ground. An undefined tag throws, which would
             // abort the chunk: warn once instead (add "Ground" under Project Settings > Tags and Layers).
             try

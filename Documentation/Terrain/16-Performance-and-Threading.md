@@ -2,7 +2,8 @@
 
 **Scripts:** `Threading/TerrainWorkerPool.cs` (`TerrainWorkerPool`, `WorkToken`), `TerrainGenerator.Threading.cs`,
 `EndlessTerrain(.TerrainChunk).cs`, `Mesh/MeshColliderBaker.cs`, `Placement/PlacementInstantiator.cs`,
-`Placement/FarObjectSwitcher.cs`, `Diagnostics/GenerationStats.cs`, editor `GenerationStatsWindow.cs`.
+`Placement/FarObjectSwitcher.cs`, `Placement/GroundCoverStreamer.cs`, `Placement/GeneratedTrees.cs`,
+`Diagnostics/GenerationStats.cs`, editor `GenerationStatsWindow.cs`.
 
 ---
 
@@ -15,7 +16,7 @@
 | **Unity Jobs** | Unity's job worker threads | collider cooking (`MeshColliderBaker.BakeJob`) |
 | **Async NavMesh** | `NavMeshSurface.UpdateNavMesh` (AsyncOperation) | chunk NavMeshes |
 | **`Parallel.For`/`Parallel.ForEach`** | .NET thread pool | river prefetch for large areas, World Preview |
-| **GPU** | graphics card | shading, texture sampling, lighting |
+| **GPU** | graphics card | shading, texture sampling, lighting; choosing the tufts and painted trees to draw (compute shaders) |
 
 **Burst:** not used. **Coroutines:** not used by the terrain pipeline (everything is `Update`-driven queues).
 **async/await:** not used. **Native containers:** not used by the terrain (plain managed arrays); the collider job only
@@ -26,7 +27,7 @@ flowchart TB
     subgraph MAIN["Main thread"]
         M1["World management:<br/>EndlessTerrain.UpdateVisibleChunks"]
         M2["Unity object creation:<br/>meshes, textures, materials, water objects,<br/>placed objects (pooled), NavMesh sources"]
-        M3["Spawners, weather, far-object switching"]
+        M3["Spawners, weather, far-object switching,<br/>one tile of grass handed over per frame"]
         M4["Rendering submission"]
     end
     subgraph WORK["Worker threads (TerrainWorkerPool)"]
@@ -37,7 +38,8 @@ flowchart TB
         W5["Erosion (tiles)"]
         W6["Water: lakes, river tracing, rasterizing, water map"]
         W7["Mesh data + normals, LOD meshes, water mesh"]
-        W8["Object placement"]
+        W8["Object placement, painted trees,<br/>how thick the ground covers grow"]
+        W9["Planting grass, tile by tile"]
     end
     subgraph JOBS["Unity job threads"]
         J1["PhysX collision cooking"]
@@ -51,6 +53,7 @@ flowchart TB
         G3["Tri-planar mapping"]
         G4["Lighting, shadows, fog"]
         G5["Water shader"]
+        G6["Culling and drawing of grass<br/>and painted trees"]
     end
     WORK -->|"results queue"| MAIN
     MAIN --> JOBS
@@ -90,6 +93,8 @@ flowchart LR
 | Nearest-first everywhere (worker queue, object batches, far-object switching) | what matters appears first |
 | Object pooling | no Instantiate/Destroy churn when walking back and forth |
 | Far-object switching | fewer active colliders/scripts |
+| Painted trees (*Drawn As: Painted Tree*) | no GameObject beyond the players' reach, and a handful of draw calls for all trees of a kind |
+| Ground covers instead of grass objects | no GameObject per tuft; a tile near the viewer is planted on a worker and uploaded alone |
 | Distance LOD, lazily built | fewer triangles far away |
 | Shared biome texture array | one upload for all chunks |
 | Global caches (features, Voronoi neighbourhoods, erosion tiles, massif tiles) | neighbours reuse work |
@@ -111,8 +116,10 @@ Generation Stats window on your machine; the stage names match its rows):
 | Placement fields | worker | low–medium | objects enabled |
 | Biome map + splat pixels | worker (parallel rows) | medium | blend lookups |
 | Terrain mesh (+ normals) | worker | low–medium | LOD |
-| Water mesh | worker | low | wet cells |
-| Object placement | worker | medium | object types × candidates |
+| Water mesh | worker | low | wet cells × *Surface Detail*² where the look has waves (measured: 1.1 ms for a Medium chunk) |
+| Object placement | worker | medium | object types × candidates; *Keep Objects Apart* adds about a third in dense forests |
+| Ground cover map | worker, with the objects | low | covers (measured: 8.5 ms per Extra Large chunk for two) |
+| Grass: planting a 64 × 64 m tile | worker | low–medium | density (measured: 32 ms for 26,500 tufts) |
 | Apply: material, mesh, water | main | low (budgeted) | texture sizes |
 | Collider cooked | job | medium (off main thread) | base LOD |
 | Objects: creating | main | medium (budgeted) | object counts |
@@ -134,6 +141,7 @@ Generation Stats window on your machine; the stage names match its rows):
 | Erosion tiles | ~0.3 MB each, ≤ 160 |
 | Mountain massif tiles | small, ≤ 3000 |
 | Object pool | like live objects, ≤ Max Pooled Objects |
+| Grass | 16 bytes per tuft in main memory and on the graphics card: 8 tufts per m² within 100 m ≈ 4 MB each |
 
 **Garbage collection:** per-thread scratch arrays (`[ThreadStatic]`) in the hottest loops (biome blend, landform
 height) avoid per-cell allocations; chunk arrays are allocated per chunk and released on unload; pooling avoids
@@ -147,7 +155,8 @@ GameObject churn.
 | Faster chunk arrival | more Worker Threads, smaller Terrain Size, fewer droplets, shorter river Max Length, fewer biomes |
 | Longer view | Distance LOD on, Max Chunks Per Side up, Full Object Distance modest, NavMesh Distance ≤ view |
 | Less memory | smaller cache, Compressed biome textures, lower texture resolution, smaller pool |
-| Less GPU | Tri-Planar Slope Start higher, Splat Textures Per Pixel 3, fewer biomes |
+| Less GPU | Tri-Planar Slope Start higher, Splat Textures Per Pixel 3, fewer biomes; *Grass, Trees & Wind*: Distance, Density and Shadows of the grass; *Surface Detail* of the water |
+| Big forests | *Paint All Trees* in the biome: far trees cost no objects, and their colliders exist only near players |
 
 **Planning example** (illustrative, not a measurement): on an 8-core desktop the pool has 7 workers; with the default
 budgets the main thread spends at most ~4 ms applying chunk data plus ~2 ms creating objects per frame, whatever the
@@ -176,6 +185,6 @@ How long one chunk takes on the workers depends mostly on erosion and river sett
 | Symptom | Likely cause |
 |---|---|
 | Spikes when entering new areas | river tracing for many new springs (prefetched on all cores), object creation budget too high |
-| Constant low FPS | too many live objects/colliders (Full Object Distance), GPU: many biomes per pixel on slopes |
+| Constant low FPS | too many live objects/colliders (Full Object Distance; trees and grass as objects instead of painted trees and ground covers), GPU: many biomes per pixel on slopes, grass too dense or drawn too far |
 | Chunks arrive slowly | erosion too heavy, few workers, huge rivers Max Length |
 | Memory grows | large cache, pool, many LOD meshes kept |

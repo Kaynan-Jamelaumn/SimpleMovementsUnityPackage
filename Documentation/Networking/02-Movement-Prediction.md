@@ -14,11 +14,12 @@ fixed, because a replay has to reproduce it:
 
 1. sanitize the input (non-finite values dropped, move clamped to length 1, yaw wrapped); neutral input while the
    controls are locked (`Frozen`) or the AvailabilityStateMachine says the player cannot move (stunned, dead);
-2. advance the movement clock (`SimTime`), buffer a jump press (0.2 s), set `Movement2D` / `Direction`;
+2. advance the movement clock (`SimTime`), buffer a jump press (0.2 s), set `Movement2D` / `Direction`; look at the ground
+   the player stands on (`PlayerMovementController.BeginStep`);
 3. step the state machine (`StateManager.StepMachine`: next state, then Update or Exit+Enter);
 4. step the movement traits (`TraitManager.TickMovementTraits`);
-5. gravity (`PlayerMovementController.ApplyGravity(dt)`), then the body's rotation
-   (`ApplyRotation(cameraYaw, rotateWithCamera)`);
+5. gravity (`PlayerMovementController.ApplyGravity(dt)`; a player that stood on the ground at step 2 stays on it over bumps,
+   slopes and steps), then the body's rotation (`ApplyRotation(cameraYaw, rotateWithCamera)`);
 6. stamina regeneration (`StaminaManager.TickRegen(dt)`).
 
 What used to depend on frames was moved onto that step: the dash and roll movement coroutines are timers
@@ -33,6 +34,9 @@ Offline, `MovementStateMachine.Update` calls `Simulate(ReadDeviceInput(), Time.d
 machine runs, `PlayerMovementController.DrivenBySimulation`, `StaminaManager.DrivenBySimulation` and
 `TraitManager.MovementTraitsDriven` are set, so their own FixedUpdate/LateUpdate/Update leave gravity, rotation,
 regeneration and the movement traits to the step (no double application).
+
+Staying on the ground adds nothing to the snapshot: what `BeginStep` sees is used by the `ApplyGravity` of the same step
+only, so a replay from the same snapshot gives the same result.
 
 ### Snapshots
 

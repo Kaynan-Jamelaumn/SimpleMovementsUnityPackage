@@ -48,7 +48,8 @@ public class PlayerMovementModel : MonoBehaviour
     [SerializeField] private SwimSettings swimming = new SwimSettings();
 
     [Header("References")]
-    [Tooltip("The object whose position is the player's feet (ground check origin). Usually the player root.")]
+    [Tooltip("The object that holds the visible body and turns with the character; its position is the player's feet. " +
+             "The ground is checked from the CharacterController, and from here only without one.")]
     [SerializeField] private GameObject playerShellObject;
     [Tooltip("The transform that rotates with the player (its forward is the facing direction).")]
     [SerializeField] private Transform playerTransform;
@@ -100,10 +101,39 @@ public class PlayerMovementModel : MonoBehaviour
     }
 
     /// <summary>
-    /// Set by traits such as Wall Climb: while true the movement states and the gravity code do not pull the player
-    /// down.
+    /// Set by traits such as Sky Walk: while true the movement states and the gravity code do not pull the player
+    /// down. Climbing (<see cref="Climb"/>) ends with it.
     /// </summary>
-    public bool SuspendGravity { get; set; }
+    public bool SuspendGravity
+    {
+        get => suspendGravity;
+        set
+        {
+            suspendGravity = value;
+            if (!value)
+                climbing = false;
+        }
+    }
+
+    private bool suspendGravity, climbing;
+
+    /// <summary>Runtime: holding on to a wall, vines or a ladder (see <see cref="Climb"/>).</summary>
+    public bool IsClimbing => climbing;
+
+    /// <summary>Runtime: while climbing, metres per second up (+) or down (-); 0 = holding on.</summary>
+    public float ClimbSpeed { get; private set; }
+
+    /// <summary>
+    /// The player holds on to a wall, vines or a ladder and climbs at <paramref name="speed"/> (metres per second,
+    /// negative = down): gravity is suspended and the climbing animation plays, until <see cref="SuspendGravity"/> is
+    /// switched off again.
+    /// </summary>
+    public void Climb(float speed)
+    {
+        SuspendGravity = true;
+        climbing = true;
+        ClimbSpeed = speed;
+    }
 
     [Tooltip("Runtime: time since stamina was last spent (set by the movement states).")]
     public float timeSinceLastStaminaConsume = 0f;

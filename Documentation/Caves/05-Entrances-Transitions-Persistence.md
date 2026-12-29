@@ -106,6 +106,8 @@ of the world), where the rules run:
 | each mined deposit's state (lumps taken, stones gathered, lumps ever given, work on the next lump, how long worked out) | grows back by its regrow time, counted in play time, the absence included | *Regrow Scale* (1; 0 = never) |
 | slain creatures (their placements are left out of the build) | after *Creatures Return Minutes* (45; 0 = never in this world) | |
 | opened chests (stand open), broken containers (shown broken at once, no debris) and items picked up from the ground (left out; a room's reward too, even while its guards are still away) | after *Loot Return Minutes* (0 = never) | |
+| gathered plants ([03 §7](03-Resources-Mining-Crafting.md#7-plants-that-grow-in-caves-only)), each herb by itself | each kind after its own time | *Plants ▸ Regrow Scale* (1; 0 = never) |
+| loose things taken from props (a mug, a candle) | after *Loot Return Minutes* (0 = never) | |
 | visits, lumps mined, first and last visit | | |
 
 *Keep State* off = nothing is kept. Time is **play time**: what grows back does so while someone plays, never while the

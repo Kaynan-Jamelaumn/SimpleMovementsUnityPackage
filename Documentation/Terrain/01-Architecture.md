@@ -21,8 +21,8 @@ deterministic.
 
 | Component | Lives on | Responsibility |
 |---|---|---|
-| `TerrainGenerator` (4 partial files) | one scene GameObject | **Holds every rule of the world** (≈150 settings), owns the worker-thread pool, generates chunk data on request, applies finished work on the main thread within a time budget, creates placed objects a few per frame. |
-| `EndlessTerrain` (+ nested `TerrainChunk`) | one scene GameObject | **Decides which chunks exist** around the viewer, creates/unloads them, and drives each chunk's lifecycle: mesh, collider, water, objects, LOD, NavMesh, spawners. |
+| `TerrainGenerator` (4 partial files) | one scene GameObject | **Holds every rule of the world** (≈170 settings), owns the worker-thread pool, generates chunk data on request, applies finished work on the main thread within a time budget, creates placed objects a few per frame. |
+| `EndlessTerrain` (+ nested `TerrainChunk`) | one scene GameObject | **Decides which chunks exist** around the viewer, creates/unloads them, and drives each chunk's lifecycle: mesh, collider, water, objects, painted trees, grass, LOD, NavMesh, spawners. |
 
 Everything else is a static "generator" class that turns a **world position** into some piece of data. They are
 pure functions of *(position, seed, settings)*, which is what makes the world seamless and repeatable.
@@ -36,7 +36,7 @@ flowchart TB
     subgraph CFG["Configuration (Inspector / assets)"]
         TG["TerrainGenerator<br/>world rules + seed"]
         BIO["Biome assets<br/>(texture, noise, climate, landform,<br/>erosion, water, weather)"]
-        BO["BiomeObject rules<br/>(per biome: trees, rocks...)"]
+        BO["BiomeObject + GroundCover rules<br/>(per biome: trees, rocks, grass...)"]
         ET["EndlessTerrain<br/>viewer, distances, portal/mob settings"]
     end
 
@@ -56,13 +56,15 @@ flowchart TB
         HM["HeightGenerator<br/>final height map + water map"]
         MG["MeshGenerator<br/>terrain + water mesh data"]
         SPL["SplatMapGenerator<br/>biome texture weights"]
-        OPE["ObjectPlacementEngine<br/>where objects go"]
+        OPE["ObjectPlacementEngine<br/>where objects, trees and grass go"]
+        GCP["GroundCoverPlanter<br/>grass tile by tile"]
     end
 
     subgraph MAIN["Main thread (time-budgeted)"]
         CH["TerrainChunk<br/>upload mesh, material, water"]
         COL["MeshColliderBaker<br/>(job thread cook)"]
         INST["PlacementInstantiator<br/>create/pool objects"]
+        GTR["GeneratedTrees + GroundCoverStreamer<br/>painted trees and grass near the viewer"]
         NAV["NavMeshSurface<br/>async build"]
         SPW["PortalSpawner / MobSpawner"]
         LT["LoadedTerrain + FlatSpots<br/>queries"]
@@ -70,7 +72,8 @@ flowchart TB
 
     subgraph GPU["GPU"]
         TSH["SimpleMovements/Terrain<br/>tri-planar splat shader"]
-        WSH["SimpleMovements/Water<br/>waves, flow, foam"]
+        WSH["SimpleMovements/Anime Water, /Water<br/>waves, flow, foam"]
+        VEG["Tree Painter's and Grass Painter's<br/>drawing (no GameObjects)"]
     end
 
     subgraph RT["Runtime layers"]
@@ -110,12 +113,18 @@ flowchart TB
     CH --> COL
     CH --> LT
     OPE --> INST
+    OPE --> GCP
+    OPE --> GTR
+    GCP --> GTR
+    GTR --> VEG
+    GTR -->|"trunks"| NAV
     INST --> NAV
     NAV --> SPW
     LT --> SPW
     CH --> TSH
     CH --> WSH
     WEA -->|"shader globals:<br/>wetness, snow"| TSH
+    WEA -->|"wind"| VEG
     INST --> FAR
     HS -.-> PREV
     WAT -.-> PREV
@@ -145,6 +154,7 @@ flowchart TD
     K --> L["TerrainChunk.OnTerrainDataReceived<br/>material + splat/wetness textures,<br/>mesh upload, water object,<br/>schedule collider bake,<br/>LoadedTerrain.Register"]
     L --> M["Worker: ObjectPlacementEngine.Place<br/>(or cached placements)"]
     M --> N["PlacementInstantiator<br/>create/pool objects<br/>(Spawn Budget ms per frame)"]
+    M --> T["Painted trees of the chunk shown;<br/>grass tiles planted near the viewer"]
     N --> O["FarObjectSwitcher.Track"]
     L --> P["Every frame: UpdateTerrainChunk<br/>visibility, distance LOD,<br/>collider assign when cooked"]
     O --> Q{"Within NavMesh Distance<br/>and visible?"}
@@ -267,6 +277,8 @@ flowchart TD
 | Weather → terrain shape | **No** | weather is visual/gameplay only |
 | Weather → shader (wetness, snow) | Yes | `WeatherSystem` sets `_SMWeatherWetness`, `_SMWeatherSnow` |
 | Water → object placement | Yes (water rules, wetness) | `PlacementEnvironment` |
+| Objects → grass | Yes (grass keeps clear of trunks and rocks) | `ObjectPlacementEngine.Cover` |
+| Weather → grass and trees | Yes (their wind), never where they stand | `TerrainGenerator.VegetationFollowsWeather` |
 
 ---
 
@@ -307,7 +319,11 @@ flowchart LR
     WaterMap --> Placement
     Climate --> Placement
     Placement --> Objects
+    Placement --> Trees["Painted trees"]
+    Placement --> Grass["Ground cover (grass)"]
+    Objects --> Grass
     Objects --> NavMesh
+    Trees --> NavMesh
     Collider --> NavMesh
     NavMesh --> Spawners["Portal/Mob spawners"]
     Climate --> Weather
@@ -317,6 +333,7 @@ flowchart LR
 
 `Lakes ⇄ Rivers` is a genuine two-way dependency: a river ends when it reaches a lake, a lake's outlet starts a river,
 and a lake's final water level is lowered if another river cuts through its rim (`RiverGenerator.ComputeLakeWaterLevel`).
+Ponds come last: they look for a place away from the finished rivers, and no river asks for them.
 It is resolved lazily and cached, so it cannot loop.
 
 ---
@@ -329,16 +346,18 @@ It is resolved lazily and cached, so it cannot loop.
 | `World/Threading/` | `TerrainWorkerPool`, `WorkToken` | [16](16-Performance-and-Threading.md) |
 | `World/Terrain/` | `HeightGenerator`, `TerrainHeightSampler`, `ErosionGenerator`, `ErosionTiles` | [04](04-Height-and-Landforms.md), [10](10-Erosion.md) |
 | `World/LandForms/` | `LandformGenerator` (5 partials), `MountainMassifs`, `LandformSettings`, `Volcanoes/*` | [04](04-Height-and-Landforms.md), [05](05-Volcanoes.md) |
-| `World/Biome/` | `Biome`, `BiomeInstance`, `BiomeObject`, `Layout/VoronoiBiomeGenerator` (5 partials), `ClimateGenerator`, `TerrainClimate` | [06](06-Voronoi.md), [07](07-Climate.md), [08](08-Biomes.md) |
-| `World/Water/` | `WaterGenerator`, `WaterSettings`, `ChunkWaterContext`, `WaterMapData`, `Oceans/*`, `Lakes/*`, `Rivers/*`, `WaterVolume` | [09](09-Water.md) |
-| `World/Mesh/` | `MeshGenerator` (+`.Water`), `MeshData`, `WaterMeshData`, `MeshColliderBaker` | [11](11-Mesh-and-Collider.md) |
+| `World/Biome/` | `Biome`, `BiomeInstance`, `BiomeObject`, `GroundCover`, `BiomeWater`, `Layout/VoronoiBiomeGenerator` (5 partials), `ClimateGenerator`, `TerrainClimate` | [06](06-Voronoi.md), [07](07-Climate.md), [08](08-Biomes.md) |
+| `World/Water/` | `WaterGenerator`, `WaterSettings`, `ChunkWaterContext`, `WaterMapData`, `Oceans/*`, `Lakes/*`, `Rivers/*`, `WaterLooks`, `WaterLattice`, `GeneratedWater`, `WaterVolume` | [09](09-Water.md) |
+| `World/Mesh/` | `MeshGenerator` (+`.Water`), `MeshData`, `WaterMeshBuilder`, `WaterMeshData`, `MeshColliderBaker` | [11](11-Mesh-and-Collider.md) |
 | `World/Texturing/` | `SplatMapGenerator`, `SplatBlendData`, `TextureGenerator`, `Resources/SimpleMovementsTerrain.shader/.hlsl` | [12](12-Texturing-and-Shaders.md) |
 | `World/Weather/` | `WeatherSystem` (+`.Effects`, `.Storms`), `WeatherModel`, `WeatherTypes` | [13](13-Weather.md) |
-| `World/Placement/` | `ObjectPlacementEngine` (+`.Site`, `.Landmarks`), `PlacementPlan`, `PlacementRules`, `PlacementInstantiator`, `FarObjectSwitcher`, … | [14](14-Object-Placement.md) |
+| `World/Placement/` | `ObjectPlacementEngine` (+`.Site`, `.Landmarks`, `.Bodies`, `.Cover`), `PlacementPlan`, `PlacementRules`, `VegetationPattern`, `PlacementRule` (your own rules), `PlacementInstantiator`, `FarObjectSwitcher`, `GeneratedTrees`, `GroundCoverPlanter`, `GroundCoverStreamer`, … | [14](14-Object-Placement.md) |
 | `World/Spawnable/` | `PortalSpawner`, `PortalSitePlanner`, `MobSpawner`, `ChunkSpawnerBase`, `SpawnGround`, `WorldSpawnRegistry` | [15](15-Portals-and-Mobs.md) |
-| `World/Queries/` | `LoadedTerrain`, `FlatSpots` | [14](14-Object-Placement.md), [15](15-Portals-and-Mobs.md) |
+| `World/Queries/` | `LoadedTerrain`, `FlatSpots`, `WaterQuery`, `WorldAreas` | [14](14-Object-Placement.md), [15](15-Portals-and-Mobs.md) |
 | `World/Diagnostics/` | `GenerationStats` | [16](16-Performance-and-Threading.md), [17](17-Editor-Tools.md) |
-| `CustomEditor/TerrainGenerator/` | `TerrainGeneratorEditor` (≈20 partials, World Preview), `GenerationStatsWindow`, `WeatherSystemEditor` | [17](17-Editor-Tools.md) |
+| `CustomEditor/TerrainGenerator/` | `TerrainGeneratorEditor` (≈25 partials, World Preview), `BiomeFiller` and `ObjectChooser` (what is dropped on a biome), the presets, `GenerationStatsWindow`, `WeatherSystemEditor`, `Tests/` | [17](17-Editor-Tools.md) |
+| `Grass/`, `Trees/` (outside `Procedural/`) | the Grass Painter's and Tree Painter's planting, drawing, wind and colliders; generated worlds use the same code | [Rendering](../Rendering/README.md) |
+| `PaintedTerrain/Water/` | the custom water system: shaders, waves, the view below the surface | [its README](../../PaintedTerrain/README.md) |
 
 **Legacy / unused code** (kept by the project, not part of the pipeline): `Procedural/LEGACY/**`,
 `LEGACY_VoronoiGeneratior.cs` (commented out), `Spawnable/ObjectSpawner.cs` (old per-cell placer, not called),

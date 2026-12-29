@@ -164,7 +164,7 @@ Full tables: [Configuration Reference](18-Configuration-Reference.md).
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| No portals | empty Prefabs, Spawn Chance low, big Region Size, chunk has no NavMesh | *Validate Portal Setup*; test with Spawn Chance 1, Region Size 400; Visual Debug gizmos |
+| No portals | empty Prefabs, Spawn Chance low, big Region Size, chunk has no NavMesh | *Tools ▸ SimpleMovements ▸ Validate ▸ Dungeon Portals*; test with Spawn Chance 1, Region Size 400; Visual Debug gizmos |
 | Red portal gizmo | no flat, dry, open spot near the planned point | raise Search Radius or Max Slope, lower Object Clearance |
 | No mobs | Bake NavMesh off, Activation > NavMesh Distance, wrong agent type, forbidden biomes | EndlessTerrain status box; F3 overlay |
 | Mobs pop in front of the player | Avoid Camera View off, small Min Distance From Player | enable, raise |

@@ -108,7 +108,11 @@ Mobs are spawned by `MobSpawner` (mobs module, page 06) with the same rules.
 
 ### Removed placed objects (harvest state)
 
-There are no harvestable resources in chunk generation yet: placed objects are scenery. What exists is the id scheme
+**Herbs and other loose things** on placed objects can be gathered: a prefab with a `LooseThings` component ([Inventory 14](../Inventory/14-Everyday-Things.md#in-the-open-world)).
+A client asks the server, which has the same object at the same place (chunks are named by their coordinates, so its path is the same on every machine), gives the item
+and tells the players of the scene what is gone. The server remembers it by place while the chunk is unloaded; what grows comes back in its time.
+
+Other resources (felling a tree, breaking a rock) are not built into chunk generation. What exists is the id scheme
 and the replication of "this object is gone", so harvesting or destroying scenery can be built on the server:
 
 - On the server (or offline), `EndlessTerrain.RemovePlacedObject(GameObject)` or `RemovePlacedObjectById(PlacedObjectId)`

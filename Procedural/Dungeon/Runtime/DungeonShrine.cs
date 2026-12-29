@@ -54,7 +54,8 @@ namespace ProceduralDungeon
             return true;
         }
 
-        private static List<Blessing> Defaults()
+        /// <summary>The blessings of a shrine that has none of its own.</summary>
+        public static List<Blessing> Defaults()
         {
             Blessing Make(string name, string description, params (CombatStatType stat, float value)[] mods)
             {

@@ -43,6 +43,42 @@ namespace ProceduralDungeon
     }
 
     /// <summary>
+    /// A profile's kind of dungeon (see <see cref="DungeonProfile.kind"/>): one of the <see cref="DungeonType"/>s, or Automatic -
+    /// the one its settings look most like.
+    /// </summary>
+    public enum DungeonTypeChoice
+    {
+        /// <summary>Told from the settings (see <see cref="DungeonTypes.Recognize"/>).</summary>
+        Automatic,
+        Classic, Crypt, DeepCaves, Fortress, Labyrinth, SunkenTemple, VolcanicForge, Cathedral, Prison, FrozenDepths, OvergrownRuins,
+        Tower, Undercity, FungalHive, ChasmIslands, DragonsDen, AstralVoid,
+    }
+
+    /// <summary>The kinds of dungeon something belongs in. Nothing ticked = all of them.</summary>
+    [System.Flags]
+    public enum DungeonTypeMask
+    {
+        Any = 0,
+        Classic = 1 << DungeonType.Classic,
+        Crypt = 1 << DungeonType.Crypt,
+        DeepCaves = 1 << DungeonType.DeepCaves,
+        Fortress = 1 << DungeonType.Fortress,
+        Labyrinth = 1 << DungeonType.Labyrinth,
+        SunkenTemple = 1 << DungeonType.SunkenTemple,
+        VolcanicForge = 1 << DungeonType.VolcanicForge,
+        Cathedral = 1 << DungeonType.Cathedral,
+        Prison = 1 << DungeonType.Prison,
+        FrozenDepths = 1 << DungeonType.FrozenDepths,
+        OvergrownRuins = 1 << DungeonType.OvergrownRuins,
+        Tower = 1 << DungeonType.Tower,
+        Undercity = 1 << DungeonType.Undercity,
+        FungalHive = 1 << DungeonType.FungalHive,
+        ChasmIslands = 1 << DungeonType.ChasmIslands,
+        DragonsDen = 1 << DungeonType.DragonsDen,
+        AstralVoid = 1 << DungeonType.AstralVoid,
+    }
+
+    /// <summary>
     /// Turns a <see cref="DungeonProfile"/> into one kind of dungeon by setting its floor styles, openness and
     /// complexity, room sizes and shapes, ceilings, connections, stairs and drops, special rooms, what the ordinary rooms
     /// are (storerooms, guardrooms, burial rooms...), mechanics and floor modifiers - and, for a theme, its colours and atmosphere. Tables (mobs, loot, props), the theme reference and the
@@ -50,6 +86,85 @@ namespace ProceduralDungeon
     /// </summary>
     public static class DungeonTypes
     {
+        public static bool Allows(this DungeonTypeMask mask, DungeonType type) =>
+            mask == DungeonTypeMask.Any || (mask & (DungeonTypeMask)(1 << (int)type)) != 0;
+
+        /// <summary>The kind of dungeon <paramref name="profile"/> is: the one it says, or the one its settings look most like. Main thread only.</summary>
+        public static DungeonType Of(DungeonProfile profile) =>
+            profile == null ? DungeonType.Classic : profile.kind == DungeonTypeChoice.Automatic ? Recognize(profile) : (DungeonType)((int)profile.kind - 1);
+
+        private static float[][] prints;
+
+        /// <summary>
+        /// Which kind of dungeon the settings look most like: the floor styles, what its rooms are, the special rooms and the floor
+        /// modifiers are compared with those of every <see cref="DungeonType"/>. For profiles made before they could say it. Main thread only.
+        /// </summary>
+        public static DungeonType Recognize(DungeonProfile profile)
+        {
+            if (profile == null)
+                return DungeonType.Classic;
+            if (prints == null)
+            {
+                var types = (DungeonType[])System.Enum.GetValues(typeof(DungeonType));
+                var made = new float[types.Length][];
+                foreach (DungeonType type in types)
+                {
+                    var example = ScriptableObject.CreateInstance<DungeonProfile>();
+                    Apply(example, type);
+                    made[(int)type] = Print(example);
+                    DestroyTemp(example);
+                }
+                prints = made;
+            }
+            float[] mine = Print(profile);
+            int best = 0;
+            float nearest = float.MaxValue;
+            for (int t = 0; t < prints.Length; t++)
+            {
+                float away = 0f;
+                for (int i = 0; i < mine.Length; i++)
+                    away += Mathf.Abs(mine[i] - prints[t][i]);
+                if (away >= nearest - 0.0001f)
+                    continue;
+                nearest = away;
+                best = t;
+            }
+            return (DungeonType)best;
+        }
+
+        /// <summary>A profile as a row of numbers: shares, so two profiles with the same mix are alike whatever their weights add up to.</summary>
+        private static float[] Print(DungeonProfile p)
+        {
+            var row = new List<float>();
+            void Shares(float importance, params float[] weights)
+            {
+                float sum = 0f;
+                foreach (float w in weights)
+                    sum += Mathf.Max(0f, w);
+                foreach (float w in weights)
+                    row.Add(sum > 0f ? Mathf.Max(0f, w) / sum * importance : 0f);
+            }
+
+            StyleWeights s = p.styles ?? new StyleWeights();
+            Shares(4f, s.rooms, s.bsp, s.caverns, s.hybrid, s.gridMaze, s.citadel, s.catacombs, s.tower, s.undercity, s.hive, s.islands, s.den, s.astral);
+            PurposeSettings u = p.purposes ?? new PurposeSettings();
+            Shares(1.5f, u.storeroom, u.guardroom, u.quarters, u.dining, u.study, u.chapel, u.burial, u.workshop, u.collapsed);
+            FloorModifierSettings m = p.floorModifiers ?? new FloorModifierSettings();
+            Shares(1.5f, m.flooded, m.molten, m.overgrown, m.darkness, m.frozen);
+            row.Add(m.chance);
+            var roles = (AreaRole[])System.Enum.GetValues(typeof(AreaRole));
+            var chances = new float[roles.Length];
+            if (p.roles != null)
+                foreach (RoleRule r in p.roles)
+                    if (r != null && r.role >= 0 && (int)r.role < chances.Length)
+                        chances[(int)r.role] = Mathf.Max(chances[(int)r.role], r.required ? 1f : r.chance);
+            foreach (float c in chances)
+                row.Add(c * 0.25f);
+            row.Add((p.openness.min + p.openness.max) * 0.25f);
+            row.Add((p.complexity.min + p.complexity.max) * 0.25f);
+            return row.ToArray();
+        }
+
         public static string Describe(DungeonType type)
         {
             switch (type)
@@ -77,6 +192,7 @@ namespace ProceduralDungeon
         /// <summary>Reshapes <paramref name="p"/> into a kind of dungeon (keeps its tables, theme and build settings).</summary>
         public static void Apply(DungeonProfile p, DungeonType type)
         {
+            p.kind = (DungeonTypeChoice)((int)type + 1);
             // Start from the defaults of everything this sets.
             var fresh = ScriptableObject.CreateInstance<DungeonProfile>();
             p.styles = fresh.styles;
@@ -228,6 +344,9 @@ namespace ProceduralDungeon
                     p.complexity = new FloatRange(0.25f, 0.6f);
                     p.naturalWeightPerFloor = 0f;
                     Ceilings(p, CeilingPreset.Cathedral);
+                    // Aisles rather than passages between its halls.
+                    p.connections.corridorWidth = new IntRange(3, 4);
+                    p.connections.wideCorridorChance = 0.6f;
                     p.rooms.shapes.pillaredHall = 1.5f;
                     p.rooms.shapes.apse = 1.2f;
                     p.rooms.shapes.octagon = 1.2f;

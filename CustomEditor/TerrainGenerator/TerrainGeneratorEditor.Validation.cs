@@ -19,6 +19,12 @@ public partial class TerrainGeneratorEditor : Editor
         {
             EditorGUILayout.HelpBox("No biomes assigned - see the Biomes section below.", MessageType.Error);
         }
+        else if (BiomesWithoutAsset(generator) is string missing)
+        {
+            EditorGUILayout.HelpBox(HasBiomes(generator)
+                ? $"{missing} without its Biome asset, and is left out of the world until it has one - see the Biomes section below."
+                : "No biome has its Biome asset yet: there is nothing to generate from. Assign one in the Biomes section below.", HasBiomes(generator) ? MessageType.Warning : MessageType.Error);
+        }
 
         if (generator.EnableErosion && generator.HydraulicDropletDensity > 0f && generator.ErosionPadding <= generator.DropletLifetime)
         {
@@ -69,6 +75,17 @@ public partial class TerrainGeneratorEditor : Editor
                 "a single cell edge, tearing borders into jagged, self-crossing shapes. Keep the scale multiplier at or above 1.",
                 MessageType.Warning);
         }
+    }
+
+    /// <summary>Is there a biome to generate from: an entry with its Biome asset?</summary>
+    private static bool HasBiomes(TerrainGenerator generator) =>
+        generator.BiomeDefinitions != null && System.Array.Exists(generator.BiomeDefinitions, i => i != null && i.BiomePrefab != null);
+
+    /// <summary>"Biome 3 is" - the first entry whose Biome asset is missing, or null when every entry has one.</summary>
+    private static string BiomesWithoutAsset(TerrainGenerator generator)
+    {
+        int first = System.Array.FindIndex(generator.BiomeDefinitions, i => i == null || i.BiomePrefab == null);
+        return first < 0 ? null : $"Biome {first + 1} of {generator.BiomeDefinitions.Length} is";
     }
 }
 #endif

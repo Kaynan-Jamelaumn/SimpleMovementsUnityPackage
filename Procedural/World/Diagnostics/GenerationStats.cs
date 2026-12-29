@@ -52,6 +52,7 @@ public static class GenerationStats
     public const string QueueWait = "Waiting for a worker thread";
     public const string LodMesh = "Distance LOD mesh";
     public const string ObjectPlacement = "Objects: deciding where (worker)";
+    public const string GroundCover = "Grass: planting a tile (worker)";
     public const string ApplyMaterial = "Apply: material and textures";
     public const string ApplyMesh = "Apply: mesh upload";
     public const string ApplyWater = "Apply: water object";
@@ -81,7 +82,8 @@ public static class GenerationStats
         new[] { ChunkWorker, "Chunk data", "One chunk's whole worker-thread job: heights, water, biome map, textures and meshes." },
         new[] { QueueWait, "Chunk data", "How long a chunk waited in the queue before a worker thread started it." },
         new[] { LodMesh, "Chunk data", "A coarser mesh for a distant chunk." },
-        new[] { ObjectPlacement, "Objects", "Deciding where a chunk's trees, rocks and other objects go." },
+        new[] { ObjectPlacement, "Objects", "Deciding where a chunk's trees, rocks and other objects go, and how thick its ground covers grow." },
+        new[] { GroundCover, "Objects", "Planting the grass of one 64 x 64 m tile near the viewer." },
         new[] { ApplyMaterial, "Main thread", "Creating the chunk's material and uploading its textures." },
         new[] { ApplyMesh, "Main thread", "Uploading the terrain mesh to the GPU." },
         new[] { ApplyWater, "Main thread", "Creating or updating the chunk's water object." },

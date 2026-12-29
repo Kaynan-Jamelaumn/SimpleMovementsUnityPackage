@@ -16,15 +16,15 @@ Example → Performance → Debugging**, with flowcharts (Mermaid) that mirror t
 | 06 | [Voronoi Biome Layout](06-Voronoi.md) | sites, biome assignment, order independence, blend weights, slope-safe borders |
 | 07 | [Climate](07-Climate.md) | temperature, moisture, rain shadow, cooling, coasts; climate → biome |
 | 08 | [Biomes](08-Biomes.md) | biome fields, selection flowchart, blending, preset catalogue |
-| 09 | [Water](09-Water.md) | oceans, coasts, lakes, ponds, rivers, junctions, waterfalls, water map, water mesh, leak prevention |
+| 09 | [Water](09-Water.md) | oceans, coasts, lakes, ponds, rivers, junctions, waterfalls, water map, water mesh, leak prevention, looks and waves from the custom water system, lakes and ponds per biome |
 | 10 | [Erosion](10-Erosion.md) | thermal and hydraulic erosion step by step, seamless tiles |
 | 11 | [Mesh and Collider](11-Mesh-and-Collider.md) | heightmap → mesh, normals, UVs, resolution, collider cooking, the pre-baked collision warning |
 | 12 | [Texturing, Tri-Planar and Shaders](12-Texturing-and-Shaders.md) | splat maps, texture arrays, tri-planar, the terrain shader, wetness, snow, variation |
 | 13 | [Weather](13-Weather.md) | weather model, effects, interactions |
-| 14 | [Object Placement](14-Object-Placement.md) | rules, pipeline, determinism across chunks, landmarks, pooling, far objects |
+| 14 | [Object Placement](14-Object-Placement.md) | filling a biome with trees, plants, rocks and grass; rules, clearings and patches, pipeline, determinism across chunks, landmarks, pooling, far objects, painted trees, ground covers |
 | 15 | [World Portals and Mobs](15-Portals-and-Mobs.md) | portal site planning and resolution, mob populations, registry |
 | 16 | [Performance and Threading](16-Performance-and-Threading.md) | threads, jobs, budgets, costs, memory |
-| 17 | [World Preview and Editor Tools](17-Editor-Tools.md) | inspector, preview, stats window, tools |
+| 17 | [World Preview and Editor Tools](17-Editor-Tools.md) | inspector (biomes, water looks, vegetation), preview, stats window, tools |
 | 18 | [Configuration Reference](18-Configuration-Reference.md) | every setting with ranges, effects, performance and status |
 | 19 | [Debugging Guide](19-Debugging.md) | symptoms → causes → fixes |
 | 20 | [Glossary, Status and Future](20-Glossary-and-Future.md) | glossary, implementation status, potential improvements |
@@ -47,6 +47,13 @@ Example → Performance → Debugging**, with flowcharts (Mermaid) that mirror t
 | How does tri-planar mapping work? | 12 Part B |
 | How do the terrain shaders work? | 12 Part C |
 | How are objects placed? | 14 |
+| How do I give a biome its trees, grass, bushes and rocks? | 14 §1.1 |
+| How do I get clearings, groves, thick and thin places? | 14 §3.1 |
+| How does grass grow in the generated world? | 14 §3.2, §9 |
+| How do trees get their colliders, and how do I fell one? | 14 §8 |
+| How do I write a placement rule of my own? | 14 §5.5 |
+| How do I choose how oceans, lakes, ponds and rivers look? | 09 §7.3 |
+| How does one biome get lakes or ponds of its own? | 09 §4.3 |
 | How are chunks generated and streamed? | 02 |
 | How does LOD work? | 02 §6, 11 §5 |
 | What runs on the CPU, worker threads and GPU? | 16 §1 |

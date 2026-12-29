@@ -19,7 +19,7 @@ temperature, after more time, in another order, in another vessel, whole or fine
 another solvent, filtered or not — and players discover all of it by experimenting, with a journal that records what
 they have seen and how they made it.
 
-The built-in content: 65 ingredients, 99 substances, 101 reactions, 44 outcomes (healing, vigour, calming, fortitude,
+The built-in content: 65 ingredients (17 more in the herbal pack, 9 that grow in caves only), 99 substances, 101 reactions, 44 outcomes (healing, vigour, calming, fortitude,
 frost, mana, speed, breath, salamander, antidote, sleep, pain relief, lavender, mead, brandy, salve, soap, ink, venom,
 bloodmoss, stormcall, starfrost, shadows, dragonheart, ginger, spiced mead, rosewater, wakefulness, restoration, phoenix,
 featherfall, vitriol, berserker, panacea, blessed, gillweed, fireward...), with reversible reactions, competing and dependent reactions, alternative

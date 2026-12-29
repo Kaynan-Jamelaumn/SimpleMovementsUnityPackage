@@ -348,6 +348,24 @@ public class SpacingRules
     public float softSpacing = 0f;
     [Tooltip("How much each nearby copy lowers the chance within Soft Spacing.")]
     [Range(0f, 1f)] public float softSpacingStrength = 0.5f;
+    [Tooltip("How much of its own shape this object keeps free of OTHER kinds of objects: 1 = they never grow into each other, 0.5 = they may overlap by half, 0 = takes no part (ivy on a wall, a nest in a tree).\n\nThe shape is measured height by height, so a bush may stand under a tree's crown but not in its trunk. Copies of the same object keep Min Spacing instead. The generator's Keep Objects Apart applies on top.")]
+    [Range(0f, 2f)] public float clearance = 1f;
+    [Tooltip("Extra room around this object that other kinds of objects keep free (world units), measured along the ground - a campfire, a statue, a tree with nothing right beside it.")]
+    public float extraRoom = 0f;
+}
+
+/// <summary>Painted trees only: the colours their leaves are painted in.</summary>
+[Serializable]
+public class LeafPaintRules
+{
+    [Tooltip("How much of the leaves' own colour is painted over: 0 = they stay as they are. Light and dark places stay, and wood keeps its colour.")]
+    [Range(0f, 1f)] public float amount = 0f;
+    [Tooltip("Every tree gets a colour between this one...")]
+    public Color from = new Color(0.36f, 0.55f, 0.2f, 1f);
+    [Tooltip("...and this one.")]
+    public Color to = new Color(0.8f, 0.55f, 0.15f, 1f);
+    [Tooltip("Size of the groups of trees with colours alike (world units), 0 = every tree has a colour of its own.")]
+    public float groupSize = 0f;
 }
 
 [Serializable]

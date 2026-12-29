@@ -335,4 +335,14 @@ public sealed class TerrainWorkerPool : IDisposable
             Monitor.PulseAll(gate);
         }
     }
+
+    /// <summary>After <see cref="Dispose"/>: waits until the threads have ended, but not longer than this. True when they have.</summary>
+    public bool Join(int milliseconds)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        foreach (Thread thread in threads)
+            if (!thread.Join(Mathf.Max(0, milliseconds - (int)watch.ElapsedMilliseconds)))
+                return false;
+        return true;
+    }
 }

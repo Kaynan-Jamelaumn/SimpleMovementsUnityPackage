@@ -1,257 +1,187 @@
-﻿using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Threading;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
 /// Turns steep stretches of a river into waterfalls. Wherever the water surface drops at least as steeply as
 /// Waterfall Min Slope over a meaningful height (a river running off a cliff, a ledge, a plateau edge or a
-/// sea cliff), the drop is rebuilt as one or more falls: a flat pool, a rock lip, a sheer
-/// drop and a plunge pool, repeated as a multi-tier fall when the drop is taller than one tier. Each
-/// pool sits at the level the original surface had at the pool's downstream end, so the water is never
-/// raised above its banks, and the surface still only ever goes downhill.
+/// sea cliff), the water falls in one or more tiers: a steep drop, then a calmer pool, and again. The water follows the land:
+/// pools are only cut a little way into the slope, so a mountain stays a mountain and doesn't get craters. The last drop ends in a
+/// wider, deeper plunge pool.
 ///
-/// The land takes part too: below each lip a rounded plunge basin is carved into the slope (see
-/// <see cref="BasinCarve"/>), so the drop is a ledge running across the valley - highest at the river and
-/// dying out to both sides, like a fall that has cut back into a horseshoe - instead of a slot with walls
-/// cut into an otherwise smooth hillside.
+/// The land beside it is that of the river's valley, so a fall is a ledge that runs across the valley and dies out in its sides.
 /// </summary>
-public static class Waterfalls
+internal static class Waterfalls
 {
-    private const float LipHalfGap = 0.35f; // the sheer drop happens over twice this distance
+    // A drop takes up at least this many of the terrain mesh's squares: a sheer one would come out as a row of teeth, because every
+    // vertex of the mesh is then either above or below it.
+    private const float SquaresToADrop = 1.7f;
+    // How steep a drop is where the mesh is fine enough (rise per unit), and how deep a pool is cut into the slope at most.
+    private const float Steepest = 2.4f, PoolCut = 2.2f;
 
     /// <summary>
-    /// Rebuilds the steep stretches of a river (given per point) as waterfalls, adding two points around each lip.
-    /// <paramref name="inFall"/> receives, per resulting point, whether it lies in a fall - below a lip, in a pool
-    /// lowered into the drop - where the land beside the water is the fall's own rock face rather than ground the
-    /// river has to cut a valley through.
+    /// Shapes the steep stretches of a river, whose levels are even already (RiverGenerator.Levels.cs), and tells where the water falls.
+    /// The water only ever gets lower, and never rises downstream.
     /// </summary>
-    public static RiverFall[] Shape(List<Vector2> points, List<float> natural, List<float> halfWidth, List<float> depth,
-        List<float> surface, List<float> extraDepth, List<bool> inFall, WaterSettings s)
+    public static RiverFall[] Shape(RiverLine line, WaterSettings s)
     {
-        int n = points.Count;
-        inFall.Clear();
-        for (int i = 0; i < n; i++)
-            inFall.Add(false);
-        if (n < 3)
-            return new RiverFall[0];
+        var falls = new List<RiverFall>();
+        var zones = new List<Vector2>(); // from, to (along the river)
+        FindSteep(line, s, zones);
+        float shortest = SquaresToADrop * s.LodCells + 0.6f;
+        for (int z = zones.Count - 1; z >= 0; z--)
+        {
+            float from = zones[z].x, to = zones[z].y, bottom = LevelAt(line, to);
+            float drop = LevelAt(line, from) - bottom, run = Mathf.Max(shortest, drop / Steepest);
+            if (to - from < run)
+            {
+                // A cliff: the water starts to fall a little before its edge, in a notch.
+                float start = Mathf.Max(z > 0 ? zones[z - 1].y : 0f, to - run);
+                Fall(line, start, to, to, float.PositiveInfinity, falls, s);
+            }
+            else
+            {
+                int tiers = Mathf.Clamp(Mathf.RoundToInt(drop / s.WaterfallTierHeight), 1, 12);
+                tiers = Mathf.Clamp(tiers, 1, Mathf.Max(1, Mathf.FloorToInt((to - from) / (2.5f * shortest + 3f))));
+                float tier = (to - from) / tiers;
+                for (int t = tiers - 1; t >= 0; t--)
+                {
+                    float top = from + tier * t, end = top + tier;
+                    float height = LevelAt(line, top) - LevelAt(line, end);
+                    Fall(line, top, Mathf.Min(end, top + Mathf.Max(shortest, height / Steepest)), end, PoolCut, falls, s);
+                }
+            }
+        }
+        falls.Reverse();
+        return falls.ToArray();
+    }
 
-        var arc = new float[n];
-        for (int i = 1; i < n; i++)
-            arc[i] = arc[i - 1] + Vector2.Distance(points[i - 1], points[i]);
+    /// <summary>
+    /// One tier: the water drops from <paramref name="top"/> to <paramref name="foot"/>, and then goes on as level as
+    /// <paramref name="deepest"/> allows, down to its level at <paramref name="end"/>.
+    /// </summary>
+    private static void Fall(RiverLine line, float top, float foot, float end, float deepest, List<RiverFall> falls, WaterSettings s)
+    {
+        float high = LevelAt(line, top), low = LevelAt(line, end);
+        if (high - low < 0.5f || end - top < 0.5f)
+            return;
+        Refine(line, top, foot, end, Mathf.Max(1.2f, 0.7f * s.LodCells));
+        int first = -1;
+        for (int i = 0; i < line.Count; i++)
+        {
+            float at = line.Arc[i];
+            if (at < top - 1e-3f || at > end + 1e-3f)
+                continue;
+            if (first < 0)
+                first = i;
+            float falling = at >= foot ? low : Mathf.Lerp(high, low, (at - top) / Mathf.Max(0.01f, foot - top));
+            if (!line.Held[i])
+                line.Level[i] = Mathf.Min(line.Level[i], Mathf.Max(falling, line.Level[i] - deepest));
+            // Over the edge the water is shallow.
+            float shallow = at <= foot ? 0.8f : Mathf.Lerp(0.8f, 1f, (at - foot) / Mathf.Max(1f, end - foot));
+            line.Depth[i] *= shallow;
+        }
+        if (first < 0)
+            return;
 
-        // Find steep zones (steep segments, allowing one short gentler segment between them).
-        var lipArc = new List<float>();
-        var lipTop = new List<float>();
-        var lipBottom = new List<float>();
-        var lipLength = new List<float>();
-        var pointLevel = new float[n];
-        for (int i = 0; i < n; i++)
-            pointLevel[i] = float.NaN;
+        // The plunge pool.
+        float height = high - low;
+        for (int i = first; i < line.Count; i++)
+        {
+            float half = line.HalfWidth[i], pool = 2.2f * half + 4f, beyond = line.Arc[i] - foot;
+            if (beyond > pool)
+                break;
+            if (beyond < 0f || line.Held[i])
+                continue;
+            float here = Mathf.Sin(Mathf.PI * Mathf.Clamp01((beyond + 0.15f * pool) / (1.15f * pool)));
+            line.Depth[i] += here * Mathf.Min(0.2f * height, 0.8f * s.RiverDepth);
+            line.HalfWidth[i] = half * (1f + 0.15f * here * Mathf.Min(1f, height / 8f));
+        }
+        Vector2 direction = line.Points[Mathf.Min(first + 1, line.Count - 1)] - line.Points[Mathf.Max(0, first - 1)];
+        falls.Add(new RiverFall
+        {
+            Position = line.Points[first],
+            Direction = direction.sqrMagnitude > 1e-8f ? direction.normalized : new Vector2(1f, 0f),
+            Top = high,
+            Bottom = low,
+            Length = end - top,
+        });
+    }
 
-        int k = 0;
+    /// <summary>The steep stretches that fall far enough to be a waterfall, with short gentler pieces in between.</summary>
+    private static void FindSteep(RiverLine line, WaterSettings s, List<Vector2> zones)
+    {
+        int n = line.Count, k = 0;
+        line.Measure();
         while (k < n - 1)
         {
-            if (!Steep(k, arc, surface, s.WaterfallMinGrade))
+            if (!Steep(k))
             {
                 k++;
                 continue;
             }
-
             int a = k, b = k + 1, j = k + 1;
             while (j < n - 1)
             {
-                if (Steep(j, arc, surface, s.WaterfallMinGrade)) { b = j + 1; j++; }
-                else if (j + 1 < n - 1 && Steep(j + 1, arc, surface, s.WaterfallMinGrade) && arc[j + 1] - arc[j] < 12f) { j++; }
-                else break;
+                if (Steep(j))
+                    b = ++j;
+                else if (j + 1 < n - 1 && Steep(j + 1) && line.Arc[j + 1] - line.Arc[j] < 12f)
+                    j++;
+                else
+                    break;
             }
             k = b;
+            if (line.Level[a] - line.Level[b] >= s.WaterfallMinDrop)
+                zones.Add(new Vector2(line.Arc[a], line.Arc[b]));
+        }
 
-            float drop = surface[a] - surface[b];
-            if (drop < s.WaterfallMinDrop)
+        bool Steep(int i) => line.Level[i] - line.Level[i + 1] >= s.WaterfallMinGrade * Mathf.Max(0.5f, line.Arc[i + 1] - line.Arc[i]);
+    }
+
+    /// <summary>Puts points between two places along a river until they are no more than <paramref name="spacing"/> apart, and one at each of them.</summary>
+    private static void Refine(RiverLine line, float top, float foot, float end, float spacing)
+    {
+        InsertAt(line, top);
+        InsertAt(line, foot);
+        InsertAt(line, end);
+        for (int i = 0; i + 1 < line.Count; i++)
+        {
+            if (line.Arc[i] < top - 1e-3f)
                 continue;
-
-            float start = arc[a], end = arc[b], length = end - start;
-            int tiers = Mathf.Clamp(Mathf.CeilToInt(drop / s.WaterfallTierHeight), 1, 4);
-            tiers = Mathf.Max(1, Mathf.Min(tiers, Mathf.FloorToInt(length / 6f)));
-
-            var lips = new float[tiers + 1];
-            for (int t = 0; t < tiers; t++)
-                lips[t] = Mathf.Min(start + length * t / tiers + 0.6f, end - 0.6f);
-            lips[tiers] = end;
-
-            var levels = new float[tiers];
-            for (int t = 0; t < tiers; t++)
-                levels[t] = SurfaceAt(lips[t + 1], arc, surface);
-
-            for (int t = 0; t < tiers; t++)
-            {
-                lipArc.Add(lips[t]);
-                lipTop.Add(t == 0 ? SurfaceAt(lips[0], arc, surface) : levels[t - 1]);
-                lipBottom.Add(levels[t]);
-                lipLength.Add(lips[t + 1] - lips[t]);
-            }
-
-            for (int q = a + 1; q <= b; q++)
-            {
-                int passed = 0;
-                while (passed < tiers && lips[passed] < arc[q])
-                    passed++;
-                if (passed > 0)
-                    pointLevel[q] = levels[passed - 1];
-            }
+            if (line.Arc[i] > end - 1e-3f)
+                break;
+            int pieces = Mathf.CeilToInt((line.Arc[i + 1] - line.Arc[i]) / spacing - 0.2f);
+            if (pieces < 2)
+                continue;
+            Vector2 a = line.Points[i], b = line.Points[i + 1];
+            for (int k = pieces - 1; k >= 1; k--)
+                line.Insert(i, k / (float)(k + 1), Vector2.Lerp(a, b, k / (float)pieces));
+            line.Measure();
+            i += pieces - 1;
         }
-
-        if (lipArc.Count == 0)
-            return new RiverFall[0];
-
-        // Rebuild the lists with two points around each lip (upper and lower water level).
-        var newPoints = new List<Vector2>(n + lipArc.Count * 2);
-        var newNatural = new List<float>(newPoints.Capacity);
-        var newHalfWidth = new List<float>(newPoints.Capacity);
-        var newDepth = new List<float>(newPoints.Capacity);
-        var newSurface = new List<float>(newPoints.Capacity);
-        var newArc = new List<float>(newPoints.Capacity);
-        var newInFall = new List<bool>(newPoints.Capacity);
-        var falls = new List<RiverFall>(lipArc.Count);
-        int lip = 0;
-        for (int i = 0; i < n; i++)
-        {
-            while (i > 0 && lip < lipArc.Count && lipArc[lip] < arc[i])
-            {
-                float p = lipArc[lip];
-                float gap = Mathf.Min(LipHalfGap, 0.25f * (arc[i] - arc[i - 1]));
-                AddAt(p - gap, lipTop[lip], i - 1, arc, points, natural, halfWidth, depth, newPoints, newNatural, newHalfWidth, newDepth, newSurface, newArc);
-                AddAt(p + gap, lipBottom[lip], i - 1, arc, points, natural, halfWidth, depth, newPoints, newNatural, newHalfWidth, newDepth, newSurface, newArc);
-                newInFall.Add(false);
-                newInFall.Add(true);
-                Vector2 direction = points[i] - points[i - 1];
-                float lipHalfWidth = Mathf.Lerp(halfWidth[i - 1], halfWidth[i], Mathf.InverseLerp(arc[i - 1], arc[i], p));
-                float drop = lipTop[lip] - lipBottom[lip];
-                falls.Add(new RiverFall
-                {
-                    Position = PointAt(p, i - 1, arc, points),
-                    Direction = direction.sqrMagnitude > 1e-8f ? direction.normalized : new Vector2(1f, 0f),
-                    Top = lipTop[lip],
-                    Bottom = lipBottom[lip],
-                    Length = lipLength[lip],
-                    BasinHalfWidth = Mathf.Clamp(0.8f * drop + 2.5f * lipHalfWidth + 3f, 6f, 40f),
-                });
-                lip++;
-            }
-
-            newPoints.Add(points[i]);
-            newNatural.Add(natural[i]);
-            newHalfWidth.Add(halfWidth[i]);
-            newDepth.Add(depth[i]);
-            newSurface.Add(float.IsNaN(pointLevel[i]) ? surface[i] : pointLevel[i]);
-            newArc.Add(arc[i]);
-            newInFall.Add(!float.IsNaN(pointLevel[i]));
-        }
-
-        // Plunge pools below each fall; a shallower rock lip just above it.
-        var extra = new float[newPoints.Count];
-        for (int f = 0; f < falls.Count; f++)
-        {
-            float p = lipArc[f];
-            float fallHeight = falls[f].Top - falls[f].Bottom;
-            for (int i = 0; i < newPoints.Count; i++)
-            {
-                float d = newArc[i] - p;
-                float pool = Mathf.Max(3f, 1.5f * newHalfWidth[i]);
-                if (d > 0f && d < pool)
-                    extra[i] = Mathf.Max(extra[i], Mathf.Min(0.4f * fallHeight, 1.5f * newDepth[i]) * (1f - d / pool));
-                else if (d <= 0f && d > -2f)
-                    extra[i] = Mathf.Min(extra[i], -0.4f * newDepth[i]);
-            }
-        }
-
-        points.Clear(); points.AddRange(newPoints);
-        natural.Clear(); natural.AddRange(newNatural);
-        halfWidth.Clear(); halfWidth.AddRange(newHalfWidth);
-        depth.Clear(); depth.AddRange(newDepth);
-        surface.Clear(); surface.AddRange(newSurface);
-        extraDepth.Clear(); extraDepth.AddRange(extra);
-        inFall.Clear(); inFall.AddRange(newInFall);
-        return falls.ToArray();
     }
 
-    /// <summary>How far from its lip a fall's plunge basin can reach.</summary>
-    public static float BasinReach(RiverFall fall)
+    private static void InsertAt(RiverLine line, float place)
     {
-        return fall.Length + 1.5f * fall.BasinHalfWidth;
+        int i = Piece(line, place);
+        float from = line.Arc[i], length = line.Arc[i + 1] - from;
+        if (place - from < 0.4f || from + length - place < 0.4f)
+            return;
+        float t = (place - from) / length;
+        line.Insert(i, t, Vector2.Lerp(line.Points[i], line.Points[i + 1], t));
+        line.Measure();
     }
 
-    /// <summary>
-    /// Height the land is carved down to (keep the lower of this and the terrain) by a fall's plunge basin: a
-    /// bowl below the lip, its floor just above the lower pool, widest at the lip and closing downstream over the
-    /// tier's length. Where it cuts into the slope it leaves a rock ledge along the lip - the full height of the
-    /// drop at the river, lower to the sides, gone at the basin's edge - so the fall reads as a step in the land.
-    /// Upstream of the lip nothing is carved below the water above it plus 2 units.
-    /// </summary>
-    public static float BasinCarve(RiverFall fall, float x, float y, float freeboard)
+    private static float LevelAt(RiverLine line, float place)
     {
-        float dx = x - fall.Position.x, dy = y - fall.Position.y;
-        float along = dx * fall.Direction.x + dy * fall.Direction.y;
-        float across = dy * fall.Direction.x - dx * fall.Direction.y;
-        float drop = Mathf.Max(0f, fall.Top - fall.Bottom);
-        float width = Mathf.Max(1f, fall.BasinHalfWidth);
-        float lift = drop + 2f;
-
-        float a = across / width;
-        float b = Mathf.Max(0f, along) / Mathf.Max(1f, fall.Length + 0.5f * width);
-        float floor = fall.Bottom + Mathf.Max(0.5f, freeboard) + lift * (a * a + b * b);
-        // The ledge's face, just below the lip (so the banks of the pool above stay above its water), and
-        // well above anything upstream.
-        float face = Mathf.Clamp(0.15f * drop, 0.8f, 2.5f);
-        if (along < face)
-            floor += lift * (1f - SmoothStep01(along / face)) + 4f * Mathf.Max(0f, -along);
-        return floor;
+        int i = Piece(line, place);
+        return Mathf.Lerp(line.Level[i], line.Level[i + 1], Mathf.InverseLerp(line.Arc[i], line.Arc[i + 1], place));
     }
 
-    private static float SmoothStep01(float t)
-    {
-        t = Mathf.Clamp01(t);
-        return t * t * (3f - 2f * t);
-    }
-
-    private static bool Steep(int i, float[] arc, List<float> surface, float grade)
-    {
-        float length = Mathf.Max(0.5f, arc[i + 1] - arc[i]);
-        return surface[i] - surface[i + 1] >= grade * length;
-    }
-
-    private static float SurfaceAt(float p, float[] arc, List<float> surface)
-    {
-        int i = Segment(p, arc);
-        float t = Mathf.InverseLerp(arc[i], arc[i + 1], p);
-        return Mathf.Lerp(surface[i], surface[i + 1], t);
-    }
-
-    private static Vector2 PointAt(float p, int segment, float[] arc, List<Vector2> points)
-    {
-        float t = Mathf.InverseLerp(arc[segment], arc[segment + 1], p);
-        return Vector2.Lerp(points[segment], points[segment + 1], t);
-    }
-
-    private static int Segment(float p, float[] arc)
+    private static int Piece(RiverLine line, float place)
     {
         int i = 0;
-        while (i < arc.Length - 2 && arc[i + 1] < p)
+        while (i < line.Count - 2 && line.Arc[i + 1] < place)
             i++;
         return i;
-    }
-
-    private static void AddAt(float p, float level, int segment, float[] arc, List<Vector2> points, List<float> natural, List<float> halfWidth, List<float> depth,
-        List<Vector2> outPoints, List<float> outNatural, List<float> outHalfWidth, List<float> outDepth, List<float> outSurface, List<float> outArc)
-    {
-        float t = Mathf.InverseLerp(arc[segment], arc[segment + 1], p);
-        outPoints.Add(Vector2.Lerp(points[segment], points[segment + 1], t));
-        outNatural.Add(Mathf.Lerp(natural[segment], natural[segment + 1], t));
-        outHalfWidth.Add(Mathf.Lerp(halfWidth[segment], halfWidth[segment + 1], t));
-        outDepth.Add(Mathf.Lerp(depth[segment], depth[segment + 1], t));
-        outSurface.Add(level);
-        outArc.Add(p);
     }
 }

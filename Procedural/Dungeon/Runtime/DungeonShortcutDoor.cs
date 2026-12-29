@@ -4,16 +4,17 @@ namespace ProceduralDungeon
 {
     /// <summary>
     /// A door on a loop that only opens from one side - its forward side, the side farther from the floor's way in.
-    /// Players who come the long way round open it and get a quick way back; from the near side it stays shut.
+    /// Players who come the long way round open it and get a quick way back; from the near side it stays shut. The two halves
+    /// of a wide doorway open together.
     /// </summary>
     public class DungeonShortcutDoor : DungeonBarrier
     {
         [Tooltip("How close a player must come to open it (meters).")]
         [Min(0.5f)] public float reach = 2f;
+        [Tooltip("It opens from its back instead (the half of a wide door that was turned round, so its hinge is on the outer side).")]
+        public bool fromBehind;
 
         public bool IsOpen { get; private set; }
-
-        private float nextHint;
 
         private void Start() => Initialize(true);
 
@@ -27,6 +28,9 @@ namespace ProceduralDungeon
         {
             IsOpen = true;
             base.Open();
+            foreach (DungeonBarrier half in Halves())
+                if (half is DungeonShortcutDoor door && !door.IsOpen)
+                    door.Open();
         }
 
         protected override void Update()
@@ -39,7 +43,7 @@ namespace ProceduralDungeon
                 return;
             Vector3 toPlayer = player.transform.position - transform.position;
             toPlayer.y = 0f;
-            if (Vector3.Dot(toPlayer, transform.forward) > 0.1f)
+            if (Vector3.Dot(toPlayer, fromBehind ? -transform.forward : transform.forward) > 0.1f)
             {
                 Open();
                 DungeonInstance d = Dungeon;
@@ -47,9 +51,8 @@ namespace ProceduralDungeon
                     d.Stats.Bump(ref d.Stats.shortcutsOpened);
                 DungeonMessages.Show(this, "A shortcut opens.");
             }
-            else if (Time.time >= nextHint)
+            else if (MayTell(8f))
             {
-                nextHint = Time.time + 8f;
                 DungeonMessages.Show(this, "It doesn't open from this side.");
             }
         }

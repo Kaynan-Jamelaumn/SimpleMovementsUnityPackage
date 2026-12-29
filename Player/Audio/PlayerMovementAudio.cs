@@ -124,7 +124,7 @@ public class PlayerMovementAudio : MonoBehaviour
         float dt = Time.deltaTime;
         MovementStateMachine.EMovementState state = machine.CurrentState != null ? machine.CurrentState.StateKey : MovementStateMachine.EMovementState.Idle;
         bool swimming = state == MovementStateMachine.EMovementState.Swimming;
-        bool grounded = swimming || controller == null || controller.IsGrounded();
+        bool grounded = swimming || controller == null || (model.VerticalVelocity <= 0.1f && controller.IsGrounded());
 
         // Landing.
         if (!grounded)

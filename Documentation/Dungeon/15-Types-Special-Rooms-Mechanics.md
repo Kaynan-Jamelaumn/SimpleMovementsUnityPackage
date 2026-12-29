@@ -32,10 +32,14 @@ checked so it cannot cut any other part of a floor off, and room fights reopen i
 
 ## 2. Dungeon types
 
-Pick one in the profile inspector (**Dungeon Type ▸ Apply**), or create a complete setup with
+Pick one in the **Dungeon Studio** (it shows a picture of each; *Overview ▸ Change It* in a dungeon that exists), or create a complete setup with
 *Tools ▸ SimpleMovements ▸ Dungeon ▸ Create Dungeon Type ▸ …* (profile, theme with matching colours, prop / loot /
 encounter tables, templates, a Dungeon Manager prefab and a world portal). From code: `DungeonTypes.Apply(profile,
 type)` and `DungeonTypes.ApplyTheme(theme, type)`.
+
+**What a kind brings along by itself**, without any prefab: the colours of its built-in models, props that belong to it ([08 §6](08-Population.md)), three versions of a door and a
+double door of its own, and the architecture on its walls ([09 §5b](09-Meshing-and-Build.md)). Which kind a profile is stands in its field **Kind**; *Automatic* works it
+out from the settings, for profiles made before there was such a field.
 
 | Type | Floor styles | Ceilings | Floor modifiers | Special rooms favoured |
 |---|---|---|---|---|
@@ -71,7 +75,7 @@ to different types.
 
 ## 3. Special rooms
 
-The role rules (`DungeonProfile.SpecialRoomRules`, part of **Default Roles**; **Add Special Rooms** appends the ones a
+The role rules (`DungeonProfile.SpecialRoomRules`, part of the default roles; Studio › *Rooms* › *Add* ▸ *Add The … That Are Missing* appends the ones a
 profile lacks) give areas these roles. Each is optional, with a chance per floor.
 
 | Room | Rule (default) | What is in it | Mechanic |
@@ -86,7 +90,7 @@ profile lacks) give areas these roles. Each is optional, with a chance per floor
 | **Prison** | 25%, off the main path | cages with remains, tables | more mobs; 50%: a loot item |
 | **Crypt** | 30%, 6 m vaulted | sarcophagi, candles, remains, cobwebs | 50% (Mechanics › Crypt Ambush Chance): the dead rise — hidden waves and locked doors |
 | **Laboratory** | 20%, built | alchemy tables, a glowing cauldron | 1 loot |
-| **Garden** | 25%, caverns / ruins | overgrowth, mushrooms, **healing herbs** | herbs heal 35% once |
+| **Garden** | 25%, caverns / ruins | overgrowth, mushrooms, **healing herbs** | herbs are gathered: eaten, each heals 10 health |
 | **Throne** | 30%, from floor 1, once per dungeon, 10 m vaulted | a throne against the back wall, banners, armor stands, statues, braziers | an elite and guards, gates lock (like Guardian) |
 | **Nest** | 25%, progress 0.3–1, 6 m ceiling | egg sacs, gnawed bones; 1–2 **nests** | each nest hatches the cheapest mob allowed there (up to 3 alive, one every 7 s) while players are within 16 m, until it is destroyed (weapons, or stomping on it) |
 | **Cursed Altars** (`Gambling`) | 25%, off the main path, built / ruins, 6.5 m vaulted | a **blood altar** against the back wall, often a **cursed altar**, red candles | blood: pay 30% health; cursed: take a curse (4 min: weaker defences, slower attacks, clumsiness or dimwittedness); either reveals the hidden reward beside it |
@@ -94,7 +98,7 @@ profile lacks) give areas these roles. Each is optional, with a chance per floor
 | **Gallery** | 20%, off the main path, built, 6.5 m | paintings, statues, a bench; sometimes a **magic painting** | a painting that leads to a pocket room (a portal connection; see 16 §6) |
 | **Barracks** | 30%, built / ruins | bunks, a weapon rack | 80% of its soldiers are **asleep**: sneak past crouched; they wake when a player comes within 5 m (1.6 m crouched), hurts one, or a sleeper within 6 m wakes |
 | **Pit Fight** (`Colosseum`) | 25%, on the main path, once per dungeon, large, 10 m | **spectators** in stands, braziers, banners | gates close, 3–4 waves come out at the gates, the **champion** (the toughest mob allowed, ×1.45, tier +2) comes with the last; the crowd cheers; reward after |
-| **Greenhouse** | 20%, off the main path, 7 m vaulted | planters, **rare herbs** (heal 60%), **poisonous plants** (poison when touched), vines | |
+| **Greenhouse** | 20%, off the main path, 7 m vaulted | planters, **rare herbs** (gathered; eaten, each heals 45 health), **poisonous plants** (poison when touched), vines | |
 | **Wine Cellar** | 25%, built / ruins, prefers a room with a dead end beside it | wine racks, **wine barrels** that break | a **hidden lever** opens the secret door to the dead end beside it (made a secret room; the door can't be found by searching); one barrel hides a stash |
 | **Map Room** | 30%, progress 0–0.6, small | a carved **map table**, chart shelves, candles | studying the table reveals the floor's map (shown again with the Map key) |
 | **Gas Chamber** | 25%, off the main path | gas vents, bones; a **valve** lever at the far end | the room floods with poison gas (7 s on, 6 s clear, a hiss before); the valve stops it for good |
@@ -108,8 +112,8 @@ benches and banners, runestones beside the portals.
 
 Special rooms are furnished by the prop table's entries with that role. When the table has nothing for a role (or a
 floor modifier), the built-in props are added (**Population › Fill Missing Role Props**, on by default), so new rooms are
-never empty. The prop table inspector's **Add Missing Built-in Props** copies them into the table so you can assign
-your own prefabs.
+never empty. To put your own prefab in the place of one of them, choose it in the Studio's *Props* and press *Change It*; *Tools ▸ Take All Built-In Props Into The Table* takes them
+all over at once.
 
 ## 4. Mechanics — generation
 
@@ -190,8 +194,9 @@ valve. All newer choices use the population's "Features" random stream.
 | `DungeonRestPoint` | Fountain: heals living players within 8 m, revives dead participants, sets `DungeonSession.Checkpoint`. Every 60 s. |
 | `DungeonShrine` | Altar: one blessing for players within 8 m for 150 s — Might (+20% weapon damage, +4 Strength), Fortitude (+15 Defense and Magic Resistance), Swiftness (+20% attack speed, +15% casting speed) or Insight (+5 Intelligence, +10% critical chance) — through `TimedStatModifiers`. Once. |
 | `DungeonChest` | Opens its lid, drops items from its **Drop Table** (else the Item Drop Manager's Chest table) at its tier + *Tier Bonus* and its Drops prefabs, raises `Opened` / `AnyOpened(chest, tier)`. |
-| `DungeonHerb` | Heals the player 35% once (only when hurt). |
-| `DungeonInteractable` | Base of rest points, shrines, chests and herbs: works with the player's **Interact** key, and also by standing next to it for Hold To Use seconds (so it works without any interaction setup). |
+| `DungeonHerb` | Heals the player on the spot, once (only when hurt): pots of stew, and herb prefabs of your own. |
+| `DungeonThings`, `LooseThings` | What lies about or grows there can be taken along, one by one, as real items ([Inventory 14](../Inventory/14-Everyday-Things.md)). |
+| `DungeonInteractable` | Base of rest points, shrines, chests and pots of stew: works with the player's **Interact** key, and also by standing next to it for Hold To Use seconds (so it works without any interaction setup). |
 | `DungeonFloorAtmosphere` | On the dungeon root: re-tints the ambient light and fog when the players reach a floor with a modifier. |
 | `DungeonNest` | Hatches its mob (prefab, or a stand-in) next to itself while a player is within 16 m: one every 7 s, at most 3 alive (Max Spawns 0 = forever). Weapons damage it (`IWeaponHittable`, 120 hit points); using it stomps (25%). "The last nest is destroyed!" |
 | `DungeonGamblingAltar` | Blood: takes 30% of max health (refused when it would kill). Curse: a random curse through `TimedStatModifiers` for 240 s. Then reveals the loot with its link. Once. Hold To Use 2 s. |

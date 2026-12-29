@@ -1,11 +1,7 @@
-﻿using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Threading;
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
-/// One traced river: a polyline plus, per point, its water surface, channel bed, channel half-width and
+/// One river: a polyline plus, per point, its water surface, channel bed, channel half-width and
 /// valley half-width. The surface never rises downstream.
 /// </summary>
 public sealed class RiverPath
@@ -17,20 +13,25 @@ public sealed class RiverPath
     public float[] ValleyHalfWidth;
     public Vector2 BoundsMin;
     public Vector2 BoundsMax;
+    /// <summary>What it flows into: the ocean, a lake, or another river.</summary>
     public WaterBodyType MouthType;
+    /// <summary>The lake it ends in that is there because of it, if any (lakes of the lake grid are not meant).</summary>
     public LakeFeature TerminalLake;
     /// <summary>The lake this river is the outlet of, if any.</summary>
     public LakeFeature SourceLake;
     public float Length;
     /// <summary>Waterfalls along this river (empty when none) - lip position and the water level above and below.</summary>
     public RiverFall[] Falls = new RiverFall[0];
-    /// <summary>Stable per-river number (from its source cell) that breaks ties when two rivers meet.</summary>
+    /// <summary>Stable per-river number (from its source cell).</summary>
     public int Rank;
     /// <summary>The river this one flows into, if it ends at a junction (see <see cref="RiverGenerator"/> junctions).</summary>
     public RiverPath JoinsRiver;
 
-    // This river after junctions are applied (computed once, on first use).
-    internal System.Lazy<RiverPath> Resolved;
+    // The traced river that it was made from, and how steep the valley's sides are at every point (rise per unit).
+    internal RiverCourse Course;
+    internal float[] ValleySlope;
+    // The river it ends in, or in whose lake it ends: without that one, it would end on dry land.
+    internal RiverPath EndsIn;
 
     public bool Intersects(Vector2 min, Vector2 max)
     {
@@ -50,6 +51,4 @@ public struct RiverFall
     public float Bottom;
     /// <summary>Distance along the river from this lip to the next one (or to the end of the falls).</summary>
     public float Length;
-    /// <summary>Half the width of the plunge basin below the lip (see <see cref="Waterfalls.BasinCarve"/>).</summary>
-    public float BasinHalfWidth;
 }

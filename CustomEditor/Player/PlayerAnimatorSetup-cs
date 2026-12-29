@@ -13,10 +13,12 @@ using UnityEngine;
 /// and reports parameters that exist with the wrong type;</item>
 /// <item>adds the states the newer systems need when the controller has none: <b>Swim</b> (Any State → Swim on
 /// IsSwimming, back out when it turns off), <b>Fall</b> (from Any State on IsFalling, out when grounded), <b>Death</b>
-/// (Any State on DeathTrigger, out on revive), and the injury states <b>Limp</b>, <b>Hop</b> (its Motion Time follows
-/// HopCycle) and <b>Crawl</b>. They are created empty: drag your clips onto them.</item>
+/// (Any State while IsDead, out on revive), and the injury states <b>Limp</b>, <b>Hop</b> (its Motion Time follows
+/// HopCycle) and <b>Crawl</b>. They are created with the standing clip: put your own clips in them;</item>
+/// <item>puts the standing clip in the first layer's states that have none (<see cref="AnimatorClipCheck"/>): a state
+/// that plays nothing folds the body into the floor for as long as the player is in it.</item>
 /// </list>
-/// Nothing that exists is changed or removed. Select the player prefab (or the controller asset) and use
+/// Nothing else that exists is changed or removed. Select the player prefab (or the controller asset) and use
 /// Tools ▸ SimpleMovements ▸ Player ▸ Complete Player Animator Controller. "Check" only reports.
 /// </summary>
 public static class PlayerAnimatorSetup
@@ -42,6 +44,8 @@ public static class PlayerAnimatorSetup
         ("AirTime", AnimatorControllerParameterType.Float, "seconds off the ground"),
         ("JumpTrigger", AnimatorControllerParameterType.Trigger, "a jump starts"),
         ("LandTrigger", AnimatorControllerParameterType.Trigger, "landing after a fall"),
+        ("IsClimbing", AnimatorControllerParameterType.Bool, "climbing a wall, a vine or a ladder"),
+        ("ClimbSpeed", AnimatorControllerParameterType.Float, "climbing speed, + up, - down (the climb state's Speed Multiplier)"),
         // Swimming
         ("IsSwimming", AnimatorControllerParameterType.Bool, "Swimming state"),
         ("IsUnderwater", AnimatorControllerParameterType.Bool, "swimming with the head under the surface"),
@@ -68,6 +72,7 @@ public static class PlayerAnimatorSetup
         ("IsInputLocked", AnimatorControllerParameterType.Bool, "an action locks the input"),
         // Attacks (weapons)
         ("IsAttacking", AnimatorControllerParameterType.Bool, "an attack plays"),
+        ("AttackSpeed", AnimatorControllerParameterType.Float, "the attack's speed (the attack states' Speed Multiplier; 1 = the clip's own)"),
         ("AttackCombo", AnimatorControllerParameterType.Int, "combo step"),
         ("AttackTrigger", AnimatorControllerParameterType.Trigger, "generic attack"),
         ("LightAttackTrigger", AnimatorControllerParameterType.Trigger, "light attack"),
@@ -93,6 +98,9 @@ public static class PlayerAnimatorSetup
         // Items (ItemSO: used when the item's own Use Animation has no state of its name, or it has none)
         ("UseItemTrigger", AnimatorControllerParameterType.Trigger, "an item was used (one generic use animation)"),
     };
+
+    /// <summary>Speed multipliers and the ground flag: 0 (or off) before the first frame would freeze or drop the pose.</summary>
+    private static readonly HashSet<string> StartOn = new HashSet<string> { "ClimbSpeed", "AttackSpeed", "IsGrounded" };
 
     [MenuItem(SMMenu.Root + "Player/Complete Player Animator Controller", false, SMMenu.Player + 20)]
     private static void CompleteMenu() => Run(fix: true);
@@ -171,6 +179,17 @@ public static class PlayerAnimatorSetup
             if (fix)
                 controller.AddParameter(name, type);
         }
+        if (fix && added.Count > 0)
+        {
+            AnimatorControllerParameter[] all = controller.parameters;
+            foreach (AnimatorControllerParameter p in all)
+                if (StartOn.Contains(p.name) && !existing.ContainsKey(p.name))
+                {
+                    p.defaultFloat = 1f;
+                    p.defaultBool = true;
+                }
+            controller.parameters = all;
+        }
 
         var states = new List<string>();
         if (controller.layers.Length > 0)
@@ -178,17 +197,17 @@ public static class PlayerAnimatorSetup
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
             if (!HasState(sm, "swim"))
             {
-                states.Add("Swim: Any State → Swim when IsSwimming, back to the default state when it turns off. Put a swim blend tree here (SwimSpeed / SwimPitch).");
+                states.Add("Swim: Any State → Swim when IsSwimming, back to the default state when it turns off. Put a swim blend tree in it (SwimSpeed / SwimPitch).");
                 if (fix) AddSwim(sm);
             }
             if (!HasState(sm, "fall"))
             {
-                states.Add("Fall: Any State → Fall when IsFalling and AirTime > 0.3, back when IsGrounded. Put a falling loop here.");
+                states.Add("Fall: Any State → Fall when IsFalling and AirTime > 0.3, back when IsGrounded. Put a falling loop in it.");
                 if (fix) AddFall(sm);
             }
-            if (!HasState(sm, "death") && !HasState(sm, "die"))
+            if (!HasState(sm, "death") && !HasState(sm, "die") && !HasState(sm, "dying"))
             {
-                states.Add("Death: Any State → Death on DeathTrigger, back when IsDead turns off (respawn). Put a death clip here (Loop Time off).");
+                states.Add("Death: Any State → Death while IsDead, back when it turns off (respawn). Put a death clip in it (Loop Time off).");
                 if (fix) AddDeath(sm);
             }
             if (!HasState(sm, "limp"))
@@ -215,6 +234,9 @@ public static class PlayerAnimatorSetup
                 if (fix) AddInjuryState(sm, "Crawl", "IsCrawling", 5, moving: false, timeParameter: null);
             }
         }
+        List<string> empty = AnimatorClipCheck.StatesWithoutClip(controller);
+        if (fix && empty.Count > 0 && AnimatorClipCheck.UseStandingClip(controller) == 0)
+            sb.AppendLine("No state of the first layer has a clip: give the default state a standing clip first.");
 
         if (fix)
         {
@@ -232,9 +254,12 @@ public static class PlayerAnimatorSetup
         }
         if (states.Count > 0)
         {
-            sb.AppendLine(fix ? "Added states (empty - drag your clips onto them in the Animator window):" : "States the game can use that the controller does not have:");
+            sb.AppendLine(fix ? "Added states (they show the standing clip - put your own clips in them in the Animator window):" : "States the game can use that the controller does not have:");
             foreach (string s in states) sb.AppendLine("  + " + s);
         }
+        if (empty.Count > 0 && !fix)
+            sb.AppendLine($"States that play nothing: {string.Join(", ", empty)}. The body folds into the floor while the player is in them: give them a clip " +
+                          "('Complete Player Animator Controller' puts the standing clip in them).");
         if (!fix && (added.Count > 0 || states.Count > 0))
             sb.AppendLine("Use 'Complete Player Animator Controller' to add them (nothing existing is changed).");
         sb.AppendLine("Footsteps: add an Animation Event named OnFootstep on the frames where a foot touches the ground (walk/run clips), and OnLanding on landing clips.");
@@ -260,12 +285,24 @@ public static class PlayerAnimatorSetup
         return new Vector3(maxX + 300f, row * 80f, 0f);
     }
 
+    /// <summary>
+    /// Any State → <paramref name="state"/>, never while something that outranks it plays: two Any State transitions that are
+    /// true at once would pull the character back and forth between their states.
+    /// </summary>
+    private static AnimatorStateTransition FromAnyState(AnimatorStateMachine sm, AnimatorState state, float duration, params string[] notWhile)
+    {
+        AnimatorStateTransition enter = sm.AddAnyStateTransition(state);
+        Configure(enter, duration);
+        enter.canTransitionToSelf = false;
+        foreach (string flag in notWhile)
+            enter.AddCondition(AnimatorConditionMode.IfNot, 0f, flag);
+        return enter;
+    }
+
     private static void AddSwim(AnimatorStateMachine sm)
     {
         AnimatorState swim = sm.AddState("Swim", FreeSpot(sm, 0));
-        AnimatorStateTransition enter = sm.AddAnyStateTransition(swim);
-        Configure(enter, 0.2f);
-        enter.canTransitionToSelf = false;
+        AnimatorStateTransition enter = FromAnyState(sm, swim, 0.2f, "IsDead", "IsSleeping");
         enter.AddCondition(AnimatorConditionMode.If, 0f, "IsSwimming");
         AnimatorStateTransition leave = swim.AddExitTransition();
         Configure(leave, 0.2f);
@@ -275,13 +312,9 @@ public static class PlayerAnimatorSetup
     private static void AddFall(AnimatorStateMachine sm)
     {
         AnimatorState fall = sm.AddState("Fall", FreeSpot(sm, 1));
-        AnimatorStateTransition enter = sm.AddAnyStateTransition(fall);
-        Configure(enter, 0.15f);
-        enter.canTransitionToSelf = false;
+        AnimatorStateTransition enter = FromAnyState(sm, fall, 0.15f, "IsSwimming", "IsClimbing", "IsRolling", "IsDashing", "IsDead", "IsSleeping");
         enter.AddCondition(AnimatorConditionMode.If, 0f, "IsFalling");
         enter.AddCondition(AnimatorConditionMode.Greater, 0.3f, "AirTime");
-        enter.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsSwimming");
-        enter.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
         AnimatorStateTransition leave = fall.AddExitTransition();
         Configure(leave, 0.1f);
         leave.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
@@ -290,10 +323,9 @@ public static class PlayerAnimatorSetup
     private static void AddDeath(AnimatorStateMachine sm)
     {
         AnimatorState death = sm.AddState("Death", FreeSpot(sm, 2));
-        AnimatorStateTransition enter = sm.AddAnyStateTransition(death);
-        Configure(enter, 0.1f);
-        enter.canTransitionToSelf = false;
-        enter.AddCondition(AnimatorConditionMode.If, 0f, "DeathTrigger");
+        // The flag, not DeathTrigger: a character that is dead when it appears (joining a game, a loaded save) lies down too.
+        AnimatorStateTransition enter = FromAnyState(sm, death, 0.1f);
+        enter.AddCondition(AnimatorConditionMode.If, 0f, "IsDead");
         AnimatorStateTransition leave = death.AddExitTransition();
         Configure(leave, 0.2f);
         leave.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
@@ -311,12 +343,8 @@ public static class PlayerAnimatorSetup
             state.timeParameterActive = true;
             state.timeParameter = timeParameter;
         }
-        AnimatorStateTransition enter = sm.AddAnyStateTransition(state);
-        Configure(enter, 0.2f);
-        enter.canTransitionToSelf = false;
+        AnimatorStateTransition enter = FromAnyState(sm, state, 0.2f, "IsSwimming", "IsClimbing", "IsJumping", "IsFalling", "IsRolling", "IsDashing", "IsDead", "IsSleeping");
         enter.AddCondition(AnimatorConditionMode.If, 0f, flag);
-        enter.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsSwimming");
-        enter.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
         if (moving)
             enter.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MovementSpeed");
         AnimatorStateTransition leave = state.AddExitTransition();

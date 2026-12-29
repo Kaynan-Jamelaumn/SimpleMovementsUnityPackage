@@ -54,9 +54,9 @@ public class CharacterBody : MonoBehaviour
     [Tooltip("Points outside the model that follow the body's height (camera targets...): their height above the feet " +
              "scales with the body. Empty = found automatically (objects named \"...Target...\" and their children).")]
     public Transform[] heightAnchors = new Transform[0];
-    [Tooltip("Feet on the ground: when the character stands still on the ground (at the start and after each size " +
-             "change) the soles of its feet are measured against the ground under it and the body is moved to touch it - " +
-             "whatever the controller's skin width, the avatar's foot height or the body's proportions.")]
+    [Tooltip("Feet on the ground: while the character stands upright and still (at the start and after each size change) " +
+             "the soles of its feet are measured and the body is moved so they touch the ground - whatever the " +
+             "controller's skin width, the avatar's foot height or the body's proportions.")]
     public bool groundFeet = true;
 
     private CombatStats stats;
@@ -81,12 +81,20 @@ public class CharacterBody : MonoBehaviour
     private Vector3 modelPosition;
     private float groundOffset;      // metres the body is lowered, at scale 1 (scaled with the body)
     private bool groundPending = true;
-    private float groundStill;
-    private Vector3 lastRootPosition;
+    private float groundStill = StillSeconds; // a character that has just appeared stands still
+    private int groundTries;
+    private Vector3 stoodAt;
+    private bool hasStoodAt;
+    private float standingSpan;      // ankles to head bone standing straight, at scale 1
+    private Transform spanHips;      // the skeleton it was measured on
     private Transform hips;
     private Animator bodyAnimator;
-    private Vector3 hipsWritten;
+    private Vector3 hipsWritten;     // local position: the root may move while the animation is culled
     private bool hipsShifted;
+    /// <summary>Standing in one place this long (seconds) counts as standing still.</summary>
+    private const float StillSeconds = 0.2f;
+    /// <summary>Feet further off than this share of the height are another pose, not a body to be moved.</summary>
+    private const float FarthestSole = 0.15f;
     private float postureHeight = 1f;   // share of the colliders' height kept (no legs: from the waist up)
     private float postureDrop;          // metres the body is lowered for the posture, at scale 1
 
@@ -219,6 +227,7 @@ public class CharacterBody : MonoBehaviour
         FindAnchors(root);
         if (fitToModel)
             FitToModel();
+        MeasureStandingSpan();
     }
 
     /// <summary>
@@ -235,6 +244,7 @@ public class CharacterBody : MonoBehaviour
         else if (fitToModel)
             FitToModel();
         hips = null; // the skeleton may be new
+        MeasureStandingSpan();
         applied = -1f;
         Apply();
     }
@@ -469,6 +479,7 @@ public class CharacterBody : MonoBehaviour
         }
         ApplyAnchors();
         groundPending = true; // the feet are measured again at the new size
+        groundTries = 0;
         if (entity != null)
             entity.RemeasureBody();
 
@@ -494,30 +505,122 @@ public class CharacterBody : MonoBehaviour
         ApplyGroundOffset();
     }
 
-    /// <summary>Measures how far the soles are above the ground once the character has stood still on it for a moment.</summary>
+    /// <summary>
+    /// Measures how far the soles are above the ground, once, in a plain standing pose: what a crouch, a jump, a fall or a
+    /// lying body shows would sink (or lift) the character in every other animation.
+    /// </summary>
     private void TryGround()
     {
         Transform root = CharacterRoot();
-        Vector3 moved = root.position - lastRootPosition;
-        lastRootPosition = root.position;
-        if (moved.sqrMagnitude > 0.0004f) { groundStill = 0f; return; } // moving (also seen on other machines' copies)
-        groundStill += Time.deltaTime;
-        if (groundStill < 0.4f)
+        // Still = in the same place for a while, whatever the frame rate: at 200 frames a second a run moves only a few
+        // centimetres per frame.
+        Vector3 away = root.position - stoodAt;
+        if (controller != null)
+            away -= root.up * Vector3.Dot(away, root.up); // measured against its own collider: a lift or a fall does not matter
+        if (!hasStoodAt || away.sqrMagnitude > 0.02f * 0.02f)
+        {
+            if (hasStoodAt) groundStill = 0f;
+            hasStoodAt = true;
+            stoodAt = root.position;
+        }
+        else
+            groundStill += Time.deltaTime;
+        if (groundStill < StillSeconds || !StandsUpright(root))
             return;
-        if (!GroundBelow(root, out float ground) || !LowestSole(root, out float sole))
+        if (!SupportHeight(root, out float ground) || !LowestSole(root, out float sole))
+        {
+            groundStill = 0f;
             return;
-        Vector3 up = root.up;
+        }
         float gap = sole - ground;
-        float limit = Mathf.Max(0.05f, FinalHeight * 0.3f);
-        if (Mathf.Abs(gap) > limit) { groundPending = false; return; } // not standing on this ground (a ledge, a step)
+        if (Mathf.Abs(gap) > Mathf.Max(0.05f, FinalHeight * FarthestSole))
+        {
+            // Not a body standing on this ground (its animation has not started, it stands on a ledge): looked at again a
+            // few times, then left as it is.
+            groundStill = -0.5f;
+            groundPending = ++groundTries < 6;
+            return;
+        }
         // The hips are measured as the animation left them (not lowered yet this frame); a moved model already is.
         Transform h = Hips();
-        bool alreadyLowered = h == null || (hipsShifted && (h.position - hipsWritten).sqrMagnitude < 1e-10f);
+        bool alreadyLowered = h == null || (hipsShifted && (h.localPosition - hipsWritten).sqrMagnitude < 1e-10f);
         groundOffset = (alreadyLowered ? groundOffset : 0f) + gap / Mathf.Max(0.01f, Scale);
-        groundOffset = Mathf.Clamp(groundOffset, -modelHeight * 0.3f, modelHeight * 0.3f);
         groundPending = false;
         if (logChanges)
             Debug.Log($"[CharacterBody] '{name}': feet were {gap * 100f:0.0} cm above the ground - body moved {groundOffset * Scale * 100f:0.0} cm down.", this);
+    }
+
+    /// <summary>
+    /// Is the body in a plain standing pose: alive and awake, not walking off or attacking, its feet side by side and its
+    /// head as high above them as when it stands straight?
+    /// </summary>
+    private bool StandsUpright(Transform root)
+    {
+        if (entity != null)
+        {
+            if (!entity.IsAlive || entity.IsUnconscious || entity.IsSleeping || entity.IsBeingDisplaced || entity.IsEvading || entity.IsAttackingMelee)
+                return false;
+            PlayerMovementModel movement = entity.PlayerMovement;
+            if (movement != null && (movement.IsSwimming || movement.Movement2D.sqrMagnitude > 1e-4f || movement.VerticalVelocity > 0.1f))
+                return false;
+        }
+        Hips();
+        Animator a = bodyAnimator;
+        if (a == null || !a.isActiveAndEnabled || !a.isHuman)
+            return true; // a generic body: nothing more to go by
+        if (a.runtimeAnimatorController != null && a.layerCount > 0 && a.IsInTransition(0))
+            return false;
+        if (standingSpan <= 0f || !HeadAndFeet(a, root.up, out float head, out float low, out float high))
+            return true;
+        return high - low < FinalHeight * 0.06f && head - low > standingSpan * Scale * 0.88f;
+    }
+
+    // Ankles to head bone in the pose the model has when it is measured (its bind pose at the start).
+    private void MeasureStandingSpan()
+    {
+        Transform root = CharacterRoot();
+        Animator a = model != null ? model.GetComponentInParent<Animator>() : null;
+        if (a == null) a = root.GetComponentInChildren<Animator>();
+        if (a == null || !a.isHuman)
+            return;
+        Transform h = a.GetBoneTransform(HumanBodyBones.Hips);
+        if (h != spanHips) // another skeleton
+        {
+            spanHips = h;
+            standingSpan = 0f;
+        }
+        // The straightest pose seen: measured again later, the body may be in the middle of an animation.
+        if (HeadAndFeet(a, root.up, out float head, out float low, out _))
+            standingSpan = Mathf.Max(standingSpan, (head - low) / Mathf.Max(0.01f, applied > 0f ? Scale : 1f));
+    }
+
+    private static bool HeadAndFeet(Animator a, Vector3 up, out float head, out float lowFoot, out float highFoot)
+    {
+        head = lowFoot = highFoot = 0f;
+        Transform h = a.GetBoneTransform(HumanBodyBones.Head);
+        Transform l = a.GetBoneTransform(HumanBodyBones.LeftFoot), r = a.GetBoneTransform(HumanBodyBones.RightFoot);
+        if (h == null || l == null || r == null)
+            return false;
+        head = Vector3.Dot(h.position, up);
+        float ly = Vector3.Dot(l.position, up), ry = Vector3.Dot(r.position, up);
+        lowFoot = Mathf.Min(ly, ry);
+        highFoot = Mathf.Max(ly, ry);
+        return true;
+    }
+
+    /// <summary>
+    /// Height of the ground the character stands on. A CharacterController rests its Skin Width above it, so its own
+    /// capsule tells, on any slope or step and even before it has landed; others are measured with a ray, on level ground.
+    /// </summary>
+    private bool SupportHeight(Transform root, out float ground)
+    {
+        if (controller != null && controller.enabled)
+        {
+            Transform t = controller.transform;
+            ground = Vector3.Dot(t.TransformPoint(controller.center), root.up) - controller.height * 0.5f * Mathf.Abs(t.lossyScale.y) - controller.skinWidth;
+            return true;
+        }
+        return GroundBelow(root, out ground);
     }
 
     /// <summary>Lowers the body by the measured gap: the hips (after the animation wrote them) or the model.</summary>
@@ -528,12 +631,14 @@ public class CharacterBody : MonoBehaviour
         Transform h = Hips();
         if (h != null)
         {
-            // The animation writes the hips every frame; a frame it did not (culled) keeps the shift already made.
-            if (hipsShifted && (h.position - hipsWritten).sqrMagnitude < 1e-10f)
+            // The animation writes the hips every frame; a frame it did not (culled) keeps the shift already made. Compared
+            // in the hips' own space: in the world they also move with the character, and the body sank a little further
+            // with every frame it moved unseen.
+            if (hipsShifted && (h.localPosition - hipsWritten).sqrMagnitude < 1e-10f)
                 return;
             if (Mathf.Abs(offset) < 1e-4f) { hipsShifted = false; return; }
             h.position -= root.up * offset;
-            hipsWritten = h.position;
+            hipsWritten = h.localPosition;
             hipsShifted = true;
         }
         else if (model != null && model.parent != null)
@@ -556,7 +661,7 @@ public class CharacterBody : MonoBehaviour
 
     private static readonly RaycastHit[] groundHits = new RaycastHit[16];
 
-    /// <summary>The ground under the character (its own colliders and triggers left out).</summary>
+    /// <summary>The level ground under the character (its own colliders and triggers left out); none on a slope or in the air.</summary>
     private bool GroundBelow(Transform root, out float ground)
     {
         ground = 0f;
@@ -572,9 +677,12 @@ public class CharacterBody : MonoBehaviour
         {
             Collider c = groundHits[i].collider;
             if (c == null || c.transform.IsChildOf(root)) continue;
-            if (groundHits[i].distance < best) { best = groundHits[i].distance; ground = Vector3.Dot(groundHits[i].point, up); found = true; }
+            if (groundHits[i].distance >= best) continue;
+            best = groundHits[i].distance;
+            ground = Vector3.Dot(groundHits[i].point, up);
+            found = Vector3.Dot(groundHits[i].normal, up) > 0.985f; // 10 degrees
         }
-        return found;
+        return found && Vector3.Dot(root.position, up) - ground < Mathf.Max(0.1f, FinalHeight * 0.1f);
     }
 
     /// <summary>The lowest point of the feet as they are drawn now (skinned meshes baked around the foot bones).</summary>
@@ -618,7 +726,11 @@ public class CharacterBody : MonoBehaviour
     private static Vector3 Flat(Vector3 v, Vector3 up) => v - up * Vector3.Dot(v, up);
 
     /// <summary>Measures the feet against the ground again (another body, a teleport onto other ground...).</summary>
-    public void RegroundFeet() => groundPending = true;
+    public void RegroundFeet()
+    {
+        groundPending = true;
+        groundTries = 0;
+    }
 
 #if UNITY_EDITOR
     private void OnValidate()

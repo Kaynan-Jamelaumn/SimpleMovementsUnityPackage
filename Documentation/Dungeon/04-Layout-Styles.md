@@ -2,7 +2,7 @@
 
 **Scripts:** `Stages/Layout/LayoutStage.cs` (`LayoutStage`, `AnchorAreas`, `LayoutUtil`), `RoomScatterLayout.cs`,
 `BspLayout.cs`, `CaveLayout.cs` (`CaveLayout`, `CaveField`), `HybridLayout.cs`, `GridMazeLayout.cs` (+
-`TemplateStamper`), `CitadelLayout.cs`, `CatacombLayout.cs`, `RoomShapes.cs`.
+`TemplateStamper`), `CitadelLayout.cs`, `CatacombLayout.cs`, `RoomShapes.cs`, `SetPieces.cs`.
 
 ---
 
@@ -10,6 +10,10 @@
 
 Stage 2 fills each floor with **areas**: rooms, halls, cave chambers and the fixed anchor rooms. The areas are
 stamped into the grid but **not yet connected**. That is stage 3's job.
+
+Before a style fills the floor, `SetPieces` puts a painted room (`RoomTemplate`) in front of the exit when a required rule at the *End Of Main Path*, the boss's, has one.
+Rooms, BSP, Caverns, Hybrid, Grid Maze, Citadel and Catacombs lay their rooms around it; the other styles have a place of their own for the boss. Painted rooms of all
+other rules are fitted in later, by stage 4 ([06 §5](06-Roles-and-Templates.md#5-room-templates)).
 
 Each floor has one **style**, and each style is an `ILayoutStrategy`:
 

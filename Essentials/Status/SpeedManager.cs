@@ -24,7 +24,11 @@ public class SpeedManager : MonoBehaviour
 
     // Properties
     public float Speed => currentSpeed;
-    public float BaseSpeed { get => baseSpeed; set { if (!IsReplica) baseSpeed = value; } }
+    /// <summary>
+    /// The speed before slows, hastes and traits. Setting it (a class, a race) moves the current speed by the same amount, so
+    /// it takes effect at once and whatever slows or speeds the character up stays on top of it.
+    /// </summary>
+    public float BaseSpeed { get => baseSpeed; set => ModifyBaseSpeed(value - baseSpeed); }
     public float SpeedWhileRunningMultiplier { get => speedWhileRunningMultiplier; set { if (!IsReplica) speedWhileRunningMultiplier = value; } }
     public float SpeedWhileCrouchingMultiplier { get => speedWhileCrouchingMultiplier; set { if (!IsReplica) speedWhileCrouchingMultiplier = value; } }
     public float IncrementFactor { get => incrementFactor; set { if (!IsReplica) incrementFactor = value; } }
@@ -82,7 +86,7 @@ public class SpeedManager : MonoBehaviour
 
     public void ModifyBaseSpeed(float amount)
     {
-        if (IsReplica) return;
+        if (IsReplica || !IsFinite(amount)) return;
         baseSpeed = Mathf.Max(0, baseSpeed + amount);
         currentSpeed = Mathf.Max(0, currentSpeed + amount); // Also adjust current speed
     }
@@ -180,6 +184,8 @@ public class SpeedManager : MonoBehaviour
             }
         }
 
+        if (isProcedural)
+            tickInterval = StatusManager.EffectTick(tickInterval);
         pendingRevert = null;
         IEnumerator routine = effectRoutineFunc(effectName, amount, duration, tickInterval, isProcedural, isStackable);
         Action revert = pendingRevert;
@@ -269,24 +275,7 @@ public class SpeedManager : MonoBehaviour
         Action<float> finalAction
     )
     {
-        float adjustedAmount = isProcedural ? originalAmount / (duration / tickInterval) : originalAmount;
-        float startTime = Time.time;
-
-        if (isProcedural)
-        {
-            while (Time.time < startTime + duration)
-            {
-                applyPerTick?.Invoke(adjustedAmount);
-                yield return new WaitForSeconds(tickInterval);
-            }
-        }
-        else
-        {
-            applyTotal?.Invoke(adjustedAmount);
-            yield return new WaitForSeconds(duration);
-        }
-
-        finalAction?.Invoke(originalAmount);
+        return StatusManager.RunTimedEffect(originalAmount, duration, tickInterval, isProcedural, applyPerTick, applyTotal, finalAction);
     }
 
     public IEnumerator ApplySpeedEffectRoutine(string effectName, float speedAmount, float timeBuffEffect, float tickCooldown, bool isProcedural = false, bool isStackable = false)

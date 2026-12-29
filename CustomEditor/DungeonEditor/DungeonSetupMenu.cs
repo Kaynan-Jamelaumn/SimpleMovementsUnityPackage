@@ -31,14 +31,21 @@ namespace ProceduralDungeon.EditorTools
             return "Assets" + absolute.Substring(data.Length);
         }
 
-        /// <summary>A prop table entry from a built-in prop.</summary>
-        public static PropEntry ToEntry(PropInfo p)
+        /// <summary>
+        /// A prop table entry from a built-in prop. <paramref name="forType"/>: the dungeon it was found in, when another kind of
+        /// dungeon lends it to some of its floors.
+        /// </summary>
+        public static PropEntry ToEntry(PropInfo p, DungeonType? forType = null)
         {
+            DungeonTypeMask types = p.Types;
+            if (p.Layouts != 0 && forType.HasValue && types != DungeonTypeMask.Any)
+                types |= (DungeonTypeMask)(1 << (int)forType.Value);
             return new PropEntry
             {
                 name = p.Name, kind = p.Kind, placeholder = p.Placeholder, placement = p.Placement, pattern = p.Pattern,
                 roles = new List<AreaRole>(p.Roles),
-                areaTag = p.AreaTag, styles = p.Styles, mainPath = p.MainPath, modifiers = p.Modifiers, chance = p.Chance, perArea = p.PerArea,
+                areaTag = p.AreaTag, roleOrTag = p.RoleOrTag, types = types, layouts = (FloorStyleMask)p.Layouts, placeLast = p.Dressing, around = p.Around, topHeight = p.HasPrefab ? p.Top : 0f,
+                styles = p.Styles, mainPath = p.MainPath, modifiers = p.Modifiers, chance = p.Chance, perArea = p.PerArea,
                 perHundredCells = p.PerHundredCells, spacing = p.Spacing, awayFromMobs = p.AwayFromMobs, progress = p.Progress,
                 minFloor = p.MinFloor, maxFloor = p.MaxFloor, heightOffset = p.HeightOffset, scale = p.Scale,
                 lightColor = p.LightColor, lightRange = p.LightRange,
@@ -79,13 +86,16 @@ namespace ProceduralDungeon.EditorTools
         [MenuItem(SMMenu.Root + "Dungeon/Create Dungeon Type/Dragon's Den...", false, SMMenu.Dungeon + 20)] private static void CreateDen() => CreateSetup(DungeonType.DragonsDen);
         [MenuItem(SMMenu.Root + "Dungeon/Create Dungeon Type/Astral Void...", false, SMMenu.Dungeon + 20)] private static void CreateAstral() => CreateSetup(DungeonType.AstralVoid);
 
-        /// <summary>A complete setup (profile, theme, tables, templates, manager and world portal) for a kind of dungeon.</summary>
-        public static void CreateSetup(DungeonType dungeonType)
+        /// <summary>
+        /// A complete setup (profile, theme, tables, templates, manager and world portal) for a kind of dungeon. Returns its
+        /// profile (null = no folder was chosen).
+        /// </summary>
+        public static DungeonProfile CreateSetup(DungeonType dungeonType)
         {
             string typeName = ObjectNames.NicifyVariableName(dungeonType.ToString());
             string folder = PickAssetFolder($"Folder for the {typeName} dungeon assets", typeName);
             if (folder == null)
-                return;
+                return null;
             string prefix = dungeonType == DungeonType.Classic ? "" : dungeonType + "_";
 
             var theme = ScriptableObject.CreateInstance<DungeonTheme>();
@@ -94,14 +104,7 @@ namespace ProceduralDungeon.EditorTools
             AssetDatabase.CreateAsset(theme, Unique(folder, prefix + "DungeonTheme"));
 
             var loot = ScriptableObject.CreateInstance<DungeonLootTable>();
-            foreach (LootInfo l in DungeonDefaults.Loot())
-            {
-                loot.entries.Add(new LootEntry
-                {
-                    name = l.Name, placeholder = l.Placeholder, weight = l.Weight, tier = l.Tier, progress = l.Progress,
-                    styles = l.Styles, placement = l.Placement, minFloor = l.MinFloor, maxFloor = l.MaxFloor,
-                });
-            }
+            loot.entries.AddRange(DungeonParts.BuiltInChests());
             AssetDatabase.CreateAsset(loot, Unique(folder, prefix + "DungeonLoot"));
 
             var props = ScriptableObject.CreateInstance<DungeonPropTable>();
@@ -140,6 +143,7 @@ namespace ProceduralDungeon.EditorTools
             else
                 profile.roles = DungeonProfile.DefaultRoles();
             profile.roles[0].templates = new[] { hall };
+            profile.build.builtInDoors = true;
             profile.theme = theme;
             profile.population.loot = loot;
             profile.population.props = props;
@@ -163,12 +167,28 @@ namespace ProceduralDungeon.EditorTools
             Selection.activeObject = profile;
             EditorGUIUtility.PingObject(profile);
             EditorUtility.DisplayDialog("Dungeon setup",
-                $"Created in {folder}:\n- DungeonProfile (open it and press Open Preview)\n- DungeonTheme (materials / tile kit / portals)\n" +
+                $"Created in {folder}:\n- DungeonProfile (open it in the Dungeon Studio: everything about the dungeon in one window)\n- DungeonTheme (materials / tile kit / portals)\n" +
                 "- Loot and Prop tables with the built-in primitives\n- an empty Encounter table (add mob prefabs or import the world's, then assign it on the profile)\n" +
                 "- two Room Templates (a pillared boss hall, and one for the old RoomBehaviour prefabs)\n- a Dungeon Manager prefab\n" +
                 "- a World Portal prefab already wired to that Dungeon Manager (add it to EndlessTerrain > Portal Settings > Prefabs)",
                 "OK");
             PortalSetupMenu.OfferToAddToTerrain(portalPrefab);
+            return profile;
+        }
+
+        /// <summary>A profile by itself, of a kind; everything else is built in until one makes it. Null = no place was chosen.</summary>
+        public static DungeonProfile CreateProfile(DungeonType kind)
+        {
+            string path = EditorUtility.SaveFilePanelInProject("A new dungeon profile", $"{ObjectNames.NicifyVariableName(kind.ToString())} Dungeon", "asset", "Where to keep the dungeon's profile.", SMAssetsEditor.Folder(SMAssets.Dungeons));
+            if (string.IsNullOrEmpty(path))
+                return null;
+            var profile = ScriptableObject.CreateInstance<DungeonProfile>();
+            DungeonTypes.Apply(profile, kind);
+            if (kind == DungeonType.Classic)
+                profile.roles = DungeonProfile.DefaultRoles();
+            profile.build.builtInDoors = true;
+            AssetDatabase.CreateAsset(profile, path);
+            return profile;
         }
 
         [MenuItem(SMMenu.Root + "Dungeon/Add Dungeon Manager To Scene", false, SMMenu.Dungeon + 0)]

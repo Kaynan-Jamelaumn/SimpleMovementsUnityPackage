@@ -116,6 +116,8 @@ namespace ProceduralDungeon
     public sealed class PropInfo
     {
         public int Index;
+        /// <summary>Which entry of the profile's prop table it is (-1 = it came by itself: a built-in or theme prop).</summary>
+        public int Entry = -1;
         public string Name;
         public PlacementKind Kind;
         public bool HasPrefab;
@@ -124,7 +126,80 @@ namespace ProceduralDungeon
         /// <summary>How several are arranged in a built room (Auto = by the placeholder).</summary>
         public PropPattern Pattern;
         public AreaRole[] Roles;
-        public string AreaTag;
+        /// <summary>The area tags it belongs in ("Study", or several: "Study, Quarters"); empty = any.</summary>
+        public string AreaTag
+        {
+            get => areaTag;
+            set
+            {
+                areaTag = value ?? "";
+                tags = Words(areaTag);
+            }
+        }
+        private string areaTag = "";
+        private string[] tags = NoWords;
+        private static readonly string[] NoWords = new string[0];
+
+        private static string[] Words(string list)
+        {
+            if (string.IsNullOrWhiteSpace(list))
+                return NoWords;
+            string[] words = list.Split(',');
+            for (int i = 0; i < words.Length; i++)
+                words[i] = words[i].Trim();
+            return words;
+        }
+
+        /// <summary>Is <paramref name="tag"/> one of the area tags it names ("-" stands for areas without one)?</summary>
+        public bool HasTag(string tag) => System.Array.IndexOf(tags, string.IsNullOrEmpty(tag) ? "-" : tag) >= 0;
+
+        /// <summary>With roles and tags: one of the two is enough (else both must fit).</summary>
+        public bool RoleOrTag;
+
+        /// <summary>Do an area's role and tag suit it?</summary>
+        public bool Suits(AreaRole role, string tag)
+        {
+            bool roles = Roles.Length == 0 || System.Array.IndexOf(Roles, role) >= 0, named = tags.Length == 0 || HasTag(tag);
+            return RoleOrTag && Roles.Length > 0 && tags.Length > 0 ? roles || named : roles && named;
+        }
+
+        /// <summary>Belongs to some rooms only (it names their role or tag).</summary>
+        public bool Dedicated => Roles.Length > 0 || tags.Length > 0;
+
+        /// <summary>One of the props that come with the kind of dungeon (see <see cref="DungeonThemeProps"/>) rather than from the table: put down last, with a limit of their own.</summary>
+        public bool Dressing;
+        /// <summary>What players can take from it (null = what lies on it).</summary>
+        public PropTaking Taking;
+        /// <summary>The kinds of dungeon it belongs in (those of another kind are not in a compiled profile).</summary>
+        public DungeonTypeMask Types;
+        /// <summary>
+        /// The floors it belongs on by their layout, a bit for each <see cref="FloorStyle"/> (0 = all): what other kinds of dungeon
+        /// lend to a floor that is laid out like theirs (see <see cref="DungeonThemeProps.AddTo"/>).
+        /// </summary>
+        public int Layouts;
+        /// <summary>Does it belong on a floor with this layout?</summary>
+        public bool SuitsLayout(FloorStyle layout) => Layouts == 0 || (Layouts & (1 << (int)layout)) != 0;
+        /// <summary>What it goes round, or stands on: names of entries or of built-in props (see <see cref="PropEntry.around"/>).</summary>
+        public string Around = "";
+        /// <summary>The entries <see cref="Around"/> means; null when it names none.</summary>
+        public HashSet<int> Targets;
+
+        /// <summary>Finds the entries <see cref="Around"/> means.</summary>
+        internal void FindTargets(List<PropInfo> all)
+        {
+            string[] names = Placement == PropPlacement.Around || Placement == PropPlacement.OnFurniture ? Words(Around) : NoWords;
+            Targets = names.Length > 0 ? new HashSet<int>() : null;
+            foreach (string name in names)
+            {
+                bool kind = System.Enum.TryParse(name.Replace(" ", ""), true, out DungeonPrimitive primitive) && !char.IsDigit(name[0]);
+                foreach (PropInfo e in all)
+                    if (e != this && (string.Equals(e.Name, name, System.StringComparison.OrdinalIgnoreCase) || (kind && e.Placeholder == primitive)))
+                        Targets.Add(e.Index);
+            }
+        }
+
+        /// <summary>How high its free top is above its pivot (meters, 0 = nothing stands on it).</summary>
+        public float Top;
         public ZoneMask Styles;
         public MainPathFilter MainPath;
         public FloorModifierMask Modifiers;
@@ -144,6 +219,16 @@ namespace ProceduralDungeon
         public GameObject[] Variants = new GameObject[0];
         /// <summary>The room it takes at scale 1 (its prefabs measured, or the stand-in's size).</summary>
         public PropBox Box;
+        /// <summary>There are books on it that people read and take along.</summary>
+        public bool Books;
+        /// <summary>How its prefab is fitted to its place (null = it keeps its size, or it is a built-in model: those are made for their place).</summary>
+        public DungeonFit.FitMode? Fit;
+        /// <summary>Is it as tall as the room is where it stands or hangs?</summary>
+        public bool FollowsCeiling => HasPrefab
+            ? Fit != null && Fit != DungeonFit.FitMode.Fill
+            : PropModels.TryGet(Placeholder, out PropModels.Model model) && model.Sized && !model.Spans;
+        /// <summary>Does it reach from one wall of its passage to the other (the timbers of a mine)?</summary>
+        public bool Spans => HasPrefab ? Fit == DungeonFit.FitMode.Fill : PropModels.TryGet(Placeholder, out PropModels.Model model) && model.Spans;
         /// <summary>What a breakable / chest prop drops (null = the defaults).</summary>
         public ItemDropTable DropTable;
         /// <summary>A prefab gets the placeholder's mechanics when it has none.</summary>
@@ -169,6 +254,8 @@ namespace ProceduralDungeon
     /// </summary>
     public sealed class CompiledProfile
     {
+        /// <summary>The kind of dungeon (see <see cref="DungeonProfile.kind"/>): which props furnish it and what they look like.</summary>
+        public DungeonType Type;
         public float CellSize;
         /// <summary>The largest distance between two floors (most floors are closer: see <see cref="SpacingFor"/>).</summary>
         public float FloorSpacing;
@@ -207,6 +294,8 @@ namespace ProceduralDungeon
         public LinkSettings Links;
         public PopulationSettings Population;
         public PurposeSettings Purposes;
+        public DungeonBookSettings Books;
+        public DungeonThingSettings Things;
         public ValidationSettings Validation;
         public BuildSettings Build;
         public CeilingSettings Ceilings;
@@ -236,6 +325,9 @@ namespace ProceduralDungeon
         public DungeonProfile Source;
         /// <summary>Main thread only.</summary>
         public DungeonTheme Theme;
+
+        /// <summary>The narrowest a way between two rooms should be (cells). See <see cref="ConnectionSettings.minPassageWidth"/>.</summary>
+        public int PassageCells => Mathf.Clamp(Mathf.CeilToInt(Connections.minPassageWidth / Mathf.Max(0.1f, CellSize) - 0.05f), 1, 4);
 
         /// <summary>Highest ceiling (above a floor's base) that still leaves rock under the floor above, at the largest spacing.</summary>
         public float MaxCeiling => MaxCeilingFor(FloorSpacing);
@@ -275,11 +367,13 @@ namespace ProceduralDungeon
             if (profile == null)
             {
                 profile = ScriptableObject.CreateInstance<DungeonProfile>();
+                profile.build.builtInDoors = true;   // (as in a new one; the editor's Reset does not run in the game)
                 temporary = true;
             }
 
             var c = new CompiledProfile
             {
+                Type = DungeonTypes.Of(profile),
                 CellSize = Mathf.Max(0.5f, profile.cellSize),
                 FloorSpacing = profile.EffectiveFloorSpacing(),
                 StairLength = profile.StairLengthCells(profile.EffectiveFloorSpacing()),
@@ -312,6 +406,8 @@ namespace ProceduralDungeon
                 Links = DeepCopy.Copy(profile.links) ?? new LinkSettings(),
                 Population = DeepCopy.Copy(profile.population) ?? new PopulationSettings(),
                 Purposes = DeepCopy.Copy(profile.purposes) ?? new PurposeSettings(),
+                Books = DeepCopy.Copy(profile.books) ?? new DungeonBookSettings(),
+                Things = DeepCopy.Copy(profile.things) ?? new DungeonThingSettings(),
                 Validation = DeepCopy.Copy(profile.validation) ?? new ValidationSettings(),
                 Build = DeepCopy.Copy(profile.build) ?? new BuildSettings(),
                 Ceilings = DeepCopy.Copy(profile.ceilings) ?? new CeilingSettings(),
@@ -327,7 +423,13 @@ namespace ProceduralDungeon
             c.HasTileKit = profile.theme != null && profile.theme.HasTileKit;
             // (Not in front of the tile kit's walls: those bring their own.)
             if (c.Build.architecture && !(c.HasTileKit && c.Build.useTileKit))
+            {
                 c.Walls = WallKitInfo.From(profile.theme, c.Warnings);
+                if (c.Build.builtInWalls == BuiltInWalls.InEveryGap || (c.Build.builtInWalls == BuiltInWalls.WhenTheThemeHasNone && !c.Walls.IsUsed))
+                    c.Walls.Fill(PropModels.Walls(PropPalette.Of(c.Type, profile.theme), c.Type, c.CellSize, c.Ceilings.doorHeight));
+                if (!c.Build.doorFrames)
+                    c.Walls.DoorFrame = c.Walls.DoubleDoorFrame = null;
+            }
             if (profile.theme != null)
             {
                 DungeonTheme t = profile.theme;
@@ -420,7 +522,7 @@ namespace ProceduralDungeon
             {
                 foreach (RoleRule r in profile.roles)
                 {
-                    if (r == null)
+                    if (r == null || !r.enabled)
                         continue;
                     var templates = new List<int>();
                     if (r.templates != null)
@@ -465,7 +567,7 @@ namespace ProceduralDungeon
             {
                 foreach (EncounterEntry e in pop.encounters.entries)
                 {
-                    if (e == null || e.weight <= 0f)
+                    if (e == null || !e.enabled || e.weight <= 0f)
                         continue;
                     c.Encounters.Add(new EncounterInfo
                     {
@@ -498,7 +600,7 @@ namespace ProceduralDungeon
             {
                 foreach (LootEntry e in pop.loot.entries)
                 {
-                    if (e == null || e.weight <= 0f)
+                    if (e == null || !e.enabled || e.weight <= 0f)
                         continue;
                     c.Loot.Add(new LootInfo
                     {
@@ -526,55 +628,9 @@ namespace ProceduralDungeon
                 c.Loot.AddRange(DungeonDefaults.Loot());
             }
 
-            if (pop.props != null)
-            {
-                foreach (PropEntry e in pop.props.entries)
-                {
-                    if (e == null)
-                        continue;
-                    GameObject[] versions = Versions(e.prefab, e.variants);
-                    c.Props.Add(new PropInfo
-                    {
-                        Index = c.Props.Count,
-                        Name = e.name,
-                        Kind = e.kind,
-                        HasPrefab = versions.Length > 0,
-                        Prefab = versions.Length > 0 ? versions[0] : null,
-                        Variants = versions,
-                        Box = PropBox.Measure(e.prefab, versions, e.placeholder, e.placement, e.heightOffset),
-                        Pattern = e.pattern,
-                        Placeholder = e.placeholder,
-                        Placement = e.placement,
-                        Roles = e.roles != null ? e.roles.ToArray() : new AreaRole[0],
-                        AreaTag = e.areaTag ?? "",
-                        Styles = e.styles == ZoneMask.None ? ZoneMask.All : e.styles,
-                        MainPath = e.mainPath,
-                        Modifiers = e.modifiers,
-                        Chance = e.chance,
-                        PerArea = e.perArea,
-                        PerHundredCells = e.perHundredCells,
-                        Spacing = e.spacing,
-                        AwayFromMobs = e.awayFromMobs,
-                        Progress = e.progress,
-                        MinFloor = e.minFloor,
-                        MaxFloor = e.maxFloor,
-                        HeightOffset = e.heightOffset,
-                        Scale = e.scale,
-                        LightColor = e.lightColor,
-                        LightRange = e.lightRange,
-                        DropTable = e.dropTable,
-                        AddMechanics = e.addMechanics,
-                        Trap = e.trap,
-                    });
-                }
-            }
-            else if (pop.defaultProps)
-            {
-                c.Props.AddRange(DungeonDefaults.Props(profile.theme));
-            }
-            // Special rooms and floor modifiers the table has nothing for get the built-in props.
-            if (pop.props != null && pop.fillMissingRoleProps)
-                DungeonDefaults.FillMissing(c.Props, profile.theme);
+            c.Props.AddRange(PropsOf(pop, profile.theme, c.Type));
+            foreach (PropInfo e in c.Props)
+                e.FindTargets(c.Props);
 
             foreach (FloorStyle style in styleValues)
             {
@@ -593,7 +649,7 @@ namespace ProceduralDungeon
             c.EntranceBox = PropBox.Measure(look != null ? look.entrancePortal : null, null, DungeonPrimitive.EntrancePortal, PropPlacement.BackWall, 0f);
             c.ExitBox = PropBox.Measure(look != null ? look.exitPortal : null, null, DungeonPrimitive.ExitPortal, PropPlacement.BackWall, 0f);
             c.NestBox = PropBox.Measure(look != null ? look.nest : null, null, DungeonPrimitive.Nest, PropPlacement.Anywhere, 0f);
-            c.PaintingBox = PropBox.Measure(look != null ? look.magicPainting : null, null, DungeonPrimitive.Painting, PropPlacement.WallAdjacent, 0f);
+            c.PaintingBox = PropBox.Measure(look != null ? look.magicPainting : null, null, DungeonPrimitive.MagicPainting, PropPlacement.WallAdjacent, 0f);
             c.LauncherBox = PropBox.Measure(look != null ? look.arrowLauncher : null, null, DungeonPrimitive.DartTrap, PropPlacement.CorridorWall, 0f);
 
             if (temporary)
@@ -604,6 +660,90 @@ namespace ProceduralDungeon
                     UnityEngine.Object.DestroyImmediate(profile);
             }
             return c;
+        }
+
+        /// <summary>
+        /// Every prop of a dungeon of this kind: the entries of its table, the built-in props for rooms the table has nothing for, and
+        /// what belongs to the kind. With <paramref name="measure"/> off prefabs are not measured (lists in the editor). Main thread only.
+        /// </summary>
+        public static List<PropInfo> PropsOf(PopulationSettings population, DungeonTheme theme, DungeonType type, bool measure = true)
+        {
+            var props = new List<PropInfo>();
+            DungeonPropTable table = population.props;
+            if (table != null)
+            {
+                for (int i = 0; i < table.entries.Count; i++)
+                {
+                    PropEntry e = table.entries[i];
+                    if (e == null || !e.types.Allows(type))
+                        continue;
+                    GameObject[] versions = Versions(e.prefab, e.variants);
+                    props.Add(new PropInfo
+                    {
+                        Index = props.Count,
+                        Entry = i,
+                        Name = e.name,
+                        Kind = e.kind,
+                        HasPrefab = versions.Length > 0,
+                        Prefab = versions.Length > 0 ? versions[0] : null,
+                        Variants = versions,
+                        Box = measure ? PropBox.Measure(e.prefab, versions, e.placeholder, e.placement, e.heightOffset) : PropBox.Of(e.placeholder),
+                        Fit = versions.Length > 0 && versions[0].TryGetComponent(out DungeonFit fit) ? fit.mode : (DungeonFit.FitMode?)null,
+                        Pattern = e.pattern,
+                        Placeholder = e.placeholder,
+                        Placement = e.placement,
+                        Roles = e.roles != null ? e.roles.ToArray() : new AreaRole[0],
+                        AreaTag = e.areaTag ?? "",
+                        RoleOrTag = e.roleOrTag,
+                        Dressing = e.placeLast,
+                        Types = e.types,
+                        Layouts = (int)e.layouts,
+                        Around = e.around ?? "",
+                        Top = e.topHeight > 0f || versions.Length > 0 ? e.topHeight : DungeonDefaults.TopOf(e.placeholder),
+                        Styles = e.styles == ZoneMask.None ? ZoneMask.All : e.styles,
+                        MainPath = e.mainPath,
+                        Modifiers = e.modifiers,
+                        Chance = e.chance,
+                        PerArea = e.perArea,
+                        PerHundredCells = e.perHundredCells,
+                        Spacing = e.spacing,
+                        AwayFromMobs = e.awayFromMobs,
+                        Progress = e.progress,
+                        MinFloor = e.minFloor,
+                        MaxFloor = e.maxFloor,
+                        HeightOffset = e.heightOffset,
+                        Scale = e.scale,
+                        LightColor = e.lightColor,
+                        LightRange = e.lightRange,
+                        DropTable = e.dropTable,
+                        AddMechanics = e.addMechanics,
+                        Trap = e.trap,
+                        Taking = e.taking,
+                    });
+                }
+                // Special rooms and floor modifiers the table has nothing for get the built-in props.
+                if (population.fillMissingRoleProps)
+                    DungeonDefaults.FillMissing(props, theme);
+            }
+            else if (population.defaultProps)
+            {
+                props.AddRange(DungeonDefaults.Props(theme));
+            }
+            // And every dungeon gets what belongs to its kind, besides what the table says.
+            if (population.themeProps && (table != null || population.defaultProps))
+                DungeonThemeProps.AddTo(props, table, type);
+            foreach (PropInfo e in props)
+                e.Books = HoldsBooks(e);
+            return props;
+        }
+
+        /// <summary>Does a prop get books: its prefab brings shelves for them, or it is a built-in kind (or stands for one) that has some?</summary>
+        private static bool HoldsBooks(PropInfo e)
+        {
+            foreach (GameObject version in e.Variants)
+                if (version != null && version.GetComponentInChildren<BookShelf>(true) != null)
+                    return true;
+            return (e.Variants.Length == 0 || e.AddMechanics) && PropModels.TryGet(e.Placeholder, out PropModels.Model model) && model.Books;
         }
 
         /// <summary>An entry's prefab and its variants, without gaps.</summary>

@@ -19,6 +19,8 @@ namespace ProceduralDungeon
         public LeverAction action = LeverAction.OpenSecretDoor;
         [Tooltip("The handle that tilts when pulled (child named \"Handle\" by default).")]
         public Transform handle;
+        [Tooltip("Degrees the handle turns when it is pulled, upwards. 0 = from where it rests to 40 degrees above level.")]
+        public float handleTurn;
         [Tooltip("Raised each time it is pulled. For a lever placed by hand: what it moves, for example Open or Toggle of a gate, or Open of a secret door.")]
         public UnityEvent onPulled = new UnityEvent();
 
@@ -27,21 +29,37 @@ namespace ProceduralDungeon
         /// <summary>Pulled down (one that can be used again goes up with the next pull).</summary>
         public bool IsDown => (TimesUsed & 1) != 0;
 
-        private Quaternion up = Quaternion.identity;
+        private Quaternion up = Quaternion.identity, down = Quaternion.identity;
 
         private void Start()
         {
             if (handle == null)
-                handle = transform.Find("Handle");
-            if (handle != null)
-                up = handle.localRotation;
+                handle = DungeonModelParts.Find(transform, "Handle");
+            if (handle == null)
+                return;
+            up = handle.localRotation;
+            down = Pulled(handle, transform, handleTurn);
+        }
+
+        /// <summary>How a handle is turned (in its parent) once it is pulled. <paramref name="turn"/>: see <see cref="handleTurn"/>.</summary>
+        public static Quaternion Pulled(Transform handle, Transform lever, float turn)
+        {
+            Quaternion rests = handle.localRotation;
+            bool straight = Mathf.Abs(rests.y) < 0.02f && Mathf.Abs(rests.z) < 0.02f && Mathf.Abs(Mathf.DeltaAngle(0f, rests.eulerAngles.x)) <= 60f;
+            if (turn == 0f && straight)
+                return Quaternion.Euler(-40f, 0f, 0f);
+            // (Many models come out of their programs with every part lying on its back: turned from there, round the lever's own X.)
+            Vector3 axis = lever.right;
+            if (handle.parent != null)
+                axis = handle.parent.InverseTransformDirection(axis);
+            return Quaternion.AngleAxis(turn == 0f ? -80f : -turn, axis) * rests;
         }
 
         protected override void Update()
         {
             base.Update();
             if (TimesUsed > 0 && handle != null)
-                handle.localRotation = Quaternion.Slerp(handle.localRotation, IsDown ? Quaternion.Euler(-40f, 0f, 0f) : up, Time.deltaTime * 8f);
+                handle.localRotation = Quaternion.Slerp(handle.localRotation, IsDown ? down : up, Time.deltaTime * 8f);
         }
 
         public override string PromptVerb => action == LeverAction.CloseGasValve ? "Shut" : "Pull";

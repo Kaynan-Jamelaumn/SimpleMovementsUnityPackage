@@ -8,7 +8,7 @@ namespace ProceduralCaves
     /// SimpleMovements > Caves > Create Cave Setup does it). It runs after the Analysis stage, before Population, and
     /// decides - as data, on the dungeon's worker thread - the cave's special chambers (rich veins, crystal grottos,
     /// guarded hoards), its deposits (every resource of its <see cref="resources"/> by depth and rarity, in veins, in the
-    /// walls and on the floor) and its standing rock formations (see <see cref="CaveMiningPlanner"/>). When the dungeon is
+    /// walls and on the floor), what grows in it (<see cref="plants"/>) and its standing rock formations (see <see cref="CaveMiningPlanner"/>). When the dungeon is
     /// built it builds them too (see <see cref="CaveBuildSession"/>): the deposits as <see cref="OreDeposit"/>s mined with
     /// a pick into the inventory, the formations as batched meshes with colliders, the way out and the way deeper as
     /// natural passages; it makes the cave's creatures tougher with depth and keeps the cave's state between visits.
@@ -30,6 +30,9 @@ namespace ProceduralCaves
 
         [Header("Special Chambers")]
         public CaveChamberSettings chambers = new CaveChamberSettings();
+
+        [Header("Plants")]
+        public CavePlantSettings plants = new CavePlantSettings();
 
         [Header("Rock Formations")]
         public CaveFormationSettings formations = new CaveFormationSettings();
@@ -56,7 +59,7 @@ namespace ProceduralCaves
         public CaveRules MakeRules()
         {
             bool hasTable = !ReferenceEquals(resources, null) && resources != null && resources.entries != null && resources.entries.Count > 0;
-            return CaveRules.Create(hasTable ? resources.entries : null, depth, deposits, chambers, formations, creatures, persistence, passages);
+            return CaveRules.Create(hasTable ? resources.entries : null, depth, deposits, chambers, formations, creatures, persistence, passages, plants);
         }
 
         protected override void OnEnable()
@@ -111,7 +114,7 @@ namespace ProceduralCaves
             if (rules == null)
             {
                 // Never prepared (a profile compiled before this stage existed): the built-in resources and the defaults.
-                rules = CaveRules.Create(null, depth, deposits, chambers, formations, creatures, persistence, passages);
+                rules = CaveRules.Create(null, depth, deposits, chambers, formations, creatures, persistence, passages, plants);
             }
             CaveMiningPlanner.Plan(context, rules);
         }

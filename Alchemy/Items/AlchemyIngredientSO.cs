@@ -95,9 +95,14 @@ public class AlchemyIngredientSO : MaterialSO, IAlchemyIngredient, IRuntimeItem
         var s = CreateInstance<AlchemyIngredientSO>();
         ((Object)s).name = preset.name;
         s.hideFlags = HideFlags.DontSave;
+        // (A herb looks as it grew; a powder or a flask as such things do.)
+        string id = AlchemyItems.IngredientPrefix + preset.id;
+        Sprite picture = GoodsLook.Icon(id);
+        GameObject model = GoodsLook.Model(id);
         s.Setup(preset.name, preset.description, preset.kind, preset.price, preset.weight, preset.profile,
-            AlchemyArt.Icon(AlchemyArt.ShapeOf(preset.kind), preset.color), AlchemyArt.Template(AlchemyArt.ShapeOf(preset.kind), preset.color));
-        s.runtimeId = AlchemyItems.IngredientPrefix + preset.id;
+            picture != null ? picture : AlchemyArt.Icon(AlchemyArt.ShapeOf(preset.kind), preset.color),
+            model != null ? model : AlchemyArt.Template(AlchemyArt.ShapeOf(preset.kind), preset.color));
+        s.runtimeId = id;
         return s;
     }
 }

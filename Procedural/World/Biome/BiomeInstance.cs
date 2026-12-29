@@ -15,6 +15,12 @@ public class BiomeInstance
     [Tooltip("List of runtime objects present in this biome.")]
     public List<BiomeObject> runtimeObjects = new List<BiomeObject>();
 
+    [Tooltip("The biome's clearings and thick patches, followed by everything that grows in it.")]
+    public VegetationPattern pattern = new VegetationPattern();
+
+    [Tooltip("The grass and small plants that cover the ground of this biome, drawn by the Grass Painter's system.")]
+    public List<GroundCover> groundCover = new List<GroundCover>();
+
     [Tooltip("Current number of objects spawned in this biome.")]
     public int currentNumberOfObjects;
 }

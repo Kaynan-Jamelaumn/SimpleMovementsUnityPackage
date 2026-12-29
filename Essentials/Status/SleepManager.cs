@@ -98,7 +98,7 @@ public class SleepManager : StatusManager, INeedStages
     [Header("Collapse")]
     [Tooltip("At this rest percent the character collapses asleep where it stands (0 = when empty). Below 0 = never.")]
     [SerializeField, Range(-1f, 50f)] private float collapseAtPercent = 0f;
-    [Tooltip("A collapsed character sleeps at least until rest reaches this percent.")]
+    [Tooltip("A collapsed character sleeps at least until rest reaches this percent: the Sleep key does not wake it before that (damage does).")]
     [SerializeField, Range(1f, 100f)] private float collapseWakeAtPercent = 30f;
     [Tooltip("Sleep quality of a collapse.")]
     [SerializeField] private SleepQuality collapseQuality = DefaultQuality(SleepQualityPreset.Collapse);
@@ -425,6 +425,12 @@ public class SleepManager : StatusManager, INeedStages
         FellAsleep?.Invoke(q, atSpot);
         return true;
     }
+
+    /// <summary>
+    /// May the sleeper wake up by choice (the Sleep input)? A collapsed one only once its rest has reached Collapse Wake At
+    /// Percent - it would collapse again a few steps later. Damage, a knock-out and <see cref="StopSleeping"/> do not ask.
+    /// </summary>
+    public bool CanWake => isSleeping && !(hasCollapsed && Percent < collapseWakeAtPercent);
 
     /// <summary>Wakes up (on a client's copy use PlayerStatusController.StopSleeping).</summary>
     public void StopSleeping()

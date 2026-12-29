@@ -67,7 +67,7 @@ namespace ProceduralDungeon.Tests
                     var solid = new List<Placement>();
                     foreach (Placement pl in d.Layout.Placements)
                     {
-                        if (pl.Floor != f.Index || !IsSolid(d.Profile, pl))
+                        if (pl.Floor != f.Index || !IsSolid(d, pl))
                             continue;
                         int at = g.Index(Vector2Int.FloorToInt(pl.Cell));
                         if (g.Has(at, CellFlags.Organic))
@@ -90,38 +90,66 @@ namespace ProceduralDungeon.Tests
         public void FurnitureNeverClosesAWay()
         {
             foreach (Made d in Dungeons())
-                foreach (FloorLayout f in d.Layout.Floors)
+                AssertNothingClosedOff(d);
+        }
+
+        [Test]
+        public void IslandsAreNeverCutOffFromTheirPlatforms()
+        {
+            // There is little room where a platform stops or a portal lies - also when only one person has to get through.
+            foreach (DungeonType type in new[] { DungeonType.ChasmIslands, DungeonType.AstralVoid })
+                foreach (bool roomy in new[] { true, false })
                 {
-                    TileGrid g = f.Grid;
-                    var blocked = new HashSet<int>();
-                    foreach (Placement pl in d.Layout.Placements)
-                        if (pl.Floor == f.Index && IsSolid(d.Profile, pl))
-                            Cover(d.Profile, pl, g, blocked);
-                    blocked.Remove(f.ArrivalCell);
-                    int[] open = f.Flood(f.ArrivalCell), now = f.Flood(f.ArrivalCell, blocked);
-                    foreach (Area a in f.Areas)
+                    var profile = ScriptableObject.CreateInstance<DungeonProfile>();
+                    DungeonTypes.Apply(profile, type);
+                    if (!roomy)
+                        profile.population.clearWay = 0f;
+                    CompiledProfile p = CompiledProfile.Compile(profile);
+                    Object.DestroyImmediate(profile);
+                    for (int s = 1; s <= (roomy ? 12 : 8); s++)
                     {
-                        int before = 0, after = 0;
-                        foreach (int c in a.Cells)
-                        {
-                            before += open[c] >= 0 ? 1 : 0;
-                            after += now[c] >= 0 ? 1 : 0;
-                        }
-                        Assert.IsTrue(before == 0 || after > 0, $"{d.Label}: floor {f.Index} {a} is closed off by what stands around");
+                        var request = new DungeonRequest { seed = s * 7907 + 131 * (int)type, size = (SizeClass)(s % 3) };
+                        AssertNothingClosedOff(new Made { Layout = DungeonPipeline.CreateDefault().Generate(request, p), Profile = p, Label = $"{type} seed {request.seed}{(roomy ? "" : ", Clear Way 0")}" });
                     }
-                    foreach (Placement pl in d.Layout.Placements)
-                        if (pl.Floor == f.Index && (pl.Kind == PlacementKind.Key || pl.Kind == PlacementKind.Loot || pl.Kind == PlacementKind.Lever))
-                        {
-                            int c = g.Index(Vector2Int.FloorToInt(pl.Cell));
-                            bool near = now[c] >= 0;
-                            for (int dir = 0; dir < 4 && !near; dir++)
-                            {
-                                int n = g.Neighbor(c, dir);
-                                near = n >= 0 && now[n] >= 0;
-                            }
-                            Assert.IsTrue(near || open[c] < 0, $"{d.Label}: floor {f.Index} {pl.Kind} at {pl.Cell} can't be got at");
-                        }
                 }
+        }
+
+        /// <summary>With all that stands in a dungeon one still gets to each of its rooms, and to every chest, key and lever.</summary>
+        private static void AssertNothingClosedOff(Made d)
+        {
+            foreach (FloorLayout f in d.Layout.Floors)
+            {
+                TileGrid g = f.Grid;
+                var blocked = new HashSet<int>();
+                foreach (Placement pl in d.Layout.Placements)
+                    if (pl.Floor == f.Index && IsSolid(d, pl))
+                        Cover(d.Profile, pl, g, blocked);
+                blocked.Remove(f.ArrivalCell);
+                int[] open = f.Flood(f.ArrivalCell), now = f.Flood(f.ArrivalCell, blocked);
+                foreach (Area a in f.Areas)
+                {
+                    int before = 0, after = 0;
+                    foreach (int c in a.Cells)
+                    {
+                        before += open[c] >= 0 ? 1 : 0;
+                        after += now[c] >= 0 ? 1 : 0;
+                    }
+                    Assert.IsTrue(before == 0 || after > 0, $"{d.Label}: floor {f.Index} {a} is closed off by what stands around");
+                }
+                foreach (Placement pl in d.Layout.Placements)
+                    if (pl.Floor == f.Index && (pl.Kind == PlacementKind.Key || pl.Kind == PlacementKind.Loot || pl.Kind == PlacementKind.Lever))
+                    {
+                        int c = g.Index(Vector2Int.FloorToInt(pl.Cell));
+                        // (From the cell beside it, across the corner of that cell as well.)
+                        bool near = now[c] >= 0;
+                        for (int k = 0; k < 9 && !near; k++)
+                        {
+                            var beside = new Vector2Int(g.X(c) + k % 3 - 1, g.Y(c) + k / 3 - 1);
+                            near = g.InBounds(beside) && now[g.Index(beside)] >= 0;
+                        }
+                        Assert.IsTrue(near || open[c] < 0, $"{d.Label}: floor {f.Index} {pl.Kind} at {pl.Cell} can't be got at");
+                    }
+            }
         }
 
         [Test]
@@ -340,7 +368,7 @@ namespace ProceduralDungeon.Tests
                         if (pl.Floor != f.Index || pl.Table != PlacementTable.Props)
                             continue;
                         PropInfo e = d.Profile.Props[pl.Entry];
-                        if ((e.Box.Body != PropBody.Solid && e.Box.Body != PropBody.Flat) || e.Placement == PropPlacement.Chokepoint || !g.Has(g.Index(Vector2Int.FloorToInt(pl.Cell)), CellFlags.Organic))
+                        if ((e.Box.Body != PropBody.Solid && e.Box.Body != PropBody.Flat) || e.Placement == PropPlacement.Chokepoint || e.Placement == PropPlacement.OnFurniture || !g.Has(g.Index(Vector2Int.FloorToInt(pl.Cell)), CellFlags.Organic))
                             continue;
                         if (rock == null)
                             rock = new RockFace(g, f.Index, d.Profile.Caves.wallRoughness, d.Profile.Caves.wallBulge, d.Layout.CellSize);
@@ -365,14 +393,16 @@ namespace ProceduralDungeon.Tests
                 {
                     TileGrid g = f.Grid;
                     // Cells whose middle nobody can stand in any more, and ways to the next cell (cell * 4 + direction) too narrow to walk.
+                    // (With something right at the limit it may be counted either way: such a cell needn't be reached, but may be crossed.)
                     var taken = new HashSet<int>();
+                    var atLimit = new HashSet<int>();
                     var narrow = new HashSet<int>();
                     foreach (Placement pl in d.Layout.Placements)
                     {
                         if (pl.Floor != f.Index || !g.Has(g.Index(Vector2Int.FloorToInt(pl.Cell)), CellFlags.Organic))
                             continue;
                         PropBox box;
-                        if (IsSolid(d.Profile, pl))
+                        if (IsSolid(d, pl))
                             box = d.Profile.Props[pl.Entry].Box;
                         else if (pl.Kind == PlacementKind.Nest)
                             box = d.Profile.NestBox;
@@ -389,8 +419,11 @@ namespace ProceduralDungeon.Tests
                                     continue;
                                 int cell = g.Index(c);
                                 Vector2 middle = g.Center(cell);
-                                if (Nearness(box, pl, middle, middle, d.Profile.CellSize) < 0.499f)
+                                float near = Nearness(box, pl, middle, middle, d.Profile.CellSize);
+                                if (near < 0.499f)
                                     taken.Add(cell);
+                                else if (near < 0.501f)
+                                    atLimit.Add(cell);
                                 for (int dir = 0; dir < 4; dir++)
                                 {
                                     int n = g.Neighbor(cell, dir);
@@ -401,7 +434,7 @@ namespace ProceduralDungeon.Tests
                     }
                     HashSet<int> before = Walk(g, f.ArrivalCell, new HashSet<int>(), new HashSet<int>()), after = Walk(g, f.ArrivalCell, taken, narrow);
                     foreach (int c in before)
-                        Assert.IsTrue(taken.Contains(c) || after.Contains(c), $"{d.Label}: floor {f.Index} nobody gets to {g.Coords(c)} past what stands around");
+                        Assert.IsTrue(taken.Contains(c) || atLimit.Contains(c) || after.Contains(c), $"{d.Label}: floor {f.Index} nobody gets to {g.Coords(c)} past what stands around");
                 }
         }
 
@@ -420,7 +453,7 @@ namespace ProceduralDungeon.Tests
                     float rad = portal.Yaw * Mathf.Deg2Rad, sin = Mathf.Sin(rad), cos = Mathf.Cos(rad);
                     foreach (Placement pl in d.Layout.Placements)
                     {
-                        if (pl.Floor != portal.Floor || !IsSolid(d.Profile, pl) || (pl.Cell - portal.Cell).sqrMagnitude > 25f)
+                        if (pl.Floor != portal.Floor || !IsSolid(d, pl) || (pl.Cell - portal.Cell).sqrMagnitude > 25f)
                             continue;
                         PropBox box = d.Profile.Props[pl.Entry].Box;
                         for (float side = -0.8f; side <= 0.81f; side += 0.4f)
@@ -510,15 +543,15 @@ namespace ProceduralDungeon.Tests
                     if (wire.Kind != PlacementKind.Tripwire)
                         continue;
                     TileGrid g = d.Layout.Floors[wire.Floor].Grid;
-                    int cell = g.Index(Vector2Int.FloorToInt(wire.Cell));
-                    var along = (Dir4)(Mathf.RoundToInt(wire.Yaw / 90f) & 3);
-                    bool wall = g.IsRock(g.Neighbor(cell, (int)along.Right())) || g.IsRock(g.Neighbor(cell, (int)along.Left()));
+                    // It hangs across the whole passage, from wall to wall.
+                    var across = new List<int>();
+                    bool wall = g.Across(g.Index(Vector2Int.FloorToInt(wire.Cell)), 6, across, Dir4Util.FromYaw(wire.Yaw));
                     int arrows = 0, here = 0;
                     foreach (Placement pl in d.Layout.Placements)
                         if (pl.Kind == PlacementKind.ArrowLauncher && pl.Link == wire.Link && pl.Floor == wire.Floor)
                         {
                             arrows++;
-                            here += g.Index(Vector2Int.FloorToInt(pl.Cell)) == cell ? 1 : 0;
+                            here += across.Contains(g.Index(Vector2Int.FloorToInt(pl.Cell))) ? 1 : 0;
                         }
                     Assert.Greater(arrows, 0, $"{d.Label}: a wire at {wire.Cell} that does nothing");
                     Assert.IsTrue(wall && here > 0, $"{d.Label}: the arrows of the wire at {wire.Cell} fly past whoever trips it");
@@ -527,8 +560,18 @@ namespace ProceduralDungeon.Tests
 
         // ------------------------------------------------------------------ helpers
 
-        private static bool IsSolid(CompiledProfile p, in Placement pl) =>
-            pl.Table == PlacementTable.Props && pl.Entry >= 0 && p.Props[pl.Entry].Box.Body == PropBody.Solid && p.Props[pl.Entry].HeightOffset < 0.5f;
+        /// <summary>Does it stand on the floor, in the way of who walks there (not on a table, not under the ceiling)?</summary>
+        private static bool IsSolid(Made d, in Placement pl) =>
+            pl.Table == PlacementTable.Props && pl.Entry >= 0 && d.Profile.Props[pl.Entry].Box.Body == PropBody.Solid && d.Profile.Props[pl.Entry].HeightOffset < 0.5f && !OnTopOfSomething(d, pl);
+
+        /// <summary>Is it on a table, a plinth...? (A mine cart on its rails is not: it stands in the way like anything else.)</summary>
+        private static bool OnTopOfSomething(Made d, in Placement pl)
+        {
+            if (d.Profile.Props[pl.Entry].Placement != PropPlacement.OnFurniture)
+                return false;
+            TileGrid g = d.Layout.Floors[pl.Floor].Grid;
+            return pl.Height - g.FloorHeight[g.Index(Vector2Int.FloorToInt(pl.Cell))] > 0.35f;
+        }
 
         /// <summary>Points of the ground a thing stands on (cell units), <paramref name="less"/> meters in from its edges.</summary>
         private static IEnumerable<Vector2> Points(CompiledProfile p, Placement pl, float less)

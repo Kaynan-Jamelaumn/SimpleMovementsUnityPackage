@@ -138,6 +138,52 @@ namespace ProceduralCaves
             return e;
         }
 
+        // ------------------------------------------------------------------ plants
+
+        /// <summary>The built-in plants (fresh copies): herbs, mushrooms, moss and crusts that are found in caves and nowhere else.</summary>
+        public static List<CavePlantEntry> Plants() => new List<CavePlantEntry>
+        {
+            // ---- shallow
+            Plant("Glowcaps", DungeonPrimitive.Glowcaps, 0f, 4f, 0.3f, 1.5f, CaveMount.Floor, 1, 3, 20f),
+            Plant("Gloomberries", DungeonPrimitive.Gloomberries, 0f, 2.5f, 0.5f, 1f, CaveMount.Floor, 1, 2, 30f),
+            Plant("Dripbells", DungeonPrimitive.Dripbells, 0f, 3.5f, 1f, 1f, CaveMount.Floor, 1, 2, 25f),
+            Plant("Troll Moss", DungeonPrimitive.TrollMoss, 0f, 3f, 0.8f, 0.8f, CaveMount.Floor, 1, 3, 25f),
+            Plant("Saltpetre Crust", DungeonPrimitive.SaltpetreCrust, 0.3f, 4f, 1.2f, 0.5f, CaveMount.Wall, 1, 2, 45f),
+            Plant("Truffles", DungeonPrimitive.Truffles, 0.3f, 3.5f, 1.5f, 0.3f, CaveMount.Floor, 1, 1, 60f),
+            Plant("Glacier Lichen", DungeonPrimitive.GlacierLichen, 0.5f, 9f, 2f, 3f, CaveMount.Wall, 1, 3, 40f, levels: FloorModifierMask.Frozen),
+
+            // ---- medium
+            Plant("Glimmer Moss", DungeonPrimitive.GlimmerMoss, 0.6f, 6f, 2f, 0.9f, CaveMount.Wall, 1, 3, 40f, grotto: 2.5f),
+            Plant("Nightcaps", DungeonPrimitive.Nightcaps, 0.8f, 5f, 2.2f, 0.8f, CaveMount.Floor, 1, 2, 35f),
+            Plant("Stoneblooms", DungeonPrimitive.Stoneblooms, 1f, 5.5f, 2.6f, 0.6f, CaveMount.Floor, 1, 2, 45f, grotto: 1.5f),
+            Plant("Widow's Lace", DungeonPrimitive.WidowsLace, 1.2f, 6f, 3f, 0.55f, CaveMount.Floor, 1, 2, 45f),
+            Plant("Giantcaps", DungeonPrimitive.Giantcaps, 1.5f, 7f, 3f, 0.4f, CaveMount.Floor, 1, 2, 60f),
+            Plant("Echo Orchids", DungeonPrimitive.EchoOrchids, 1.5f, 7f, 3.2f, 0.35f, CaveMount.Wall, 1, 1, 60f, grotto: 3f),
+
+            // ---- deep
+            Plant("Bloodmoss", DungeonPrimitive.BloodMoss, 1.8f, 7f, 3.5f, 0.45f, CaveMount.Floor, 1, 2, 40f),
+            Plant("Embercaps", DungeonPrimitive.Embercaps, 1.8f, 9f, 3.8f, 0.6f, CaveMount.Floor, 1, 3, 45f),
+            Plant("Sulphur Crust", DungeonPrimitive.SulphurCrust, 2f, 9f, 4f, 0.5f, CaveMount.Wall, 1, 2, 60f),
+            Plant("Wyrmroot", DungeonPrimitive.Wyrmroots, 3f, 12f, 5f, 0.3f, CaveMount.Floor, 1, 1, 90f),
+            Plant("Void Lilies", DungeonPrimitive.VoidLilies, 4f, 12f, 6f, 0.15f, CaveMount.Floor, 1, 1, 120f, grotto: 3f),
+        };
+
+        private static CavePlantEntry Plant(string name, DungeonPrimitive model, float minDepth, float maxDepth, float peak, float weight, CaveMount mount,
+            int patchesMin, int patchesMax, float regrowMinutes, float grotto = 1f, FloorModifierMask levels = FloorModifierMask.Any) => new CavePlantEntry
+        {
+            name = name,
+            model = model,
+            depth = new FloatRange(minDepth, maxDepth),
+            peakDepth = peak,
+            weight = weight,
+            mount = mount,
+            patches = new IntRange(patchesMin, patchesMax),
+            regrowMinutes = regrowMinutes,
+            grottoAffinity = grotto,
+            levels = levels,
+            size = mount == CaveMount.Wall ? new FloatRange(0.95f, 1.1f) : new FloatRange(0.9f, 1.2f),
+        };
+
         // ------------------------------------------------------------------ profile and theme
 
         /// <summary>
@@ -205,6 +251,10 @@ namespace ProceduralCaves
             Boost(p, AreaRole.Ambush, 0.35f);
             Boost(p, AreaRole.Garden, 0.3f);
             Boost(p, AreaRole.Arena, 0.25f);
+
+            // What grows on the cave's props (mushrooms on a log) comes back while somebody plays, as the cave's own plants do.
+            if (p.things.growsBackMinutes <= 0f)
+                p.things.growsBackMinutes = 30f;
 
             p.build.keepGenerated = Mathf.Max(p.build.keepGenerated, 4);
         }

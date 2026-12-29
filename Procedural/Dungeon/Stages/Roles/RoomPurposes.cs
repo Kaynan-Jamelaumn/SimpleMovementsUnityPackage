@@ -38,7 +38,7 @@ namespace ProceduralDungeon
             // A project that furnishes buildings by their own tag keeps that.
             bool buildings = true;
             foreach (PropInfo e in ctx.Profile.Props)
-                buildings &= e.AreaTag != Building;
+                buildings &= !e.HasTag(Building);
             foreach (FloorLayout floor in ctx.Layout.Floors)
             {
                 DungeonRandom rng = ctx.Random("Purposes", floor.Index);

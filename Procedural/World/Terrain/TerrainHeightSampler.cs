@@ -37,14 +37,15 @@ public sealed class TerrainHeightSampler
     {
         this.terrainGenerator = terrainGenerator;
         this.water = water;
-        List<Biome> all = terrainGenerator.BiomeDefinitions.Select(biomeInstance => biomeInstance.BiomePrefab).ToList();
-        availableBiomes = all.Where(b => b == null || b.placement == BiomePlacement.Land).ToList();
+        // An entry without its Biome asset (just added in the inspector) is left out until it has one.
+        List<Biome> all = terrainGenerator.BiomeDefinitions.Where(d => d != null && d.BiomePrefab != null).Select(d => d.BiomePrefab).ToList();
+        availableBiomes = all.Where(b => b.placement == BiomePlacement.Land).ToList();
         if (availableBiomes.Count == 0)
             availableBiomes = all;
 
-        List<Biome> ocean = all.Where(b => b != null && b.placement == BiomePlacement.Ocean).ToList();
+        List<Biome> ocean = all.Where(b => b.placement == BiomePlacement.Ocean).ToList();
         oceanBiomes = ocean.Count > 0 && water != null && water.OceansEnabled ? ocean : null;
-        volcanicBiome = all.FirstOrDefault(b => b != null && b.placement == BiomePlacement.Volcanic);
+        volcanicBiome = all.FirstOrDefault(b => b.placement == BiomePlacement.Volcanic);
 
         inverseChunkSize = 1f / terrainGenerator.ChunkSize;
         boundaryMaxSlopeTangent = terrainGenerator.BiomeBoundaryMaxSlopeTangent;
