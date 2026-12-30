@@ -50,6 +50,7 @@ namespace ProceduralDungeon
             if (!triggeredOnly && Time.time >= readyAt && PlayerInLane())
             {
                 readyAt = Time.time + reload;
+                DungeonSounds.Play(ThingSound.Dart, this);
                 Fire();
             }
             for (int i = darts.Count - 1; i >= 0; i--)
@@ -116,6 +117,7 @@ namespace ProceduralDungeon
         public void Trigger()
         {
             readyAt = Time.time + reload;
+            DungeonSounds.Play(ThingSound.Dart, this);
             for (int i = 0; i < volley; i++)
                 Fire(i * 0.35f - (volley - 1) * 0.175f);
         }

@@ -209,6 +209,9 @@ Level of Detail, Shadows, Occlusion Culling, Render Scale. Two more:
 **When it is still too slow**, in this order: Shadow Distance of the kinds down (every shadow cascade draws those trees
 again), Detail of the field to 0.7, Max Distance down.
 
+**Rain and snow.** With a [Weather System](../Terrain/13-Weather.md) in the scene trees get darker in the rain, and snow
+settles on what faces up: boughs first, then the whole crown. *Ground Effects* on the Weather System switches it off.
+
 ## 7. Colliders
 
 | Colliders (Tree Kind) | What the trees get |

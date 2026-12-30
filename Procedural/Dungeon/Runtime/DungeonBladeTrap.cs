@@ -34,6 +34,7 @@ namespace ProceduralDungeon
         public Transform cuts;
 
         private Transform pivot, blade;
+        private bool wasRight;
         private readonly Dictionary<CombatEntity, float> lastHit = new Dictionary<CombatEntity, float>();
         private readonly Collider[] hits = new Collider[16];
 
@@ -68,6 +69,12 @@ namespace ProceduralDungeon
             if (pivot == null)
                 return;
             float angle = amplitude * Mathf.Sin((Time.time + phaseOffset) * Mathf.PI * 2f / period);
+            // The blade is heard as it comes through the middle.
+            if (angle > 0f != wasRight)
+            {
+                wasRight = !wasRight;
+                DungeonSounds.Play(ThingSound.Blade, this, 0.7f);
+            }
             pivot.localRotation = axis == SwingAxis.Sideways ? Quaternion.Euler(0f, 0f, angle) : Quaternion.Euler(angle, 0f, 0f);
         }
 

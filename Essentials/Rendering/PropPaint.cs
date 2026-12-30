@@ -72,9 +72,16 @@ public static class PropPaint
         int i = (int)finish;
         if (materials[i] != null)
             return materials[i];
-        var asset = Resources.Load<Material>(Folder + "/" + Names[i]);
+        var asset = Load<Material>(Names[i]);
         bool works = asset != null && asset.shader != null && asset.shader.isSupported && asset.shader.name != "Hidden/InternalErrorShader";
         return materials[i] = works ? asset : Make(finish);
+    }
+
+    // (Also from a Resources folder that was put into another one.)
+    private static T Load<T>(string name) where T : Object
+    {
+        T asset = Resources.Load<T>(Folder + "/" + name);
+        return asset != null ? asset : Resources.Load<T>("Resources/" + Folder + "/" + name);
     }
 
     /// <summary>The materials of a model, one per sub-mesh.</summary>
@@ -119,7 +126,7 @@ public static class PropPaint
         {
             if (colors != null)
                 return colors;
-            colors = Resources.Load<Texture2D>(Folder + "/Paint Colors");
+            colors = Load<Texture2D>("Paint Colors");
             return colors != null ? colors : colors = MakeColors();
         }
     }

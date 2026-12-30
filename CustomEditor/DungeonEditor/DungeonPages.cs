@@ -173,6 +173,8 @@ namespace ProceduralDungeon.EditorTools
                 mobs == null ? profile.population.placeholderMobs ? "None yet: stand-ins of simple shapes." : "None." : mobs.entries.Exists(e => e != null && e.enabled && e.weight > 0f) ? null : "Its table is empty: nobody lives there.");
             Part(P("books.collection"), "Books", StudioPage.Books, "The books on its shelves.", () => DungeonParts.Books(profile),
                 profile.books.collection != null ? null : "The project's collection: written books, and yours.");
+            Part(P("sounds"), "Sounds", StudioPage.Sound, "Its theme song, the mood of floors and rooms, fights, doors and traps.", () => DungeonParts.Sounds(profile),
+                profile.sounds != null ? null : $"The sounds made for {A(kind)}.");
         }
 
         private void Part(SerializedProperty p, string name, StudioPage page, string tooltip, Func<Object> make, string says)

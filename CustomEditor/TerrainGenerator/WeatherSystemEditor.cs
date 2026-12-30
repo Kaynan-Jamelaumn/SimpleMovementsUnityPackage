@@ -13,7 +13,7 @@ using UnityEngine;
 [CustomEditor(typeof(WeatherSystem))]
 public class WeatherSystemEditor : Editor
 {
-    private static readonly string[] SetupFields = { "terrainGenerator", "viewer", "sun" };
+    private static readonly string[] SetupFields = { "terrainGenerator", "viewer", "sun", "affectPlayers" };
     private static readonly string[] WeatherFields =
     {
         "systemSize", "driftSpeed", "weatherTimeScale", "precipitation", "windiness", "biomeInfluence", "climateSampleRadius",
@@ -27,17 +27,18 @@ public class WeatherSystemEditor : Editor
     };
     private static readonly string[] EffectFields =
     {
-        "effectRadius", "maxParticles", "fogEffects", "maxFogDensity", "lightingEffects", "lightningBolts", "maxLightningPerMinute",
-        "windZone", "groundEffects", "groundEffectRadius", "snowCaps", "tornadoForce",
+        "maxParticles", "effectRadius", "coverLayers", "fogEffects", "maxFogDensity", "skyEffects", "lightingEffects", "cameraEffects",
+        "lightningBolts", "maxLightningPerMinute", "windZone", "groundEffects", "groundEffectRadius", "snowCaps", "tornadoForce",
     };
     private static readonly Dictionary<string, object> EffectRecommended = new Dictionary<string, object>
     {
         { "effectRadius", 35f }, { "maxParticles", 8000 }, { "fogEffects", true }, { "maxFogDensity", 0.03f }, { "lightingEffects", true },
+        { "skyEffects", true }, { "cameraEffects", 1f },
         { "lightningBolts", true }, { "maxLightningPerMinute", 8f }, { "windZone", true }, { "groundEffects", true }, { "groundEffectRadius", 400f }, { "snowCaps", true },
         { "tornadoForce", 40f },
     };
     private static readonly string[] MaterialFields = { "rainMaterial", "snowMaterial", "dustMaterial", "lightningMaterial" };
-    private static readonly string[] AudioFields = { "rainLoop", "windLoop", "hailLoop", "sandstormLoop", "tornadoLoop", "thunderClips", "volume" };
+    private static readonly string[] AudioFields = { "builtInSounds", "rainLoop", "windLoop", "hailLoop", "sandstormLoop", "tornadoLoop", "thunderClips", "volume" };
 
     private bool showSetup = true, showWeather = true, showEffects = true, showMaterials, showAudio, showLive = true, showForecast = true;
 
@@ -104,9 +105,10 @@ public class WeatherSystemEditor : Editor
         {
             DrawFields(EffectFields, EffectRecommended, "effects");
             EditorGUILayout.HelpBox(
-                "Snow settling, wet ground and Snow Caps show on the package's terrain shader (SimpleMovements/Terrain). " +
-                "Snow Caps need the Terrain Generator's Snow Line Height above 0. If your game sets the sun's light itself " +
-                "(a day/night cycle), turn Lighting Effects off.", MessageType.None);
+                "Rain, snow, hail and sand are drawn by the graphics card in a box around every camera (Universal Render Pipeline) and end on " +
+                "roofs and rocks (Cover Layers). Snow settling and wet ground show on the package's terrain, grass, trees, stones and painted " +
+                "ground; models with other shaders stay as they are. Snow Caps need the Terrain Generator's Snow Line Height above 0. If your " +
+                "game sets the sun's light itself (not with the Day Night Cycle), turn Lighting Effects off.", MessageType.None);
         });
         showMaterials = Section("Materials (optional)", showMaterials, () => DrawFields(MaterialFields, null, null));
         showAudio = Section("Audio (optional)", showAudio, () => DrawFields(AudioFields, null, null));
@@ -180,6 +182,8 @@ public class WeatherSystemEditor : Editor
         Bar("Tornado", now.Tornado);
         Bar("Ground wetness", weather.GroundWetness);
         Bar("Settled snow", weather.SnowCover);
+        Bar("Camera under the open sky", weather.Exposure);
+        Bar("Gust", weather.Gust);
         if (weather.TornadoPosition.HasValue && weather.Viewer != null)
             EditorGUILayout.LabelField($"Tornado {Vector3.Distance(weather.Viewer.position, weather.TornadoPosition.Value):0} units away", EditorStyles.miniBoldLabel);
 
@@ -194,6 +198,12 @@ public class WeatherSystemEditor : Editor
                     weather.ForceWeather(types[k]);
             EditorGUILayout.EndHorizontal();
         }
+        EditorGUILayout.BeginHorizontal();
+        if (GUILayout.Button(new GUIContent("Lightning At Viewer", "Calls lightning where the viewer stands: the air crackles, then it strikes. Game code: WeatherSystem.CallLightning.")) && weather.Viewer != null)
+            weather.CallLightning(weather.Viewer.position, 1.4f);
+        if (GUILayout.Button(new GUIContent("Lightning Near By", "Strikes about 40 units in front of the viewer, at once.")) && weather.Viewer != null)
+            weather.CallLightning(weather.Viewer.position + weather.Viewer.forward * 40f, 0f);
+        EditorGUILayout.EndHorizontal();
         EditorGUILayout.BeginHorizontal();
         using (new EditorGUI.DisabledScope(!weather.IsForced))
             if (GUILayout.Button("Natural Weather"))
@@ -250,7 +260,7 @@ public class WeatherSystemEditor : Editor
         GUI.Label(new Rect(scale.x, scale.y, 60f, scale.height), "now", EditorStyles.miniLabel);
         GUI.Label(new Rect(scale.xMax - 60f, scale.y, 60f, scale.height), "+1 hour", new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight });
         Legend(seen);
-        EditorGUILayout.LabelField($"Climate here: {Mathf.Lerp(WeatherModel.ColdestCelsius, WeatherModel.HottestCelsius, climate.Temperature):0} °C on average, moisture {climate.Moisture * 100f:0}%, {climate.Altitude:0} units above sea level.", EditorStyles.wordWrappedMiniLabel);
+        EditorGUILayout.LabelField($"Climate here: {WeatherModel.Celsius(climate.Temperature):0} °C on average, moisture {climate.Moisture * 100f:0}%, {climate.Altitude:0} units above sea level.", EditorStyles.wordWrappedMiniLabel);
 
         EditorGUILayout.Space(6);
         EditorGUILayout.LabelField("Weather Map", EditorStyles.miniBoldLabel);

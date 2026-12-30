@@ -118,6 +118,8 @@ namespace ProceduralDungeon
         [Header("Presentation")]
         [Tooltip("OPTIONAL. Materials, colours, the modular tile kit (floor/wall/ceiling/door-frame/pillar prefabs), portal prefabs and atmosphere. Empty = flat-coloured placeholder materials and built-in portals.")]
         public DungeonTheme theme;
+        [Tooltip("OPTIONAL. What it sounds like: theme song, floors, rooms, fights, doors. Empty = the sounds made for its kind.")]
+        public DungeonSoundTable sounds;
         [Tooltip("How the dungeon's scene objects are built: frame budget, floor streaming, NavMesh, layers, ceilings, tile kit.")]
         public BuildSettings build = new BuildSettings();
 

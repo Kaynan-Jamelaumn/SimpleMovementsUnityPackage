@@ -101,8 +101,8 @@ the frames where a foot touches the ground), and **OnLanding** to landing clips.
 
 ## 3. Movement audio and realm music
 
-**Player Movement Audio** (Tools ▸ SimpleMovements ▸ Player ▸ Add Movement Audio): drag clips into its lists. Empty
-lists are silent.
+**Player Movement Audio** (Tools ▸ SimpleMovements ▸ Player ▸ Add Movement Audio): drag clips into its lists. What you leave empty
+takes the package's sounds, with steps that follow the ground (*Built In For Empty Lists*; see [Sound](../Audio/README.md)).
 
 * **Footsteps:** walk, run (or the walk clips a little louder) and crouch (quiet). They follow the OnFootstep events
   when your clips have them, otherwise a timer.
@@ -120,7 +120,7 @@ for where your own player is:
 * the World, optionally one piece of music per zone ring (calm in the Safe Zone, tense further out);
 * dungeons.
 
-It cross-fades through the **SoundManager**, and creates one if the scene has none.
+It cross-fades through the **SoundManager**. What is empty takes the package's sounds: the biomes, and each dungeon's own ([Sound](../Audio/README.md)).
 
 ## 4. Interaction: Player Interactor and Net Interactor
 

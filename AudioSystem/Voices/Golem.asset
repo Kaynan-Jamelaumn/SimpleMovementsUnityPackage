@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60c580e4e2a9c1473fcad22baf20684a, type: 3}
+  m_Name: Golem
+  m_EditorClassIdentifier: 
+  words:
+  - golem
+  - elemental
+  - stone
+  - construct
+  - automaton
+  - statue
+  - treant
+  - ent
+  - rock
+  - totem
+  height: 2.6
+  idle:
+    clips:
+    - {fileID: 8300000, guid: 7b79d30573c911339fa75bdae4c49fa7, type: 3}
+    - {fileID: 8300000, guid: fabb891105a62d6ae0877396aa1fe323, type: 3}
+    - {fileID: 8300000, guid: 8b028ed921e77dc235811527a0534b45, type: 3}
+    volume: 0.8
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 22
+  alert:
+    clips:
+    - {fileID: 8300000, guid: ceed714124fec4163c686563c73cc22c, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  attack:
+    clips:
+    - {fileID: 8300000, guid: 0f065d246a59a8bb9eadc94b8dba0c89, type: 3}
+    - {fileID: 8300000, guid: 9d1772687c5bb83e794122635d02755a, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  hurt:
+    clips:
+    - {fileID: 8300000, guid: 89daf9b2e22341e3b5018bd4bc34ce37, type: 3}
+    - {fileID: 8300000, guid: 5d484c1dbbd6918250ddffe145f67e2b, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  death:
+    clips:
+    - {fileID: 8300000, guid: 9a2022a6400bf231da46dde1f77841cc, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  idleEvery: {x: 9, y: 24}
+  hasFeet: 1
+  stepLength: 1.95

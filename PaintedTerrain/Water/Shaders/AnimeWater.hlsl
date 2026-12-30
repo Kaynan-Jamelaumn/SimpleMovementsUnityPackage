@@ -62,6 +62,7 @@ CBUFFER_START(UnityPerMaterial)
 CBUFFER_END
 
 #include "AnimeWaterWaves.hlsl"
+#include "../../../Procedural/World/Weather/Resources/SimpleMovementsWeatherGround.hlsl"
 
 struct Attributes
 {
@@ -514,6 +515,15 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
     half lively = (half)lerp(1.0, lerp(0.4, 1.6, areas.z), _Variety) * (1.0 - 0.75 * slick);
     half detail = (half)(_RippleStrength * lerp(0.65, 1.35, gust)) * lively * (half)rcp(1.0 + eyeDepth * 0.012);
     waveSlope.xy *= lerp(1.0, 0.55 + 0.8 * areas.z, _Variety);
+    // Rain: rings run out where the drops hit, close by; farther away the surface is only rough.
+    float2 rings = 0.0;
+    [branch] if (_SMWeatherRain > 0.01 && !below && eyeDepth < 60.0)
+    {
+        float hits = saturate(_SMWeatherRain * 1.6) * SMW_Here(positionWS.xz) * SMW_Open(positionWS + float3(0.0, 0.5, 0.0), 0.0);
+        [branch] if (hits > 0.01)
+            rings = SMW_RainRings(positionWS.xz, time) * (hits * 0.3 * rcp(1.0 + eyeDepth * eyeDepth * 0.006));
+        ripple += (half2)(rings * 2.0);
+    }
     float3 normal = SM_WaveNormal(waveSlope + float3(ripple * detail * 0.55, 0.0));
     float3 smoothNormal = SM_WaveNormal(waveSlope + float3(ripple * detail * 0.18, 0.0));
     half falls = (half)saturate(input.more.y);
@@ -640,6 +650,8 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
         half3 sky = _SkyColor.rgb * light * 0.9;
         [branch] if (!Low())
             sky = lerp(sky, GlossyEnvironmentReflection(mirrored, positionWS, 0.12h, 1.0h, screenUV), (half)_SkyReflection);
+        // Clouds cover the blue sky, on the water too.
+        sky = lerp(sky, (half3)_SMWeatherSky.rgb * (0.8h + 0.3h * mirrored.y), (half)_SMWeatherSky.a);
         half mirror = saturate(0.03 + fresnel * 1.05) * (half)_Reflection;
         color = lerp(color, sky, mirror);
         seen *= 1.0 - mirror;
@@ -649,6 +661,9 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
         netStrength *= 1.0 - falls; // not on falling water
         half webFade = (half)((everywhere ? lerp(0.45, 1.0, quiet) : rcp(1.0 + eyeDepth * 0.010)) * smoothstep(0.0, 0.5, under));
         color += _NetColor.rgb * light * (web * webFade * netStrength * (0.45 + 0.55 * saturate(0.5 + lift)));
+
+        // ---- the rings of the rain: the side that leans towards the bright sky overhead is light, the other one dark
+        color = max(0.0h, color + light * (half)(dot(rings, viewDir.xz) * rsqrt(max(dot(viewDir.xz, viewDir.xz), 0.05))));
     }
 
     // ---- foam

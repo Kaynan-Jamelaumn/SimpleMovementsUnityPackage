@@ -20,7 +20,7 @@ Example → Performance → Debugging**, with flowcharts (Mermaid) that mirror t
 | 10 | [Erosion](10-Erosion.md) | thermal and hydraulic erosion step by step, seamless tiles |
 | 11 | [Mesh and Collider](11-Mesh-and-Collider.md) | heightmap → mesh, normals, UVs, resolution, collider cooking, the pre-baked collision warning |
 | 12 | [Texturing, Tri-Planar and Shaders](12-Texturing-and-Shaders.md) | splat maps, texture arrays, tri-planar, the terrain shader, wetness, snow, variation |
-| 13 | [Weather](13-Weather.md) | weather model, effects, interactions |
+| 13 | [Weather](13-Weather.md) | weather model, what the biomes get, what one sees and hears, storms, interactions |
 | 14 | [Object Placement](14-Object-Placement.md) | filling a biome with trees, plants, rocks and grass; rules, clearings and patches, pipeline, determinism across chunks, landmarks, pooling, far objects, painted trees, ground covers |
 | 15 | [World Portals and Mobs](15-Portals-and-Mobs.md) | portal site planning and resolution, mob populations, registry |
 | 16 | [Performance and Threading](16-Performance-and-Threading.md) | threads, jobs, budgets, costs, memory |
@@ -28,7 +28,7 @@ Example → Performance → Debugging**, with flowcharts (Mermaid) that mirror t
 | 18 | [Configuration Reference](18-Configuration-Reference.md) | every setting with ranges, effects, performance and status |
 | 19 | [Debugging Guide](19-Debugging.md) | symptoms → causes → fixes |
 | 20 | [Glossary, Status and Future](20-Glossary-and-Future.md) | glossary, implementation status, potential improvements |
-| 21 | [Weather and Players, Day and Night, Spawn Rules](21-Weather-Players-Day-Night.md) | weather statuses on players, body heat, shelter, the day/night clock, mobs/portals/loot by time and weather |
+| 21 | [Weather and Players, Day and Night, Spawn Rules](21-Weather-Players-Day-Night.md) | weather statuses on players, body heat, fires, shelter, gusts, tornadoes and lightning, the day/night clock, mobs/portals/loot by time and weather |
 
 ## Find the answer to…
 

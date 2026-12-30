@@ -121,14 +121,14 @@ public static class GameMenuFactory
     }
 
     /// <summary>
-    /// The options that make water, grass, trees and wind simpler, at the end of the list or before its Reset button.
+    /// The options that make water, grass, trees, wind and weather simpler, at the end of the list or before its Reset button.
     /// Also for menus that were saved in a scene before these options existed (<see cref="PauseMenuSettings"/> asks for them).
     /// </summary>
     internal static void AddNatureOptions(Transform list, PauseMenuSettings settings)
     {
         Transform reset = list.Find("ResetGraphics");
         int at = reset != null ? reset.GetSiblingIndex() : list.childCount;
-        UITheme.Header(list, "Water, Grass and Trees").transform.SetSiblingIndex(at++);
+        UITheme.Header(list, "Water, Plants and Weather").transform.SetSiblingIndex(at++);
         TMP_Dropdown Option(string label)
         {
             TMP_Dropdown d = UITheme.Dropdown(list, label);
@@ -140,6 +140,15 @@ public static class GameMenuFactory
         settings.grassQualityDropdown = Option("Grass");
         settings.leafQualityDropdown = Option("Trees and Leaves");
         settings.windDropdown = Option("Wind Animation");
+        settings.weatherQualityDropdown = AddWeatherOption(list, at);
+    }
+
+    /// <summary>How thick rain, snow, hail and sand are drawn; also for menus saved in a scene before this option existed.</summary>
+    internal static TMP_Dropdown AddWeatherOption(Transform list, int at)
+    {
+        TMP_Dropdown d = UITheme.Dropdown(list, "Weather Effects");
+        d.transform.parent.SetSiblingIndex(at);
+        return d;
     }
 
     /// <summary>

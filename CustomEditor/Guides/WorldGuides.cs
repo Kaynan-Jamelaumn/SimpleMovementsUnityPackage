@@ -17,7 +17,8 @@ namespace SimpleMovements.Guides
                     "Weather that drifts over the land: rain, snow, hail, fog, mist, wind, sandstorms, thunderstorms and tornadoes, decided by the biome and climate under each weather system and by the hour (misty mornings, stormy afternoons).")
                 .Where("In the World scene (with the Terrain Generator): players in its scene get the weather. One per scene.")
                 .How("Visual effects follow the viewer (the player out in the world); the director sets it.",
-                     "Player Weather Effects (on the same object) turn the weather into conditions: Soaked, Chilled, Frostbite, Heatstroke, Sandblasted... Shelter (a roof over the player) protects.",
+                     "Player Weather Effects (on the same object, added by itself when there is none) turn the weather into conditions: Soaked, Chilled, Frostbite, Heatstroke, Sandblasted..., gusts, tornadoes and lightning. Shelter (a roof over the player) protects.",
+                     "The players' HUD shows it: the weather panel (top right) and the active statuses (Player HUD ▸ Weather, Status Effects).",
                      "The Day Night Cycle (in the City or Bootstrap scene) tells it the hour.",
                      "Multiplayer: the server's weather clock is sent to every client (Net World Chunks), so everyone sees the same sky.")
                 .Doc("Terrain/README.md");
@@ -25,8 +26,11 @@ namespace SimpleMovements.Guides
             bool worldScene = w.gameObject.scene.GetRootGameObjects().Any(r => r.GetComponentInChildren<TerrainGenerator>(true) != null || r.GetComponentInChildren<EndlessTerrain>(true) != null);
             g.Check(worldScene, "In the World scene", worldScene ? "With the terrain." : "No terrain in this scene: put the Weather System in the World scene.");
             bool effects = w.GetComponent<PlayerWeatherEffects>() != null;
-            g.Check(effects, "Player Weather Effects", effects ? "On this object: the weather affects players." : "None: the weather is only visual.",
-                "Add Player Weather Effects", () => WeatherSetupMenu.AddPlayerEffects(w));
+            if (!effects && w.AffectsPlayers)
+                g.Note("Player Weather Effects", "Not on this object: the defaults are added when the game starts (Affect Players). Add the component to change them.");
+            else
+                g.Check(effects, "Player Weather Effects", effects ? "On this object: the weather affects players." : "None, and Affect Players is off: the weather is only visual.",
+                    "Add Player Weather Effects", () => WeatherSetupMenu.AddPlayerEffects(w));
             DayNightCycle clock = GuideUtil.InOpenScenes<DayNightCycle>().FirstOrDefault();
             if (clock != null)
                 g.Check(true, "Day Night Cycle", $"In {GuideUtil.Where(clock)}.", select: clock);
@@ -109,7 +113,8 @@ namespace SimpleMovements.Guides
                     "Makes the weather matter: players exposed to it get conditions - Soaked, Chilled, Frostbite, Heatstroke, Sandblasted, Windswept, Pelted by Hail - that change their stats, resistances, status bars or deal damage.")
                 .Where("One for all players, on the Weather System object (Weather ▸ Add Player Weather Effects). Never on a player.")
                 .How("Each condition has a measure (rain, snow, wind, heat, cold...) and a threshold; it grows with the weather's intensity and lingers a moment after.",
-                     "Shelter: a roof above the player (Shelter Layers) blocks conditions that need the open sky; being underwater blocks others.",
+                     "Shelter: a roof above the player (Shelter Layers) blocks conditions that need the open sky; being underwater blocks others. A Heat Source (a component for campfires and stoves) warms the players around it.",
+                     "Storms: gusts shove players who are on the way (standing or crouching they hold on), a tornado draws in and throws, and lightning strikes at players after a short warning.",
                      "Conditions: assets in Conditions (Weather ▸ Create Default Weather Condition Assets writes editable ones), or inline Rules. A condition in both applies twice.",
                      "Multiplayer: the server applies conditions; clients see them through the status replication.")
                 .Doc("Terrain/README.md");

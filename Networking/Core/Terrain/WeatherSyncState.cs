@@ -28,6 +28,13 @@ namespace GameNet
         public float forcedStrength;
         /// <summary>Seconds the forced weather still lasts when captured; 0 = until the server clears it.</summary>
         public float forcedSecondsLeft;
+        /// <summary>Where and since when (weather time) the weather is forced: a forced tornado passes there.</summary>
+        public float forcedX, forcedZ;
+        public double forcedSince;
+        /// <summary>How many lightning strikes the server has called so far, and the last one: where, and at which weather time.</summary>
+        public uint strikes;
+        public float strikeX, strikeY, strikeZ;
+        public double strikeTime;
 
         /// <summary>
         /// True when the parts a client must apply at once differ (validity, world, forcing, time of day) - the clock alone
@@ -36,12 +43,14 @@ namespace GameNet
         public bool DiffersBeyondClock(WeatherSyncState o) =>
             valid != o.valid || worldSeed != o.worldSeed || forced != o.forced || forcedType != o.forcedType ||
             Math.Abs(forcedStrength - o.forcedStrength) > 0.001f || Math.Abs(timeOfDay - o.timeOfDay) > 0.01f ||
-            (forcedSecondsLeft > 0f) != (o.forcedSecondsLeft > 0f);
+            (forcedSecondsLeft > 0f) != (o.forcedSecondsLeft > 0f) || strikes != o.strikes || !forcedSince.Equals(o.forcedSince);
 
         public bool Equals(WeatherSyncState o) =>
             valid == o.valid && weatherTime.Equals(o.weatherTime) && capturedAt.Equals(o.capturedAt) && worldSeed == o.worldSeed &&
             timeOfDay.Equals(o.timeOfDay) && forced == o.forced && forcedType == o.forcedType &&
-            forcedStrength.Equals(o.forcedStrength) && forcedSecondsLeft.Equals(o.forcedSecondsLeft);
+            forcedStrength.Equals(o.forcedStrength) && forcedSecondsLeft.Equals(o.forcedSecondsLeft) && forcedX.Equals(o.forcedX) &&
+            forcedZ.Equals(o.forcedZ) && forcedSince.Equals(o.forcedSince) && strikes == o.strikes && strikeX.Equals(o.strikeX) &&
+            strikeY.Equals(o.strikeY) && strikeZ.Equals(o.strikeZ) && strikeTime.Equals(o.strikeTime);
 
         public override bool Equals(object obj) => obj is WeatherSyncState o && Equals(o);
 
@@ -54,6 +63,7 @@ namespace GameNet
                 h = h * 397 ^ capturedAt.GetHashCode();
                 h = h * 397 ^ worldSeed;
                 h = h * 397 ^ (forced ? 1 : 0);
+                h = h * 397 ^ (int)strikes;
                 return h * 397 ^ (int)forcedType;
             }
         }

@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84af1423e3d31e4fe49abba70e4f0a5d, type: 3}
+  m_Name: Fortress
+  m_EditorClassIdentifier: 
+  music:
+  - {fileID: 8300000, guid: ed87aff78ee58b4f3a9dbccb11a82e58, type: 3}
+  musicVolume: 0.5
+  quiet: {x: 0, y: 0}
+  silence: 0
+  ambience: {fileID: 8300000, guid: 638cf9638db78bc94b979485b42f7a01, type: 3}
+  ambienceVolume: 0.8
+  alongWithIt: {fileID: 0}
+  alongVolume: 0.5
+  scattered:
+  - name: Chains
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 52086623141d45c88123625befe7fa86, type: 3}
+      - {fileID: 8300000, guid: aa71f32cfed29cb14c2002e56fa72fdf, type: 3}
+      - {fileID: 8300000, guid: 30a8758bae6b39a44db7de4312c6856f, type: 3}
+      volume: 0.7
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 36
+    every: {x: 20, y: 55}
+    distance: {x: 8, y: 18}
+    height: 0
+  - name: Metal Groan
+    sound:
+      clips:
+      - {fileID: 8300000, guid: ab1e289abe8471b9c94b220f07f8dd8a, type: 3}
+      - {fileID: 8300000, guid: ee6c722ffa610878ac47919875cd764a, type: 3}
+      volume: 0.7
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 40
+    every: {x: 30, y: 80}
+    distance: {x: 10, y: 22}
+    height: 1
+  - name: Hammer Far
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 1b6f2f83f4141747fdebe516fb32853d, type: 3}
+      - {fileID: 8300000, guid: f2900fa23651ba671a2e32df467c440e, type: 3}
+      volume: 0.8
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 48
+    every: {x: 25, y: 70}
+    distance: {x: 16, y: 30}
+    height: 0
+  echo: 5
+  fade: 3

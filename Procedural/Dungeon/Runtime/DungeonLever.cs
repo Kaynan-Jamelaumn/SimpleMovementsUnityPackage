@@ -58,6 +58,13 @@ namespace ProceduralDungeon
         protected override void Update()
         {
             base.Update();
+            if (TimesUsed != heard)
+            {
+                // (Seen on every machine: a client's copy hears of it by the number of uses.)
+                if (TimesUsed > heard && heard >= 0)
+                    DungeonSounds.Play(ThingSound.Lever, this);
+                heard = TimesUsed;
+            }
             if (TimesUsed > 0 && handle != null)
                 handle.localRotation = Quaternion.Slerp(handle.localRotation, IsDown ? down : up, Time.deltaTime * 8f);
         }
@@ -100,6 +107,9 @@ namespace ProceduralDungeon
                 DungeonMessages.Show(this, "The valve groans shut. The gas stops.", true);
             }
         }
+
+        // (-1: not looked yet. A lever that was pulled before the player came is not heard.)
+        private int heard = -1;
 
         protected override void OnUsedUp() { }
     }

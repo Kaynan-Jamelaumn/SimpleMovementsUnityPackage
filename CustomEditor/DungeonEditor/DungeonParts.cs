@@ -45,6 +45,9 @@ namespace ProceduralDungeon.EditorTools
         /// <summary>A mob table, empty.</summary>
         public static DungeonEncounterTable Mobs(DungeonProfile of) => Make<DungeonEncounterTable>(of, "Mobs", null);
 
+        /// <summary>A table of sounds, empty: what is left empty sounds like the kind of dungeon.</summary>
+        public static DungeonSoundTable Sounds(DungeonProfile of) => Make<DungeonSoundTable>(of, "Sounds", null);
+
         /// <summary>A book collection like the one the project uses otherwise.</summary>
         public static BookCollectionSO Books(DungeonProfile of) => Make<BookCollectionSO>(of, "Books", b =>
         {
@@ -74,6 +77,7 @@ namespace ProceduralDungeon.EditorTools
         Rules,
         Test,
         Things,
+        Sound,
     }
 
     /// <summary>What is wrong with a dungeon, or worth knowing, and how to put it right.</summary>

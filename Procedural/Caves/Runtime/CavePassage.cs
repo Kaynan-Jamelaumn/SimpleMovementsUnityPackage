@@ -157,7 +157,7 @@ namespace ProceduralCaves
             {
                 CaveTransition.FadeOut(title, subtitle, delay);
                 if (sound != null)
-                    AudioSource.PlayClipAtPoint(sound, transform.position, 0.8f);
+                    GameAudio.Play(sound, transform.position, 0.8f);
             }
         }
 

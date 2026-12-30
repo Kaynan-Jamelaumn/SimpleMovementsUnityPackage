@@ -254,6 +254,8 @@ namespace ProceduralDungeon
             streamer.floorsAround = Mathf.Max(1, B.floorsAround);
             if (root.GetComponent<DungeonFloorAtmosphere>() == null)
                 root.AddComponent<DungeonFloorAtmosphere>();
+            if (root.GetComponent<DungeonSounds>() == null)
+                root.AddComponent<DungeonSounds>();
             // Hides what the walls block from the camera (no baking; does nothing on a server without graphics).
             if (root.GetComponent<DungeonOcclusionCuller>() == null)
                 root.AddComponent<DungeonOcclusionCuller>();

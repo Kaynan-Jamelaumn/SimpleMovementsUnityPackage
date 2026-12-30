@@ -122,8 +122,11 @@ public static class WeatherSetupMenu
         EditorGUILayout.Space();
         if (!hasEffects)
         {
-            EditorGUILayout.HelpBox("The weather is only visual: add Player Weather Effects so players get Soaked, Chilled, " +
-                                    "Heatstroke, Frostbite... from the weather where they stand.", MessageType.Info);
+            bool byItself = weather.AffectsPlayers;
+            EditorGUILayout.HelpBox(byItself
+                ? "Players feel the weather: Player Weather Effects with the default conditions (Soaked, Frostbite, Heatstroke, gusts, lightning...) " +
+                  "is added when the game starts. Add it here to change what it does."
+                : "The weather is only visual: Affect Players is off and there is no Player Weather Effects on this object.", byItself ? MessageType.None : MessageType.Info);
             if (GUILayout.Button("Add Player Weather Effects"))
                 AddPlayerEffects(weather);
         }

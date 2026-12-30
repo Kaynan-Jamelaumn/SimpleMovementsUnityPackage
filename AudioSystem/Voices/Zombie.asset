@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60c580e4e2a9c1473fcad22baf20684a, type: 3}
+  m_Name: Zombie
+  m_EditorClassIdentifier: 
+  words:
+  - zombie
+  - ghoul
+  - undead
+  - corpse
+  - mummy
+  - rotting
+  - draugr
+  - drowned
+  - revenant
+  height: 1.8
+  idle:
+    clips:
+    - {fileID: 8300000, guid: 461b5148ae5b94de5050886d389f4df5, type: 3}
+    - {fileID: 8300000, guid: 501f1516bc26de86e5a664da4ef6bc02, type: 3}
+    - {fileID: 8300000, guid: bd71c611b6fe0a0e3f350abac1252456, type: 3}
+    volume: 0.8
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 22
+  alert:
+    clips:
+    - {fileID: 8300000, guid: 75d870596286caf8031a482c14d9e83c, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  attack:
+    clips:
+    - {fileID: 8300000, guid: d631ea4d3a361c7b4a95866a21fe99f8, type: 3}
+    - {fileID: 8300000, guid: ac9296ead0ac6cebcc54bc0f27ff56e3, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  hurt:
+    clips:
+    - {fileID: 8300000, guid: fa644a63441ac3f52f0dd6af7715a123, type: 3}
+    - {fileID: 8300000, guid: 22ae35fea8ad5a0ebd57049e5b6cb0f0, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  death:
+    clips:
+    - {fileID: 8300000, guid: 3a95f583c1c32222657023c6db98fcde, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  idleEvery: {x: 9, y: 24}
+  hasFeet: 1
+  stepLength: 1.35

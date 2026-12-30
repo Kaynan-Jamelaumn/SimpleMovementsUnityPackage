@@ -260,7 +260,7 @@ public class DayNightCycle : MonoBehaviour
 #endif
             float best = -1f;
             foreach (Light l in lights)
-                if (l != null && l.type == LightType.Directional && l.intensity > best) { best = l.intensity; foundSun = l; }
+                if (l != null && l.type == LightType.Directional && l.gameObject.hideFlags == HideFlags.None && l.intensity > best) { best = l.intensity; foundSun = l; } // not a lightning flash's
         }
         return foundSun;
     }

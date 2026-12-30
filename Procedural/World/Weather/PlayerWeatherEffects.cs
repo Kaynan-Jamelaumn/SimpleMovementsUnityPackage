@@ -209,7 +209,8 @@ public class WeatherExposureRule
 /// <summary>
 /// The weather affects the players: every player gets the weather <b>where that player stands</b> (not the weather
 /// of the host or of the camera), and from it statuses like Soaked, Chilled, Frostbite, Heatstroke, Sandblasted and
-/// Windswept (see <see cref="rules"/>), the air temperature their Body Heat moves toward, and optionally lightning.
+/// Windswept (see <see cref="rules"/>), the air temperature their Body Heat moves toward (warmed by any <see cref="HeatSource"/> near by),
+/// gusts that shove whoever walks in the open, tornadoes that draw in and throw, and lightning with a short warning.
 /// <para>Put it next to the Weather System (Tools ▸ SimpleMovements ▸ Weather ▸ Add Player Weather Effects). It runs
 /// where the game rules run: offline, or on the server/host for every connected player (statuses, stats, damage and
 /// body heat then reach the clients through the existing replication). Clients only see and hear the weather.</para>
@@ -219,7 +220,7 @@ public class WeatherExposureRule
 /// </summary>
 [AddComponentMenu("SimpleMovements/Player Weather Effects")]
 [DisallowMultipleComponent]
-public class PlayerWeatherEffects : MonoBehaviour
+public partial class PlayerWeatherEffects : MonoBehaviour
 {
     [Header("General")]
     [Tooltip("The weather to read. Empty = the Weather System on this object, else the scene's.")]
@@ -256,13 +257,39 @@ public class PlayerWeatherEffects : MonoBehaviour
              "conditions; Keep All applies everything.")]
     public WeatherTemperatureHandling temperatureHandling = WeatherTemperatureHandling.SkipTemperatureRules;
 
+    [Header("Wind")]
+    [Tooltip("Gusts shove players who walk, run or jump in the open. Standing still or crouching they hold their ground, and behind a wall " +
+             "or under a roof nothing happens.")]
+    public bool gustsPush = true;
+    [Tooltip("Wind (m/s) from which gusts shove: 11 = a strong breeze, 14 = a gale, 22 = a blizzard. Full strength at twice this.")]
+    [Min(1f)] public float gustWind = 11f;
+    [Tooltip("How far one shove of the strongest gusts moves a player (metres; several shoves to a gust, further in a jump).")]
+    [Min(0f)] public float gustPush = 1.8f;
+
+    [Header("Tornado")]
+    [Tooltip("Tornadoes draw players in and throw whoever reaches the foot. A roof protects.")]
+    public bool tornadoes = true;
+    [Tooltip("Speed (m/s) a strong tornado draws in with right at its foot; it fades out 60 m away.")]
+    [Min(0f)] public float tornadoPull = 9f;
+    [Tooltip("How far a strong tornado throws (metres; nearly half as high).")]
+    [Min(0f)] public float tornadoThrow = 17f;
+    [Tooltip("Damage of being thrown by a strong tornado (Wind element, Physical).")]
+    [Min(0f)] public float tornadoDamage = 25f;
+
     [Header("Lightning")]
-    [Tooltip("Lightning can strike players standing under the open sky in a thunderstorm.")]
-    public bool lightningStrikes;
-    [Tooltip("Chance per minute that a player under the open sky in the strongest thunderstorm is struck (scaled by the storm).")]
-    [Range(0f, 1f)] public float strikeChancePerMinute = 0.03f;
-    [Tooltip("Damage of a strike (Lightning element, Magical).")]
+    [Tooltip("Lightning can strike at players under the open sky in a thunderstorm: the air crackles where it will hit, then it strikes. " +
+             "Who steps aside in time is not hurt. Seen by every player of a network session.")]
+    public bool lightningStrikes = true;
+    [Tooltip("Chance per minute that a player under the open sky in the strongest thunderstorm is picked (scaled by the storm).")]
+    [Range(0f, 1f)] public float strikeChancePerMinute = 0.35f;
+    [Tooltip("Damage of a strike (Lightning element, Magical) right where it hits; less at the edge of Strike Radius.")]
     [Min(0f)] public float strikeDamage = 40f;
+    [Tooltip("Seconds the air crackles before it strikes (0 = no warning).")]
+    [Range(0f, 5f)] public float strikeWarning = 1.4f;
+    [Tooltip("Players this close to where it hits are hurt (metres).")]
+    [Range(0.5f, 12f)] public float strikeRadius = 3.5f;
+    [Tooltip("Seconds a player who was hit is stunned (0 = not at all).")]
+    [Range(0f, 5f)] public float strikeStunSeconds = 0.6f;
 
     [Header("Conditions")]
     [Tooltip("Weather Condition assets (Create ▸ SimpleMovements ▸ Weather ▸ Weather Condition, or Tools ▸ SimpleMovements ▸ " +
@@ -275,6 +302,9 @@ public class PlayerWeatherEffects : MonoBehaviour
 
     [Header("Debug")]
     public bool logChanges;
+
+    // 1 = made or opened since lightning gives a warning (see Upgrade).
+    [SerializeField, HideInInspector] private int version;
 
     /// <summary>A player started or stopped being affected by a rule (player, rule, now affected).</summary>
     public event Action<CombatEntity, WeatherExposureRule, bool> StatusChanged;
@@ -296,6 +326,11 @@ public class PlayerWeatherEffects : MonoBehaviour
         public readonly Dictionary<WeatherExposureRule, float> Active = new Dictionary<WeatherExposureRule, float>();
         public WeatherState LastWeather;
         public bool Sheltered;
+
+        // Storms (see Feel).
+        public MovementStateMachine Machine;
+        public bool Outside;
+        public float NextFeel, NextShove, PulledUntil, FlyingUntil;
     }
 
     private readonly Dictionary<CombatEntity, Tracked> tracked = new Dictionary<CombatEntity, Tracked>();
@@ -325,11 +360,28 @@ public class PlayerWeatherEffects : MonoBehaviour
         return true;
     }
 
+    private void Awake() => Upgrade();
+
+    private void Reset() => version = 1;
+
+    // Lightning at players used to be off, because it came without a warning and other players' machines did not show it. Both are solved:
+    // components from before get it switched on once. Off is off after that.
+    private void Upgrade()
+    {
+        if (version >= 1)
+            return;
+        version = 1;
+        lightningStrikes = true;
+        if (Mathf.Approximately(strikeChancePerMinute, 0.03f))
+            strikeChancePerMinute = 0.35f;
+    }
+
     private void OnDisable()
     {
         foreach (Tracked t in tracked.Values)
             Release(t);
         tracked.Clear();
+        strikeComing = false;
     }
 
     private void Update()
@@ -355,16 +407,20 @@ public class PlayerWeatherEffects : MonoBehaviour
                     Movement = p.GetComponentInChildren<PlayerMovementModel>(),
                     BodyHeat = p.GetComponentInChildren<BodyHeatManager>(),
                     Controller = p.GetComponentInChildren<CharacterController>(),
+                    Machine = p.GetComponentInChildren<MovementStateMachine>(),
                     NextCheck = now + (spread++ % 8) * checkInterval / 8f,
                 };
                 tracked[p] = t;
             }
             t.Seen = true;
+            Feel(t, weather, now);
             if (now < t.NextCheck)
                 continue;
             t.NextCheck = now + checkInterval;
             Check(t, weather);
         }
+        if (strikeComing && now >= strikeWhen)
+            StrikeNow();
 
         // Players that left (disconnected, destroyed).
         gone.Clear();
@@ -395,6 +451,7 @@ public class PlayerWeatherEffects : MonoBehaviour
         bool sheltered = IsSheltered(t, position);
         t.LastWeather = w;
         t.Sheltered = sheltered;
+        t.Outside = true;
 
         float heatShift = 0f;
         bool bodyOwnsTemperature = temperatureHandling != WeatherTemperatureHandling.KeepAll && t.BodyHeat != null && t.BodyHeat.HandlesTemperatureEffects;
@@ -442,22 +499,15 @@ public class PlayerWeatherEffects : MonoBehaviour
         if (driveBodyHeat && t.BodyHeat != null)
         {
             t.BodyHeat.SetScale(comfortTemperature, pointsPerDegree);
-            t.BodyHeat.SetEnvironmentalTemperature(BodyHeatFor(w, sheltered, underwater) + heatShift);
+            // Fires warm the air a player feels, wet clothes and all.
+            float felt = comfortTemperature + (BodyHeatFor(w, sheltered, underwater) + heatShift - 50f) / pointsPerDegree;
+            if (!underwater)
+                felt = HeatSource.Warm(position, felt, sheltered ? 0f : Mathf.Max(w.Rain, w.Snow));
+            t.BodyHeat.SetEnvironmentalTemperature(50f + (felt - comfortTemperature) * pointsPerDegree);
             t.HeatManaged = true;
         }
 
-        if (lightningStrikes && !sheltered && !underwater && w.Thunder > 0.3f && strikeDamage > 0f)
-        {
-            float chance = strikeChancePerMinute * w.Thunder * checkInterval / 60f;
-            if (UnityEngine.Random.value < chance)
-            {
-                weather.StrikeLightningAt(position);
-                float dealt = Damage(p, strikeDamage, DamageType.Magical, ElementType.Lightning, position);
-                PlayerStruck?.Invoke(p, dealt);
-                if (logChanges)
-                    Debug.Log($"[PlayerWeatherEffects] lightning struck {p.name} for {dealt:0}", p);
-            }
-        }
+        MayStrike(t, weather, underwater);
     }
 
     /// <summary>Is <paramref name="rule"/> about cold or heat only, so the body temperature handles it instead?</summary>
@@ -490,16 +540,20 @@ public class PlayerWeatherEffects : MonoBehaviour
         return Mathf.Clamp(1f - resist / 100f, 0f, 2f);
     }
 
-    /// <summary>The body-heat environment (0-100, 50 = normal) for the weather a player feels.</summary>
-    public float BodyHeatFor(in WeatherState w, bool sheltered, bool underwater)
+    /// <summary>What the air feels like to a player (°C): colder in the wind, milder under a roof.</summary>
+    public float FeltTemperature(in WeatherState w, bool sheltered, bool underwater)
     {
         float felt = w.Temperature;
         if (!sheltered && !underwater && felt < comfortTemperature)
             felt -= w.WindSpeed * windChillPerMeterPerSecond;
         if (sheltered)
             felt = Mathf.Lerp(felt, comfortTemperature, shelterComfort);
-        return Mathf.Clamp(50f + (felt - comfortTemperature) * pointsPerDegree, 0f, 100f);
+        return felt;
     }
+
+    /// <summary>The body-heat environment (0-100, 50 = normal) for the weather a player feels.</summary>
+    public float BodyHeatFor(in WeatherState w, bool sheltered, bool underwater) =>
+        Mathf.Clamp(50f + (FeltTemperature(w, sheltered, underwater) - comfortTemperature) * pointsPerDegree, 0f, 100f);
 
     private bool InWeatherWorld(CombatEntity p, WeatherSystem weather)
     {
@@ -647,6 +701,7 @@ public class PlayerWeatherEffects : MonoBehaviour
     /// <summary>The player left the weather (or the component turned off): statuses end, body heat back to normal.</summary>
     private void Release(Tracked t)
     {
+        t.Outside = false;
         if (t.Active.Count > 0)
         {
             var rulesOn = new List<WeatherExposureRule>(t.Active.Keys);
@@ -658,7 +713,7 @@ public class PlayerWeatherEffects : MonoBehaviour
         t.HeatManaged = false;
     }
 
-    private static float Damage(CombatEntity p, float amount, DamageType type, ElementType element, Vector3 at)
+    private static float Damage(CombatEntity p, float amount, DamageType type, ElementType element, Vector3 at, bool overTime = true)
     {
         if (amount <= 0f || p == null)
             return 0f;
@@ -669,7 +724,7 @@ public class PlayerWeatherEffects : MonoBehaviour
             target = p,
             point = at,
             direction = Vector3.down,
-            isPeriodic = true,
+            isPeriodic = overTime,
             type = type,
             element = element,
         });
@@ -735,6 +790,7 @@ public class PlayerWeatherEffects : MonoBehaviour
 
     private void OnValidate()
     {
+        Upgrade();
         statusDuration = Mathf.Max(statusDuration, checkInterval * 2f);
     }
 }

@@ -94,6 +94,8 @@ namespace ProceduralDungeon
             if (p == null || other == null)
                 return false;
             readyAt[p] = Time.time + cooldown;
+            DungeonSounds.Play(ThingSound.Teleport, this);
+            DungeonSounds.Play(ThingSound.Teleport, other);
             Quaternion facing = other.style == Style.Painting ? other.transform.rotation : p.transform.rotation;
             DungeonSession.Teleport(PlayerLocator.MovableRoot(p), other.Arrival, facing);
             if (p.PlayerMovement != null)

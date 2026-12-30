@@ -144,6 +144,10 @@ and texture. Afterwards:
 The same material also works on ordinary Mesh Renderers with the original tufts. Grass takes the sun and its cookie
 (cloud shadows), other lights, shadows, screen space ambient occlusion and fog.
 
+**Rain and snow.** With a [Weather System](../Terrain/13-Weather.md) in the scene the grass gets darker when it rains and
+its tips turn white while snow settles, like the ground under it. Under roofs near the camera it stays dry. Nothing to set
+up; *Ground Effects* on the Weather System switches it off.
+
 ## 6. Grass Field, the players' options and the numbers
 
 A **Grass Field** draws one painted asset. It can be moved, turned and scaled evenly; its tufts always stand upright. A

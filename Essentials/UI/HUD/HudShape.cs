@@ -72,9 +72,13 @@ public class HudShape : MonoBehaviour
         else if (n == "HUD Glow") k = HudShapeKind.Glow;
         if (k == HudShapeKind.None)
             return;
+        Sprite own = img.sprite;
+        Image.Type type = img.type;
         HudShape s = img.GetComponent<HudShape>();
-        if (s == null) s = img.gameObject.AddComponent<HudShape>();
+        if (s == null) s = img.gameObject.AddComponent<HudShape>(); // wakes at once, as a rounded rectangle
         s.kind = k;
         s.radius = Mathf.Clamp(r, 1, 64);
+        img.sprite = own;
+        img.type = type;
     }
 }

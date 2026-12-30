@@ -810,7 +810,9 @@ namespace SimpleMovements.Setup
                     if (w == null)
                         return SetupResult.Skip("Needs a Weather System first.");
                     PlayerWeatherEffects fx = SetupUtil.Or(w.GetComponent<PlayerWeatherEffects>(), ctx.First<PlayerWeatherEffects>());
-                    return SetupResult.Present(fx != null, "Found.", "None: the weather is only visual.", fx != null ? (Object)fx : w);
+                    if (fx == null && w.AffectsPlayers)
+                        return SetupResult.Ok("The defaults are added when the game starts (Weather System ▸ Affect Players). Add the component to change them.", w);
+                    return SetupResult.Present(fx != null, "Found.", "None, and Affect Players is off: the weather is only visual.", fx != null ? (Object)fx : w);
                 })
                 .Fixes("Add Player Weather Effects", ctx =>
                 {

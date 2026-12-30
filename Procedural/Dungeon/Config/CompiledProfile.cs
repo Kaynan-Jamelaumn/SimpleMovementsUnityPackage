@@ -325,6 +325,8 @@ namespace ProceduralDungeon
         public DungeonProfile Source;
         /// <summary>Main thread only.</summary>
         public DungeonTheme Theme;
+        /// <summary>What it sounds like (null = like its kind).</summary>
+        public DungeonSoundTable Sounds;
 
         /// <summary>The narrowest a way between two rooms should be (cells). See <see cref="ConnectionSettings.minPassageWidth"/>.</summary>
         public int PassageCells => Mathf.Clamp(Mathf.CeilToInt(Connections.minPassageWidth / Mathf.Max(0.1f, CellSize) - 0.05f), 1, 4);
@@ -414,6 +416,7 @@ namespace ProceduralDungeon
                 Mechanics = DeepCopy.Copy(profile.mechanics) ?? new RoomEventSettings(),
                 FloorModifiers = DeepCopy.Copy(profile.floorModifiers) ?? new FloorModifierSettings(),
                 Theme = profile.theme,
+                Sounds = profile.sounds,
                 Source = temporary ? null : profile,
             };
             var styleValues = (FloorStyle[])Enum.GetValues(typeof(FloorStyle));

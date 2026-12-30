@@ -5,8 +5,8 @@ using UnityEngine;
 /// <summary>
 /// Gives a sound (and, through the cue, an effect and an Animator trigger) to things that happen in the game and had
 /// none: a carcass harvested, loot dropping, a trade, a knock-out, a chest opening... One component for the whole game:
-/// put it in the scene (on the SoundManager's object, for instance) and fill the slots you want - an empty slot does
-/// nothing. It only listens to the events the systems already raise, so no system depends on it.
+/// put it in the scene (on the SoundManager's object, for instance) and fill the slots you want. Where the
+/// <see cref="SoundLibrary"/> has a sound for an empty slot, that one is heard; the others do nothing. It only listens to the events the systems already raise, so no system depends on it.
 /// <para><b>Where it is heard.</b> A cue plays on the machine where the game raises the event. Most of these events
 /// are raised where the rules run: in a single-player game that is this machine, in a network game it is the host or
 /// the server - other clients hear the sounds that their own systems play (attacks, abilities, hits, deaths, doors,
@@ -137,8 +137,7 @@ public class GameCues : MonoBehaviour
     private void OnThingTaken(LooseThings things, int thing, GameObject player)
     {
         AudioCue cue = things.Places[thing].grows ? herbGathered : thingTaken;
-        if (cue != null)
-            cue.Play(things.WorldOf(thing));
+        At(cue, things.WorldOf(thing), things.Places[thing].grows ? ThingSound.Herb : ThingSound.Take);
     }
 
     private void OnIngredientAdded(CombatEntity who, ItemSO item, int count) => On(ingredientAdded, who);
@@ -156,17 +155,19 @@ public class GameCues : MonoBehaviour
     {
         if (wallet == null || before == after || !IsLocalPlayer(wallet.gameObject))
             return;
-        AudioCue cue = after > before ? moneyGained : moneySpent;
-        if (cue != null)
-            cue.Play(wallet.transform.position);
+        At(after > before ? moneyGained : moneySpent, wallet.transform.position, ThingSound.Coins);
     }
 
+    // (Chests and levers sound by themselves, on every machine, unless there is a cue for them here.)
     private void OnChestOpened(DungeonChest chest, int items) => At(chestOpened, chest);
     private void OnLeverPulled(DungeonLever lever) => At(leverPulled, lever);
-    private void OnPuzzleSolved(DungeonPuzzle puzzle) => At(puzzleSolved, puzzle);
-    private void OnShrineBlessing(DungeonShrine shrine, DungeonShrine.Blessing blessing) => At(shrineBlessing, shrine);
-    private void OnNestDestroyed(DungeonNest nest) => At(nestDestroyed, nest);
-    private void OnRestPointUsed(DungeonRestPoint point) => At(restPointUsed, point);
+    private void OnPuzzleSolved(DungeonPuzzle puzzle) => At(puzzleSolved, puzzle, ThingSound.Solved);
+    private void OnShrineBlessing(DungeonShrine shrine, DungeonShrine.Blessing blessing) => At(shrineBlessing, shrine, ThingSound.Blessing);
+    private void OnNestDestroyed(DungeonNest nest) => At(nestDestroyed, nest, ThingSound.NestBurst);
+    private void OnRestPointUsed(DungeonRestPoint point) => At(restPointUsed, point, ThingSound.Rest);
+
+    /// <summary>Is there a cue for this, so that the thing itself stays quiet?</summary>
+    internal static bool Has(ThingSound what) => active != null && (what == ThingSound.ChestOpen ? active.chestOpened != null : what == ThingSound.Lever && active.leverPulled != null);
 
     // ------------------------------------------------------------------ helpers
     /// <summary>On a character: at its middle, with the cue's effect attached and its Animator trigger set.</summary>
@@ -181,6 +182,22 @@ public class GameCues : MonoBehaviour
     {
         if (cue != null && thing != null)
             cue.Play(thing.transform.position);
+    }
+
+    private static void At(AudioCue cue, Component thing, ThingSound otherwise)
+    {
+        if (cue == null && thing != null)
+            DungeonSounds.Play(otherwise, thing);
+        else
+            At(cue, thing);
+    }
+
+    private static void At(AudioCue cue, Vector3 position, ThingSound otherwise)
+    {
+        if (cue != null)
+            cue.Play(position);
+        else
+            SoundLibrary.Play(otherwise, position);
     }
 
     private static bool IsLocalPlayer(GameObject go)

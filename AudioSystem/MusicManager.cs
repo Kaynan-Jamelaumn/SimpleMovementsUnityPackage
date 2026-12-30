@@ -1,5 +1,4 @@
-﻿using System.Collections;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Audio;
 using System.Linq;
@@ -10,106 +9,66 @@ public class MusicManager
     // Events
     public static event System.Action<string> OnMusicChanged;
 
-    // Audio sources
-    private AudioSource musicAudioSource;
+    /// <summary>The music itself: two sources that change over (see <see cref="FadingTrack"/>).</summary>
+    private FadingTrack track;
 
     // Music playlist system
     private Queue<AudioClip> musicPlaylist;
     private bool shufflePlaylist = false;
     private bool loopPlaylist = true;
 
-    // Music management
-    private Coroutine musicFadeCoroutine;
-    private AudioClip currentMusicClip;
-    private bool isMusicPaused = false;
-
     // Fade settings
     private float musicFadeSpeed;
 
-    // MonoBehaviour reference for coroutines
-    private MonoBehaviour monoBehaviourRef;
-
     public void Initialize(MonoBehaviour monoBehaviour, AudioSource musicSource, float fadeSpeed)
     {
-        monoBehaviourRef = monoBehaviour;
-        musicAudioSource = musicSource;
+        track = new FadingTrack(AudioCategory.Music, musicSource);
         musicFadeSpeed = fadeSpeed;
 
         musicPlaylist = new Queue<AudioClip>();
     }
 
-    // Enhanced music system with playlist support
-    public void PlayMusic(AudioClip musicClip, bool fadeIn = true, float fadeTime = -1f)
+    /// <summary>The source the music plays from now (it changes from one piece to the next).</summary>
+    public AudioSource Source => track.Source;
+
+    /// <summary>To be called every frame, with the seconds that really passed.</summary>
+    public void Tick(float seconds) => track.Tick(seconds);
+
+    /// <summary>Goes over to a piece: the old one fades while the new one comes up.</summary>
+    public void PlayMusic(AudioClip musicClip, bool fadeIn = true, float fadeTime = -1f) =>
+        PlayMusic(musicClip, 1f, fadeIn ? (fadeTime < 0f ? musicFadeSpeed : fadeTime) : 0f, true);
+
+    /// <param name="volume">How loud this piece is (0-1); the music slider comes on top.</param>
+    /// <param name="loop">Off: it ends (<see cref="HasEnded"/>), for a piece that others follow.</param>
+    public void PlayMusic(AudioClip musicClip, float volume, float fadeTime, bool loop)
     {
         if (musicClip == null) return;
-
-        if (fadeTime < 0) fadeTime = musicFadeSpeed;
-
-        currentMusicClip = musicClip;
-
-        if (musicAudioSource.isPlaying && fadeIn)
-        {
-            monoBehaviourRef.StartCoroutine(CrossfadeMusic(musicClip, fadeTime));
-        }
-        else
-        {
-            musicAudioSource.clip = musicClip;
-            GameAudio.SetLevel(musicAudioSource, fadeIn ? 0f : 1f, AudioCategory.Music);
-            musicAudioSource.Play();
-
-            if (fadeIn)
-            {
-                if (musicFadeCoroutine != null) monoBehaviourRef.StopCoroutine(musicFadeCoroutine);
-                musicFadeCoroutine = monoBehaviourRef.StartCoroutine(FadeAudioSource(musicAudioSource, 0f, 1f, fadeTime));
-            }
-        }
-
-        isMusicPaused = false;
-        OnMusicChanged?.Invoke(musicClip.name);
+        bool other = track.Clip != musicClip;
+        track.Play(musicClip, volume, fadeTime, loop);
+        if (other)
+            OnMusicChanged?.Invoke(musicClip.name);
     }
 
-    public void StopMusic(bool fadeOut = true, float fadeTime = -1f)
+    public void StopMusic(bool fadeOut = true, float fadeTime = -1f) => track.Stop(fadeOut ? (fadeTime < 0f ? musicFadeSpeed : fadeTime) : 0f);
+
+    public void PauseMusic() => track.Pause();
+
+    public void ResumeMusic() => track.Resume();
+
+    public void SetMusicPitch(float pitch) => track.Source.pitch = pitch;
+
+    /// <summary>Turns the music down for a reason (a voice, the pause menu); 1 = back to normal. See <see cref="FadingTrack.Turn"/>.</summary>
+    public void Turn(object reason, float factor, float seconds) => track.Turn(reason, factor, seconds);
+
+    /// <summary>Loudness of the music (0-1), under the slider.</summary>
+    public float Volume
     {
-        if (!musicAudioSource.isPlaying) return;
-
-        if (fadeTime < 0) fadeTime = musicFadeSpeed;
-
-        if (fadeOut)
-        {
-            if (musicFadeCoroutine != null) monoBehaviourRef.StopCoroutine(musicFadeCoroutine);
-            musicFadeCoroutine = monoBehaviourRef.StartCoroutine(FadeOutAndStop(musicAudioSource, fadeTime));
-        }
-        else
-        {
-            musicAudioSource.Stop();
-        }
-
-        currentMusicClip = null;
-        isMusicPaused = false;
+        get => track.Volume;
+        set => track.Volume = value;
     }
 
-    public void PauseMusic()
-    {
-        if (musicAudioSource.isPlaying)
-        {
-            musicAudioSource.Pause();
-            isMusicPaused = true;
-        }
-    }
-
-    public void ResumeMusic()
-    {
-        if (isMusicPaused)
-        {
-            musicAudioSource.UnPause();
-            isMusicPaused = false;
-        }
-    }
-
-    public void SetMusicPitch(float pitch)
-    {
-        musicAudioSource.pitch = pitch;
-    }
+    /// <summary>The piece that was to play once is over.</summary>
+    public bool HasEnded => track.IsOver;
 
     // Music playlist system
     public void AddToPlaylist(AudioClip clip)
@@ -183,59 +142,12 @@ public class MusicManager
     }
 
     // Pause system integration
-    public void OnGamePaused()
-    {
-        if (musicAudioSource.isPlaying)
-        {
-            monoBehaviourRef.StartCoroutine(FadeAudioSource(musicAudioSource, GameAudio.GetLevel(musicAudioSource), 0.3f, 0.5f));
-        }
-    }
+    public void OnGamePaused() => track.Turn(this, 0.3f, 0.5f);
 
-    public void OnGameResumed()
-    {
-        if (musicAudioSource.isPlaying)
-        {
-            monoBehaviourRef.StartCoroutine(FadeAudioSource(musicAudioSource, GameAudio.GetLevel(musicAudioSource), 1f, 0.5f));
-        }
-    }
+    public void OnGameResumed() => track.Turn(this, 1f, 0.5f);
 
     // Getters
-    public bool IsMusicPlaying() => musicAudioSource.isPlaying;
-    public bool IsMusicPaused() => isMusicPaused;
-    public AudioClip GetCurrentMusicClip() => currentMusicClip;
-
-    // Fade coroutines
-    private IEnumerator CrossfadeMusic(AudioClip newClip, float fadeTime)
-    {
-        float halfFadeTime = fadeTime * 0.5f;
-
-        yield return monoBehaviourRef.StartCoroutine(FadeAudioSource(musicAudioSource, GameAudio.GetLevel(musicAudioSource), 0f, halfFadeTime));
-
-        musicAudioSource.clip = newClip;
-        musicAudioSource.Play();
-
-        yield return monoBehaviourRef.StartCoroutine(FadeAudioSource(musicAudioSource, 0f, 1f, halfFadeTime));
-    }
-
-    private IEnumerator FadeAudioSource(AudioSource source, float startVolume, float endVolume, float duration)
-    {
-        float elapsed = 0f;
-        GameAudio.SetLevel(source, startVolume, AudioCategory.Music);
-
-        while (elapsed < duration)
-        {
-            elapsed += Time.unscaledDeltaTime;
-            float t = elapsed / duration;
-            GameAudio.SetLevel(source, Mathf.Lerp(startVolume, endVolume, t), AudioCategory.Music);
-            yield return null;
-        }
-
-        GameAudio.SetLevel(source, endVolume, AudioCategory.Music);
-    }
-
-    private IEnumerator FadeOutAndStop(AudioSource source, float fadeTime)
-    {
-        yield return monoBehaviourRef.StartCoroutine(FadeAudioSource(source, GameAudio.GetLevel(source), 0f, fadeTime));
-        source.Stop();
-    }
+    public bool IsMusicPlaying() => track.IsPlaying;
+    public bool IsMusicPaused() => track.IsPaused;
+    public AudioClip GetCurrentMusicClip() => track.Clip;
 }

@@ -21,7 +21,7 @@ namespace ProceduralDungeon
             if (dungeon == null || dungeon.Layout == null || dungeon.Profile == null)
                 return;
             // The lighting is the local player's: only their dungeon changes it (never on a dedicated server).
-            if (!LocalPlayerInside())
+            if (!LocalPlayerInside(dungeon))
             {
                 if (appliedHere)
                     ReleaseHere();
@@ -45,8 +45,8 @@ namespace ProceduralDungeon
             appliedHere |= dungeon.IsReplica;
         }
 
-        /// <summary>Is this machine's player inside this dungeon (single player: is the run on)?</summary>
-        private bool LocalPlayerInside()
+        /// <summary>Is this machine's player inside a dungeon (single player: is the run on)?</summary>
+        internal static bool LocalPlayerInside(DungeonInstance dungeon)
         {
             CombatEntity local = PlayerLocator.Local;
             if (dungeon.IsReplica)

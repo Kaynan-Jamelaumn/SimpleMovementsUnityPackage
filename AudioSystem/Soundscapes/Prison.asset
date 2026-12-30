@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84af1423e3d31e4fe49abba70e4f0a5d, type: 3}
+  m_Name: Prison
+  m_EditorClassIdentifier: 
+  music:
+  - {fileID: 8300000, guid: 55c13cde58a220183f4b7dacf334c919, type: 3}
+  musicVolume: 0.6
+  quiet: {x: 0, y: 0}
+  silence: 0
+  ambience: {fileID: 8300000, guid: 4029181a3548ee00e2a25fdbf7a52a8c, type: 3}
+  ambienceVolume: 0.8
+  alongWithIt: {fileID: 0}
+  alongVolume: 0.5
+  scattered:
+  - name: Chains
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 52086623141d45c88123625befe7fa86, type: 3}
+      - {fileID: 8300000, guid: aa71f32cfed29cb14c2002e56fa72fdf, type: 3}
+      - {fileID: 8300000, guid: 30a8758bae6b39a44db7de4312c6856f, type: 3}
+      volume: 0.7
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 36
+    every: {x: 20, y: 55}
+    distance: {x: 8, y: 18}
+    height: 0
+  - name: Moan
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 24e62b182d052d61091c148b08e77c32, type: 3}
+      - {fileID: 8300000, guid: 0cad60f4f2c7a9dff68d27aaec4ba11f, type: 3}
+      - {fileID: 8300000, guid: fc0d26a11ed9ed5d273930e88cbc457e, type: 3}
+      volume: 0.7
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 42
+    every: {x: 35, y: 90}
+    distance: {x: 12, y: 24}
+    height: 0
+  - name: Rat
+    sound:
+      clips:
+      - {fileID: 8300000, guid: ad324e1652caad7645696833162a6544, type: 3}
+      - {fileID: 8300000, guid: 102332fa46a0752c0acdf1257d28b662, type: 3}
+      volume: 0.6
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 30
+    every: {x: 18, y: 55}
+    distance: {x: 5, y: 12}
+    height: -1.2
+  - name: Drip
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 983e8becf05309e3464e1da61db6d361, type: 3}
+      - {fileID: 8300000, guid: 1a6608875dc89924e52b2e5fdc920214, type: 3}
+      - {fileID: 8300000, guid: a603b5aa68ca30f64c4baa7a658a12fa, type: 3}
+      - {fileID: 8300000, guid: 160618fb98c30531c3ab118fa7dac47a, type: 3}
+      volume: 0.6
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 32
+    every: {x: 9, y: 26}
+    distance: {x: 5, y: 14}
+    height: 1
+  echo: 4
+  fade: 3

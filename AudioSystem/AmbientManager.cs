@@ -1,150 +1,56 @@
-﻿using System.Collections;
 using UnityEngine;
-using UnityEngine.Audio;
 
+/// <summary>The sound of the air around the player: a loop that changes over to the next one (see <see cref="FadingTrack"/>).</summary>
 public class AmbientManager
 {
-    // Audio sources
-    private AudioSource ambientAudioSource;
-
-    // Ambient management
-    private Coroutine ambientFadeCoroutine;
-    private AudioClip currentAmbientClip;
-    private bool isAmbientPaused = false;
-
-    // Fade settings
+    private FadingTrack track;
     private float ambientFadeSpeed;
-
-    // MonoBehaviour reference for coroutines
-    private MonoBehaviour monoBehaviourRef;
 
     public void Initialize(MonoBehaviour monoBehaviour, AudioSource ambientSource, float fadeSpeed)
     {
-        monoBehaviourRef = monoBehaviour;
-        ambientAudioSource = ambientSource;
+        track = new FadingTrack(AudioCategory.Ambient, ambientSource);
         ambientFadeSpeed = fadeSpeed;
     }
 
-    public void PlayAmbient(AudioClip ambientClip, bool fadeIn = true, float fadeTime = -1f)
+    /// <summary>The source it plays from now (it changes from one loop to the next).</summary>
+    public AudioSource Source => track.Source;
+
+    /// <summary>To be called every frame, with the seconds that really passed.</summary>
+    public void Tick(float seconds) => track.Tick(seconds);
+
+    public void PlayAmbient(AudioClip ambientClip, bool fadeIn = true, float fadeTime = -1f) =>
+        PlayAmbient(ambientClip, 1f, fadeIn ? (fadeTime < 0f ? ambientFadeSpeed : fadeTime) : 0f);
+
+    /// <param name="volume">How loud this loop is (0-1); the ambient slider comes on top.</param>
+    public void PlayAmbient(AudioClip ambientClip, float volume, float fadeTime)
     {
-        if (ambientClip == null) return;
-
-        if (fadeTime < 0) fadeTime = ambientFadeSpeed;
-
-        currentAmbientClip = ambientClip;
-
-        if (ambientAudioSource.isPlaying && fadeIn)
-        {
-            monoBehaviourRef.StartCoroutine(CrossfadeAmbient(ambientClip, fadeTime));
-        }
-        else
-        {
-            ambientAudioSource.clip = ambientClip;
-            GameAudio.SetLevel(ambientAudioSource, fadeIn ? 0f : 1f, AudioCategory.Ambient);
-            ambientAudioSource.Play();
-
-            if (fadeIn)
-            {
-                if (ambientFadeCoroutine != null) monoBehaviourRef.StopCoroutine(ambientFadeCoroutine);
-                ambientFadeCoroutine = monoBehaviourRef.StartCoroutine(FadeAudioSource(ambientAudioSource, 0f, 1f, fadeTime));
-            }
-        }
-
-        isAmbientPaused = false;
+        if (ambientClip != null)
+            track.Play(ambientClip, volume, fadeTime);
     }
 
-    public void StopAmbient(bool fadeOut = true, float fadeTime = -1f)
+    public void StopAmbient(bool fadeOut = true, float fadeTime = -1f) => track.Stop(fadeOut ? (fadeTime < 0f ? ambientFadeSpeed : fadeTime) : 0f);
+
+    public void PauseAmbient() => track.Pause();
+
+    public void ResumeAmbient() => track.Resume();
+
+    /// <summary>Turns it down for a reason (a voice, the pause menu); 1 = back to normal. See <see cref="FadingTrack.Turn"/>.</summary>
+    public void Turn(object reason, float factor, float seconds) => track.Turn(reason, factor, seconds);
+
+    /// <summary>Loudness of the ambience (0-1), under the slider.</summary>
+    public float Volume
     {
-        if (!ambientAudioSource.isPlaying) return;
-
-        if (fadeTime < 0) fadeTime = ambientFadeSpeed;
-
-        if (fadeOut)
-        {
-            if (ambientFadeCoroutine != null) monoBehaviourRef.StopCoroutine(ambientFadeCoroutine);
-            ambientFadeCoroutine = monoBehaviourRef.StartCoroutine(FadeOutAndStop(ambientAudioSource, fadeTime));
-        }
-        else
-        {
-            ambientAudioSource.Stop();
-        }
-
-        currentAmbientClip = null;
-        isAmbientPaused = false;
-    }
-
-    public void PauseAmbient()
-    {
-        if (ambientAudioSource.isPlaying)
-        {
-            ambientAudioSource.Pause();
-            isAmbientPaused = true;
-        }
-    }
-
-    public void ResumeAmbient()
-    {
-        if (isAmbientPaused)
-        {
-            ambientAudioSource.UnPause();
-            isAmbientPaused = false;
-        }
+        get => track.Volume;
+        set => track.Volume = value;
     }
 
     // Pause system integration
-    public void OnGamePaused()
-    {
-        if (ambientAudioSource.isPlaying)
-        {
-            monoBehaviourRef.StartCoroutine(FadeAudioSource(ambientAudioSource, GameAudio.GetLevel(ambientAudioSource), 0.2f, 0.5f));
-        }
-    }
+    public void OnGamePaused() => track.Turn(this, 0.2f, 0.5f);
 
-    public void OnGameResumed()
-    {
-        if (ambientAudioSource.isPlaying)
-        {
-            monoBehaviourRef.StartCoroutine(FadeAudioSource(ambientAudioSource, GameAudio.GetLevel(ambientAudioSource), 1f, 0.5f));
-        }
-    }
+    public void OnGameResumed() => track.Turn(this, 1f, 0.5f);
 
     // Getters
-    public bool IsAmbientPlaying() => ambientAudioSource.isPlaying;
-    public bool IsAmbientPaused() => isAmbientPaused;
-    public AudioClip GetCurrentAmbientClip() => currentAmbientClip;
-
-    // Fade coroutines
-    private IEnumerator CrossfadeAmbient(AudioClip newClip, float fadeTime)
-    {
-        float halfFadeTime = fadeTime * 0.5f;
-
-        yield return monoBehaviourRef.StartCoroutine(FadeAudioSource(ambientAudioSource, GameAudio.GetLevel(ambientAudioSource), 0f, halfFadeTime));
-
-        ambientAudioSource.clip = newClip;
-        ambientAudioSource.Play();
-
-        yield return monoBehaviourRef.StartCoroutine(FadeAudioSource(ambientAudioSource, 0f, 1f, halfFadeTime));
-    }
-
-    private IEnumerator FadeAudioSource(AudioSource source, float startVolume, float endVolume, float duration)
-    {
-        float elapsed = 0f;
-        GameAudio.SetLevel(source, startVolume, AudioCategory.Ambient);
-
-        while (elapsed < duration)
-        {
-            elapsed += Time.unscaledDeltaTime;
-            float t = elapsed / duration;
-            GameAudio.SetLevel(source, Mathf.Lerp(startVolume, endVolume, t), AudioCategory.Ambient);
-            yield return null;
-        }
-
-        GameAudio.SetLevel(source, endVolume, AudioCategory.Ambient);
-    }
-
-    private IEnumerator FadeOutAndStop(AudioSource source, float fadeTime)
-    {
-        yield return monoBehaviourRef.StartCoroutine(FadeAudioSource(source, GameAudio.GetLevel(source), 0f, fadeTime));
-        source.Stop();
-    }
+    public bool IsAmbientPlaying() => track.IsPlaying;
+    public bool IsAmbientPaused() => track.IsPaused;
+    public AudioClip GetCurrentAmbientClip() => track.Clip;
 }

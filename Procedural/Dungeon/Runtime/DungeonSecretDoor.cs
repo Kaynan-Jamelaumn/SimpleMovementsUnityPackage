@@ -85,6 +85,8 @@ namespace ProceduralDungeon
         private void ShowOpen()
         {
             IsOpen = true;
+            if (Twin == null || !Twin.IsOpen)
+                DungeonSounds.Play(ThingSound.SecretDoor, this);
             if (obstacle == null)
                 obstacle = GetComponent<NavMeshObstacle>();
             if (obstacle != null)

@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 /// </summary>
 internal static class SightCamera
 {
-    private static Quaternion offset = Quaternion.identity;
+    private static Quaternion offset = Quaternion.identity, weather = Quaternion.identity;
     private static bool hooked;
 
     private static Transform appliedTo;
@@ -31,7 +31,7 @@ internal static class SightCamera
     private static void ResetStatics()
     {
         Unhook();
-        offset = Quaternion.identity;
+        offset = weather = Quaternion.identity;
         appliedTo = null;
         appliedFor = null;
         rootOf.Clear();
@@ -51,8 +51,22 @@ internal static class SightCamera
         }
     }
 
+    /// <summary>What the weather adds to it: gusts, a tornado, lightning next to the player (identity = none).</summary>
+    public static Quaternion Weather
+    {
+        get => weather;
+        set
+        {
+            weather = value;
+            if (!hooked && !IsIdentity(value))
+                Hook();
+        }
+    }
+
+    private static Quaternion Turn => offset * weather;
+
     /// <summary>Is the picture turned at all?</summary>
-    public static bool Turned => !IsIdentity(offset);
+    public static bool Turned => !IsIdentity(offset) || !IsIdentity(weather);
 
     private static bool IsIdentity(Quaternion q) => Mathf.Abs(q.x) < 1e-6f && Mathf.Abs(q.y) < 1e-6f && Mathf.Abs(q.z) < 1e-6f;
 
@@ -70,7 +84,7 @@ internal static class SightCamera
         Transform t = cam.transform;
         Vector3 c = t.position;
         Quaternion q = t.rotation;
-        Vector3 seen = c + q * (Quaternion.Inverse(offset) * (Quaternion.Inverse(q) * (world - c)));
+        Vector3 seen = c + q * (Quaternion.Inverse(Turn) * (Quaternion.Inverse(q) * (world - c)));
         return cam.WorldToScreenPoint(seen);
     }
 
@@ -141,7 +155,7 @@ internal static class SightCamera
         if (root == null)
             return;
         savedRotation = root.localRotation;
-        root.rotation = root.rotation * offset;
+        root.rotation = root.rotation * Turn;
         appliedRotation = root.localRotation;
         appliedTo = root;
         appliedFor = cam;
@@ -189,6 +203,6 @@ internal static class SightCamera
         if (source == null)
             return;
         Transform from = source.transform;
-        Ghost.transform.SetPositionAndRotation(from.position, from.rotation * offset);
+        Ghost.transform.SetPositionAndRotation(from.position, from.rotation * Turn);
     }
 }

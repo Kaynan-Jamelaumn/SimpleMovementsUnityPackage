@@ -78,6 +78,8 @@ namespace ProceduralDungeon
             if (pressed != IsPressed)
             {
                 IsPressed = pressed;
+                if (pressed)
+                    DungeonSounds.Play(ThingSound.Plate, this);
                 if (tag == null)
                     SetLit(pressed);   // (placed by hand: no puzzle lights it)
                 else if (pressed && Puzzle != null)

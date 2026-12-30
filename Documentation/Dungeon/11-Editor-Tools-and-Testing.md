@@ -34,6 +34,7 @@ draw with), `CustomEditor/InventoryManager/ItemDropEditors.cs` (drop tables), `C
 | say what chests, urns and mobs drop | Studio › *Chests*, or select a Drop Table |
 | put my mobs in | Studio › *Mobs*: drop their prefabs there |
 | change walls, colours, fog, doors, gates | Studio › *Look* |
+| choose its theme song, the mood of floors and rooms, the sound of its doors | Studio › *Sound* ([Sound](../Audio/README.md)) |
 | say which books stand on the shelves | Studio › *Books* |
 | say what players can take along, and how much of it there is | Studio › *Things*; for one prop: *Props* › *What Players Can Take* |
 | say what a jar holds, what bread stills, which swords hang on the racks | **Tools › SimpleMovements › Inventory › Everyday Things** ([Inventory 14](../Inventory/14-Everyday-Things.md)) |
@@ -60,6 +61,7 @@ real dungeon made from them, which follows every change. With no dungeon chosen 
 | **Things** | whether players can take along what lies about and gather what grows, how much of it is there, and a list of all of it in the dungeon on the map, with its worth and weight |
 | **Chests**, **Mobs** | which there are, how many, where |
 | **Look** | the theme: materials, light, fog, doors, architecture, your own floor and wall pieces |
+| **Sound** | its theme song, floors and rooms that sound different, the music of fights, doors and traps; a button to hear each |
 | **Books** | which books its shelves hold, and an example shelf |
 | **Rules** | locks, gates, waves, traps, chasms, floors with a twist, building and speed |
 | **Test** | the map large, any room from inside or above, what is in it, the figures of this dungeon, and *Many Dungeons*: does it always work? |

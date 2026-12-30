@@ -6,7 +6,7 @@ using UnityEngine;
 /// </summary>
 public struct WeatherClimate
 {
-    /// <summary>0 = coldest, 1 = hottest, after altitude (about -25 to 42 degrees C).</summary>
+    /// <summary>0 = coldest, 1 = hottest, after altitude (-25 to 42 degrees C, see <see cref="WeatherModel.Celsius"/>).</summary>
     public float Temperature;
     /// <summary>0 = driest, 1 = wettest.</summary>
     public float Moisture;
@@ -26,16 +26,20 @@ public struct WeatherClimate
 /// Weather systems - wide areas of cloud, rain and wind a few kilometres across - drift over the world with the
 /// prevailing wind, growing and fading as they go; smaller storm cells, gusts, fog banks and heat build up and die
 /// down inside them. What a system brings depends on the climate where it is: in wet places it rains often, in
-/// dry ones rarely (a strong system raises a sandstorm instead where it is hot); where it is cold it snows, and with
-/// strong wind a blizzard; warm, wet air builds thunderstorms, some with hail and, over flat open land, rarely a
-/// tornado; calm, humid air makes fog and low mist; hot, clear weather becomes a heat wave. Each biome can make
-/// any of these more or less likely (<see cref="BiomeWeather"/>).
+/// dry ones rarely (a strong system raises a sandstorm instead where it is hot); where the air is below freezing it
+/// snows, and with strong wind a blizzard; strong showers bring hail where it is neither freezing nor hot; warm, wet air
+/// builds thunderstorms and, over flat open land, rarely a tornado; calm, humid air makes fog and low mist; hot, clear
+/// weather becomes a heat wave. Each biome can make any of these more or less likely (<see cref="BiomeWeather"/>).
 /// </summary>
 public sealed class WeatherModel
 {
-    /// <summary>Temperature range the 0-1 climate temperature maps to (degrees C).</summary>
+    /// <summary>Temperature range the 0-1 climate temperature maps to (degrees C), see <see cref="Celsius"/>.</summary>
     public const float ColdestCelsius = -25f;
     public const float HottestCelsius = 42f;
+    /// <summary>The 0-1 climate temperature at which water freezes, and the one of a mild, temperate place.</summary>
+    public const float FreezingClimate = 0.37f, MildClimate = 0.5f;
+    /// <summary>How warm a temperate place is on average (degrees C).</summary>
+    public const float MildCelsius = 14f;
 
     public int Seed;
     /// <summary>Direction the prevailing wind blows toward (world X, world Z), unit length.</summary>
@@ -50,6 +54,30 @@ public sealed class WeatherModel
     public float Windiness = 1f;
     /// <summary>Whether tornadoes can form.</summary>
     public bool Tornadoes = true;
+
+    /// <summary>
+    /// Average air temperature (degrees C) of a 0-1 climate temperature: 0 = -25, 0.37 = freezing, 0.5 = 14 (a mild, temperate
+    /// place), 0.65 = 22, 0.85 = 34, 1 = 42. Not a straight line: that would put forests and meadows at 5 to 10 degrees, where
+    /// everybody shivers.
+    /// </summary>
+    public static float Celsius(float temperature)
+    {
+        float t = Mathf.Clamp01(temperature);
+        if (t < FreezingClimate)
+            return Mathf.Lerp(ColdestCelsius, 0f, t / FreezingClimate);
+        if (t < MildClimate)
+            return Mathf.Lerp(0f, MildCelsius, (t - FreezingClimate) / (MildClimate - FreezingClimate));
+        return Mathf.Lerp(MildCelsius, HottestCelsius, (t - MildClimate) / (1f - MildClimate));
+    }
+
+    /// <summary>
+    /// How much a gust blows at a position (terrain generator coordinates) at a weather time: 0 = a lull, 1 = the height of a
+    /// gust. Gusts run over the land with the wind, one every few seconds, the same on every machine.
+    /// </summary>
+    public float Gust(float x, float y, double time)
+    {
+        return SmoothStep(0.4f, 0.68f, 0.62f * Noise01(x, y, time * 13.0, Wind, 95f, 31) + 0.38f * Noise01(x, y, time * 17.0, Rotate(Wind, 20f), 41f, 32));
+    }
 
     /// <summary>The weather at a position (terrain generator coordinates) at a weather time (seconds).</summary>
     /// <param name="dayTime">Hour of the day (0-24) when the game has a day cycle, or negative: mornings are misty, afternoons stormier, nights colder.</param>
@@ -69,13 +97,15 @@ public sealed class WeatherModel
         systems = Mathf.Clamp01((systems - 0.5f) * 2.4f + 0.5f);
         // Long wet and dry spells over whole regions.
         float regime = Noise01(x, y, drift * 0.15, across, size * 8f, 13);
-        float convection = Noise01(x, y, drift * 1.2, Wind, size * 0.3f, 14);
+        float convection = Noise01(x, y, drift * 1.1, Wind, size * 0.7f, 14);
         float gusts = Noise01(x, y, drift * 2.0, Wind, size * 0.2f, 15);
         float heatField = Noise01(x, y, drift * 0.3, Wind, size * 3f, 16);
         float fogField = Noise01(x, y, drift * 0.4, Wind, size * 0.8f, 17);
         float mistField = Noise01(x, y, drift * 0.5, Wind, size * 0.5f, 18);
-        float hailField = Noise01(x, y, drift * 1.2, Wind, size * 0.25f, 19);
-        float tornadoField = Noise01(x, y, drift * 1.5, Wind, size * 0.15f, 20);
+        float hailField = Noise01(x, y, drift * 1.1, Wind, size * 0.5f, 19);
+        float tornadoField = Noise01(x, y, drift * 1.1, Wind, size * 0.45f, 20);
+        float squalls = Noise01(x, y, drift, Wind, size * 0.5f, 21);
+        float breeze = Noise01(x, y, drift * 0.7, Rotate(Wind, 15f), size * 0.8f, 22);
 
         // Clouds and precipitation: wetter places (and wet spells) need a weaker system for it to rain.
         float threshold = Mathf.Lerp(0.8f, 0.5f, M) - 0.16f * (regime - 0.5f)
@@ -84,6 +114,15 @@ public sealed class WeatherModel
         float precipitation = SmoothStep(threshold, threshold + 0.2f, systems)
             * Mathf.Clamp(f.Precipitation, 0f, 1.5f) * Mathf.Clamp(Precipitation, 0f, 1.5f);
         precipitation = Mathf.Clamp01(precipitation);
+
+        // Dry storms: where it is dry and warm, a strong system raises dust and sand instead of rain - except in a long wet
+        // spell, when even a desert gets its rare rain. Never both at once.
+        float sandBoost = Boost(f.Sandstorms);
+        float dry = (1f - SmoothStep(0.2f + 0.11f * sandBoost, 0.4f + 0.11f * sandBoost, M)) * (1f - SmoothStep(0.62f, 0.7f, regime));
+        float dust = Mathf.Clamp01(dry * SmoothStep(0.45f - 0.07f * sandBoost, 0.6f - 0.07f * sandBoost, T)
+            * SmoothStep(0.72f, 0.9f, systems) * Mathf.Min(f.Sandstorms, 1.2f));
+        precipitation *= 1f - SmoothStep(0.03f, 0.2f, dust);
+        precipitation *= 1f - 0.9f * dry * SmoothStep(0.45f, 0.6f, T) * Mathf.Clamp01(f.Sandstorms);
 
         // Day cycle: cooler nights, misty mornings, stormier afternoons.
         float morning = 0f, afternoon = 0f, night = 0f;
@@ -95,33 +134,36 @@ public sealed class WeatherModel
             night = 1f - SmoothStep(6f, 9f, hour) * (1f - SmoothStep(19f, 22f, hour));
         }
 
-        // Rain or snow, by temperature (freezing is about 0.37).
-        float snowShare = 1f - SmoothStep(0.33f, 0.4f, T - 0.02f * night);
+        // The air: colder at night (most of all under a dry sky) and in the rain, warmer on a sunny afternoon (hot places are
+        // hot enough without it).
+        float air = Celsius(T);
+        float cooled = air - Mathf.Lerp(9f, 3f, M) * night - 4f * precipitation
+            + 4f * afternoon * (1f - clouds) * (1f - SmoothStep(20f, 30f, air));
+
+        // Rain or snow, by the temperature of the air it falls through.
+        float snowShare = 1f - SmoothStep(-2.5f, 1.5f, cooled);
         float rain = Mathf.Clamp01(precipitation * (1f - snowShare) * Mathf.Min(f.Rain, 2f));
         float snow = Mathf.Clamp01(precipitation * snowShare * Mathf.Min(f.Snow, 2f));
 
         // A biome multiplier above 1 doesn't only scale a kind of weather: it also widens the climate that allows
         // it, so e.g. a Desert preset on a mild biome still gets sandstorms and heat waves (just less often
         // than a hot, dry one). Below 1 it only scales it down. Snow always needs the cold.
-        float thunderBoost = Boost(f.Thunderstorms);
-        // Thunderstorms: storm cells inside the rain, where the air is warm and wet.
-        float warmWet = SmoothStep(0.45f - 0.06f * thunderBoost, 0.62f - 0.06f * thunderBoost, T)
+        float thunderBoost = Boost(f.Thunderstorms), hailBoost = Boost(f.Hail);
+        // Strong showers form cells inside the rain. In warm, wet air they become thunderstorms; where it is neither freezing
+        // nor hot they bring hail, with or without thunder.
+        float cell = precipitation * SmoothStep(0.5f, 0.7f, convection);
+        float warmWet = SmoothStep(7f - 4f * thunderBoost, 17f - 4f * thunderBoost, air)
             * SmoothStep(0.3f - 0.08f * thunderBoost, 0.55f - 0.08f * thunderBoost, M);
-        float thunder = Mathf.Clamp01(precipitation * SmoothStep(0.55f, 0.8f, convection) * warmWet * f.Thunderstorms * (1f + 0.3f * afternoon));
-        float hail = Mathf.Clamp01(thunder * SmoothStep(0.6f, 0.85f, hailField) * (1f - SmoothStep(0.62f, 0.75f, T)) * f.Hail);
+        float thunder = Mathf.Clamp01(cell * warmWet * f.Thunderstorms * (1f + 0.3f * afternoon));
+        float hail = Mathf.Clamp01(1.15f * cell * (1f - snowShare) * SmoothStep(0.53f - 0.05f * hailBoost, 0.68f - 0.05f * hailBoost, hailField)
+            * (1f - SmoothStep(22f, 29f, cooled)) * f.Hail);
 
-        // Wind: gusty everywhere, stronger in systems, storms and high up.
+        // Wind: gusty everywhere, stronger in systems, storms and high up, and on windy days without a cloud in the sky too.
         float highUp = Mathf.Clamp01(climate.Altitude / 150f);
-        float wind = 1.5f + 5f * gusts + 7f * clouds * systems + 4f * highUp + 9f * thunder;
-
-        // Dry storms: where it is dry and warm, a strong system raises dust and sand instead of rain.
-        float sandBoost = Boost(f.Sandstorms);
-        float dry = 1f - SmoothStep(0.2f + 0.11f * sandBoost, 0.4f + 0.11f * sandBoost, M);
-        float dust = Mathf.Clamp01(dry * SmoothStep(0.45f - 0.07f * sandBoost, 0.6f - 0.07f * sandBoost, T)
-            * SmoothStep(0.72f, 0.9f, systems) * Mathf.Min(f.Sandstorms, 1.2f));
+        float wind = 1.5f + 5f * gusts + 7f * clouds * systems + 4f * highUp + 9f * thunder + 7f * SmoothStep(0.56f, 0.72f, breeze) * (1f - precipitation);
         wind += 14f * dust;
-        // Blizzards: snow driven by strong gusts.
-        wind += 10f * snow * SmoothStep(0.55f, 0.85f, gusts) * Mathf.Min(f.Blizzards, 2f);
+        // Blizzards: snow driven by strong squalls that last for minutes.
+        wind += 11f * snow * SmoothStep(0.46f, 0.62f, squalls) * Mathf.Min(f.Blizzards, 2f);
         wind *= Mathf.Max(0f, Windiness) * Mathf.Max(0f, f.Wind);
 
         // Heat waves: hot, clear spells.
@@ -138,10 +180,13 @@ public sealed class WeatherModel
             * SmoothStep(0.45f - 0.15f * morning, 0.65f, mistField) * lowland * f.Mist * (1f + 0.5f * morning));
         // Tornadoes: rare, from strong thunderstorms over warm, flat, open land.
         float tornado = Tornadoes
-            ? Mathf.Clamp01(SmoothStep(0.3f, 0.7f, thunder) * SmoothStep(0.5f, 0.65f, T) * Mathf.Clamp01(climate.Flatness)
-                * SmoothStep(0.72f, 0.88f, tornadoField) * f.Tornadoes * 2f)
+            ? Mathf.Clamp01(SmoothStep(0.3f, 0.7f, thunder) * SmoothStep(12f, 19f, air) * Mathf.Clamp01(climate.Flatness)
+                * SmoothStep(0.6f, 0.72f, tornadoField) * f.Tornadoes * 1.6f)
             : 0f;
         wind += 10f * tornado;
+        // No stronger than a hurricane, whatever adds up.
+        if (wind > 24f)
+            wind = 24f + 14f * (1f - Mathf.Exp((24f - wind) / 14f));
 
         var state = new WeatherState
         {
@@ -157,7 +202,7 @@ public sealed class WeatherModel
             Tornado = tornado,
             WindSpeed = wind,
             WindDirection = Rotate(Wind, 40f * (gusts - 0.5f)),
-            Temperature = Mathf.Lerp(ColdestCelsius, HottestCelsius, T) - 4f * precipitation + 5f * heat - 4f * night,
+            Temperature = cooled + 5f * heat,
             Humidity = Mathf.Clamp01(0.35f * M + 0.35f * clouds + 0.3f * Mathf.Max(precipitation, fog)),
         };
         state.Type = state.Classify();

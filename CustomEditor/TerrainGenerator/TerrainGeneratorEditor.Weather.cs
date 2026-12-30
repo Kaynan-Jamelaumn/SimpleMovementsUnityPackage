@@ -72,7 +72,7 @@ public partial class TerrainGeneratorEditor
             EditorGUILayout.BeginHorizontal();
             bool open = openBiomeWeather.Contains(biome);
             bool nowOpen = EditorGUILayout.Foldout(open, new GUIContent(string.IsNullOrEmpty(biome.name) ? "(unnamed)" : biome.name,
-                $"Ideal temperature {biome.idealTemperature:0.00} (about {Mathf.Lerp(WeatherModel.ColdestCelsius, WeatherModel.HottestCelsius, biome.idealTemperature):0} °C), moisture {biome.idealMoisture:0.00}. Click to show its weather multipliers."), true);
+                $"Ideal temperature {biome.idealTemperature:0.00} (about {WeatherModel.Celsius(biome.idealTemperature):0} °C), moisture {biome.idealMoisture:0.00}. Click to show its weather multipliers."), true);
             if (nowOpen != open)
             {
                 if (nowOpen) openBiomeWeather.Add(biome);
@@ -175,7 +175,7 @@ public partial class TerrainGeneratorEditor
         if (hints.Count == 0)
             return null;
         return $"{biome.name}: " + string.Join("; ", hints) + ". Its climate: Ideal Temperature " +
-            $"{biome.idealTemperature:0.00} (about {Mathf.Lerp(WeatherModel.ColdestCelsius, WeatherModel.HottestCelsius, biome.idealTemperature):0} °C), Ideal Moisture {biome.idealMoisture:0.00}.";
+            $"{biome.idealTemperature:0.00} (about {WeatherModel.Celsius(biome.idealTemperature):0} °C), Ideal Moisture {biome.idealMoisture:0.00}.";
     }
 
     private static string PresetLabel(BiomeWeatherPreset preset)

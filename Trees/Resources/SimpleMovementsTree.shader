@@ -208,6 +208,9 @@ Shader "SimpleMovements/Tree"
                 normalWS = NormalizeNormalPerPixel(normalWS);
                 if (_FlipBack > 0.5h) normalWS *= IS_FRONT_VFACE(face, 1.0h, -1.0h);
 
+                half snow = TreeWeather(albedo, input.positionWS.xyz, normalWS, texel.g);
+                half through = input.normalWS.w * (1.0h - 0.8h * snow);
+
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS.xyz;
                 inputData.normalWS = normalWS;
@@ -233,7 +236,7 @@ Shader "SimpleMovements/Tree"
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = albedo;
                 surface.metallic = _Metallic;
-                surface.smoothness = _Smoothness;
+                surface.smoothness = lerp(_Smoothness, 0.3h, snow);
                 surface.normalTS = half3(0, 0, 1);
                 surface.emission = glow;
                 surface.occlusion = 1;
@@ -242,8 +245,8 @@ Shader "SimpleMovements/Tree"
                 }
                 else
             #endif
-                color = albedo * TreeDiffuse(inputData, all ? 0.0h : 0.6h * input.normalWS.w) + glow;
-                half behind = all ? input.normalWS.w : 0.0h;
+                color = albedo * TreeDiffuse(inputData, all ? 0.0h : 0.6h * through) + glow;
+                half behind = all ? through : 0.0h;
             #if !defined(_MAIN_LIGHT_SHADOWS_SCREEN) // a picture is read without a branch around it
                 [branch] if (behind > 0.0h)
             #endif

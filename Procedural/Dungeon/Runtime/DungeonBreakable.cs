@@ -78,6 +78,7 @@ namespace ProceduralDungeon
         private void ShowBroken()
         {
             Broken = true;
+            DungeonSounds.Play(SoundWords.HasAny(name, "urn", "pot", "vase", "jar", "amphora", "pottery", "glass", "flask") ? ThingSound.BreakPot : ThingSound.BreakWood, this);
             Shatter();
             foreach (Collider c in GetComponentsInChildren<Collider>())
                 c.enabled = false;

@@ -1,9 +1,9 @@
 ﻿using UnityEngine;
 using UnityEngine.Rendering;
 
-// WeatherSystem, part 2: what the weather looks and sounds like around the viewer - particles, fog, light, wind,
-// sounds and the terrain's wet ground and snow. Everything is made at runtime and removed when disabled; the
-// scene's own fog and light settings are captured first and restored exactly.
+// WeatherSystem, part 2: what the weather looks and sounds like around the viewer - rain, snow, hail and sand (WeatherView; particle
+// systems where that is not possible), fog, light, wind, sounds and the terrain's wet ground and snow. Everything is made at runtime
+// and removed when disabled; the scene's own fog and light settings are captured first and restored exactly.
 public partial class WeatherSystem
 {
     private static readonly int WetnessId = Shader.PropertyToID("_SMWeatherWetness");
@@ -11,6 +11,8 @@ public partial class WeatherSystem
     private static readonly int SnowCapsId = Shader.PropertyToID("_SMSnowCaps");
     private static readonly int SnowLineId = Shader.PropertyToID("_SMSnowLine");
     private static readonly int AreaId = Shader.PropertyToID("_SMWeatherArea");
+    private static readonly int RainId = Shader.PropertyToID("_SMWeatherRain");
+    private static readonly int SkyId = Shader.PropertyToID("_SMWeatherSky");
 
     private static readonly Color RainColor = new Color(0.78f, 0.83f, 0.9f, 0.32f);
     private static readonly Color SnowColor = new Color(1f, 1f, 1f, 0.9f);
@@ -19,12 +21,15 @@ public partial class WeatherSystem
     private static readonly Color MistColor = new Color(0.92f, 0.94f, 0.96f, 0.1f);
     private static readonly Color DebrisColor = new Color(0.45f, 0.4f, 0.28f, 0.9f);
     private static readonly Color FogGrey = new Color(0.62f, 0.66f, 0.7f);
-    private static readonly Color FogWhite = new Color(0.86f, 0.88f, 0.92f);
+    private static readonly Color FogWhite = new Color(0.72f, 0.76f, 0.82f);
     private static readonly Color FogSand = new Color(0.76f, 0.62f, 0.44f);
     private static readonly Color FogHeat = new Color(0.86f, 0.78f, 0.64f);
 
     // Effects (made on first use).
     private Transform effectsRoot;
+    private WeatherView view;           // null: particle systems draw everything
+    private WeatherCover cover;
+    private bool viewTried;
     private ParticleSystem rainParticles, snowParticles, hailParticles, dustParticles, mistParticles, debrisParticles;
     private WindZone wind;
     private AudioSource rainAudio, windAudio, hailAudio, sandAudio, tornadoAudio, thunderAudio;
@@ -43,7 +48,27 @@ public partial class WeatherSystem
     private Light capturedSun;
     private float baseSunIntensity;
     private Color baseSunColor;
+    private Color baseAmbient;          // about how bright the sky lights things, linear
+    private float baseReflections;
+    private float nextSunSearch;
     private bool weatherFogActive;
+
+    // Where the camera is, and the light there.
+    private float exposure = 1f, openAround = 1f, gust;
+    private Color airLight = Color.white;
+    private float skyLight = 1f, flashLight;
+    private float hazeDensity, hazeHeight; // what the weather adds to the fog, and how high that reaches
+
+    /// <summary>How much the camera is out in the weather: 1 = under the open sky, 0 = under a roof, in a cave (changes softly).</summary>
+    public float Exposure => exposure;
+    /// <summary>The gust that blows around the viewer right now: 0 = a lull, 1 = the height of a gust.</summary>
+    public float Gust => gust;
+    /// <summary>The wind around the viewer with its gusts (world units per second).</summary>
+    public Vector3 GustyWind => current.Wind * (0.72f + 0.56f * gust) + (tornado != null && Viewer != null ? TornadoWind(Viewer.position, tornado.position, tornadoStrength) : Vector3.zero);
+    /// <summary>The light in the air (linear): what a white flake looks like. Sky, sun, clouds, night and lightning are in it.</summary>
+    internal Color AirLight => airLight;
+    /// <summary>Is rain, snow and sand drawn by the graphics card (<see cref="WeatherView"/>), not by particle systems?</summary>
+    public bool DrawsPieces => view != null;
 
     private void CaptureSceneSettings()
     {
@@ -61,17 +86,41 @@ public partial class WeatherSystem
         baseAmbientSky = RenderSettings.ambientSkyColor;
         baseAmbientEquator = RenderSettings.ambientEquatorColor;
         baseAmbientGround = RenderSettings.ambientGroundColor;
-        capturedSun = FindSun();
-        if (capturedSun != null)
-        {
-            baseSunIntensity = capturedSun.intensity;
-            baseSunColor = capturedSun.color;
-        }
+        baseReflections = RenderSettings.reflectionIntensity;
+        CaptureSun();
         // A Day Night Cycle that already darkened this scene for the night hands over the scene's real (daytime) light.
         if (DayNightCycle.Instance != null)
             DayNightCycle.Instance.HandOverLight(capturedSun, ref baseSunIntensity, ref baseSunColor, ref baseAmbientIntensity,
                 ref baseAmbientLight, ref baseAmbientSky, ref baseAmbientEquator, ref baseAmbientGround);
+        baseAmbient = SkyBrightness();
         captured = true;
+    }
+
+    private void CaptureSun()
+    {
+        nextSunSearch = Time.unscaledTime + 2f;
+        capturedSun = FindSun();
+        if (capturedSun == null)
+            return;
+        baseSunIntensity = capturedSun.intensity;
+        baseSunColor = capturedSun.color;
+    }
+
+    // How bright the sky lights things in the daytime (linear), whichever way the scene says it.
+    private Color SkyBrightness()
+    {
+        Color sky;
+        if (baseAmbientMode == AmbientMode.Skybox)
+        {
+            SphericalHarmonicsL2 probe = RenderSettings.ambientProbe;
+            sky = new Color(probe[0, 0], probe[1, 0], probe[2, 0]) * Mathf.Max(0f, baseAmbientIntensity);
+        }
+        else if (baseAmbientMode == AmbientMode.Trilight)
+            sky = (baseAmbientSky.linear + baseAmbientEquator.linear) * 0.5f;
+        else
+            sky = baseAmbientLight.linear;
+        // Not worked out yet, or a scene without any: a bright, cloudy day.
+        return sky.maxColorComponent > 0.02f ? sky : new Color(0.42f, 0.47f, 0.55f);
     }
 
     private void RestoreSceneSettings()
@@ -84,6 +133,7 @@ public partial class WeatherSystem
         RenderSettings.ambientSkyColor = baseAmbientSky;
         RenderSettings.ambientEquatorColor = baseAmbientEquator;
         RenderSettings.ambientGroundColor = baseAmbientGround;
+        RenderSettings.reflectionIntensity = baseReflections;
         if (capturedSun != null)
         {
             capturedSun.intensity = baseSunIntensity;
@@ -93,6 +143,8 @@ public partial class WeatherSystem
         Shader.SetGlobalFloat(SnowId, 0f);
         Shader.SetGlobalFloat(SnowCapsId, 0f);
         Shader.SetGlobalVector(AreaId, Vector4.zero);
+        Shader.SetGlobalFloat(RainId, 0f);
+        Shader.SetGlobalVector(SkyId, Vector4.zero);
         captured = false;
     }
 
@@ -115,8 +167,8 @@ public partial class WeatherSystem
             return RenderSettings.sun;
         Light brightest = null;
         foreach (Light light in UnityVersionCompat.FindObjectsByType<Light>(FindObjectsInactive.Exclude))
-            if (light.type == LightType.Directional && (brightest == null || light.intensity > brightest.intensity))
-                brightest = light;
+            if (light.type == LightType.Directional && light.gameObject.hideFlags == HideFlags.None && (brightest == null || light.intensity > brightest.intensity))
+                brightest = light; // not the light of a lightning flash
         return brightest;
     }
 
@@ -126,38 +178,228 @@ public partial class WeatherSystem
     {
         EnsureEffects();
         effectsRoot.position = viewerPosition;
+        Camera main = Camera.main;
+        UpdateExposure(main != null ? main.transform.position : viewerPosition, dt);
+        gust = GustAt(viewerPosition);
 
-        Vector3 windVector = current.Wind;
-        bool show = !SuppressEffects;
-        float radius = Mathf.Max(5f, effectRadius);
-        int budget = Mathf.Max(500, maxParticles);
-
-        // Rain: streaks falling fast, slanted by the wind, from a box above (and upwind of) the viewer.
-        float rain = show ? current.Rain : 0f;
-        const float RainSpeed = 16f, RainHeight = 18f;
-        UpdateFalling(rainParticles, rain, budget * 0.45f, 1.25f, RainSpeed, RainHeight, windVector * 0.8f, radius);
-        // Snow: slow flakes drifting with the wind.
-        float snow = show ? current.Snow : 0f;
-        UpdateFalling(snowParticles, snow, budget * 0.3f, 7f, 1.6f, 11f, windVector * 0.9f, radius);
-        // Hail: fast bright pellets that bounce.
-        float hail = show ? current.Hail : 0f;
-        UpdateFalling(hailParticles, hail, budget * 0.08f, 1.2f, 20f, 20f, windVector * 0.5f, radius * 0.7f);
-        // Sand and dust: big soft clouds streaming with the wind.
-        float dust = show ? current.Dust : 0f;
-        UpdateDrifting(dustParticles, dust, budget * 0.08f, 3f, windVector, radius, 4f, 12f);
-        // Mist: low, slow, soft patches over the ground.
-        float mist = show ? Mathf.Max(current.Mist, 0.4f * current.Fog) : 0f;
-        UpdateDrifting(mistParticles, mist, budget * 0.04f, 9f, windVector * 0.2f, radius * 1.4f, -1.5f, 2.5f);
-        // Leaves and grit blown around in strong wind.
-        float gusty = show ? Mathf.Clamp01((current.WindSpeed - 8f) / 12f) * (1f - current.Snow) : 0f;
-        UpdateDrifting(debrisParticles, gusty, budget * 0.03f, 3f, windVector * 1.1f, radius, 0f, 6f);
-
-        UpdateFog(dt);
-        UpdateLighting(dt);
+        Vector3 eye = main != null ? main.transform.position : viewerPosition;
+        UpdateLighting(eye);
+        UpdateFog();
+        UpdateSky(eye, dt);
+        UpdatePieces(main, dt);
+        UpdateBodies(eye, dt);
+        UpdateLens(main, dt);
+        UpdateShake(main, dt);
+        UpdateParticleSystems();
         UpdateWindZone();
         UpdateAudio();
         UpdateGround(viewerPosition);
         UpdateStorms(viewerPosition, dt);
+    }
+
+    /// <summary>Under the open sky, or under a roof? By the map of what lies under the sky around the camera.</summary>
+    private void UpdateExposure(Vector3 eye, float dt)
+    {
+        cover ??= new WeatherCover();
+        cover.Update(eye, coverLayers);
+        float here = 1f, around = 1f;
+        if (SuppressEffects)
+            here = around = 0f;
+        else if (cover.Ready)
+        {
+            here = cover.Open(eye, 1.2f);
+            around = cover.OpenAround(eye);
+        }
+        float step = 1f - Mathf.Exp(-dt * 3.5f);
+        exposure = Mathf.Lerp(exposure, here, step);
+        openAround = Mathf.Lerp(openAround, around, step);
+    }
+
+    /// <summary>How black the clouds are: a snow or rain sky is grey, a thunderstorm nearly night.</summary>
+    private float StormDarkness => Mathf.Clamp01(Mathf.Max(current.Thunder, Mathf.Max(0.7f * current.Hail, Mathf.Max(0.5f * current.Rain * current.Rain, 0.42f * current.Snow))));
+
+    private Color overcast = Color.grey; // the light of the clouds, as the water mirrors it
+
+    /// <summary>Clouds and haze over the scene's skybox.</summary>
+    private void UpdateSky(Vector3 eye, float dt)
+    {
+        float storm = StormDarkness;
+        float day = lightingEffects ? Mathf.Lerp(0.045f, 1f, Mathf.Clamp01(Daylight)) : 1f;
+        Color light = Color.Lerp(Color.white, TwilightTint, 0.8f) * day;
+        Color bright = new Color(0.83f, 0.86f, 0.9f) * light * (1f - 0.55f * storm), dark = Color.Lerp(new Color(0.4f, 0.44f, 0.5f), new Color(0.075f, 0.09f, 0.115f), storm) * light;
+        overcast = Color.Lerp(dark, bright, 0.5f) + new Color(0.78f, 0.85f, 1f) * (0.5f * flashLight);
+        if (view == null)
+            return;
+        Transform sunAt = capturedSun != null ? capturedSun.transform : null;
+        view.Sky.Tick(new WeatherSky.Now
+        {
+            Cover = skyEffects ? Mathf.Clamp01(current.Clouds * 1.05f - 0.05f) : 0f,
+            Storm = storm,
+            Air = current.Wind,
+            CloudLight = bright,
+            CloudDark = dark,
+            SunGlow = capturedSun != null ? baseSunColor.linear * (baseSunIntensity * 0.6f) * light : Color.black,
+            ToSun = sunAt != null ? -sunAt.forward : Vector3.up,
+            HazeDensity = skyEffects ? hazeDensity : 0f,
+            HazeHeight = hazeHeight,
+            Flash = (strikeAt - eye).normalized,
+            FlashLight = skyEffects ? flashLight * 1.6f : 0f,
+        }, dt);
+    }
+
+    /// <summary>The gust at a place right now: 0 = a lull, 1 = the height of a gust. The same on every machine.</summary>
+    public float GustAt(Vector3 worldPosition)
+    {
+        TerrainGenerator generator = Generator;
+        float scale = generator != null && !Mathf.Approximately(generator.ScaleFactor, 0f) ? generator.ScaleFactor : 1f;
+        return model.Gust(worldPosition.x / scale, worldPosition.z / scale, weatherTime);
+    }
+
+    private void UpdatePieces(Camera main, float dt)
+    {
+        if (view == null)
+            return;
+        bool show = !SuppressEffects;
+        var now = new WeatherView.Now
+        {
+            State = show ? current : default,
+            Air = show ? GustyWind : Vector3.zero,
+            Light = airLight,
+            Leaves = Mathf.SmoothStep(0f, 1f, (climateHere.Moisture - 0.28f) / 0.2f) * Mathf.SmoothStep(0f, 1f, (climateHere.Temperature - 0.28f) / 0.14f),
+            SnowCover = snowCover,
+            OpenAround = openAround,
+            Density = maxParticles / 8000f,
+            OwnRain = rainMaterial != null,
+            OwnSnow = snowMaterial != null,
+            OwnDust = dustMaterial != null,
+        };
+        view.Tick(now, main, dt);
+    }
+
+    private WeatherBodies bodies;
+
+    /// <summary>What the weather does to the players around the camera: breath, dripping clothes, what their feet throw up.</summary>
+    private void UpdateBodies(Vector3 eye, float dt)
+    {
+        if (view == null)
+            return;
+        bodies ??= new WeatherBodies(view);
+        bool show = !SuppressEffects;
+        bodies.Tick(new WeatherBodies.Now
+        {
+            State = show ? current : new WeatherState { Temperature = 18f },
+            Air = show ? GustyWind : Vector3.zero,
+            Light = airLight,
+            SnowCover = snowCover,
+            Wetness = groundWetness,
+            Dust = Mathf.InverseLerp(0.4f, 0.15f, climateHere.Moisture),
+            Cover = cover,
+        }, eye, dt);
+    }
+
+    private float jolt;
+
+    /// <summary>
+    /// The storm buffets the camera: gusts lean against it, a tornado close by makes it tremble, a strike next to it jolts it. Only the
+    /// picture moves, not the aim; less of it, or none, with the player's Reduce Camera Motion.
+    /// </summary>
+    private void UpdateShake(Camera main, float dt)
+    {
+        float scale = SuppressEffects || cameraEffects <= 0f || main == null || main.stereoEnabled ? 0f : cameraEffects * GameSettings.MotionScale;
+        float gale = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(12f, 34f, GustyWind.magnitude)) * exposure * scale;
+        float near = 0f;
+        if (tornado != null && Viewer != null)
+        {
+            near = Mathf.Clamp01(1f - Vector3.Distance(tornado.position, Viewer.position) / 130f);
+            near *= near * tornadoStrength * scale * Mathf.Lerp(0.5f, 1f, exposure);
+        }
+        float hit = jolt * scale;
+        jolt *= Mathf.Exp(-dt * 5.5f);
+        if (jolt < 0.01f)
+            jolt = 0f;
+        if (gale + near + hit < 0.004f)
+        {
+            SightCamera.Weather = Quaternion.identity;
+            return;
+        }
+        float t = Time.time, lean = 0.75f * gale + 0.6f * near, tremble = 0.14f * gale * gale + 0.5f * near + 1.5f * hit;
+        SightCamera.Weather = Quaternion.Euler(
+            lean * 0.6f * Wave(t * 0.7f, 3.7f) + tremble * Wave(t * 11f, 9.1f),
+            lean * Wave(t * 0.55f, 17.3f) + tremble * Wave(t * 9.5f, 23.9f),
+            lean * 0.9f * Wave(t * 0.45f, 31.1f) + tremble * 0.6f * Wave(t * 8f, 41.7f));
+    }
+
+    private static float Wave(float at, float line) => Mathf.PerlinNoise(at, line) * 2f - 1f;
+
+    private BodyHeatManager viewerHeat;
+    private Transform viewerHeatOf;
+    private float nextUnderLook;
+    private bool under;
+
+    /// <summary>The glass of the player's camera: what falls on it, and how the player's body feels.</summary>
+    private void UpdateLens(Camera main, float dt)
+    {
+        if (view == null || main == null)
+            return;
+        Transform t = main.transform, follow = Viewer;
+        if (viewerHeatOf != follow)
+        {
+            viewerHeatOf = follow;
+            viewerHeat = follow != null ? follow.GetComponentInChildren<BodyHeatManager>() : null;
+        }
+        if (Time.unscaledTime >= nextUnderLook)
+        {
+            nextUnderLook = Time.unscaledTime + 0.1f;
+            under = follow != null && WaterQuery.IsUnderwater(t.position, follow.gameObject);
+        }
+        float freezing = 0f, burning = 0f;
+        if (viewerHeat != null)
+        {
+            // From the edge of the comfortable range to 16 degrees beyond it, where it gets deadly.
+            float now = viewerHeat.CurrentCelsius, ideal = viewerHeat.IdealCelsius, range = viewerHeat.ToleranceCelsius;
+            freezing = viewerHeat.ImmuneToCold ? 0f : Mathf.Clamp01((ideal - range - now) / 16f);
+            burning = viewerHeat.ImmuneToHeat ? 0f : Mathf.Clamp01((now - ideal - range) / 16f);
+        }
+        view.Lens.Tick(new WeatherLens.Now
+        {
+            State = current,
+            Exposure = SuppressEffects ? 0f : exposure,
+            UnderWater = under,
+            Air = GustyWind,
+            Right = t.right,
+            Forward = t.forward,
+            Freezing = freezing,
+            Burning = burning,
+            Light = airLight,
+            Flash = flashLight * exposure,
+            Strength = cameraEffects,
+        }, dt);
+    }
+
+    /// <summary>What particle systems draw: everything without the Universal Render Pipeline, and what has a material of its own.</summary>
+    private void UpdateParticleSystems()
+    {
+        if (rainParticles == null && snowParticles == null && dustParticles == null)
+            return;
+        // Particle systems know no roofs: they stop where the viewer stands under one.
+        float show = exposure;
+        Vector3 windVector = GustyWind;
+        float radius = Mathf.Max(5f, effectRadius);
+        int budget = Mathf.Max(500, maxParticles);
+
+        // Rain: streaks falling fast, slanted by the wind, from a box above (and upwind of) the viewer.
+        UpdateFalling(rainParticles, current.Rain * show, budget * 0.45f, 1.25f, 16f, 18f, windVector * 0.8f, radius);
+        // Snow: slow flakes drifting with the wind.
+        UpdateFalling(snowParticles, current.Snow * show, budget * 0.3f, 7f, 1.6f, 11f, windVector * 0.9f, radius);
+        // Hail: fast bright pellets that bounce.
+        UpdateFalling(hailParticles, current.Hail * show, budget * 0.08f, 1.2f, 20f, 20f, windVector * 0.5f, radius * 0.7f);
+        // Sand and dust: big soft clouds streaming with the wind.
+        UpdateDrifting(dustParticles, current.Dust * show, budget * 0.08f, 3f, windVector, radius, 4f, 12f);
+        // Mist: low, slow, soft patches over the ground.
+        UpdateDrifting(mistParticles, Mathf.Max(current.Mist, 0.4f * current.Fog) * show, budget * 0.04f, 9f, windVector * 0.2f, radius * 1.4f, -1.5f, 2.5f);
+        // Leaves and grit blown around in strong wind.
+        float gusty = Mathf.Clamp01((windVector.magnitude - 8f) / 12f) * (1f - current.Snow) * show;
+        UpdateDrifting(debrisParticles, gusty, budget * 0.03f, 3f, windVector * 1.1f, radius, 0f, 6f);
     }
 
     /// <summary>Precipitation falling from a box above the viewer, moved upwind so the wind blows it over the viewer.</summary>
@@ -201,8 +443,9 @@ public partial class WeatherSystem
         velocity.z = new ParticleSystem.MinMaxCurve(wind.z * 0.8f, wind.z * 1.2f);
     }
 
-    private void UpdateFog(float dt)
+    private void UpdateFog()
     {
+        hazeDensity = 0f;
         if (!fogEffects)
         {
             if (weatherFogActive)
@@ -210,65 +453,102 @@ public partial class WeatherSystem
             return;
         }
 
-        float fog = current.Fog, mist = current.Mist, dust = current.Dust, snow = current.Snow, rain = current.Rain, heat = current.Heat;
-        float blizzard = snow * Mathf.Clamp01((current.WindSpeed - 8f) / 8f);
-        float haze = Mathf.Clamp01(Mathf.Max(fog, Mathf.Max(0.35f * mist, Mathf.Max(0.3f * rain, Mathf.Max(0.45f * snow + 0.5f * blizzard, Mathf.Max(dust, 0.12f * heat))))));
-        if (haze < 0.01f)
+        // What each kind of weather does to the view, as a share of the thickest fog there is.
+        float blizzard = current.Snow * Mathf.Clamp01((current.WindSpeed - 9f) / 7f);
+        float wGrey = current.Fog * current.Fog + 0.1f * current.Mist + 0.13f * current.Rain + 0.05f * current.Thunder;
+        float wWhite = 0.16f * current.Snow + 0.5f * blizzard, wSand = 0.18f * current.Dust + 0.72f * current.Dust * current.Dust, wHeat = 0.015f * current.Heat;
+        float total = wGrey + wWhite + wSand + wHeat, thick = Mathf.Clamp01(total);
+        // The scene's own fog as an equivalent exponential-squared density.
+        float sceneDensity = !baseFog ? 0f
+            : baseFogMode == FogMode.Linear ? 2f / Mathf.Max(10f, baseFogEnd)
+            : baseFogDensity;
+        bool dark = baseFog && lightingEffects && skyLight < 0.97f; // fog that shines at night looks like snow
+        if (thick < 0.003f && !dark)
         {
             if (weatherFogActive)
                 RestoreFog();
             return;
         }
 
-        // The haze's colour: grey fog and rain, white snow, sand, a warm haze in the heat.
-        float wGrey = fog + 0.35f * mist + 0.3f * rain + 0.01f, wWhite = 0.45f * snow + 0.5f * blizzard, wSand = dust, wHeat = 0.12f * heat;
-        float total = wGrey + wWhite + wSand + wHeat;
-        Color hazeColor = (FogGrey * wGrey + FogWhite * wWhite + FogSand * wSand + FogHeat * wHeat) * (1f / total);
-
-        // From the scene's own fog (as an equivalent exponential-squared density) toward the weather's.
-        float sceneDensity = !baseFog ? 0f
-            : baseFogMode == FogMode.Linear ? 2f / Mathf.Max(10f, baseFogEnd)
-            : baseFogDensity;
-        float density = Mathf.Max(sceneDensity, Mathf.Lerp(sceneDensity, Mathf.Max(0.0005f, maxFogDensity), haze * haze));
-
-        RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogDensity = density;
-        RenderSettings.fogColor = Color.Lerp(baseFog ? baseFogColor : hazeColor, hazeColor, Mathf.Clamp01(haze * 1.5f));
-        weatherFogActive = true;
-    }
-
-    private void UpdateLighting(float dt)
-    {
-        if (!lightingEffects)
-            return;
-
-        float flash = LightningFlash(dt);
-        float dim = Mathf.Clamp01(0.55f * current.Clouds + 0.25f * current.Dust + 0.2f * current.Fog + 0.15f * current.Snow);
-        Light light = capturedSun;
-        if (light != null)
+        // The haze's colour: grey fog and rain, white snow, sand, a warm haze in the heat - in the light there is.
+        Color haze = total > 1e-4f ? (FogGrey * wGrey + FogWhite * wWhite + FogSand * wSand + FogHeat * wHeat) * (1f / total) : baseFogColor;
+        hazeDensity = Mathf.Max(0.0005f, maxFogDensity) * thick;
+        // Fog, sand and driven snow go up into the sky, the grey of rain only stands at the horizon.
+        hazeHeight = total > 1e-4f ? (450f * current.Fog * current.Fog + 60f * (0.1f * current.Mist) + 120f * (0.13f * current.Rain + 0.05f * current.Thunder)
+            + 70f * (0.16f * current.Snow) + 240f * (0.5f * blizzard) + 420f * wSand + 90f * wHeat) / total : 0f;
+        float weather = sceneDensity + hazeDensity;
+        Color color = Color.Lerp(baseFog ? baseFogColor : haze, haze, baseFog ? Mathf.Clamp01(2f * (weather - sceneDensity) / Mathf.Max(1e-5f, weather)) : 1f);
+        if (lightingEffects)
         {
-            Color tint = Color.Lerp(Color.white, new Color(0.82f, 0.86f, 0.95f), current.Clouds);
-            tint = Color.Lerp(tint, new Color(1f, 0.78f, 0.55f), current.Dust * 0.8f);
-            tint = Color.Lerp(tint, new Color(1f, 0.92f, 0.8f), current.Heat * 0.6f);
-            float daylight = Mathf.Clamp01(Daylight);
-            light.color = baseSunColor * tint * TwilightTint;
-            light.intensity = baseSunIntensity * daylight * (1f - 0.7f * dim) * (1f + 0.15f * current.Heat) + baseSunIntensity * 2.5f * flash;
+            Color lit = color.linear * (skyLight * (1f - 0.5f * StormDarkness)) * Color.Lerp(Color.white, TwilightTint, 0.5f);
+            color = lit.gamma;
         }
+        color.a = 1f;
 
-        // Night (Daylight from the Day Night Cycle) darkens the ambience down to Night Ambient.
-        float ambient = Mathf.Lerp(Mathf.Clamp01(NightAmbient), 1f, Mathf.Clamp01(Daylight)) * (1f - 0.4f * dim) + 1.5f * flash;
-        if (baseAmbientMode == AmbientMode.Skybox)
+        if (thick < 0.003f)
         {
-            RenderSettings.ambientIntensity = baseAmbientIntensity * ambient;
+            // Only darker: the scene's own fog as it is.
+            RenderSettings.fog = baseFog;
+            RenderSettings.fogMode = baseFogMode;
+            RenderSettings.fogDensity = baseFogDensity;
         }
         else
         {
-            RenderSettings.ambientLight = baseAmbientLight * ambient;
-            RenderSettings.ambientSkyColor = baseAmbientSky * ambient;
-            RenderSettings.ambientEquatorColor = baseAmbientEquator * ambient;
-            RenderSettings.ambientGroundColor = baseAmbientGround * ambient;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = weather;
         }
+        RenderSettings.fogColor = color;
+        weatherFogActive = true;
+    }
+
+    private void UpdateLighting(Vector3 eye)
+    {
+        // A sun that came later than the weather (a scene loaded on top).
+        if (capturedSun == null && Time.unscaledTime >= nextSunSearch)
+            CaptureSun();
+
+        float flash = LightningFlash();
+        float dim = Mathf.Clamp01(0.5f * current.Clouds + 0.2f * current.Thunder + 0.3f * current.Dust + 0.2f * current.Fog + 0.12f * current.Snow);
+        float daylight = lightingEffects ? Mathf.Clamp01(Daylight) : 1f;
+        // Night (Daylight from the Day Night Cycle) darkens the ambience down to Night Ambient.
+        float ambient = Mathf.Lerp(Mathf.Clamp01(NightAmbient), 1f, daylight) * (1f - 0.42f * dim);
+        skyLight = ambient + 0.55f * flash;
+        flashLight = flash;
+
+        Light light = capturedSun;
+        Color sunNow = Color.black;
+        if (light != null)
+        {
+            if (lightingEffects)
+            {
+                Color tint = Color.Lerp(Color.white, new Color(0.82f, 0.86f, 0.95f), current.Clouds);
+                tint = Color.Lerp(tint, new Color(1f, 0.78f, 0.55f), current.Dust * 0.8f);
+                tint = Color.Lerp(tint, new Color(1f, 0.92f, 0.8f), current.Heat * 0.6f);
+                light.color = baseSunColor * tint * TwilightTint;
+                light.intensity = baseSunIntensity * daylight * (1f - 0.78f * dim) * (1f + 0.15f * current.Heat);
+            }
+            sunNow = light.color.linear * (light.intensity * Mathf.Clamp01(0.15f - 1.6f * light.transform.forward.y));
+        }
+        airLight = baseAmbient * (skyLight * (1f + flash)) + sunNow * 0.32f + new Color(0.006f, 0.007f, 0.01f);
+
+        UpdateFlashLamp(flash, eye);
+        if (!lightingEffects)
+            return;
+        float all = ambient + 1.4f * flash;
+        if (baseAmbientMode == AmbientMode.Skybox)
+        {
+            RenderSettings.ambientIntensity = baseAmbientIntensity * all;
+        }
+        else
+        {
+            RenderSettings.ambientLight = baseAmbientLight * all;
+            RenderSettings.ambientSkyColor = baseAmbientSky * all;
+            RenderSettings.ambientEquatorColor = baseAmbientEquator * all;
+            RenderSettings.ambientGroundColor = baseAmbientGround * all;
+        }
+        // Water and metal mirror the sky the scene was made with: at night, and under clouds, there is less of it.
+        RenderSettings.reflectionIntensity = Mathf.Clamp01(baseReflections * Mathf.Min(1f, all));
     }
 
     private void UpdateWindZone()
@@ -289,25 +569,57 @@ public partial class WeatherSystem
 
     private void UpdateAudio()
     {
-        SetLoop(rainAudio, current.Rain * (1f - 0.3f * current.Hail));
-        SetLoop(windAudio, Mathf.Clamp01((current.WindSpeed - 2f) / 18f));
-        SetLoop(hailAudio, current.Hail);
-        SetLoop(sandAudio, current.Dust);
-        SetLoop(tornadoAudio, TornadoLoudness());
+        // Under a roof everything is quieter and duller; hail drums on it.
+        float blows = GustyWind.magnitude;
+        SetLoop(rainAudio, WeatherSounds.Kind.Rain, current.Rain * (1f - 0.3f * current.Hail), 0.5f, 1f);
+        SetLoop(windAudio, WeatherSounds.Kind.Wind, Mathf.Clamp01((blows - 3f) / 18f), 0.3f, 0.86f + 0.012f * Mathf.Min(blows, 30f));
+        SetLoop(hailAudio, WeatherSounds.Kind.Hail, current.Hail, 0.7f, 1f);
+        SetLoop(sandAudio, WeatherSounds.Kind.Sand, current.Dust, 0.3f, 0.9f + 0.2f * gust);
+        SetLoop(tornadoAudio, WeatherSounds.Kind.Tornado, TornadoLoudness(), 0.6f, 1f);
+        if (current.Thunder > 0.1f && builtInSounds && (thunderClips == null || thunderClips.Length == 0))
+            for (var kind = WeatherSounds.Kind.ThunderNear; kind <= WeatherSounds.Kind.Crackle; kind++)
+                WeatherSounds.Get(kind); // there when lightning strikes
     }
 
-    private void SetLoop(AudioSource source, float amount)
+    private void SetLoop(AudioSource source, WeatherSounds.Kind kind, float amount, float indoors, float pitch)
     {
         if (source == null)
             return;
-        float target = Mathf.Clamp01(amount) * volume;
+        amount = Mathf.Clamp01(amount);
+        if (source.clip == null)
+        {
+            if (amount < 0.01f)
+                return;
+            source.clip = WeatherSounds.Get(kind);
+            if (source.clip == null)
+                return; // still being made
+        }
+        float target = amount * volume * Mathf.Lerp(indoors, 1f, exposure);
         // The level the weather wants; GameAudio puts the ambient slider on top of it.
-        float level = Mathf.MoveTowards(GameAudio.GetLevel(source), target, Time.deltaTime * 0.5f);
+        float level = Mathf.MoveTowards(GameAudio.GetLevel(source), target, Time.deltaTime * 0.6f);
         GameAudio.SetLevel(source, level, AudioCategory.Ambient);
+        source.pitch = pitch;
+        if (source.TryGetComponent(out AudioLowPassFilter dull))
+            dull.cutoffFrequency = Mathf.Lerp(650f, 22000f, exposure * exposure);
         if (level > 0.001f && !source.isPlaying)
+        {
+            // Not always from the start: rain and wind that began together would keep step.
+            source.time = Random.value * source.clip.length * 0.95f;
             source.Play();
+        }
         else if (level <= 0.001f && source.isPlaying)
             source.Stop();
+    }
+
+    /// <summary>A thunder clip for a strike that far away: one of the assigned ones, else a made one - a crack close by, a rumble from afar.</summary>
+    private AudioClip ThunderFor(float distance)
+    {
+        if (thunderClips != null && thunderClips.Length > 0)
+            return thunderClips[Random.Range(0, thunderClips.Length)];
+        if (!builtInSounds)
+            return null;
+        bool one = Random.value < 0.5f;
+        return WeatherSounds.Get(distance < 260f ? one ? WeatherSounds.Kind.ThunderNear : WeatherSounds.Kind.ThunderNear2 : one ? WeatherSounds.Kind.ThunderFar : WeatherSounds.Kind.ThunderFar2);
     }
 
     /// <summary>The terrain shader's wet ground, settled snow and snow caps (global shader values).</summary>
@@ -319,6 +631,11 @@ public partial class WeatherSystem
             : Vector4.zero);
         Shader.SetGlobalFloat(WetnessId, groundEffects ? groundWetness : 0f);
         Shader.SetGlobalFloat(SnowId, groundEffects ? snowCover : 0f);
+        Shader.SetGlobalFloat(RainId, groundEffects && !SuppressEffects ? current.Rain : 0f);
+        // What the water mirrors instead of a blue sky.
+        Color sky = overcast;
+        sky.a = skyEffects && lightingEffects ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 0.95f, current.Clouds)) : 0f;
+        Shader.SetGlobalVector(SkyId, sky);
         TerrainGenerator generator = terrainGenerator;
         bool caps = snowCaps && generator != null && generator.SnowLineHeight > 0f;
         Shader.SetGlobalFloat(SnowCapsId, caps ? 1f : 0f);
@@ -336,50 +653,12 @@ public partial class WeatherSystem
         var root = new GameObject("Weather Effects") { hideFlags = HideFlags.DontSave };
         effectsRoot = root.transform;
 
-        streakTexture = MakeStreakTexture();
-        dotTexture = MakeDotTexture();
-        runtimeRain = rainMaterial != null ? null : MakeParticleMaterial(streakTexture, false);
-        runtimeSoft = dustMaterial != null && snowMaterial != null ? null : MakeParticleMaterial(dotTexture, false);
-        Material rainMat = rainMaterial != null ? rainMaterial : runtimeRain;
-        Material snowMat = snowMaterial != null ? snowMaterial : runtimeSoft;
-        Material softMat = dustMaterial != null ? dustMaterial : runtimeSoft;
-        int budget = Mathf.Max(500, maxParticles);
-
-        rainParticles = MakeParticles("Rain", rainMat, Mathf.CeilToInt(budget * 0.45f), 1.25f, new Vector2(0.03f, 0.05f), RainColor, ParticleSystemRenderMode.Stretch);
-        var rainRenderer = rainParticles.GetComponent<ParticleSystemRenderer>();
-        rainRenderer.velocityScale = 0.06f;
-        rainRenderer.lengthScale = 1f;
-
-        snowParticles = MakeParticles("Snow", snowMat, Mathf.CeilToInt(budget * 0.3f), 7f, new Vector2(0.06f, 0.16f), SnowColor, ParticleSystemRenderMode.Billboard);
-        var snowNoise = snowParticles.noise;
-        snowNoise.enabled = true;
-        snowNoise.strength = new ParticleSystem.MinMaxCurve(0.6f);
-        snowNoise.frequency = 0.35f;
-        snowNoise.scrollSpeed = 0.2f;
-        snowNoise.quality = ParticleSystemNoiseQuality.Low;
-
-        hailParticles = MakeParticles("Hail", snowMat, Mathf.CeilToInt(budget * 0.08f), 1.2f, new Vector2(0.04f, 0.08f), HailColor, ParticleSystemRenderMode.Billboard);
-        var hailCollision = hailParticles.collision;
-        hailCollision.enabled = true;
-        hailCollision.type = ParticleSystemCollisionType.World;
-        hailCollision.mode = ParticleSystemCollisionMode.Collision3D;
-        hailCollision.quality = ParticleSystemCollisionQuality.Low;
-        hailCollision.bounce = new ParticleSystem.MinMaxCurve(0.35f);
-        hailCollision.dampen = new ParticleSystem.MinMaxCurve(0.3f);
-        hailCollision.lifetimeLoss = new ParticleSystem.MinMaxCurve(0.35f);
-
-        dustParticles = MakeParticles("Dust", softMat, Mathf.CeilToInt(budget * 0.08f), 3f, new Vector2(4f, 10f), DustColor, ParticleSystemRenderMode.Billboard);
-        FadeInOut(dustParticles);
-        mistParticles = MakeParticles("Mist", softMat, Mathf.CeilToInt(budget * 0.04f), 9f, new Vector2(6f, 14f), MistColor, ParticleSystemRenderMode.Billboard);
-        FadeInOut(mistParticles);
-        debrisParticles = MakeParticles("Wind Debris", softMat, Mathf.CeilToInt(budget * 0.03f), 3f, new Vector2(0.06f, 0.14f), DebrisColor, ParticleSystemRenderMode.Billboard);
-        var debrisNoise = debrisParticles.noise;
-        debrisNoise.enabled = true;
-        debrisNoise.strength = new ParticleSystem.MinMaxCurve(1.5f);
-        debrisNoise.frequency = 0.8f;
-        debrisNoise.quality = ParticleSystemNoiseQuality.Low;
-        foreach (ParticleSystem big in new[] { dustParticles, mistParticles })
-            big.GetComponent<ParticleSystemRenderer>().maxParticleSize = 3f;
+        if (!viewTried)
+        {
+            viewTried = true;
+            view = WeatherView.Possible ? new WeatherView() : null;
+        }
+        MakeParticleSystems(view == null || rainMaterial != null, view == null || snowMaterial != null, view == null || dustMaterial != null);
 
         var windObject = new GameObject("Weather Wind") { hideFlags = HideFlags.DontSave };
         windObject.transform.SetParent(effectsRoot, false);
@@ -391,18 +670,90 @@ public partial class WeatherSystem
         hailAudio = MakeLoop("Hail Sound", hailLoop);
         sandAudio = MakeLoop("Sandstorm Sound", sandstormLoop);
         tornadoAudio = MakeLoop("Tornado Sound", tornadoLoop);
-        if (thunderClips != null && thunderClips.Length > 0)
+        if (thunderClips != null && thunderClips.Length > 0 || builtInSounds)
         {
-            thunderAudio = MakeLoop("Thunder Sound", null);
-            thunderAudio.loop = false;
+            var holder = new GameObject("Thunder Sound") { hideFlags = HideFlags.DontSave };
+            holder.transform.SetParent(effectsRoot, false);
+            thunderAudio = holder.AddComponent<AudioSource>();
+            thunderAudio.playOnAwake = false;
+            thunderAudio.spatialBlend = 0f;
             // A loop starts silent and fades in; the thunder is one-shots, which a silent source would mute.
             GameAudio.SetLevel(thunderAudio, 1f, AudioCategory.Ambient);
+        }
+    }
+
+    /// <summary>The particle systems that are needed: all of them without the Universal Render Pipeline, else those with a material of their own.</summary>
+    private void MakeParticleSystems(bool rain, bool snow, bool dust)
+    {
+        if (!rain && !snow && !dust)
+            return;
+        streakTexture = MakeStreakTexture();
+        dotTexture = MakeDotTexture();
+        runtimeRain = rainMaterial != null || !rain ? null : MakeParticleMaterial(streakTexture, false);
+        runtimeSoft = dustMaterial != null && snowMaterial != null ? null : MakeParticleMaterial(dotTexture, false);
+        int budget = Mathf.Max(500, maxParticles);
+
+        if (rain)
+        {
+            rainParticles = MakeParticles("Rain", rainMaterial != null ? rainMaterial : runtimeRain, Mathf.CeilToInt(budget * 0.45f), 1.25f, new Vector2(0.03f, 0.05f), RainColor, ParticleSystemRenderMode.Stretch);
+            var rainRenderer = rainParticles.GetComponent<ParticleSystemRenderer>();
+            rainRenderer.velocityScale = 0.06f;
+            rainRenderer.lengthScale = 1f;
+        }
+        if (snow)
+        {
+            Material snowMat = snowMaterial != null ? snowMaterial : runtimeSoft;
+            snowParticles = MakeParticles("Snow", snowMat, Mathf.CeilToInt(budget * 0.3f), 7f, new Vector2(0.06f, 0.16f), SnowColor, ParticleSystemRenderMode.Billboard);
+            var snowNoise = snowParticles.noise;
+            snowNoise.enabled = true;
+            snowNoise.strength = new ParticleSystem.MinMaxCurve(0.6f);
+            snowNoise.frequency = 0.35f;
+            snowNoise.scrollSpeed = 0.2f;
+            snowNoise.quality = ParticleSystemNoiseQuality.Low;
+
+            hailParticles = MakeParticles("Hail", snowMat, Mathf.CeilToInt(budget * 0.08f), 1.2f, new Vector2(0.04f, 0.08f), HailColor, ParticleSystemRenderMode.Billboard);
+            var hailCollision = hailParticles.collision;
+            hailCollision.enabled = true;
+            hailCollision.type = ParticleSystemCollisionType.World;
+            hailCollision.mode = ParticleSystemCollisionMode.Collision3D;
+            hailCollision.quality = ParticleSystemCollisionQuality.Low;
+            hailCollision.bounce = new ParticleSystem.MinMaxCurve(0.35f);
+            hailCollision.dampen = new ParticleSystem.MinMaxCurve(0.3f);
+            hailCollision.lifetimeLoss = new ParticleSystem.MinMaxCurve(0.35f);
+        }
+        if (dust)
+        {
+            Material softMat = dustMaterial != null ? dustMaterial : runtimeSoft;
+            dustParticles = MakeParticles("Dust", softMat, Mathf.CeilToInt(budget * 0.08f), 3f, new Vector2(4f, 10f), DustColor, ParticleSystemRenderMode.Billboard);
+            FadeInOut(dustParticles);
+            mistParticles = MakeParticles("Mist", softMat, Mathf.CeilToInt(budget * 0.04f), 9f, new Vector2(6f, 14f), MistColor, ParticleSystemRenderMode.Billboard);
+            FadeInOut(mistParticles);
+            debrisParticles = MakeParticles("Wind Debris", softMat, Mathf.CeilToInt(budget * 0.03f), 3f, new Vector2(0.06f, 0.14f), DebrisColor, ParticleSystemRenderMode.Billboard);
+            var debrisNoise = debrisParticles.noise;
+            debrisNoise.enabled = true;
+            debrisNoise.strength = new ParticleSystem.MinMaxCurve(1.5f);
+            debrisNoise.frequency = 0.8f;
+            debrisNoise.quality = ParticleSystemNoiseQuality.Low;
+            foreach (ParticleSystem big in new[] { dustParticles, mistParticles })
+                big.GetComponent<ParticleSystemRenderer>().maxParticleSize = 3f;
         }
     }
 
     private void DestroyEffects()
     {
         DestroyStorms();
+        bodies?.Delete();
+        bodies = null;
+        jolt = 0f;
+        SightCamera.Weather = Quaternion.identity;
+        view?.Delete();
+        view = null;
+        viewTried = false;
+        cover?.Delete();
+        cover = null;
+        exposure = openAround = 1f;
+        WeatherNoise.Delete();
+        WeatherSounds.Delete();
         if (effectsRoot != null)
             Destroy(effectsRoot.gameObject);
         effectsRoot = null;
@@ -475,7 +826,7 @@ public partial class WeatherSystem
 
     private AudioSource MakeLoop(string name, AudioClip clip)
     {
-        if (clip == null && name != "Thunder Sound")
+        if (clip == null && !builtInSounds)
             return null;
         var holder = new GameObject(name) { hideFlags = HideFlags.DontSave };
         holder.transform.SetParent(effectsRoot, false);
@@ -484,6 +835,7 @@ public partial class WeatherSystem
         source.loop = true;
         source.playOnAwake = false;
         source.spatialBlend = 0f;
+        holder.AddComponent<AudioLowPassFilter>().cutoffFrequency = 22000f;
         GameAudio.SetLevel(source, 0f, AudioCategory.Ambient);
         return source;
     }

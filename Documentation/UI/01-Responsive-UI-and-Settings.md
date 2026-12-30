@@ -77,7 +77,7 @@ Open the pause menu (Escape, or Start on a gamepad), then **Settings**. The side
 |---|---|---|
 | UI Scale | 70%–150% | §2 |
 | Reset UI Scale | – | Back to 100% |
-| Reduce Camera Motion | On/Off (Off) | The shaking, spinning and jolting of the view that the character's eyes and body cause (shaking eyes, vertigo, dizziness, hiccups, sneezes) drop to about a third, and the static and a migraine's shimmer change more slowly. For players prone to motion sickness. It never removes them: it is not a way out of a disability ([Player 19](../Player/19-Sight-and-Hearing.md)) |
+| Reduce Camera Motion | On/Off (Off) | The shaking, spinning and jolting of the view that the character's eyes and body cause (shaking eyes, vertigo, dizziness, hiccups, sneezes) drop to about a third, as do the buffeting of a gale and the shaking near a tornado or a lightning strike, and the static and a migraine's shimmer change more slowly. For players prone to motion sickness. It never removes them: it is not a way out of a disability ([Player 19](../Player/19-Sight-and-Hearing.md)) |
 
 ### 5.2 Audio
 
@@ -119,9 +119,10 @@ level's own, or the one in Project Settings ▸ Graphics.
 | Render Distance | 100–3000 m | The main camera's far plane. Until the player moves this slider, the cameras keep the far plane they were made with. |
 | Occlusion Culling | On / Off (On) | **Off** turns off the main camera's baked occlusion culling and the generated dungeons' wall culling (see [Rendering](../Rendering/01-LOD-and-Occlusion-Culling.md#5-generated-dungeons)), and draws [grass](../Rendering/02-Grass.md#73-occlusion) and [trees](../Rendering/03-Trees.md) that are hidden behind something too. **On**: as made. GPU occlusion culling is a project setting of the URP asset, which this option does not change. |
 | Water Quality | Low, Medium, High (High) | The package's two water shaders. **Medium**: waves only as fine as the mesh, no refraction, one layer in the light net and the caustics, no wind streaks, crest foam less torn, no light beams under water. **Low**: also no large lighter and darker areas, no light net, caustics, reflection probe, sun shadows and lamps on the water, and one layer of ripples. |
-| Water Waves | Off, Simple, Medium, Full (Full) | How many [wave variations](../../PaintedTerrain/README.md#the-waves) are computed: none, two plain waves, the first three, all six. Swimming always uses the still level, so players of one game may differ. |
+| Water Waves | Off, Simple, Medium, Full (Full) | How many [wave variations](../../PaintedTerrain/README.md#the-looks-of-the-water) are computed: none, two plain waves, the first three, all six. Swimming always uses the still level, so players of one game may differ. |
 | Grass | Low, Medium, High (High) | See [Grass](../Rendering/02-Grass.md#6-grass-field-the-players-options-and-the-numbers) |
 | Trees and Leaves | Low, Medium, High (High) | See [Trees](../Rendering/03-Trees.md) |
+| Weather Effects | Low, Medium, High (High) | How many drops, flakes, grains of sand and leaves are drawn (Medium about 60%, Low about 30%), and on Low plainer clouds and fewer splashes on the players. See [Weather](../Terrain/13-Weather.md#5-what-the-player-sees-and-hears) |
 | Wind Animation | Off, Simple, Full (Full) | How the wind moves grass and trees. **Simple**: they sway, but blades and leaves do not flutter. **Off**: they stand still, and the shaders skip all of the wind. Feet still bend the grass, and a tree that is hit still shakes. |
 | Reset Graphics | – | Every option above back to its default. The quality level and resolution are kept, and the cameras get their own far plane back. |
 
@@ -158,7 +159,7 @@ Everything is in **PlayerPrefs**, for every player of the computer, so it carrie
 | Quality, VSync, FPS limit | `QualityLevel`, `VSync`, `FPSLimit` |
 | Brightness, render distance, motion blur | `Brightness`, `RenderDistance` (only once chosen), `MotionBlur` |
 | Anti-aliasing, shadows, level of detail, render scale, occlusion culling | `AntiAliasing`, `ShadowQuality`, `LodDetail`, `RenderScale`, `OcclusionCulling` |
-| Water quality, water waves, grass, trees and leaves, wind | `WaterQuality`, `WaterWaves`, `GrassQuality`, `LeafQuality`, `WindAnimation` |
+| Water quality, water waves, grass, trees and leaves, weather, wind | `WaterQuality`, `WaterWaves`, `GrassQuality`, `LeafQuality`, `WeatherQuality`, `WindAnimation` |
 | Volumes (when there is no Sound Manager) | `MasterVolume`, `MusicVolume`, `SFXVolume`, `AmbientVolume`, `VoiceVolume` |
 | Key bindings | `InputBindingOverrides` |
 

@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84af1423e3d31e4fe49abba70e4f0a5d, type: 3}
+  m_Name: Volcanic Forge
+  m_EditorClassIdentifier: 
+  music:
+  - {fileID: 8300000, guid: cb2049200a57cff10f42f540071fe2f3, type: 3}
+  musicVolume: 0.5
+  quiet: {x: 0, y: 0}
+  silence: 0
+  ambience: {fileID: 8300000, guid: 200fe6492956cb728dce9eb23b361832, type: 3}
+  ambienceVolume: 0.8
+  alongWithIt: {fileID: 8300000, guid: 91edb4897001554f0a951843ecaad77f, type: 3}
+  alongVolume: 0.4
+  scattered:
+  - name: Lava Plop
+    sound:
+      clips:
+      - {fileID: 8300000, guid: e1a0f3d8bde645d187e705c604e3bf25, type: 3}
+      - {fileID: 8300000, guid: 9488d7589aae51cb5c042a8fe9bd7ac3, type: 3}
+      volume: 0.8
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 33
+    every: {x: 3, y: 10}
+    distance: {x: 6, y: 15}
+    height: -1
+  - name: Rumble
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 9da481e3f7efe48bf7f7181e880b3c73, type: 3}
+      - {fileID: 8300000, guid: 8ca58a1059b9509ec5042a0d7fec0215, type: 3}
+      volume: 0.9
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 43
+    every: {x: 35, y: 95}
+    distance: {x: 12, y: 25}
+    height: -2
+  - name: Hammer Far
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 1b6f2f83f4141747fdebe516fb32853d, type: 3}
+      - {fileID: 8300000, guid: f2900fa23651ba671a2e32df467c440e, type: 3}
+      volume: 0.8
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 48
+    every: {x: 25, y: 70}
+    distance: {x: 16, y: 30}
+    height: 0
+  echo: 5
+  fade: 3

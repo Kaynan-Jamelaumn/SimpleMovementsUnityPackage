@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84af1423e3d31e4fe49abba70e4f0a5d, type: 3}
+  m_Name: Boss Room
+  m_EditorClassIdentifier: 
+  music: []
+  musicVolume: 0.6
+  quiet: {x: 0, y: 0}
+  silence: 1
+  ambience: {fileID: 8300000, guid: 4029181a3548ee00e2a25fdbf7a52a8c, type: 3}
+  ambienceVolume: 0.9
+  alongWithIt: {fileID: 0}
+  alongVolume: 0.5
+  scattered:
+  - name: Rumble
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 9da481e3f7efe48bf7f7181e880b3c73, type: 3}
+      - {fileID: 8300000, guid: 8ca58a1059b9509ec5042a0d7fec0215, type: 3}
+      volume: 0.9
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 43
+    every: {x: 35, y: 95}
+    distance: {x: 12, y: 25}
+    height: -2
+  - name: Metal Groan
+    sound:
+      clips:
+      - {fileID: 8300000, guid: ab1e289abe8471b9c94b220f07f8dd8a, type: 3}
+      - {fileID: 8300000, guid: ee6c722ffa610878ac47919875cd764a, type: 3}
+      volume: 0.7
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 40
+    every: {x: 30, y: 80}
+    distance: {x: 10, y: 22}
+    height: 1
+  echo: 5
+  fade: 4

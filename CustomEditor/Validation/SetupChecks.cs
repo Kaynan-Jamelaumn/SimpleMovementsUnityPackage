@@ -307,10 +307,10 @@ namespace SimpleMovements.Validation
             }
 
             List<PlayerWeatherEffects> effects = InOpenScenes<PlayerWeatherEffects>();
-            if (weathers.Count > 0 && effects.Count == 0)
+            if (weathers.Count > 0 && effects.Count == 0 && !weathers[0].AffectsPlayers)
             {
                 WeatherSystem w = weathers[0];
-                issues.Add(new ValidationIssue(IssueSeverity.Info, "Weather", "No Player Weather Effects: the weather is only visual (no Soaked, Chilled, Heatstroke...).", w, Where(w))
+                issues.Add(new ValidationIssue(IssueSeverity.Info, "Weather", "No Player Weather Effects, and Affect Players is off: the weather is only visual (no Soaked, Chilled, Heatstroke...).", w, Where(w))
                     .WithFix("Add Player Weather Effects", () =>
                     {
                         Undo.AddComponent<PlayerWeatherEffects>(w.gameObject);

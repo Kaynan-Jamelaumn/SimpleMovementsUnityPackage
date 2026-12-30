@@ -6,7 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// Player HUD inspector: <b>Build Status UI</b>, <b>Build Abilities UI</b> (saved in the prefab / scene, then yours to
+/// Player HUD inspector: <b>Build Status UI</b>, <b>Build Abilities UI</b>, weather and status effects (saved in the prefab / scene, then yours to
 /// move, restyle or replace), Remove, Select, and Create … Prefab buttons that make a ready slot / gauge / frame prefab
 /// to customise and assign. Works on a scene object, in Prefab Mode, and on a prefab asset selected in the Project.
 /// </summary>
@@ -36,7 +36,11 @@ public class PlayerHUDEditor : Editor
                 () => Run(hud, "Build Status UI", h => h.BuildStatusUI()), () => Run(hud, "Remove Status UI", h => h.RemoveStatusUI()));
             Part("Abilities UI", "A slot per ability key (icon, key, casting, cooldown, hover) and the active trait.", hud.abilityUI,
                 () => Run(hud, "Build Abilities UI", h => h.BuildAbilityUI()), () => Run(hud, "Remove Abilities UI", h => h.RemoveAbilityUI()));
-            if (GUILayout.Button(new GUIContent("Build Both", "Builds (or rebuilds) the status UI and the abilities UI."), GUILayout.Height(28f)))
+            Part("Weather UI", "Picture, name, temperature and what it feels like, wind, shelter, the hour, forecast and warnings.", hud.weatherUI,
+                () => Run(hud, "Build Weather UI", h => h.BuildWeatherUI()), () => Run(hud, "Remove Weather UI", h => h.RemoveWeatherUI()));
+            Part("Status Effects", "The active statuses: Soaked, Frostbite, Freezing, Hungry, a blessing... with the time left.", hud.effectsUI,
+                () => Run(hud, "Build Status Effects", h => h.BuildStatusEffects()), () => Run(hud, "Remove Status Effects", h => h.RemoveStatusEffects()));
+            if (GUILayout.Button(new GUIContent("Build All", "Builds (or rebuilds) every part that is switched on under Parts."), GUILayout.Height(28f)))
                 Run(hud, "Build Player HUD", h => h.BuildAll());
 
             EditorGUILayout.Space(4f);
@@ -58,6 +62,9 @@ public class PlayerHUDEditor : Editor
                 using (new EditorGUI.DisabledScope(hud.abilityUI == null))
                     if (GUILayout.Button(new GUIContent("Save Abilities UI As Prefab", "Saves the built abilities UI as a prefab, assigned as Ability Bar Prefab.")))
                         SavePartAsPrefab(hud, hud.abilityUI != null ? hud.abilityUI.gameObject : null, "HUD Abilities", (h, go) => h.abilityBarPrefab = go.GetComponent<HudAbilityBar>());
+                using (new EditorGUI.DisabledScope(hud.weatherUI == null))
+                    if (GUILayout.Button(new GUIContent("Save Weather UI As Prefab", "Saves the built weather panel (with your changes) as a prefab, assigned as Weather Prefab.")))
+                        SavePartAsPrefab(hud, hud.weatherUI != null ? hud.weatherUI.gameObject : null, "HUD Weather", (h, go) => h.weatherPrefab = go.GetComponent<HudWeather>());
             }
         }
         if (Application.isPlaying)
@@ -123,26 +130,31 @@ public class PlayerHUDEditor : Editor
             int group = Undo.GetCurrentGroup();
             Undo.RecordObject(hud, undoName);
             // Removing what will be rebuilt, with Undo.
-            if (undoName.Contains("Status") || undoName.Contains("Player HUD"))
+            if (undoName.Contains("Status UI") || undoName.Contains("Player HUD"))
                 if (hud.statusUI != null) { Undo.DestroyObjectImmediate(hud.statusUI.gameObject); hud.statusUI = null; }
             if (undoName.Contains("Abilities") || undoName.Contains("Player HUD"))
                 if (hud.abilityUI != null) { Undo.DestroyObjectImmediate(hud.abilityUI.gameObject); hud.abilityUI = null; }
+            if (undoName.Contains("Weather") || undoName.Contains("Player HUD"))
+                if (hud.weatherUI != null) { Undo.DestroyObjectImmediate(hud.weatherUI.gameObject); hud.weatherUI = null; }
+            if (undoName.Contains("Status Effects") || undoName.Contains("Player HUD"))
+                if (hud.effectsUI != null) { Undo.DestroyObjectImmediate(hud.effectsUI.gameObject); hud.effectsUI = null; }
             RectTransform rootBefore = hud.hudRoot;
             HudTooltip tipBefore = hud.tooltipUI;
+            var before = new System.Collections.Generic.HashSet<UnityEngine.Object> { hud.statusUI, hud.abilityUI, hud.weatherUI, hud.effectsUI };
             action(hud);
             if (hud.hudRoot != null && hud.hudRoot != rootBefore) Undo.RegisterCreatedObjectUndo(TopCreated(hud.hudRoot.gameObject), undoName);
             else
             {
-                if (hud.statusUI != null) Undo.RegisterCreatedObjectUndo(hud.statusUI.gameObject, undoName);
-                if (hud.abilityUI != null) Undo.RegisterCreatedObjectUndo(hud.abilityUI.gameObject, undoName);
+                foreach (Component part in new Component[] { hud.statusUI, hud.abilityUI, hud.weatherUI, hud.effectsUI })
+                    if (part != null && !before.Contains(part)) Undo.RegisterCreatedObjectUndo(part.gameObject, undoName);
                 if (hud.tooltipUI != null && hud.tooltipUI != tipBefore) Undo.RegisterCreatedObjectUndo(hud.tooltipUI.gameObject, undoName);
             }
             Undo.CollapseUndoOperations(group);
             EditorUtility.SetDirty(hud);
             if (PrefabUtility.IsPartOfPrefabInstance(hud)) PrefabUtility.RecordPrefabInstancePropertyModifications(hud);
             if (hud.gameObject.scene.IsValid()) EditorSceneManager.MarkSceneDirty(hud.gameObject.scene);
-            if (hud.statusUI != null || hud.abilityUI != null)
-                EditorGUIUtility.PingObject(hud.abilityUI != null ? (UnityEngine.Object)hud.abilityUI : hud.statusUI);
+            foreach (Component part in new Component[] { hud.statusUI, hud.abilityUI, hud.weatherUI, hud.effectsUI })
+                if (part != null && !before.Contains(part)) EditorGUIUtility.PingObject(part);
         }
         catch (Exception e)
         {
@@ -229,8 +241,14 @@ public static class PlayerHUDMenu
     [MenuItem(Path + "Build Abilities UI", false, SMMenu.Player + 41)]
     private static void BuildAbilities() => WithHud("Build Abilities UI", h => h.BuildAbilityUI());
 
-    [MenuItem(Path + "Build Both", false, SMMenu.Player + 42)]
-    private static void BuildBoth() => WithHud("Build Player HUD", h => h.BuildAll());
+    [MenuItem(Path + "Build Weather UI", false, SMMenu.Player + 41)]
+    private static void BuildWeather() => WithHud("Build Weather UI", h => h.BuildWeatherUI());
+
+    [MenuItem(Path + "Build Status Effects", false, SMMenu.Player + 41)]
+    private static void BuildEffects() => WithHud("Build Status Effects", h => h.BuildStatusEffects());
+
+    [MenuItem(Path + "Build All", false, SMMenu.Player + 42)]
+    private static void BuildEverything() => WithHud("Build Player HUD", h => h.BuildAll());
 
     [MenuItem(Path + "Add Player HUD To Selection", false, SMMenu.Player + 43)]
     private static void Add()

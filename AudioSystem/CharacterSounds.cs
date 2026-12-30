@@ -2,8 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// The sounds a character makes by itself - a player, a mob, an NPC, an animal: anything with a
-/// <see cref="CombatEntity"/>. Each slot is an <see cref="AudioCue"/>; an empty slot plays nothing, so add the
-/// component and fill what the character has.
+/// <see cref="CombatEntity"/>. Each slot is an <see cref="AudioCue"/>. What a mob has no cue for comes from its
+/// <see cref="CreatureVoice"/>: the one given here, else one that fits its name (see <see cref="SoundLibrary"/>).
 /// <list type="bullet">
 /// <item><b>Hits</b>: a grunt when hurt (a louder one for a hit that takes a big share of its health), not more often
 /// than Hurt Interval, and not for damage over time.</item>
@@ -19,6 +19,12 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class CharacterSounds : MonoBehaviour
 {
+    [Header("Voice")]
+    [Tooltip("The voice of its kind: used for every slot below that is empty.")]
+    [SerializeField] private CreatureVoice voice;
+    [Tooltip("A mob without a Voice gets the one of the Sound Library that fits its name or its size.")]
+    [SerializeField] private bool findVoiceByName = true;
+
     [Header("Hits")]
     [SerializeField] private AudioCue hurt;
     [Tooltip("Played instead of Hurt for a hit that takes at least Bad Hit Share of the character's health (empty = Hurt).")]
@@ -42,6 +48,8 @@ public class CharacterSounds : MonoBehaviour
     [SerializeField] private Vector2 idleEvery = new Vector2(8f, 20f);
     [Tooltip("When it notices an enemy (mobs).")]
     [SerializeField] private AudioCue alert;
+    [Tooltip("When it attacks (mobs).")]
+    [SerializeField] private AudioCue attack;
     [Tooltip("When it sidesteps an attack (mobs).")]
     [SerializeField] private AudioCue dodge;
 
@@ -58,6 +66,61 @@ public class CharacterSounds : MonoBehaviour
     private Vector3 lastPosition;
     private float walked;
     private bool hasLast;
+    private bool attacking;
+    private float voicePitch = 1f, stride = 1f;
+    private bool voiceSought;
+
+    /// <summary>The voice it speaks with (null = it has none).</summary>
+    public CreatureVoice Voice
+    {
+        get
+        {
+            FindVoice();
+            return voice;
+        }
+        set
+        {
+            voice = value;
+            voiceSought = false;
+        }
+    }
+
+    private void FindVoice()
+    {
+        if (voiceSought)
+            return;
+        voiceSought = true;
+        if (mob == null)
+            return;
+        float tall = Height();
+        SoundLibrary library = SoundLibrary.Instance;
+        if (voice == null && findVoiceByName && library != null && library.creatures && GetComponentInParent<AnimalBody>() == null)
+        {
+            MobProfile profile = mob.Context != null ? mob.Context.Profile : null;
+            voice = library.VoiceFor(gameObject.name, tall, profile != null && (profile.aggression == MobAggression.Passive || profile.fleeFromPlayersWithin > 0f));
+        }
+        if (voice == null)
+            return;
+        voicePitch = voice.PitchOf(tall);
+        stride = Mathf.Clamp(tall / voice.height, 0.4f, 3f);
+    }
+
+    private float Height()
+    {
+        var agent = GetComponentInParent<UnityEngine.AI.NavMeshAgent>();
+        if (agent != null && agent.height > 0f)
+            return agent.height * Mathf.Abs(agent.transform.lossyScale.y);
+        return entity != null && entity.Controller != null ? entity.Controller.height : 0f;
+    }
+
+    /// <summary>The cue when there is one, else the voice's sound.</summary>
+    private void Say(AudioCue cue, SoundSet spoken)
+    {
+        if (cue != null)
+            cue.Play(gameObject);
+        else if (spoken != null)
+            spoken.Play(entity != null ? entity.Center : transform.position, 1f, voicePitch, AudioCategory.SFX);
+    }
 
     private void OnEnable()
     {
@@ -126,14 +189,13 @@ public class CharacterSounds : MonoBehaviour
             return;
         if (entity != null && entity.IsDead)
             return; // the killing blow is the death sound
+        FindVoice();
         AudioCue cue = hurt;
         float max = entity != null ? entity.MaxHealth : 0f;
         if (hurtBadly != null && max > 0f && info.amount >= max * badHitShare)
             cue = hurtBadly;
-        if (cue == null)
-            return;
         nextHurt = Time.time + hurtInterval;
-        cue.Play(gameObject);
+        Say(cue, voice != null ? voice.hurt : null);
     }
 
     private void OnHealed(float amount)
@@ -144,18 +206,34 @@ public class CharacterSounds : MonoBehaviour
         healed.Play(gameObject);
     }
 
-    private void OnDied(CombatEntity killer) => Play(death);
+    private void OnDied(CombatEntity killer) => Cry();
+
+    private void Cry()
+    {
+        FindVoice();
+        Say(death, voice != null ? voice.death : null);
+    }
 
     private void OnRevived() => Play(revive);
 
-    private void OnReplicatedLife(bool dead) => Play(dead ? death : revive);
+    private void OnReplicatedLife(bool dead)
+    {
+        if (dead)
+            Cry();
+        else
+            Play(revive);
+    }
 
     private void OnLevelUp(int level) => Play(levelUp);
 
     private void OnReaction(MobAnimationEvent e)
     {
+        FindVoice();
         if (e == MobAnimationEvent.Alert)
-            Play(alert);
+        {
+            Say(alert, voice != null ? voice.alert : null);
+            nextIdle = Time.time + NextIdleDelay();
+        }
         else if (e == MobAnimationEvent.Dodge)
             Play(dodge);
     }
@@ -163,23 +241,32 @@ public class CharacterSounds : MonoBehaviour
     // ------------------------------------------------------------------ voice and steps
     private void Update()
     {
-        if (idle == null && footstep == null)
+        FindVoice();
+        if (idle == null && footstep == null && attack == null && voice == null)
             return;
         bool dead = entity != null && entity.IsDead;
-        if (idle != null && Time.time >= nextIdle)
+        if (Time.time >= nextIdle)
         {
             nextIdle = Time.time + NextIdleDelay();
             if (!dead)
-                idle.Play(gameObject);
+                Say(idle, voice != null ? voice.idle : null);
         }
-        if (footstep != null)
+        if (mob != null)
+        {
+            bool strikes = !dead && mob.VisibleStateKey == MobMovementStateMachine.EMobMovementState.Attacking;
+            if (strikes && !attacking)
+                Say(attack, voice != null ? voice.attack : null);
+            attacking = strikes;
+        }
+        if (footstep != null || (voice != null && voice.hasFeet))
             Steps(dead);
     }
 
     private float NextIdleDelay()
     {
-        float low = Mathf.Max(0.5f, Mathf.Min(idleEvery.x, idleEvery.y));
-        float high = Mathf.Max(low, Mathf.Max(idleEvery.x, idleEvery.y));
+        Vector2 every = idle == null && voice != null ? voice.idleEvery : idleEvery;
+        float low = Mathf.Max(0.5f, Mathf.Min(every.x, every.y));
+        float high = Mathf.Max(low, Mathf.Max(every.x, every.y));
         return Random.Range(low, high);
     }
 
@@ -203,10 +290,20 @@ public class CharacterSounds : MonoBehaviour
             return;
         }
         walked += distance;
-        if (walked < stepLength)
+        if (walked < (footstep != null ? stepLength : voice.stepLength * stride))
             return;
         walked = 0f;
-        footstep.Play(position);
+        if (footstep != null)
+        {
+            footstep.Play(position);
+            return;
+        }
+        // (Asking what it walks on costs a ray: only for steps somebody can hear.)
+        SoundLibrary library = SoundLibrary.Instance;
+        if (library == null || !GameAudio.Audible(position, 18f))
+            return;
+        SoundSet step = library.StepOn(SoundGrounds.Under(position, gameObject));
+        SoundSet.Play(step, position, Mathf.Clamp(0.45f * stride, 0.2f, 1f));
     }
 
     /// <summary>Mobs tell whether they fly, swim or are in the air (also on a client's copy); anything else is taken to walk.</summary>

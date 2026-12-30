@@ -6,7 +6,7 @@ using UnityEngine.Audio;
 /// when entering, swim strokes, a gasp when surfacing after a long dive, a loop while underwater and, for this
 /// machine's own player, the world muffled underwater (a low-pass filter on the listener, like Subnautica).
 /// <para>Put it on the player (Tools ▸ SimpleMovements ▸ Player ▸ Add Movement Audio does it) and drag your clips in;
-/// empty lists are simply silent. Footsteps follow the OnFootstep animation events when your walk/run clips have them,
+/// what you leave empty takes the sounds of the <see cref="SoundLibrary"/>, with steps that follow the ground. Footsteps follow the OnFootstep animation events when your walk/run clips have them,
 /// otherwise a timer that follows the speed.</para>
 /// <para>Network sessions: every machine plays the sounds of every player it shows (3D, from that player), from the
 /// movement that runs on every copy; replayed steps play nothing. The underwater muffle and loop are for this
@@ -24,6 +24,10 @@ public class PlayerMovementAudio : MonoBehaviour
     [Range(0f, 0.3f)] [SerializeField] private float pitchVariation = 0.06f;
     [Tooltip("Sounds of other players are heard up to this distance (metres).")]
     [Min(1f)] [SerializeField] private float maxDistance = 30f;
+
+    [Tooltip("What is left empty below takes the sounds that come with the package: steps on what the player walks on (stone, grass, sand, " +
+             "snow, wood, water...), jumps, splashes. Off = empty lists are silent.")]
+    [SerializeField] private bool builtInForEmptyLists = true;
 
     [Header("Footsteps")]
     [SerializeField] private AudioClip[] footsteps = new AudioClip[0];
@@ -132,7 +136,7 @@ public class PlayerMovementAudio : MonoBehaviour
         else
         {
             if (wasAirborne && airTime >= minAirTimeForLanding && !swimming)
-                Play(land, Mathf.Clamp01(0.5f + airTime * 0.5f));
+                Play(land, ThingSound.Land, Mathf.Clamp01(0.5f + airTime * 0.5f));
             airTime = 0f;
         }
         wasAirborne = !grounded;
@@ -161,7 +165,7 @@ public class PlayerMovementAudio : MonoBehaviour
             if (strokeTimer <= 0f)
             {
                 strokeTimer = strokeInterval;
-                Play(swimStrokes, 0.7f);
+                Play(swimStrokes, ThingSound.Stroke, 0.7f);
             }
         }
         else
@@ -174,7 +178,7 @@ public class PlayerMovementAudio : MonoBehaviour
         else
         {
             if (wasUnder && underTime >= gaspAfterSeconds)
-                Play(surfaceGasp, 1f);
+                Play(surfaceGasp, ThingSound.Gasp, 1f);
             underTime = 0f;
         }
         if (under != wasUnder)
@@ -190,24 +194,24 @@ public class PlayerMovementAudio : MonoBehaviour
         {
             case MovementStateMachine.EMovementState.Jumping:
                 if (from != MovementStateMachine.EMovementState.Swimming)
-                    Play(jump, 1f);
+                    Play(jump, ThingSound.Jump, 1f);
                 else
-                    Play(waterExit, 0.8f);
+                    Play(waterExit, ThingSound.WaterExit, 0.8f);
                 break;
             case MovementStateMachine.EMovementState.Dashing:
-                Play(dash, 1f);
+                Play(dash, ThingSound.Dash, 1f);
                 break;
             case MovementStateMachine.EMovementState.Rolling:
-                Play(roll, 1f);
+                Play(roll, ThingSound.Roll, 1f);
                 break;
             case MovementStateMachine.EMovementState.Swimming:
                 float fall = model != null ? Mathf.Abs(Mathf.Min(0f, model.VerticalVelocity)) : 0f;
-                Play(splash, Mathf.Clamp01(0.4f + fall * 0.15f));
+                Play(splash, ThingSound.Splash, Mathf.Clamp01(0.4f + fall * 0.15f));
                 airTime = 0f; // no landing sound into water
                 break;
         }
         if (from == MovementStateMachine.EMovementState.Swimming && to != MovementStateMachine.EMovementState.Jumping)
-            Play(waterExit, 0.6f);
+            Play(waterExit, ThingSound.WaterExit, 0.6f);
     }
 
     private void OnAnimationFootstep()
@@ -220,20 +224,48 @@ public class PlayerMovementAudio : MonoBehaviour
 
     private void Footstep(MovementStateMachine.EMovementState state)
     {
-        if (state == MovementStateMachine.EMovementState.Running)
-            Play(runFootsteps.Length > 0 ? runFootsteps : footsteps, runFootsteps.Length > 0 ? 1f : 1.1f);
-        else if (state == MovementStateMachine.EMovementState.Crouching)
-            Play(footsteps, crouchVolume);
-        else
-            Play(footsteps, 0.9f);
+        bool running = state == MovementStateMachine.EMovementState.Running;
+        AudioClip[] own = running && runFootsteps.Length > 0 ? runFootsteps : footsteps;
+        float loudness = state == MovementStateMachine.EMovementState.Crouching ? crouchVolume : running ? (runFootsteps.Length > 0 ? 1f : 1.1f) : 0.9f;
+        if (own.Length > 0)
+            Play(own, loudness);
+        else if (BuiltIn != null)
+            Play(BuiltIn.StepOn(SoundGrounds.Under(transform.position, gameObject)), loudness);
+    }
+
+    private SoundLibrary BuiltIn
+    {
+        get
+        {
+            SoundLibrary library = builtInForEmptyLists ? SoundLibrary.Instance : null;
+            return library != null && library.player ? library : null;
+        }
+    }
+
+    /// <summary>One of the own clips, else the package's sound for it.</summary>
+    private void Play(AudioClip[] own, ThingSound otherwise, float loudness)
+    {
+        if (own != null && own.Length > 0)
+            Play(own, loudness);
+        else if (BuiltIn != null)
+            Play(BuiltIn.SoundOf(otherwise), loudness);
+    }
+
+    private void Play(SoundSet sound, float loudness)
+    {
+        if (sound != null)
+            Play(sound.Pick(), sound.volume * loudness);
     }
 
     private void Play(AudioClip[] clips, float loudness)
     {
-        if (clips == null || clips.Length == 0 || oneShots == null)
-            return;
-        AudioClip clip = clips[Random.Range(0, clips.Length)];
-        if (clip == null)
+        if (clips != null && clips.Length > 0)
+            Play(clips[Random.Range(0, clips.Length)], loudness);
+    }
+
+    private void Play(AudioClip clip, float loudness)
+    {
+        if (clip == null || oneShots == null)
             return;
         oneShots.spatialBlend = IsLocal ? 0.5f : 1f; // your own steps are not panned from behind the camera
         oneShots.pitch = 1f + Random.Range(-pitchVariation, pitchVariation);

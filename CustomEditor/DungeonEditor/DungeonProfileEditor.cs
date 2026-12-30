@@ -80,6 +80,8 @@ namespace ProceduralDungeon.EditorTools
                     pages.DrawThings();
                 if (SMEditorGUI.Section(Keys + ".Books", "Books", p.books.fullness <= 0f ? "empty shelves" : null, false, "What there is to read on its shelves."))
                     pages.DrawBooks();
+                if (SMEditorGUI.Section(Keys + ".Sound", "Sound", p.sounds == null ? "like its kind" : null, false, "Its theme song, floors, rooms, fights, doors."))
+                    pages.DrawSound();
 
                 Group("The Game");
                 pages.DrawRules();

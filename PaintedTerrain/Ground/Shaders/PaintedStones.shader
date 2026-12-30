@@ -36,6 +36,7 @@ Shader "SimpleMovements/Painted Stones"
         // The areas are settings of this material, too.
         #define PAINTED_GROUND_OWN_AREAS
         #include "PaintedGround.hlsl"
+        #include "../../../Procedural/World/Weather/Resources/SimpleMovementsWeatherGround.hlsl"
 
         struct StoneAttributes
         {
@@ -139,6 +140,12 @@ Shader "SimpleMovements/Painted Stones"
                 surface.normalTS = half3(0, 0, 1);
                 surface.occlusion = lerp(0.5h, 1.0h, saturate((half)input.uv.z)); // darker at the foot
                 surface.albedo *= lerp(0.8h, 1.0h, saturate((half)input.uv.z));
+                [branch] if (SMW_Leaves()) // wet and shiny after rain, white in the snow like the ground it stands on
+                {
+                    float here = SMW_Here(positionWS.xz) * SMW_Open(positionWS, 1.2), wet = 0.8 * saturate(_SMWeatherWetness) * here, snow = SMW_Snow(positionWS, inputData.normalWS.y, here);
+                    surface.albedo = lerp(surface.albedo * (half)(1.0 - 0.35 * wet), (half3)SMW_SNOW_COLOR, (half)snow);
+                    surface.smoothness = lerp(lerp(surface.smoothness, max(surface.smoothness, 0.6h), (half)wet), 0.3h, (half)snow);
+                }
                 surface.alpha = 1;
                 half3 color = UniversalFragmentPBR(inputData, surface).rgb;
                 return half4(MixFog(color, inputData.fogCoord), 1);

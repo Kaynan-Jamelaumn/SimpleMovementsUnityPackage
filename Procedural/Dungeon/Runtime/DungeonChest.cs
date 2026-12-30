@@ -68,6 +68,7 @@ namespace ProceduralDungeon
             if (IsOpen)
                 return false;
             IsOpen = true;
+            DungeonSounds.Play(ThingSound.ChestOpen, this);
             var tag = GetComponent<DungeonSpawned>();
             int tier = tag != null ? tag.tier : 0;
             ItemDropTable table = dropTable != null ? dropTable : ItemDropManager.Instance.chestTable;
@@ -115,8 +116,11 @@ namespace ProceduralDungeon
         /// <summary>A client's copy: the server opened it (the lid lifts; its loot arrives as networked world items).</summary>
         protected override void OnNetState(int state, byte[] payload)
         {
-            if (state > 0)
+            if (state > 0 && !IsOpen)
+            {
                 IsOpen = true;
+                DungeonSounds.Play(ThingSound.ChestOpen, this);
+            }
         }
     }
 }

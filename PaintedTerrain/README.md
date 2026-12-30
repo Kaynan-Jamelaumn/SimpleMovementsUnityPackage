@@ -134,6 +134,9 @@ want to leave them off.
 
 ## More you can do with it
 
+**Weather.** With a Weather System in the scene rain makes the painted ground and its stones dark and shiny, snow covers them, and the
+water shows rings where the drops hit and mirrors the grey sky.
+
 **The generated world.** Its oceans, lakes, ponds, rivers and waterfalls are drawn with these looks: waves, foam at the real shore,
 the view from below, everything. Choose them in the **Terrain Generator ▸ Water ▸ Looks**: *Start With* sets all of them at once
 (Natural or Anime), or pick a look and a wave size for each kind of water. A biome can have lakes and ponds of its own

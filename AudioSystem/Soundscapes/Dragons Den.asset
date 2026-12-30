@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84af1423e3d31e4fe49abba70e4f0a5d, type: 3}
+  m_Name: Dragons Den
+  m_EditorClassIdentifier: 
+  music:
+  - {fileID: 8300000, guid: ab003df3da317bd5a3ccb259af139e33, type: 3}
+  musicVolume: 0.6
+  quiet: {x: 0, y: 0}
+  silence: 0
+  ambience: {fileID: 8300000, guid: 31dd68886156438de9077fab53d9a852, type: 3}
+  ambienceVolume: 0.8
+  alongWithIt: {fileID: 8300000, guid: 200fe6492956cb728dce9eb23b361832, type: 3}
+  alongVolume: 0.4
+  scattered:
+  - name: Rumble
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 9da481e3f7efe48bf7f7181e880b3c73, type: 3}
+      - {fileID: 8300000, guid: 8ca58a1059b9509ec5042a0d7fec0215, type: 3}
+      volume: 0.9
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 43
+    every: {x: 35, y: 95}
+    distance: {x: 12, y: 25}
+    height: -2
+  - name: Pebbles
+    sound:
+      clips:
+      - {fileID: 8300000, guid: d462ff25311906785bd0cb4216427562, type: 3}
+      - {fileID: 8300000, guid: 3b241ee08833c2e986aa32e45beb3426, type: 3}
+      - {fileID: 8300000, guid: 59fd68c9a14f3ab6f2465228819f8d7c, type: 3}
+      volume: 0.8
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 36
+    every: {x: 18, y: 50}
+    distance: {x: 7, y: 18}
+    height: 2
+  - name: Lava Plop
+    sound:
+      clips:
+      - {fileID: 8300000, guid: e1a0f3d8bde645d187e705c604e3bf25, type: 3}
+      - {fileID: 8300000, guid: 9488d7589aae51cb5c042a8fe9bd7ac3, type: 3}
+      volume: 0.8
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 33
+    every: {x: 3, y: 10}
+    distance: {x: 6, y: 15}
+    height: -1
+  echo: 7
+  fade: 3

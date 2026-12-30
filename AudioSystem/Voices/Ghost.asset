@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60c580e4e2a9c1473fcad22baf20684a, type: 3}
+  m_Name: Ghost
+  m_EditorClassIdentifier: 
+  words:
+  - ghost
+  - spirit
+  - wraith
+  - specter
+  - spectre
+  - phantom
+  - banshee
+  - shade
+  - wisp
+  - poltergeist
+  - shadow
+  height: 1.8
+  idle:
+    clips:
+    - {fileID: 8300000, guid: 4605a826f18a6c9a3cf14282b681eaad, type: 3}
+    - {fileID: 8300000, guid: 2847925d3b4f6495ecc48c03495fa7ea, type: 3}
+    - {fileID: 8300000, guid: cdce6f32ec1f54f9aec8d1313e26b9a0, type: 3}
+    volume: 0.8
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 22
+  alert:
+    clips:
+    - {fileID: 8300000, guid: 7626245d8ba7ecd6898d5543256f8cdd, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  attack:
+    clips:
+    - {fileID: 8300000, guid: 36d5a376a1859d664d36509fdda7f76c, type: 3}
+    - {fileID: 8300000, guid: 8d75177246390baee22dd06bdded78e6, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  hurt:
+    clips:
+    - {fileID: 8300000, guid: 799ae8bb7d3ef27f3011036f83f7843f, type: 3}
+    - {fileID: 8300000, guid: 6d6f1fe93a176ea6acbe2b04a691ec72, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  death:
+    clips:
+    - {fileID: 8300000, guid: 4257d675c3e16a72343cd1e9fd2da58a, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  idleEvery: {x: 9, y: 24}
+  hasFeet: 0
+  stepLength: 1.35

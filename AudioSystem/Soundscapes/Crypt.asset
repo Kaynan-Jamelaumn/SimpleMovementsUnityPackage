@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84af1423e3d31e4fe49abba70e4f0a5d, type: 3}
+  m_Name: Crypt
+  m_EditorClassIdentifier: 
+  music:
+  - {fileID: 8300000, guid: 737b3d6996c184f073ada73044869855, type: 3}
+  musicVolume: 0.6
+  quiet: {x: 0, y: 0}
+  silence: 0
+  ambience: {fileID: 8300000, guid: 4029181a3548ee00e2a25fdbf7a52a8c, type: 3}
+  ambienceVolume: 0.8
+  alongWithIt: {fileID: 0}
+  alongVolume: 0.5
+  scattered:
+  - name: Drip
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 983e8becf05309e3464e1da61db6d361, type: 3}
+      - {fileID: 8300000, guid: 1a6608875dc89924e52b2e5fdc920214, type: 3}
+      - {fileID: 8300000, guid: a603b5aa68ca30f64c4baa7a658a12fa, type: 3}
+      - {fileID: 8300000, guid: 160618fb98c30531c3ab118fa7dac47a, type: 3}
+      volume: 0.6
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 32
+    every: {x: 9, y: 26}
+    distance: {x: 5, y: 14}
+    height: 1
+  - name: Moan
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 24e62b182d052d61091c148b08e77c32, type: 3}
+      - {fileID: 8300000, guid: 0cad60f4f2c7a9dff68d27aaec4ba11f, type: 3}
+      - {fileID: 8300000, guid: fc0d26a11ed9ed5d273930e88cbc457e, type: 3}
+      volume: 0.7
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 42
+    every: {x: 35, y: 90}
+    distance: {x: 12, y: 24}
+    height: 0
+  - name: Pebbles
+    sound:
+      clips:
+      - {fileID: 8300000, guid: d462ff25311906785bd0cb4216427562, type: 3}
+      - {fileID: 8300000, guid: 3b241ee08833c2e986aa32e45beb3426, type: 3}
+      - {fileID: 8300000, guid: 59fd68c9a14f3ab6f2465228819f8d7c, type: 3}
+      volume: 0.8
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 36
+    every: {x: 18, y: 50}
+    distance: {x: 7, y: 18}
+    height: 2
+  - name: Wood Creak
+    sound:
+      clips:
+      - {fileID: 8300000, guid: b63783113531e570b8c560ea5e622b6a, type: 3}
+      - {fileID: 8300000, guid: 4d815e0ba290c4127b04499ff997f64e, type: 3}
+      - {fileID: 8300000, guid: 9ba8b22489768fdcc1e1374272bae11d, type: 3}
+      volume: 0.7
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 34
+    every: {x: 16, y: 45}
+    distance: {x: 6, y: 16}
+    height: 1.5
+  echo: 3
+  fade: 3

@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60c580e4e2a9c1473fcad22baf20684a, type: 3}
+  m_Name: Bird
+  m_EditorClassIdentifier: 
+  words:
+  - bird
+  - eagle
+  - hawk
+  - crow
+  - raven
+  - vulture
+  - harpy
+  - bat
+  - griffin
+  - phoenix
+  - owl
+  height: 0.7
+  idle:
+    clips:
+    - {fileID: 8300000, guid: 9e08bdb9ba5ba1c7d9361ef41a719206, type: 3}
+    - {fileID: 8300000, guid: 1f31828c3ce448a15a08e8ac7d71f328, type: 3}
+    - {fileID: 8300000, guid: 20fe188bb514fd6a3d9ea41073b95ca4, type: 3}
+    volume: 0.8
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 22
+  alert:
+    clips:
+    - {fileID: 8300000, guid: dc2133ff702f99481ecb69f11e26d48a, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  attack:
+    clips:
+    - {fileID: 8300000, guid: 7b9471b16a3fb182e7ea18cfe039d21d, type: 3}
+    - {fileID: 8300000, guid: e1dcdf13a4848ff99a0d49c9d147c47b, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  hurt:
+    clips:
+    - {fileID: 8300000, guid: 4037c664a493656e882456a1c4f7a2d1, type: 3}
+    - {fileID: 8300000, guid: 8c8be8c7d9f3516fc00efb094911daaa, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  death:
+    clips:
+    - {fileID: 8300000, guid: ff3c4ad0db432702f285994a01979873, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  idleEvery: {x: 9, y: 24}
+  hasFeet: 0
+  stepLength: 0.52

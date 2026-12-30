@@ -11,6 +11,7 @@ using UnityEngine.Rendering.Universal;
 /// plain mesh. The beams of light are drawn into a picture of half the width and height, which costs a quarter; specks and bubbles
 /// are drawn over the haze; and the finished picture is bent for the wobble. It has an assembly of its own that names URP's, so the
 /// rest of the package needs no reference to them: without URP 17 (Unity 6) it still compiles and answers "not possible".
+/// The drops of the weather on the camera's glass (WeatherLens) bend the finished picture the same way, see <see cref="Job.PicturePass"/>.
 /// </summary>
 public static class WaterUrp
 {
@@ -24,6 +25,11 @@ public static class WaterUrp
         /// <summary>The grid over the screen, and the squares of the specks and bubbles.</summary>
         public Mesh Screen, SpecksMesh;
         public bool Beams, Specks, Wobble;
+        /// <summary>
+        /// For another shader than Underwater.shader: the number of its pass that draws the picture anew, out of the texture
+        /// _SMUnderwaterScene (with <see cref="Wobble"/>). 0 = the underwater wobble.
+        /// </summary>
+        public int PicturePass;
     }
 
     /// <summary>The passes of Underwater.shader.</summary>
@@ -59,10 +65,11 @@ public static class WaterUrp
         }
         if (job.Specks || job.Wobble)
         {
-            after ??= new After();
-            after.Job = job;
-            after.requiresIntermediateTexture = job.Wobble; // the picture is read again: it must not go to the screen right away
-            renderer.EnqueuePass(after);
+            // One for the water and one for everybody else: a camera at the waterline has both.
+            After pass = job.PicturePass > 0 ? (other ??= new After()) : (after ??= new After());
+            pass.Job = job;
+            pass.requiresIntermediateTexture = job.Wobble; // the picture is read again: it must not go to the screen right away
+            renderer.EnqueuePass(pass);
         }
         return true;
 #else
@@ -72,7 +79,7 @@ public static class WaterUrp
 
 #if SM_WATER_URP
     private static Beams beams;
-    private static After after;
+    private static After after, other;
 
     private static readonly int BeamsId = Shader.PropertyToID("_SMUnderwaterBeams"), BeamsSizeId = Shader.PropertyToID("_SMUnderwaterBeamsSize"),
         SceneId = Shader.PropertyToID("_SMUnderwaterScene");
@@ -172,7 +179,7 @@ public static class WaterUrp
             }
             using (var builder = renderGraph.AddRasterRenderPass("Underwater Wobble", out Data data))
             {
-                Fill(data, Job, Job.Screen, WobblePass);
+                Fill(data, Job, Job.Screen, Job.PicturePass > 0 ? Job.PicturePass : WobblePass);
                 builder.UseTexture(copy);
                 builder.SetRenderAttachment(color, 0, AccessFlags.ReadWrite);
                 builder.SetRenderAttachmentDepth(depth, AccessFlags.Read);

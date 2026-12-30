@@ -19,8 +19,9 @@ using UnityEngine.SceneManagement;
 /// detail, on the render pipeline asset (URP);</item>
 /// <item>Anti-aliasing, shadows on or off, view distance and occlusion culling on the main camera (every camera tagged
 /// MainCamera that draws to the screen, also ones spawned later); motion blur off through a Volume override;</item>
-/// <item>Water effects, water waves, grass, trees and leaves, and the wind that moves them: each can be made simpler or (waves
-/// and wind) switched off, for a higher frame rate. Only the picture changes, so players of one game may differ;</item>
+/// <item>Water effects, water waves, grass, trees and leaves, the wind that moves them, and the weather's rain, snow and sand:
+/// each can be made simpler or (waves and wind) switched off, for a higher frame rate. Only the picture changes, so players of
+/// one game may differ;</item>
 /// <item>Reduce Camera Motion: the view's shaking, spinning and jolting from what the character's body does (shaking
 /// eyes, vertigo, hiccups) at about a third, for players prone to motion sickness.</item>
 /// </list>
@@ -54,6 +55,7 @@ public static class GameSettings
     public const string GrassQualityKey = "GrassQuality";
     public const string LeafQualityKey = "LeafQuality";
     public const string WindKey = "WindAnimation";
+    public const string WeatherQualityKey = "WeatherQuality";
 
     public const bool DefaultVSync = true;
     public const float DefaultBrightness = 1f;
@@ -89,6 +91,7 @@ public static class GameSettings
     private static int grassQuality;
     private static int leafQuality;
     private static int wind;
+    private static int weatherQuality;
 #if UNITY_EDITOR
     private static int editorQualityLevel = -1; // the Editor's quality level before Play Mode switched it
 #endif
@@ -125,6 +128,8 @@ public static class GameSettings
     public static int LeafQuality { get { EnsureLoaded(); return leafQuality; } }
     /// <summary>How the wind moves grass and trees: 0 Off, 1 Simple, 2 Full (<see cref="SettingsMath.WindNames"/>).</summary>
     public static int Wind { get { EnsureLoaded(); return wind; } }
+    /// <summary>How thick rain, snow, hail and sand are drawn: 0 Low, 1 Medium, 2 High (<see cref="SettingsMath.NatureQualityNames"/>).</summary>
+    public static int WeatherQuality { get { EnsureLoaded(); return weatherQuality; } }
 
     /// <summary>What the waves setting leaves out, as the shaders count it: 0 = nothing, up to 3 = all waves.</summary>
     public static int WaterWavesLess => SettingsMath.WaterWavesNames.Length - 1 - WaterWaves;
@@ -221,6 +226,7 @@ public static class GameSettings
         grassQuality = LoadIndex(GrassQualityKey, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
         leafQuality = LoadIndex(LeafQualityKey, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
         wind = LoadIndex(WindKey, SettingsMath.WindNames, SettingsMath.DefaultWind);
+        weatherQuality = LoadIndex(WeatherQualityKey, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
     }
 
     private static int LoadIndex(string key, string[] names, int fallback) => SettingsMath.ClampIndex(GetInt(key, fallback), names.Length, fallback);
@@ -398,6 +404,7 @@ public static class GameSettings
     public static void SetGrassQuality(int index) => SetNature(ref grassQuality, GrassQualityKey, index, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
     public static void SetLeafQuality(int index) => SetNature(ref leafQuality, LeafQualityKey, index, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
     public static void SetWind(int index) => SetNature(ref wind, WindKey, index, SettingsMath.WindNames, SettingsMath.DefaultWind);
+    public static void SetWeatherQuality(int index) => SetNature(ref weatherQuality, WeatherQualityKey, index, SettingsMath.NatureQualityNames, SettingsMath.DefaultNatureQuality);
 
     private static void SetNature(ref int setting, string key, int index, string[] names, int fallback)
     {
@@ -430,6 +437,7 @@ public static class GameSettings
         SetGrassQuality(SettingsMath.DefaultNatureQuality);
         SetLeafQuality(SettingsMath.DefaultNatureQuality);
         SetWind(SettingsMath.DefaultWind);
+        SetWeatherQuality(SettingsMath.DefaultNatureQuality);
     }
 
     private static void RaiseChanged()

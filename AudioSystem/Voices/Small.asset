@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60c580e4e2a9c1473fcad22baf20684a, type: 3}
+  m_Name: Small
+  m_EditorClassIdentifier: 
+  words:
+  - rat
+  - goblin
+  - imp
+  - kobold
+  - gremlin
+  - gnome
+  - pixie
+  - fairy
+  - mouse
+  - rodent
+  - monkey
+  height: 0.9
+  idle:
+    clips:
+    - {fileID: 8300000, guid: b7f3572554e902cc36805a5c50f41d46, type: 3}
+    - {fileID: 8300000, guid: 46ce0e7e09bc23ff0bb7d77292b1da9e, type: 3}
+    - {fileID: 8300000, guid: a70fa9ef32fe4a5ad3f44b399fab4f70, type: 3}
+    volume: 0.8
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 22
+  alert:
+    clips:
+    - {fileID: 8300000, guid: 84278577cd55ddd0c5d5977130485676, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  attack:
+    clips:
+    - {fileID: 8300000, guid: 469a0284b28be3fce0121e4e8ee30c27, type: 3}
+    - {fileID: 8300000, guid: 6a7931e34851bd439615703c8e86c0ae, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  hurt:
+    clips:
+    - {fileID: 8300000, guid: 8c8739577c96ce4a406fee2155d9243f, type: 3}
+    - {fileID: 8300000, guid: 4e7fb8e4e6c618baaf97e2b2ed0e35c3, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  death:
+    clips:
+    - {fileID: 8300000, guid: 54606310e66f64958810e7b3affd4ab4, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  idleEvery: {x: 9, y: 24}
+  hasFeet: 1
+  stepLength: 0.68

@@ -168,8 +168,12 @@ namespace ProceduralDungeon
             side = towards;
             quiet = 0f;
             AudioClip clip = towards != 0 ? openSound : closeSound;
-            if (clip != null && heard)
-                AudioSource.PlayClipAtPoint(clip, Doorway + Vector3.up * 1.2f);
+            if (!heard)
+                return;
+            if (clip != null)
+                GameAudio.Play(clip, Doorway + Vector3.up * 1.2f);
+            else
+                DungeonSounds.Play(towards != 0 ? ThingSound.DoorOpen : ThingSound.DoorClose, this);
         }
 
         protected override int NetState => side == 0 ? 0 : side > 0 ? 1 : 2;

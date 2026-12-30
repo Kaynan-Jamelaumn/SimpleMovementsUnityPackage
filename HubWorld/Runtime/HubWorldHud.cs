@@ -22,6 +22,15 @@ namespace HubWorld
         [Tooltip("Show the current zone at the top of the screen.")]
         public bool showZone = true;
 
+        private static HubWorldHud current;
+
+        /// <summary>
+        /// How much of the top right corner the time until the jump takes up right now (pixels at 1920x1080; 0 = nothing is there): other
+        /// parts of the HUD in this corner go below it.
+        /// </summary>
+        public static float CornerHeight => current != null && current.isActiveAndEnabled && current.canvas != null && current.canvas.enabled &&
+            current.showCycleTimer && current.timerText != null && current.timerText.text.Length > 0 ? 88f : 0f;
+
         private HubWorldDirector director;
         private Canvas canvas;
         private TextMeshProUGUI zoneText, timerText, dimensionText, bannerText, lineText, veilText, duelText;
@@ -38,6 +47,7 @@ namespace HubWorld
 
         private void OnEnable()
         {
+            current = this;
             HubWorldMessages.Sent += OnMessage;
             if (director != null)
                 director.CycleJumped += OnJump;
@@ -45,6 +55,8 @@ namespace HubWorld
 
         private void OnDisable()
         {
+            if (current == this)
+                current = null;
             HubWorldMessages.Sent -= OnMessage;
             if (director != null)
                 director.CycleJumped -= OnJump;

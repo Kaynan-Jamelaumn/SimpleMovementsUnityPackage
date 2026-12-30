@@ -39,15 +39,8 @@ float _WetnessDarkening;
 float _WetnessSmoothness;
 SM_MATERIAL_BUFFER_END
 
-// Weather, set globally by the WeatherSystem (all 0 without one): ground wet from rain, snow settled while it
-// snows, and permanent snow on the terrain above a height (_SMSnowCaps on, _SMSnowLine = its world height).
-// Rain and snow are the weather where the viewer is, so they fade out with distance from it: _SMWeatherArea =
-// (viewer x, viewer z, full-strength radius, 1 / fade distance); radius 0 = everywhere.
-float _SMWeatherWetness;
-float4 _SMWeatherArea;
-float _SMWeatherSnow;
-float _SMSnowCaps;
-float _SMSnowLine;
+// What the weather leaves on the ground (WeatherSystem): wet from rain, snow, dry under roofs.
+#include "../../Weather/Resources/SimpleMovementsWeatherGround.hlsl"
 
 #define TERRAIN_DECLARE_ARRAY(name) Texture2DArray name; SamplerState sampler##name
 #define TERRAIN_SAMPLE_ARRAY_GRAD(name, coord, dx, dy) name.SampleGrad(sampler##name, coord, dx, dy)
@@ -168,24 +161,18 @@ void TerrainSurface(float3 positionWS, float3 normalWS, float2 splatUV, out floa
 
     // Wet ground near water, and everywhere after rain: darker and glossier.
     float wet = saturate(TERRAIN_SAMPLE_TEX_LOD(_WetnessMap, splatUV, 0).r);
-    float weatherHere = _SMWeatherArea.z > 0 ? 1.0 - saturate((distance(positionWS.xz, _SMWeatherArea.xy) - _SMWeatherArea.z) * _SMWeatherArea.w) : 1.0;
+    float weatherHere = 0.0;
+    [branch] if (SMW_Leaves())
+        weatherHere = SMW_Here(positionWS.xz) * SMW_Open(positionWS, SMW_Slope(normalWS));
     wet = max(wet, 0.8 * saturate(_SMWeatherWetness) * weatherHere);
     albedo *= 1.0 - wet * _WetnessDarkening;
     smoothness = lerp(_Smoothness, max(_Smoothness, _WetnessSmoothness), wet);
 
     // Snow on ground facing up (not on cliffs): settling on the flattest ground first while it snows, and
     // lying permanently above the snow line, its edge broken up by noise.
-    [branch]
-    if (_SMWeatherSnow > 0.001 || _SMSnowCaps > 0.5)
-    {
-        float flatness = saturate((normalize(normalWS).y - 0.5) / 0.35);
-        float drift = TerrainValueNoise(positionWS.xz * 0.15 + 7.3);
-        float settled = saturate(_SMWeatherSnow * weatherHere * (1.4 + 0.8 * (0.5 - drift)) - (1.0 - flatness) * 0.8);
-        float caps = _SMSnowCaps * saturate((positionWS.y + (drift - 0.5) * 24.0 - _SMSnowLine) / 25.0) * saturate(flatness * 1.5);
-        float snow = saturate(max(settled, caps));
-        albedo = lerp(albedo, float3(0.9, 0.92, 0.95), snow);
-        smoothness = lerp(smoothness, 0.3, snow);
-    }
+    float snow = SMW_Snow(positionWS, normalize(normalWS).y, weatherHere);
+    albedo = lerp(albedo, SMW_SNOW_COLOR, snow);
+    smoothness = lerp(smoothness, 0.3, snow);
 }
 
 #endif

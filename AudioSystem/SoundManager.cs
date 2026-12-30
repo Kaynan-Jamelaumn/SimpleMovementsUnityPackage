@@ -53,6 +53,8 @@ public class SoundManager : MonoBehaviour
     [Tooltip("Seconds between two clean-ups of sounds that finished and of assets nothing uses any more.")]
     [Range(10f, 600f)]
     public float audioMemoryCleanupInterval = 30f;
+    [Tooltip("Also has Unity look for assets that nothing uses any more, every time. It stops the game for a moment, so leave it off unless memory is short.")]
+    public bool unloadUnusedAssets = false;
     public bool enableAudioPooling = true;
     public bool enableAudioCompression = true;
 
@@ -138,6 +140,17 @@ public class SoundManager : MonoBehaviour
         CleanupSingleton();
     }
 
+    void Update()
+    {
+        if (isDuplicate || musicManager == null)
+            return;
+        musicManager.Tick(Time.unscaledDeltaTime);
+        ambientManager.Tick(Time.unscaledDeltaTime);
+        // (They change over between two sources: these are the ones that are heard.)
+        musicAudioSource = musicManager.Source;
+        ambientAudioSource = ambientManager.Source;
+    }
+
     private void InitializeSingleton()
     {
         if (Instance == null || Instance == this)
@@ -213,7 +226,7 @@ public class SoundManager : MonoBehaviour
         musicManager.Initialize(this, musicAudioSource, musicFadeSpeed);
         ambientManager.Initialize(this, ambientAudioSource, ambientFadeSpeed);
         voiceManager.Initialize(this, transform, voiceMixerGroup, musicManager, ambientManager);
-        audioStateManager.Initialize(musicManager, ambientManager, musicAudioSource, ambientAudioSource);
+        audioStateManager.Initialize(musicManager, ambientManager);
         spatialAudioManager.Initialize(this, globalMaxAudioDistance, defaultRolloffMode, sfxMixerGroup);
         audioAreaManager.Initialize(this, areaTransitionSpeed);
     }
@@ -240,7 +253,8 @@ public class SoundManager : MonoBehaviour
             yield return new WaitForSeconds(Mathf.Max(10f, audioMemoryCleanupInterval));
             sfxManager?.CleanupAudioCache();
             spatialAudioManager?.CleanupSpatialSources();
-            Resources.UnloadUnusedAssets();
+            if (unloadUnusedAssets)
+                Resources.UnloadUnusedAssets();
         }
     }
 
@@ -302,6 +316,15 @@ public class SoundManager : MonoBehaviour
         musicManager?.PlayMusic(musicClip, fadeIn, fadeTime);
     }
 
+    /// <summary>Goes over to a piece with its own loudness (0-1); <paramref name="loop"/> off: it plays once (<see cref="HasMusicEnded"/>).</summary>
+    public void PlayMusic(AudioClip musicClip, float volume, float fadeTime, bool loop)
+    {
+        musicManager?.PlayMusic(musicClip, volume, fadeTime, loop);
+    }
+
+    /// <summary>A piece that was to play once is over.</summary>
+    public bool HasMusicEnded => musicManager != null && musicManager.HasEnded;
+
     public void StopMusic(bool fadeOut = true, float fadeTime = -1f)
     {
         musicManager?.StopMusic(fadeOut, fadeTime);
@@ -341,6 +364,12 @@ public class SoundManager : MonoBehaviour
     public void PlayAmbient(AudioClip ambientClip, bool fadeIn = true, float fadeTime = -1f)
     {
         ambientManager?.PlayAmbient(ambientClip, fadeIn, fadeTime);
+    }
+
+    /// <summary>Goes over to a loop with its own loudness (0-1).</summary>
+    public void PlayAmbient(AudioClip ambientClip, float volume, float fadeTime)
+    {
+        ambientManager?.PlayAmbient(ambientClip, volume, fadeTime);
     }
 
     public void StopAmbient(bool fadeOut = true, float fadeTime = -1f)

@@ -10,6 +10,7 @@
 #define SIMPLEMOVEMENTS_TREE_INCLUDED
 
 #include "SimpleMovementsTreeCommon.hlsl"
+#include "../../Procedural/World/Weather/Resources/SimpleMovementsWeatherGround.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
@@ -243,6 +244,22 @@ half3 TreeTinted(half4 color)
 {
     half3 c = color.rgb * (255.0h / 128.0h);
     return c * c;
+}
+
+// Rain makes a tree darker, snow lies on what faces up: on boughs and on the crown. own: a number of the place, so that not everything
+// turns white at once. Returns how much snow there is.
+half TreeWeather(inout half3 albedo, float3 positionWS, half3 normalWS, half own)
+{
+    half snow = 0.0h;
+    [branch] if (SMW_Leaves())
+    {
+        float here = SMW_Here(positionWS.xz), wet = saturate(_SMWeatherWetness) * here;
+        float caps = _SMSnowCaps * saturate((positionWS.y - _SMSnowLine) / 25.0);
+        float much = max(_SMWeatherSnow * here * 1.25, caps);
+        snow = (half)(saturate(much * 1.35 - 0.35 * own) * smoothstep(0.75 - 0.75 * much, 1.05 - 0.5 * much, normalWS.y * 0.85 + 0.15 + 0.2 * (own - 0.5)));
+        albedo = lerp(albedo * (half)(1.0 - 0.25 * wet), (half3)SMW_SNOW_COLOR, snow * 0.92h);
+    }
+    return snow;
 }
 
 // Painted leaves keep their light and dark places and take the paint's colour.

@@ -1,0 +1,81 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60c580e4e2a9c1473fcad22baf20684a, type: 3}
+  m_Name: Human
+  m_EditorClassIdentifier: 
+  words:
+  - human
+  - bandit
+  - knight
+  - guard
+  - soldier
+  - cultist
+  - mage
+  - wizard
+  - witch
+  - warlock
+  - archer
+  - thief
+  - pirate
+  - assassin
+  - warrior
+  - priest
+  - necromancer
+  - vampire
+  - orc
+  - elf
+  - dwarf
+  - barbarian
+  - mercenary
+  - raider
+  - villager
+  - npc
+  - king
+  - queen
+  height: 1.8
+  idle:
+    clips:
+    - {fileID: 8300000, guid: 3e925312377456f09ac48c0986b984d2, type: 3}
+    - {fileID: 8300000, guid: ddb202f24a1ce6c03513dff67fb954c1, type: 3}
+    - {fileID: 8300000, guid: 2bfd7a49ba2763d1fb012e6d47769716, type: 3}
+    volume: 0.8
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 22
+  alert:
+    clips:
+    - {fileID: 8300000, guid: a4701e275392d942a90702e9bd230226, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  attack:
+    clips:
+    - {fileID: 8300000, guid: 26f4b9f3b88ff4cefc60c217c75eae17, type: 3}
+    - {fileID: 8300000, guid: 507d886bf3ee461e0ae961bffccb319c, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  hurt:
+    clips:
+    - {fileID: 8300000, guid: 594e9c47cced1fa7dd16befd5daf3ce9, type: 3}
+    - {fileID: 8300000, guid: b6001338e73f6a2f695f9b997e341683, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  death:
+    clips:
+    - {fileID: 8300000, guid: 06a800538314761cf1b0c3b36ead08d8, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  idleEvery: {x: 9, y: 24}
+  hasFeet: 1
+  stepLength: 1.35

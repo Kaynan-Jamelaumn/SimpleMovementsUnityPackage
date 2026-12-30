@@ -10,6 +10,7 @@
 #define SIMPLEMOVEMENTS_GRASS_INCLUDED
 
 #include "SimpleMovementsGrassCommon.hlsl"
+#include "../../Procedural/World/Weather/Resources/SimpleMovementsWeatherGround.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
@@ -266,6 +267,14 @@ void GrassColours(GrassPoint p, out half3 low, out half3 high)
     half vary = (half)saturate(patch) * _VariationColor.a, wind = (half)saturate(p.gust) * _WindColor.a;
     low = lerp(lerp(_BottomColor.rgb, _VariationColor.rgb, vary), _WindColor.rgb, wind) * (half3)p.tint;
     high = lerp(lerp(_TopColor.rgb, _VariationColor.rgb, vary), _WindColor.rgb, wind) * (half3)p.tint;
+    // Wet grass is darker, and in the snow its tips are white.
+    [branch] if (SMW_Leaves())
+    {
+        float here = SMW_Here(p.root.xz) * SMW_Open(p.root, SMW_Slope(p.normal));
+        half wet = (half)(saturate(_SMWeatherWetness) * here), snow = (half)SMW_Snow(p.root, p.normal.y, here);
+        low = lerp(low * (1.0h - 0.3h * wet), (half3)SMW_SNOW_COLOR * 0.85h, snow * 0.5h);
+        high = lerp(high * (1.0h - 0.22h * wet), (half3)SMW_SNOW_COLOR, snow * 0.88h);
+    }
 }
 
 half3 GrassAlbedo(half3 low, half3 high, float up)

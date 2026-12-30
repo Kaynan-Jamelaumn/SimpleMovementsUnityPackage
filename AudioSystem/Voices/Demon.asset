@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60c580e4e2a9c1473fcad22baf20684a, type: 3}
+  m_Name: Demon
+  m_EditorClassIdentifier: 
+  words:
+  - demon
+  - devil
+  - fiend
+  - hellhound
+  - balrog
+  - succubus
+  - infernal
+  - gargoyle
+  height: 2.4
+  idle:
+    clips:
+    - {fileID: 8300000, guid: 1bbe4d43fa2c59d8e3bf9f464f637647, type: 3}
+    - {fileID: 8300000, guid: 66c3f7f3278f547709992989abbdf4ff, type: 3}
+    - {fileID: 8300000, guid: 8d8a594eea2617603f8e30fd51c0225d, type: 3}
+    volume: 0.8
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 22
+  alert:
+    clips:
+    - {fileID: 8300000, guid: d0a038a9b639af2dc0e40e68f1cdd6d0, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  attack:
+    clips:
+    - {fileID: 8300000, guid: ae4784b402a81fc61875ef96c1b832f3, type: 3}
+    - {fileID: 8300000, guid: 6e103fd9d6db66a703483236d49bae1e, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  hurt:
+    clips:
+    - {fileID: 8300000, guid: c1e88b918be0a8fc63221d11fd769609, type: 3}
+    - {fileID: 8300000, guid: beb24639e1a3b3afa433b39ac80152cf, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  death:
+    clips:
+    - {fileID: 8300000, guid: 4823c92af6452a92d03e95ecdb337fda, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  idleEvery: {x: 9, y: 24}
+  hasFeet: 1
+  stepLength: 1.8

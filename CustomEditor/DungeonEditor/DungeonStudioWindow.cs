@@ -46,6 +46,7 @@ namespace ProceduralDungeon.EditorTools
             (StudioPage.Chests, "Chests", "The chests, what is in them, and how many there are."),
             (StudioPage.Mobs, "Mobs", "Who lives there, and how many."),
             (StudioPage.Look, "Look", "Walls and floors, light and fog, doors and other special objects."),
+            (StudioPage.Sound, "Sound", "Its theme song, the mood of floors and rooms, the music of fights, doors and traps."),
             (StudioPage.Books, "Books", "What there is to read on its shelves."),
             (StudioPage.Rules, "Rules", "Doors that lock, waves of mobs, traps, floors with a twist, speed."),
             (StudioPage.Test, "Test", "Makes dungeons to look at: the map, any room from the inside, and what many of them come to."),
@@ -312,6 +313,9 @@ namespace ProceduralDungeon.EditorTools
                 case StudioPage.Things:
                     map.Dungeon.Keep(profile);
                     TwoColumns(width, pages.DrawThings, pages.DrawThingsHere);
+                    break;
+                case StudioPage.Sound:
+                    Scrolled(Mathf.Min(width, 620f), pages.DrawSound);
                     break;
                 case StudioPage.Chests:
                     DrawChests(width, height);

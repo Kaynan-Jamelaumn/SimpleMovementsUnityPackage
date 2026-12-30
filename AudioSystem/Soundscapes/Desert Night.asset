@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84af1423e3d31e4fe49abba70e4f0a5d, type: 3}
+  m_Name: Desert Night
+  m_EditorClassIdentifier: 
+  music:
+  - {fileID: 8300000, guid: eb677f147309ec8787dd32709fea15e0, type: 3}
+  musicVolume: 0.5
+  quiet: {x: 25, y: 70}
+  silence: 0
+  ambience: {fileID: 8300000, guid: bc45dc16141e029a0fd6bd8a90d0e246, type: 3}
+  ambienceVolume: 0.6
+  alongWithIt: {fileID: 0}
+  alongVolume: 0.5
+  scattered:
+  - name: Wolf Far
+    sound:
+      clips:
+      - {fileID: 8300000, guid: d81cd762c3efa4dca541881f01dd74de, type: 3}
+      volume: 0.8
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 63
+    every: {x: 70, y: 200}
+    distance: {x: 30, y: 45}
+    height: 3
+  - name: Insect Idle
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 2d731b28dfad7a5e7ef424ec84a76fda, type: 3}
+      - {fileID: 8300000, guid: b2445a88cc8f18a4ce24fae051899568, type: 3}
+      - {fileID: 8300000, guid: 0b6254c9fb878836aadb5c534f1b8898, type: 3}
+      volume: 0.6
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 34
+    every: {x: 12, y: 35}
+    distance: {x: 6, y: 16}
+    height: 1
+  echo: 0
+  fade: 3

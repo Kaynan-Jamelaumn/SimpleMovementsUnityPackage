@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84af1423e3d31e4fe49abba70e4f0a5d, type: 3}
+  m_Name: Forest
+  m_EditorClassIdentifier: 
+  music:
+  - {fileID: 8300000, guid: 8164079c89a6ba5057737060eca2c9b6, type: 3}
+  musicVolume: 0.5
+  quiet: {x: 25, y: 70}
+  silence: 0
+  ambience: {fileID: 8300000, guid: 2bc449a83d3b6557fd301884ee4a4e28, type: 3}
+  ambienceVolume: 0.8
+  alongWithIt: {fileID: 0}
+  alongVolume: 0.5
+  scattered:
+  - name: Bird
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 3bd991b3316a656d5676f6b9f89b4a26, type: 3}
+      - {fileID: 8300000, guid: b52af2c510d63a184ccc51461cb06fd6, type: 3}
+      - {fileID: 8300000, guid: 6c86b6f05c1e2948d125394a4f64edf7, type: 3}
+      volume: 0.7
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 40
+    every: {x: 6, y: 18}
+    distance: {x: 8, y: 22}
+    height: 6
+  - name: Crow
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 46b83ab4f1346297983a8f5aec759bf0, type: 3}
+      - {fileID: 8300000, guid: 3e47a802dd708312bce0e600ee7f907b, type: 3}
+      volume: 0.7
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 53
+    every: {x: 30, y: 80}
+    distance: {x: 18, y: 35}
+    height: 8
+  echo: 9
+  fade: 3

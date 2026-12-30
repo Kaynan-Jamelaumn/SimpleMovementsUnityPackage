@@ -30,6 +30,10 @@ public partial class WeatherSystem : MonoBehaviour
     [SerializeField] private Transform viewer;
     [Tooltip("The sun (a directional light) that clouds dim and storms flash. Empty = the scene's sun (Lighting settings), else the brightest directional light.")]
     [SerializeField] private Light sun;
+    [Tooltip("The weather acts on the players: Soaked, Frostbite, Heatstroke, cold and heat, gusts, tornadoes, lightning. With no Player Weather Effects on this " +
+             "object, one with the default conditions is added when the game starts; add it yourself to change what it does. Off: without that component the " +
+             "weather is only something to look at.")]
+    [SerializeField] private bool affectPlayers = true;
 
     [Header("Weather")]
     [Tooltip("Typical size (world units) of a weather system - a region of clouds, rain and wind. Larger = weather covers wider areas and stays longer.")]
@@ -56,23 +60,34 @@ public partial class WeatherSystem : MonoBehaviour
     [SerializeField] private float timeOfDay = -1f;
 
     [Header("Effects")]
-    [Tooltip("Radius (world units) around the viewer where rain, snow, hail, dust and mist particles fall.")]
-    [SerializeField] private float effectRadius = 35f;
-    [Tooltip("Most particles alive at once over all weather effects. Lower for weaker devices.")]
+    [Tooltip("How thick rain, snow, hail and sand are: 8000 = as made, 4000 = half as much. Players choose their own share on top (Settings ▸ Graphics ▸ Weather Effects). " +
+             "Where particle systems draw the weather (no Universal Render Pipeline, or a material of its own below): the most particles alive at once.")]
     [SerializeField] private int maxParticles = 8000;
+    [Tooltip("Particle systems only: radius (world units) around the viewer where they fall.")]
+    [SerializeField] private float effectRadius = 35f;
+    [Tooltip("What keeps the weather out: rain, snow and hail end on colliders of these layers and never fall under them (houses, caves, bridges, rocks). " +
+             "Characters and loose objects never count.")]
+    [SerializeField] private LayerMask coverLayers = ~((1 << 2) | (1 << 5));
     [Tooltip("Thicken the scene's fog in fog, mist, rain, snow, blizzards and sandstorms (tinted to match). Your own fog settings are kept and restored.")]
     [SerializeField] private bool fogEffects = true;
     [Tooltip("Fog density (exponential squared) in the thickest fog or sandstorm.")]
     [SerializeField] private float maxFogDensity = 0.03f;
+    [Tooltip("Draw clouds, a closed grey or black sky and the haze of fog, rain, snow and sand over the scene's skybox. Off: the sky stays as the scene has it, " +
+             "also blue in a thunderstorm. (Universal Render Pipeline)")]
+    [SerializeField] private bool skyEffects = true;
     [Tooltip("Dim and tint the sun and ambient light under clouds, dust and heat, and flash them with lightning.")]
     [SerializeField] private bool lightingEffects = true;
+    [Tooltip("What the weather does to the player's own camera: drops running down the glass, melting flakes, frost at the edges in the cold, sand, shimmering heat, colours. " +
+             "1 = as made, 0 = none. Under a roof the glass dries. (Universal Render Pipeline)")]
+    [SerializeField][Range(0f, 1.5f)] private float cameraEffects = 1f;
     [Tooltip("Show lightning bolts during thunderstorms (flashes happen with Lighting Effects either way).")]
     [SerializeField] private bool lightningBolts = true;
     [Tooltip("Most lightning strikes per minute in the strongest thunderstorm.")]
     [SerializeField] private float maxLightningPerMinute = 8f;
     [Tooltip("Drive a Wind Zone (trees and wind-aware shaders sway with the weather's wind).")]
     [SerializeField] private bool windZone = true;
-    [Tooltip("Snow settles on the terrain while it snows (and melts when warm), and the ground darkens and shines when it rains (the package's terrain shader).")]
+    [Tooltip("Snow settles while it snows (and melts when warm), and everything gets dark and shiny when it rains: the package's terrain, grass, trees, stones and " +
+             "painted ground; water shows rings. Under roofs and bridges it stays dry.")]
     [SerializeField] private bool groundEffects = true;
     [Tooltip("How far from the viewer (world units) rain-wet ground and settled snow show at full strength; they fade out over another half of this. It's the weather where the viewer is, so far-off biomes don't share it. 0 = everywhere.")]
     [SerializeField] private float groundEffectRadius = 400f;
@@ -91,7 +106,9 @@ public partial class WeatherSystem : MonoBehaviour
     [Tooltip("Material for lightning bolts. Empty = made at runtime.")]
     [SerializeField] private Material lightningMaterial;
 
-    [Header("Audio (optional)")]
+    [Header("Audio")]
+    [Tooltip("Where no clip is assigned below, use sounds the game makes itself: rain, wind, hail, sand, the roar of a tornado, thunder. Off: silent without clips.")]
+    [SerializeField] private bool builtInSounds = true;
     [Tooltip("Looping rain sound (volume follows the rain).")]
     [SerializeField] private AudioClip rainLoop;
     [Tooltip("Looping wind sound (volume follows the wind).")]
@@ -117,7 +134,7 @@ public partial class WeatherSystem : MonoBehaviour
     private readonly WeatherModel model = new WeatherModel();
     private WeatherClimateSampler climateSampler;
     private TerrainGenerator samplerGenerator;
-    private float samplerAge;
+    private float samplerUntil;
     private float sampleTimer;
     private WeatherState current, target;
     private bool hasState;
@@ -130,6 +147,7 @@ public partial class WeatherSystem : MonoBehaviour
     private float forcedStrength;
     private float forcedUntil;
     private float groundWetness, snowCover;
+    private WeatherClimate climateHere = new WeatherClimate { Temperature = 0.55f, Moisture = 0.5f, Flatness = 0.5f, Factors = WeatherFactors.Neutral };
     private double weatherTime;
     private Transform foundViewer;
     private float searchTimer;
@@ -167,6 +185,12 @@ public partial class WeatherSystem : MonoBehaviour
         get => weatherTime;
         set => weatherTime = value;
     }
+
+    /// <summary>Does it act on the players (Player Weather Effects, added when there is none), or is it only something to look at?</summary>
+    public bool AffectsPlayers => affectPlayers || GetComponent<PlayerWeatherEffects>() != null;
+
+    /// <summary>How fast weather time runs: 2 = the weather changes twice as fast as the game's clock.</summary>
+    public float WeatherTimeScale => Mathf.Max(0f, weatherTimeScale);
 
     /// <summary>Hour of the day (0-24) for the day cycle, or -1 for none (see the Time Of Day setting).</summary>
     public float TimeOfDay
@@ -254,6 +278,13 @@ public partial class WeatherSystem : MonoBehaviour
         CaptureSceneSettings();
     }
 
+    private void Start()
+    {
+        // Wherever it is: two of them would do everything twice.
+        if (affectPlayers && UnityVersionCompat.FindObjectsByType<PlayerWeatherEffects>(FindObjectsInactive.Include).Length == 0)
+            gameObject.AddComponent<PlayerWeatherEffects>();
+    }
+
     private void OnDisable()
     {
         RestoreSceneSettings();
@@ -275,7 +306,8 @@ public partial class WeatherSystem : MonoBehaviour
         if (!hasState || sampleTimer <= 0f)
         {
             sampleTimer = SampleInterval;
-            target = forced ? forcedState : SampleWeather(viewerPosition);
+            climateHere = SampleClimate(viewerPosition);
+            target = forced ? forcedState : ClimateSampler() != null ? Evaluate(viewerPosition, weatherTime, climateHere) : SampleWeather(viewerPosition);
             if (!hasState)
             {
                 current = target;
@@ -289,6 +321,7 @@ public partial class WeatherSystem : MonoBehaviour
         current = WeatherState.Blend(current, target, dt / Mathf.Max(0.1f, transitionSeconds));
         TrackType(dt);
         Accumulate(dt);
+        UpdateStormRules(viewerPosition, dt);
         // Effects are this machine's view of the weather (the state, its clock and the events above always run - the
         // clients' weather follows them). Where nobody looks through the viewer they are removed and the scene's fog
         // and light given back, as when the component is disabled.
@@ -375,6 +408,12 @@ public partial class WeatherSystem : MonoBehaviour
         forcedStrength = strength;
         forced = true;
         forcedUntil = seconds > 0f ? Time.time + seconds : 0f;
+        // A tornado comes from upwind and passes here: around the viewer, or any player on a server without one.
+        Transform follow = Viewer;
+        Vector3 around = follow != null ? follow.position : CombatEntity.Players.Count > 0 && CombatEntity.Players[0] != null ? CombatEntity.Players[0].Position : transform.position;
+        forcedAround = new Vector2(around.x, around.z);
+        forcedSince = weatherTime;
+        tornadoLook = 0f;
         target = forcedState;
         sampleTimer = SampleInterval;
     }
@@ -407,6 +446,14 @@ public partial class WeatherSystem : MonoBehaviour
             forcedType = forcedType,
             forcedStrength = forcedStrength,
             forcedSecondsLeft = forced && forcedUntil > 0f ? Mathf.Max(0.01f, forcedUntil - Time.time) : 0f,
+            forcedX = forced ? forcedAround.x : 0f,
+            forcedZ = forced ? forcedAround.y : 0f,
+            forcedSince = forced ? forcedSince : 0.0,
+            strikes = calledNumber,
+            strikeX = calledAt.x,
+            strikeY = calledAt.y,
+            strikeZ = calledAt.z,
+            strikeTime = calledTime,
         };
     }
 
@@ -430,13 +477,32 @@ public partial class WeatherSystem : MonoBehaviour
                 ForceWeather(state.forcedType, strength, seconds);
             else
                 forcedUntil = seconds > 0f ? Time.time + seconds : 0f;
+            if (Finite(state.forcedX) && Finite(state.forcedZ) && !double.IsNaN(state.forcedSince) && !double.IsInfinity(state.forcedSince))
+            {
+                forcedAround = new Vector2(state.forcedX, state.forcedZ);
+                forcedSince = state.forcedSince;
+                tornadoLook = 0f;
+            }
         }
         else if (forced)
         {
             ClearForcedWeather();
         }
+        // A strike the server called. What it called before this machine joined is over.
+        if (state.strikes != calledNumber)
+        {
+            bool first = !synced;
+            calledNumber = state.strikes;
+            if (!first && Finite(state.strikeX) && Finite(state.strikeY) && Finite(state.strikeZ) && state.strikeTime > weatherTime - 2.0 && state.strikeTime < weatherTime + 30.0)
+                Called(new Vector3(state.strikeX, state.strikeY, state.strikeZ), state.strikeTime);
+        }
+        synced = true;
         sampleTimer = 0f;
     }
+
+    private bool synced;
+
+    private static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
     /// <summary>The climate lookup for the current generator (rebuilt now and then, so changed settings are picked up).</summary>
     private WeatherClimateSampler ClimateSampler()
@@ -444,12 +510,11 @@ public partial class WeatherSystem : MonoBehaviour
         TerrainGenerator generator = Generator;
         if (generator == null || generator.BiomeDefinitions == null || generator.BiomeDefinitions.Length == 0)
             return null;
-        samplerAge += Time.unscaledDeltaTime;
-        if (climateSampler == null || samplerGenerator != generator || samplerAge > 10f)
+        if (climateSampler == null || samplerGenerator != generator || Time.unscaledTime >= samplerUntil)
         {
             climateSampler = new WeatherClimateSampler(generator);
             samplerGenerator = generator;
-            samplerAge = 0f;
+            samplerUntil = Time.unscaledTime + 10f;
         }
         return climateSampler;
     }

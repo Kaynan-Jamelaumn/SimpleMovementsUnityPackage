@@ -49,6 +49,8 @@ namespace ProceduralDungeon
 
         public override void Open() => Unlock();
 
+        protected override ThingSound SoundOf(bool closing) => closing ? base.SoundOf(true) : ThingSound.Unlock;
+
         public void Unlock()
         {
             if (IsUnlocked)

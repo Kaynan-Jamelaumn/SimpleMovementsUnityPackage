@@ -9,9 +9,13 @@ using UnityEngine.UI;
 /// <item><b>Abilities UI</b> (<see cref="HudAbilityBar"/>, above the hotbar): icon and key of each ability key, a glow
 /// while casting, a cooldown sweep with the seconds left, charges, hover information, click to cast; the active trait
 /// beside it.</item>
+/// <item><b>Weather UI</b> (<see cref="HudWeather"/>, top right): what the weather is like where the player is, how it feels, the
+/// wind, shelter, what is coming.</item>
+/// <item><b>Status effects</b> (<see cref="HudStatusEffects"/>, under the status UI): everything that helps or hurts for a while -
+/// Soaked, Frostbite, Hungry, a blessing.</item>
 /// <item>The inventory <b>hotbar</b> and the <b>quickslots</b> restyled and docked with it.</item>
 /// </list>
-/// <para><b>Building:</b> the inspector's <b>Build Status UI</b> and <b>Build Abilities UI</b> buttons (also
+/// <para><b>Building:</b> the inspector's <b>Build Status UI</b>, <b>Build Abilities UI</b>... buttons (also
 /// <i>Tools ▸ SimpleMovements ▸ Player ▸ Player HUD</i>) build them into your prefab / scene, where you can move,
 /// resize, restyle or replace any part; the game then uses what you built. Parts not built are generated when the game
 /// starts (Build Missing At Runtime).</para>
@@ -29,6 +33,10 @@ public class PlayerHUD : MonoBehaviour
     public HudStatusFrame statusUI;
     [Tooltip("The abilities UI: built by Build Abilities UI, or your own Hud Ability Bar.")]
     public HudAbilityBar abilityUI;
+    [Tooltip("The weather panel: built by Build Weather UI, or your own Hud Weather.")]
+    public HudWeather weatherUI;
+    [Tooltip("The active statuses: built by Build Status Effects, or your own Hud Status Effects.")]
+    public HudStatusEffects effectsUI;
     [Tooltip("The hover panel (built with the first part).")]
     public HudTooltip tooltipUI;
     [Tooltip("Parts that were not built in the editor are built when the game starts.")]
@@ -43,6 +51,10 @@ public class PlayerHUD : MonoBehaviour
     public bool abilityBar = true;
     [Tooltip("The active trait's skill beside the abilities bar.")]
     public bool activeTrait = true;
+    [Tooltip("The weather where the player is: temperature, wind, shelter, forecast and warnings (hidden where there is no Weather System).")]
+    public bool weather = true;
+    [Tooltip("The player's active statuses (Soaked, Frostbite, Hungry, a blessing...) under the status UI.")]
+    public bool statusEffects = true;
     [Tooltip("Restyle the inventory hotbar with the HUD's look (when the game starts).")]
     public bool styleHotbar = true;
     [Tooltip("Restyle the quickslots and put them right of the hotbar.")]
@@ -74,6 +86,8 @@ public class PlayerHUD : MonoBehaviour
     public HudAbilitySlot traitSlotPrefab;
     [Tooltip("Your needs gauge prefab (a Hud Need Gauge): one is made per status.")]
     public HudNeedGauge needGaugePrefab;
+    [Tooltip("Your weather panel prefab (a Hud Weather with its parts assigned). Empty = the built-in one.")]
+    public HudWeather weatherPrefab;
 
     // ------------------------------------------------------------------ state
     private GameObject playerRoot;
@@ -128,11 +142,50 @@ public class PlayerHUD : MonoBehaviour
         return abilityUI;
     }
 
-    /// <summary>Builds both.</summary>
+    /// <summary>Builds (or rebuilds) the weather panel.</summary>
+    public HudWeather BuildWeatherUI()
+    {
+        FindPlayer();
+        RemoveWeatherUI();
+        RectTransform root = EnsureRoot();
+        if (weatherPrefab != null)
+        {
+            weatherUI = Instantiate(weatherPrefab, root, false);
+            weatherUI.name = "HUD Weather";
+        }
+        else
+            weatherUI = HudWeather.Build(root, this);
+        return weatherUI;
+    }
+
+    /// <summary>Builds (or rebuilds) the strip with the active statuses.</summary>
+    public HudStatusEffects BuildStatusEffects()
+    {
+        FindPlayer();
+        RemoveStatusEffects();
+        effectsUI = HudStatusEffects.Build(EnsureRoot(), this);
+        return effectsUI;
+    }
+
+    /// <summary>Builds every part that is switched on.</summary>
     public void BuildAll()
     {
         if (statusFrame || needs) BuildStatusUI();
         if (abilityBar) BuildAbilityUI();
+        if (weather) BuildWeatherUI();
+        if (statusEffects) BuildStatusEffects();
+    }
+
+    public void RemoveWeatherUI()
+    {
+        if (weatherUI != null) HudStyle.Destroy(weatherUI.gameObject);
+        weatherUI = null;
+    }
+
+    public void RemoveStatusEffects()
+    {
+        if (effectsUI != null) HudStyle.Destroy(effectsUI.gameObject);
+        effectsUI = null;
     }
 
     public void RemoveStatusUI()
@@ -221,6 +274,8 @@ public class PlayerHUD : MonoBehaviour
         root.gameObject.SetActive(true);
         if (statusUI == null && buildMissingAtRuntime && (statusFrame || needs)) BuildStatusUI();
         if (abilityUI == null && buildMissingAtRuntime && abilityBar) BuildAbilityUI();
+        if (weatherUI == null && buildMissingAtRuntime && weather) BuildWeatherUI();
+        if (effectsUI == null && buildMissingAtRuntime && statusEffects) BuildStatusEffects();
         EnsureTooltip();
 
         if (proxyHolder == null)
@@ -233,6 +288,8 @@ public class PlayerHUD : MonoBehaviour
                 if (old != null) old.gameObject.SetActive(false);
         if (statusUI != null) statusUI.Bind(this, playerRoot, status, proxyHolder);
         if (abilityUI != null) abilityUI.Bind(this, keys, abilities, activeTrait ? traits : null);
+        if (weatherUI != null) weatherUI.Bind(this, playerRoot, inventory);
+        if (effectsUI != null) effectsUI.Bind(this, playerRoot, statusUI);
         if (styleHotbar) StyleHotbar();
         else FindHotbar();
         InventoryEventSystems.EnsureSingle(); // hover and clicks on the slots
@@ -250,6 +307,8 @@ public class PlayerHUD : MonoBehaviour
         if (!running) return;
         if (statusUI != null) statusUI.Tick();
         if (abilityUI != null) abilityUI.Tick();
+        if (weatherUI != null) weatherUI.Tick();
+        if (effectsUI != null) effectsUI.Tick();
         if (dockQuickSlots) DockQuickSlots();
         PlaceDock();
         if (tooltipSlot != null && tooltipUI != null && Time.unscaledTime >= tooltipRefresh)

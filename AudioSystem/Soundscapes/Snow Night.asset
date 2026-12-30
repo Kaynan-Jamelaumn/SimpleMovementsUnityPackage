@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84af1423e3d31e4fe49abba70e4f0a5d, type: 3}
+  m_Name: Snow Night
+  m_EditorClassIdentifier: 
+  music:
+  - {fileID: 8300000, guid: eb677f147309ec8787dd32709fea15e0, type: 3}
+  musicVolume: 0.5
+  quiet: {x: 25, y: 70}
+  silence: 0
+  ambience: {fileID: 8300000, guid: 6a26ba1f003c59156a6a94b07dd5d06c, type: 3}
+  ambienceVolume: 0.8
+  alongWithIt: {fileID: 0}
+  alongVolume: 0.5
+  scattered:
+  - name: Wolf Far
+    sound:
+      clips:
+      - {fileID: 8300000, guid: d81cd762c3efa4dca541881f01dd74de, type: 3}
+      volume: 0.8
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 63
+    every: {x: 70, y: 200}
+    distance: {x: 30, y: 45}
+    height: 3
+  - name: Gust
+    sound:
+      clips:
+      - {fileID: 8300000, guid: 3c929b6f2d5123fe58a1c639aad25faa, type: 3}
+      - {fileID: 8300000, guid: bd4e9a1126f6c71e9c833603f23cc2f6, type: 3}
+      volume: 0.7
+      pitch: {x: 0.92, y: 1.08}
+      maxDistance: 34
+    every: {x: 14, y: 38}
+    distance: {x: 8, y: 16}
+    height: 3
+  echo: 0
+  fade: 3

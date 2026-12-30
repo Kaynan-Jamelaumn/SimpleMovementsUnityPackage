@@ -4,8 +4,9 @@ namespace HubWorld
 {
     /// <summary>
     /// The music and ambience of where this machine's player is: the City, the World (optionally per zone ring around
-    /// the city - calm in the Safe Zone, tense in the Dangerous Zone) or a dungeon. It cross-fades through the
-    /// <see cref="SoundManager"/> (one is created when the scene has none) whenever the player changes realm or zone.
+    /// the city - calm in the Safe Zone, tense in the Dangerous Zone) or a dungeon. It says so to the <see cref="Soundscapes"/>,
+    /// which change over whenever the player changes realm or zone. A dungeon with sounds of its own (every one has, unless they
+    /// were taken out) is heard before Dungeon Music; what is empty here takes the package's sounds.
     /// <para>Put one in the City scene (Tools ▸ SimpleMovements ▸ Scene ▸ Create Realm Music); it survives scene changes
     /// with the SoundManager. Each machine plays the music of its own player; a dedicated server plays nothing.</para>
     /// </summary>
@@ -33,6 +34,7 @@ namespace HubWorld
         [Min(0.1f)] public float checkInterval = 0.5f;
 
         private AudioClip currentMusic, currentAmbience;
+        private Soundscape current;
         private float nextCheck;
 
         private void Awake()
@@ -42,8 +44,6 @@ namespace HubWorld
                 enabled = false;
                 return;
             }
-            if (SoundManager.Instance == null && FindAnyObjectByType<SoundManager>() == null)
-                new GameObject("Sound Manager").AddComponent<SoundManager>();
             DontDestroyOnLoad(gameObject);
         }
 
@@ -52,22 +52,22 @@ namespace HubWorld
             if (Time.unscaledTime < nextCheck)
                 return;
             nextCheck = Time.unscaledTime + checkInterval;
-            SoundManager sound = SoundManager.Instance;
-            if (sound == null)
-                return;
             Pick(out AudioClip music, out AudioClip ambience);
-            if (music != currentMusic)
-            {
-                currentMusic = music;
-                if (music != null) sound.PlayMusic(music, true, fadeTime);
-                else sound.StopMusic(true, fadeTime);
-            }
-            if (ambience != currentAmbience)
-            {
-                currentAmbience = ambience;
-                if (ambience != null) sound.PlayAmbient(ambience, true, fadeTime);
-                else sound.StopAmbient(true, fadeTime);
-            }
+            if (music == currentMusic && ambience == currentAmbience)
+                return;
+            currentMusic = music;
+            currentAmbience = ambience;
+            Soundscape was = current;
+            current = music != null || ambience != null ? Soundscape.Of(music, ambience, fadeTime) : null;
+            Soundscapes.Set(this, current, Soundscapes.Realm);
+            if (was != null)
+                Destroy(was);
+        }
+
+        private void OnDisable()
+        {
+            Soundscapes.Clear(this);
+            currentMusic = currentAmbience = null;
         }
 
         private void Pick(out AudioClip music, out AudioClip ambience)
@@ -98,6 +98,12 @@ namespace HubWorld
                 case RealmKind.City:
                     music = cityMusic;
                     ambience = cityAmbience;
+                    if (music == null && ambience == null && SoundLibrary.Instance != null && SoundLibrary.Instance.world)
+                    {
+                        Soundscape city = SoundLibrary.Instance.Place("City");
+                        music = city != null && city.HasMusic ? city.music[0] : null;
+                        ambience = city != null ? city.ambience : null;
+                    }
                     break;
                 default:
                     break; // travelling: keep what plays

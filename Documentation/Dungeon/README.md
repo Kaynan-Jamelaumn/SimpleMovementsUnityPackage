@@ -48,6 +48,7 @@ that stage.
 | How do I make ceilings higher? | 07 §3, 12 §4b — Studio › *Floors* › *Ceilings* (Tall / Cathedral) or *Height Scale* |
 | How do I make a different kind of dungeon (crypt, fortress, flooded caves…)? | 15 §2 — the Dungeon Studio, or the *Create Dungeon Type* menus |
 | Which window or button is for what? | 11 §1 |
+| How do I give a dungeon, a floor or a room its own music and sounds? | [Sound](../Audio/README.md) — Studio › *Sound* |
 | What special rooms exist and what do they contain? | 15 §3, 08 §6 |
 | How do locked doors, keys, gates, puzzles and shortcuts work? | 15 §4–5 |
 | What are flooded, molten, overgrown, dark and frozen floors? | 15 §6 |

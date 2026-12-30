@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60c580e4e2a9c1473fcad22baf20684a, type: 3}
+  m_Name: Skeleton
+  m_EditorClassIdentifier: 
+  words:
+  - skeleton
+  - skeletal
+  - bone
+  - bones
+  - lich
+  - skull
+  height: 1.8
+  idle:
+    clips:
+    - {fileID: 8300000, guid: 424cffb3ef605dfd1af4a1d542b015c0, type: 3}
+    - {fileID: 8300000, guid: 7fbb8ac9185d5221fd75a7ee16690a11, type: 3}
+    - {fileID: 8300000, guid: c1197656355e19475116666d3125fff8, type: 3}
+    volume: 0.8
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 22
+  alert:
+    clips:
+    - {fileID: 8300000, guid: ba6a62d4b93ec4af0af326cf0d52edbf, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  attack:
+    clips:
+    - {fileID: 8300000, guid: e37c6f4e2b9606dec7e515789769a3b3, type: 3}
+    - {fileID: 8300000, guid: b2b5a21fd9ea0627400de56657d26dfc, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  hurt:
+    clips:
+    - {fileID: 8300000, guid: f7a482fc1503f41f07f6a89beb3e4b97, type: 3}
+    - {fileID: 8300000, guid: f11f583a08165032448c4e4f171c55bb, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  death:
+    clips:
+    - {fileID: 8300000, guid: 64037eb82429f9dd4de7dec52c78ff2f, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  idleEvery: {x: 9, y: 24}
+  hasFeet: 1
+  stepLength: 1.35

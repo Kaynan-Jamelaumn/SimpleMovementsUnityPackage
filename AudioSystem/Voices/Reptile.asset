@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60c580e4e2a9c1473fcad22baf20684a, type: 3}
+  m_Name: Reptile
+  m_EditorClassIdentifier: 
+  words:
+  - snake
+  - lizard
+  - serpent
+  - crocodile
+  - alligator
+  - naga
+  - viper
+  - basilisk
+  - salamander
+  - raptor
+  - turtle
+  height: 1.2
+  idle:
+    clips:
+    - {fileID: 8300000, guid: 0b4179191f98665e7c65f47f09ab528d, type: 3}
+    - {fileID: 8300000, guid: 8b1ecba53997353e29042821b020f592, type: 3}
+    - {fileID: 8300000, guid: e78243a22d64ba0f42f0d3baaf9e5187, type: 3}
+    volume: 0.8
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 22
+  alert:
+    clips:
+    - {fileID: 8300000, guid: 791386ed4855a9454382845fc3bafcc9, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  attack:
+    clips:
+    - {fileID: 8300000, guid: b8772278f134c00e6bacb71a36178478, type: 3}
+    - {fileID: 8300000, guid: 846914fa4b7fc29cf5744f91a2d41ee1, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  hurt:
+    clips:
+    - {fileID: 8300000, guid: 17949fb93397e9f08c1796b7e2d7933f, type: 3}
+    - {fileID: 8300000, guid: 135de52ff705adf0a41cac7ab47e62e7, type: 3}
+    volume: 0.9
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 35
+  death:
+    clips:
+    - {fileID: 8300000, guid: 92cd23f9ea561ed2394da1ee6c6a5950, type: 3}
+    volume: 1
+    pitch: {x: 0.94, y: 1.06}
+    maxDistance: 45
+  idleEvery: {x: 9, y: 24}
+  hasFeet: 0
+  stepLength: 0.9

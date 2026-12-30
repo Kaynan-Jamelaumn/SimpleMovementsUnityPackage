@@ -28,6 +28,11 @@ public class AudioArea : MonoBehaviour
     [Range(0f, 1f)]
     public float ambientVolume = 0.5f;
 
+    [Tooltip("What it sounds like in the area: music, the air, sounds from around, echo. Works by itself, without a trigger or a SoundManager.")]
+    public Soundscape soundscape;
+    [Tooltip("Heard before the soundscapes of dungeons and rooms (50 and less), but not before fights (70). Between two areas the higher number wins.")]
+    public int soundscapeImportance = 60;
+
     [Header("Area Behavior")]
     public bool exclusiveArea = false; // Only one sound can play in this area
     [Range(1, 10)]
@@ -40,6 +45,30 @@ public class AudioArea : MonoBehaviour
     public LayerMask playerLayers = -1;
     public bool requiresLineOfSight = false;
     public LayerMask obstacleLayers = -1;
+
+    private float nextLook;
+    private bool heard;
+
+    private void Update()
+    {
+        if (Time.unscaledTime < nextLook)
+            return;
+        nextLook = Time.unscaledTime + 0.25f;
+        CombatEntity player = soundscape != null && GameAudio.Enabled ? PlayerLocator.Local : null;
+        bool inside = player != null && player.gameObject.scene == gameObject.scene && IsPlayerInArea(player.Center);
+        if (inside)
+            Soundscapes.Set(this, soundscape, soundscapeImportance);
+        else if (heard)
+            Soundscapes.Clear(this);
+        heard = inside;
+    }
+
+    private void OnDisable()
+    {
+        if (heard)
+            Soundscapes.Clear(this);
+        heard = false;
+    }
 
     // Check if player is within the area
     public bool IsPlayerInArea(Vector3 playerPosition)

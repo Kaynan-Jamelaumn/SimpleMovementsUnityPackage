@@ -261,7 +261,8 @@ public class AudioAreaManager
                 if (source.isPlaying)
                 {
                     // Fade volume based on transition progress
-                    float targetVolume = source.clip != null ? 1f : 0f;
+                    float targetVolume = source.clip == null ? 0f : source.clip == area.ambientSound ? area.ambientVolume
+                        : source.clip == area.enterSound ? area.enterSoundVolume : 1f;
                     GameAudio.SetLevel(source, Mathf.Lerp(0f, targetVolume, t), AudioCategory.SFX);
                 }
             }

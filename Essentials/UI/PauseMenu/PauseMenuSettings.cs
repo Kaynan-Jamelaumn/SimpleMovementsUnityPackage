@@ -67,6 +67,8 @@ public class PauseMenuSettings : MonoBehaviour
     public TMP_Dropdown leafQualityDropdown;
     [Tooltip("How the wind moves grass and trees (Off, Simple, Full).")]
     public TMP_Dropdown windDropdown;
+    [Tooltip("Rain, snow, hail and sand: how much of it is drawn (Low, Medium, High).")]
+    public TMP_Dropdown weatherQualityDropdown;
     [Tooltip("Resolution of the 3D image, 50%-150% (the menus stay sharp).")]
     public Slider renderScaleSlider;
     public TextMeshProUGUI renderScaleText;
@@ -246,7 +248,7 @@ public class PauseMenuSettings : MonoBehaviour
         shadowQualityDropdown.RefreshShownValue();
     }
 
-    // Water, grass, trees and wind: how simple they are drawn
+    // Water, grass, trees, wind and weather: how simple they are drawn
     private void InitializeNatureDropdowns()
     {
         // A menu saved in a scene before these options existed gets them now, on the page that has the level of detail.
@@ -257,11 +259,19 @@ public class PauseMenuSettings : MonoBehaviour
             if (list != null && list.GetComponent<LayoutGroup>() != null)
                 GameMenuFactory.AddNatureOptions(list, this);
         }
+        // The same for the weather, which came later: under the wind.
+        if (windDropdown != null && weatherQualityDropdown == null)
+        {
+            Transform row = windDropdown.transform.parent, list = row != null ? row.parent : null;
+            if (list != null && list.GetComponent<LayoutGroup>() != null)
+                weatherQualityDropdown = GameMenuFactory.AddWeatherOption(list, row.GetSiblingIndex() + 1);
+        }
         FillDropdown(waterQualityDropdown, SettingsMath.NatureQualityNames, GameSettings.WaterQuality);
         FillDropdown(waterWavesDropdown, SettingsMath.WaterWavesNames, GameSettings.WaterWaves);
         FillDropdown(grassQualityDropdown, SettingsMath.NatureQualityNames, GameSettings.GrassQuality);
         FillDropdown(leafQualityDropdown, SettingsMath.NatureQualityNames, GameSettings.LeafQuality);
         FillDropdown(windDropdown, SettingsMath.WindNames, GameSettings.Wind);
+        FillDropdown(weatherQualityDropdown, SettingsMath.NatureQualityNames, GameSettings.WeatherQuality);
     }
 
     private static void FillDropdown(TMP_Dropdown dropdown, string[] names, int value)
@@ -399,6 +409,8 @@ public class PauseMenuSettings : MonoBehaviour
             leafQualityDropdown.onValueChanged.AddListener(SetLeafQuality);
         if (windDropdown != null)
             windDropdown.onValueChanged.AddListener(SetWind);
+        if (weatherQualityDropdown != null)
+            weatherQualityDropdown.onValueChanged.AddListener(SetWeatherQuality);
         if (renderScaleSlider != null)
             renderScaleSlider.onValueChanged.AddListener(SetRenderScale);
         if (occlusionCullingToggle != null)
@@ -434,6 +446,7 @@ public class PauseMenuSettings : MonoBehaviour
         if (grassQualityDropdown != null) grassQualityDropdown.onValueChanged.RemoveAllListeners();
         if (leafQualityDropdown != null) leafQualityDropdown.onValueChanged.RemoveAllListeners();
         if (windDropdown != null) windDropdown.onValueChanged.RemoveAllListeners();
+        if (weatherQualityDropdown != null) weatherQualityDropdown.onValueChanged.RemoveAllListeners();
         if (renderScaleSlider != null) renderScaleSlider.onValueChanged.RemoveAllListeners();
         if (occlusionCullingToggle != null) occlusionCullingToggle.onValueChanged.RemoveAllListeners();
         if (brightnessSlider != null) brightnessSlider.onValueChanged.RemoveAllListeners();
@@ -614,6 +627,7 @@ public class PauseMenuSettings : MonoBehaviour
         ShowDropdownValue(grassQualityDropdown, GameSettings.GrassQuality);
         ShowDropdownValue(leafQualityDropdown, GameSettings.LeafQuality);
         ShowDropdownValue(windDropdown, GameSettings.Wind);
+        ShowDropdownValue(weatherQualityDropdown, GameSettings.WeatherQuality);
         if (renderScaleSlider != null)
         {
             renderScaleSlider.SetValueWithoutNotify(SettingsMath.RenderScaleToStep(GameSettings.RenderScale));
@@ -944,6 +958,14 @@ public class PauseMenuSettings : MonoBehaviour
         if (index < 0 || index >= SettingsMath.WindNames.Length) return;
 
         GameSettings.SetWind(index);
+        PlayButtonSoundIfInitialized();
+    }
+
+    public void SetWeatherQuality(int index)
+    {
+        if (index < 0 || index >= SettingsMath.NatureQualityNames.Length) return;
+
+        GameSettings.SetWeatherQuality(index);
         PlayButtonSoundIfInitialized();
     }
 

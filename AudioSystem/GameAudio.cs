@@ -298,6 +298,7 @@ public static class GameAudio
         source.pitch = Mathf.Approximately(pitch, 0f) ? 1f : pitch;
         source.loop = false;
         source.spatialBlend = Mathf.Clamp01(spatialBlend);
+        source.bypassReverbZones = spatialBlend <= 0f; // what is not in the world has no echo
         source.minDistance = 1f;
         if (maxDistance > 0f)
         {

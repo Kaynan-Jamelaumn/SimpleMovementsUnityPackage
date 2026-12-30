@@ -172,7 +172,7 @@ public static class SettingsMath
 
     // ---- water, grass, trees and leaves, wind
 
-    /// <summary>For the water effects, for grass, and for trees and leaves. High is all of it.</summary>
+    /// <summary>For the water effects, for grass, for trees and leaves, and for the weather. High is all of it.</summary>
     public static readonly string[] NatureQualityNames = { "Low", "Medium", "High" };
     public const int DefaultNatureQuality = 2;
     /// <summary>Off: flat water. Simple: two plain waves. Medium: three wave variations. Full: all of them.</summary>

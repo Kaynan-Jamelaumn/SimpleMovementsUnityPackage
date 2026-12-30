@@ -210,15 +210,34 @@ namespace ProceduralDungeon
         /// <summary>Closes or opens it (animated).</summary>
         public void SetClosed(bool closed)
         {
+            bool moves = initialized && IsClosed != closed;
             Initialize(closed);
             IsClosed = closed;
             settled = false;
+            if (moves)
+                Sound(closed);
             if (!closed && opens == OpenMode.Swing)
             {
                 CombatEntity player = DungeonPlayers.NearestAlive(transform.position, 4f);
                 towards = player != null && transform.InverseTransformPoint(player.transform.position).z > 0f ? -1 : 1;
             }
             DungeonNet.Publish(this, closed ? 1 : towards > 0 ? 0 : 2);
+        }
+
+        /// <summary>What it sounds like when it opens and closes (once for all halves of a wide doorway).</summary>
+        protected virtual ThingSound SoundOf(bool closing) =>
+            opens == OpenMode.Swing ? (closing ? ThingSound.DoorClose : ThingSound.DoorOpen) : closing ? ThingSound.GateClose : ThingSound.GateOpen;
+
+        private float soundedAt = -1f;
+
+        private void Sound(bool closing)
+        {
+            if (Time.time - soundedAt < 0.3f)
+                return;
+            soundedAt = Time.time;
+            foreach (DungeonBarrier half in Halves())
+                half.soundedAt = soundedAt;
+            DungeonSounds.Play(SoundOf(closing), this);
         }
 
         /// <summary>Opens it (for buttons and events: a lever's On Pulled, a pressure plate's On Pressed).</summary>
@@ -245,9 +264,12 @@ namespace ProceduralDungeon
             bool closed = state == 1;
             if (!closed)
                 towards = state == 2 ? -1 : 1;
+            bool moves = initialized && IsClosed != closed;
             Initialize(closed);
             IsClosed = closed;
             settled = false;
+            if (moves)
+                Sound(closed);
             OnNetState(closed);
         }
 

@@ -12,7 +12,7 @@ Climate is **two numbers per world position, both 0–1**:
 
 | Variable | 0 | 1 | Scale |
 |---|---|---|---|
-| **Temperature** | coldest | hottest | the weather maps 0–1 to −25 °C … 42 °C |
+| **Temperature** | coldest | hottest | the weather maps it to °C: 0 = −25, 0.37 = 0, 0.5 = 14, 0.85 = 34, 1 = 42 |
 | **Moisture** (rainfall / humidity proxy) | driest | wettest | — |
 
 Climate is **static** (it does not change over time — the *weather* does) and **deterministic**.

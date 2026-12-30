@@ -59,6 +59,7 @@ namespace ProceduralDungeon
 
         private readonly Dictionary<GameObject, float> lastHit = new Dictionary<GameObject, float>();
         private float spikeTimer;
+        private bool wasActive = true;
         private Vector3[] spikeRest;
         private readonly List<GameObject> activeParts = new List<GameObject>();
 
@@ -111,6 +112,8 @@ namespace ProceduralDungeon
             if (lastHit.TryGetValue(target, out float last) && Time.time - last < interval)
                 return;
             lastHit[target] = Time.time;
+            if (timing == Timing.Constant && spikeTimer <= 0f && spikeRise > 0f)
+                DungeonSounds.Play(ThingSound.Spikes, this);
             spikeTimer = 0.35f;
             // A client's copy of a network dungeon only shows the spikes: the server's hazard hurts and raises the events.
             if (DungeonNet.IsReplica(this))
@@ -142,6 +145,9 @@ namespace ProceduralDungeon
         private void Update()
         {
             bool active = IsActive;
+            if (timing == Timing.Cycle && active && !wasActive)
+                DungeonSounds.Play(element == ElementType.Fire ? ThingSound.FireJet : ThingSound.Spikes, this, 0.7f);
+            wasActive = active;
             foreach (GameObject part in activeParts)
                 if (part != null && part.activeSelf != active)
                     part.SetActive(active);

@@ -24,11 +24,8 @@ public class VoiceManager
     private MusicManager musicManager;
     private AmbientManager ambientManager;
 
-    // Ducking state: how many voice lines are playing, and what the music and ambience were at before the first one.
+    // How many voice lines are playing for which the music and the ambience are turned down.
     private int activeDucks;
-    private bool duckCaptured;
-    private float musicBeforeDuck = 1f;
-    private float ambientBeforeDuck = 1f;
 
     public void Initialize(MonoBehaviour monoBehaviour, Transform parent, AudioMixerGroup voiceGroup,
                           MusicManager music, AmbientManager ambient)
@@ -86,37 +83,25 @@ public class VoiceManager
 
     private IEnumerator DuckAudioForVoice(AudioSource voiceSource, System.Action onComplete)
     {
-        AudioSource music = GetMusicAudioSource();
-        AudioSource ambient = GetAmbientAudioSource();
-
-        // What to come back to is taken once, before the first line: a second line starting while the music is
-        // already down (or coming back up) must not take that lowered level for the normal one.
-        if (!duckCaptured)
-        {
-            duckCaptured = true;
-            musicBeforeDuck = GetMusicVolume();
-            ambientBeforeDuck = GetAmbientVolume();
-        }
         activeDucks++;
-
-        // Fade down
-        yield return monoBehaviourRef.StartCoroutine(FadeAudioSource(music, GetMusicVolume(), musicBeforeDuck * duckingAmount, 0.5f, AudioCategory.Music, false));
-        yield return monoBehaviourRef.StartCoroutine(FadeAudioSource(ambient, GetAmbientVolume(), ambientBeforeDuck * duckingAmount, 0.5f, AudioCategory.Ambient, false));
-
-        // Wait for voice to finish
+        Turn(duckingAmount);
         yield return new WaitWhile(() => voiceSource != null && voiceSource.isPlaying);
 
-        // Fade back up, once the last line has ended (and unless another one starts meanwhile)
+        // Back up, once the last line has ended.
         activeDucks = Mathf.Max(0, activeDucks - 1);
         if (activeDucks == 0)
         {
-            yield return monoBehaviourRef.StartCoroutine(FadeAudioSource(music, GetMusicVolume(), musicBeforeDuck, 0.5f, AudioCategory.Music, true));
-            yield return monoBehaviourRef.StartCoroutine(FadeAudioSource(ambient, GetAmbientVolume(), ambientBeforeDuck, 0.5f, AudioCategory.Ambient, true));
-            if (activeDucks == 0)
-                duckCaptured = false;
+            Turn(1f);
+            yield return new WaitForSecondsRealtime(0.5f);
         }
 
         onComplete?.Invoke();
+    }
+
+    private void Turn(float factor)
+    {
+        musicManager.Turn(this, factor, 0.5f);
+        ambientManager.Turn(this, factor, 0.5f);
     }
 
     private IEnumerator CleanupVoiceSource(AudioSource voiceSource, System.Action onComplete)
@@ -130,52 +115,5 @@ public class VoiceManager
             UnityEngine.Object.Destroy(voiceSource.gameObject);
         }
         onComplete?.Invoke();
-    }
-
-    private IEnumerator FadeAudioSource(AudioSource source, float startVolume, float endVolume, float duration, AudioCategory category, bool restoring)
-    {
-        if (source == null)
-            yield break;
-        float elapsed = 0f;
-        GameAudio.SetLevel(source, startVolume, category);
-
-        while (elapsed < duration)
-        {
-            // Coming back up while a new voice line started: that line's own fade takes over.
-            if (source == null || (restoring && activeDucks > 0))
-                yield break;
-            elapsed += Time.unscaledDeltaTime;
-            float t = elapsed / duration;
-            GameAudio.SetLevel(source, Mathf.Lerp(startVolume, endVolume, t), category);
-            yield return null;
-        }
-
-        if (source != null)
-            GameAudio.SetLevel(source, endVolume, category);
-    }
-
-    // The music and ambience sources of the SoundManager this belongs to (whatever their objects are called).
-    private AudioSource GetMusicAudioSource()
-    {
-        SoundManager manager = monoBehaviourRef as SoundManager;
-        return manager != null ? manager.musicAudioSource : null;
-    }
-
-    private AudioSource GetAmbientAudioSource()
-    {
-        SoundManager manager = monoBehaviourRef as SoundManager;
-        return manager != null ? manager.ambientAudioSource : null;
-    }
-
-    private float GetMusicVolume()
-    {
-        var source = GetMusicAudioSource();
-        return source != null ? GameAudio.GetLevel(source) : 1f;
-    }
-
-    private float GetAmbientVolume()
-    {
-        var source = GetAmbientAudioSource();
-        return source != null ? GameAudio.GetLevel(source) : 1f;
     }
 }
