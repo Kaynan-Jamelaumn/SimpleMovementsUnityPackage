@@ -10,7 +10,7 @@ namespace GameNet
 {
     /// <summary>
     /// Animal husbandry in a network session, with the server deciding everything. Put it on the "Network World" object
-    /// (Tools ▸ SimpleMovements ▸ Network ▸ Add Missing Relays To Network World): one relay serves every pen, so pens
+    /// (Network ▸ Add Missing Relays To Network World): one relay serves every pen, so pens
     /// need no NetworkObject of their own.
     /// <list type="bullet">
     /// <item><b>The server keeps the animals</b> (the <see cref="AnimalDirector"/>'s book): their genes, nutrition, toxins,

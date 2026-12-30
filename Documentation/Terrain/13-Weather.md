@@ -1,11 +1,11 @@
 # Terrain 13 — Weather
 
-**Scripts** (`Procedural/World/Weather/`): `WeatherSystem.cs` (+ `.Effects.cs`, `.Storms.cs`), `WeatherModel.cs`
+**Scripts** (`World/Weather/`): `WeatherSystem.cs` (+ `.Effects.cs`, `.Storms.cs`), `WeatherModel.cs`
 (`WeatherModel`, `WeatherClimateSampler`), `WeatherTypes.cs` (`WeatherType`, `WeatherState`, `BiomeWeather`, presets),
 `WeatherEvents.cs` (lightning and tornadoes), `WeatherText.cs` (names and warnings); what one sees and hears:
 `WeatherView.cs`, `WeatherSky.cs`, `WeatherLens.cs`, `WeatherBodies.cs`, `WeatherStormView.cs`, `WeatherCover.cs`,
 `WeatherNoise.cs`, `WeatherSounds.cs`; shaders in `Resources/`; editor
-`CustomEditor/TerrainGenerator/WeatherSystemEditor.cs`; tests `CustomEditor/TerrainGenerator/Tests/WeatherSystemTests.cs`.
+`EditorTools/World/Weather/WeatherSystemEditor.cs`; tests `Tests/World/Weather/WeatherSystemTests.cs`.
 
 **Status:** Implemented as a **runtime layer**. It does **not** change terrain shape, erosion, water bodies, biome
 layout or object placement. What it does to the land is visual (wet, snowy) through shader globals. It is optional:

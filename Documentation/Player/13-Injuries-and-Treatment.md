@@ -1,11 +1,11 @@
 # 13 — Injuries, Limb Loss & Treatment
 
-**Scripts:** `Essentials/Combat/Injuries/*` (`InjurySettings`, `InjuryDefaults`, `InjuryController` and its partial
+**Scripts:** `Combat/Injuries/*` (`InjurySettings`, `InjuryDefaults`, `InjuryController` and its partial
 files, `InjuryState`, `InjuryTreatment`, `MedicalItemSO`, `SeveredLimbItemSO`, `SeveredLimbLink`,
 `InjuryAbilityEffects`, `InjurySaves`, `CityInjuryTreatment`, `CityHealer`, `InjuryTypes`),
-`Essentials/UI/CharacterSheet/InjuryHealthPanel.cs`, `InjuryUITrigger.cs`, `InjuryIcons.cs`,
-`Essentials/UI/HUD/InjuryHudAlert.cs`, `InjuryScreenEffect.cs`, `Networking/Runtime/Status/NetInjuries.cs`,
-`CustomEditor/Combat/InjuryEditors.cs` (inspectors and tools), `CustomEditor/Combat/InjurySystemTests.cs`,
+`UI/CharacterSheet/InjuryHealthPanel.cs`, `InjuryUITrigger.cs`, `InjuryIcons.cs`,
+`UI/HUD/InjuryHudAlert.cs`, `InjuryScreenEffect.cs`, `Networking/Runtime/Status/NetInjuries.cs`,
+`EditorTools/Combat/InjuryEditors.cs` (inspectors and tools), `Tests/Combat/InjurySystemTests.cs`,
 `InjuryIllnessTests.cs`.
 
 A Project-Zomboid-like body: every body part has its own condition and injuries, wounds bleed until they are
@@ -24,9 +24,9 @@ The system is **off** until the project has Injury Settings with *Enabled* on.
 
 ## 1. Setup (five minutes)
 
-1. *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Injury Settings (Resources)*. It creates
+1. *Setup ▸ Create Settings and Databases ▸ Injury Settings*. It creates
    `Resources/SimpleMovements/Settings/InjurySettings` filled with the defaults below, **Enabled**.
-2. *Tools ▸ SimpleMovements ▸ Player ▸ Injuries ▸ Create Medical Items (Presets)*: bandage, sterile bandage, tourniquet,
+2. *Characters ▸ Injuries ▸ Create Medical Items (Presets)*: bandage, sterile bandage, tourniquet,
    suture kit, splint, disinfectant, antibiotics, burn salve, surgical kit, and the medicines of the illnesses (cold
    remedy, stomach remedy, antiparasitic, antitoxin, rabies vaccine, antivenom) in `Items/Medical/` (with icons and a
    world model). Put some in loot tables, merchants or the player's starting items. Run it again after an update: it
@@ -35,12 +35,12 @@ The system is **off** until the project has Injury Settings with *Enabled* on.
    **An Injury Settings asset made before illnesses** shows *Add Illnesses And New Injuries* at the top of its
    inspector: it adds the Whole Body part and the new injuries and illnesses and links the old ones to them, keeping
    your own changes (page 16).
-3. *Tools ▸ SimpleMovements ▸ Player ▸ Injuries ▸ Create Severed Limb Items*: one item per body part that can be lost
+3. *Characters ▸ Injuries ▸ Create Severed Limb Items*: one item per body part that can be lost
    (icon, model) in `Items/Limbs/`, assigned to the parts. Optional offline (limbs get an item made at runtime);
    **needed in network sessions** (the limb must be a networked world item with an id in the Item Database).
 4. Press Play. Players get an `InjuryController` automatically (*Injury Settings ▸ Players*; mobs too with *Mobs*).
    Open the inventory: the character panel has a **Health** tab.
-5. Multiplayer: *Network ▸ Make Networked* on the player prefab adds `NetInjuries` (or add it next to `NetCombatStatus`).
+5. Multiplayer: *Network ▸ Make Selected Networked ▸ Player* on the player prefab adds `NetInjuries` (or add it next to `NetCombatStatus`).
 
 The **Player Setup Validator** (Survival section) and the **Project Validator** (Project assets) check all of this and
 offer the fixes. Turn the whole system off with *Injury Settings ▸ Enabled*: no controller is added, the Health tab
@@ -425,8 +425,8 @@ The *Treatments* page of the Injury Settings inspector lists every medical item 
 
 City healers and hospitals are **not implemented yet**. The system is ready for them: *Injury Settings ▸ City
 Treatment* (prices, *Can Reattach Expired Limbs*, a note), `TreatmentSource.City`, the `ICityTreatmentProvider`
-interface with its registry (`CityInjuryTreatment`), and a stand-in **City Healer** component (*Player ▸ Injuries ▸ Add
-City Healer*) that players can interact with — today it only shows the note. Implementing it means writing a provider
+interface with its registry (`CityInjuryTreatment`), and a stand-in **City Healer** component (*Characters ▸ Injuries ▸ Add
+City Healer To Selection*) that players can interact with — today it only shows the note. Implementing it means writing a provider
 (price, payment, `ApplyTreatment(..., TreatmentSource.City)`); nothing else changes.
 
 ---
@@ -442,7 +442,7 @@ City Healer*) that players can interact with — today it only shows the note. I
 * **Injury Controller inspector** (Play Mode): every part's condition and injuries live (hidden illnesses marked), and
   test buttons — hit a part, add an injury or an illness of any type and stage, lose a limb, heal all, **Advance** (let
   minutes pass at once to see what an injury becomes) and **Land** (a hard landing after a drop of so many metres).
-* **Menus**: *Project Setup ▸ Create Injury Settings*; *Player ▸ Injuries ▸* Open Injury Settings, Create Medical Items,
+* **Menus**: *Setup ▸ Create Settings and Databases ▸ Injury Settings*; *Characters ▸ Injuries ▸* Open Injury Settings, Create Medical Items,
   Create Severed Limb Items, Add Injury Controller To Selection, Add City Healer.
 * **Validators**: the Player Setup Validator's Survival section (with *Add Injury Controller* / *Create Injury
   Settings*), the Project Validator (settings problems, missing limb items, no medical items).

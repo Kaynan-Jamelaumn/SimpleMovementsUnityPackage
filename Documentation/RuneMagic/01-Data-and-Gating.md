@@ -6,7 +6,7 @@ New content needs no code: add entries to the database, or ship a content pack a
 
 ## The database
 
-*Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Rune Magic Database (Resources)* creates
+*Setup ▸ Create Settings and Databases ▸ Rune Magic Database* creates
 `Assets/Resources/SimpleMovements/Settings/RuneMagicDatabase.asset` with the built-in content.
 
 | Field | Meaning |

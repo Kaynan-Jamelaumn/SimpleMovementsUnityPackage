@@ -4,7 +4,7 @@
 
 This chapter collects the 14 deliverables asked for before any code: the analysis of the repository, the
 architecture, the data model, the strategies (persistence, offline simulation, security, performance), the Phase 1 plan
-and its acceptance criteria, and the testing strategy. The Phase 1 code it describes is in `Animals/`, and it is done.
+and its acceptance criteria, and the testing strategy. The Phase 1 code it describes is in `Professions/Animals/`, and it is done.
 
 **Phase 2 (care, welfare and health) is done too.** [§15](#15-phase-2-care-welfare-and-health-done) says what it
 built, its data model and save version 2, its acceptance criteria, its known issues and the next phase. **So is Phase 3
@@ -18,7 +18,7 @@ with save version 4. Sections 1-14 are the Phase 1 plan as it was written; where
 ## 1. Repository architecture analysis
 
 The package is a Unity 6 project's `Assets/Scripts/`. It has no asmdefs: everything compiles into
-`Assembly-CSharp`, and `CustomEditor/` is guarded by `#if UNITY_EDITOR`. Gameplay types live in the global namespace,
+`Assembly-CSharp`, and `EditorTools/` is guarded by `#if UNITY_EDITOR`. Gameplay types live in the global namespace,
 network code in `GameNet` behind `#if FISHNET`, and tests in `<System>System.Tests` behind
 `#if UNITY_INCLUDE_TESTS && UNITY_EDITOR`.
 
@@ -31,7 +31,7 @@ Each system has the same layout:
 | `Runtime/` | MonoBehaviours, the database ScriptableObject, the director, toolkits, art |
 | `UI/` | uGUI windows built in code with `UITheme` |
 | `Networking/Runtime/<System>/` | Fish-Net relays (server-authoritative) |
-| `CustomEditor/<System>/` | Inspectors, menus, validation, Edit Mode tests |
+| `EditorTools/Professions/Animals/`, `Tests/Professions/Animals/` | Inspectors, menus, validation; Edit Mode tests |
 | `Documentation/<System>/` | README plus numbered chapters |
 
 Every system also follows the same conventions:
@@ -54,7 +54,7 @@ Every system also follows the same conventions:
 | **Networking** | `NetAuthority`, `NetObjects.PlayerOf/OwnerOf`, `NetSession.ClientLeft`, `NetPayload`/`NetPayloadAssembler`, the "Network World" global relay list | `GameNet.NetAnimals`, registered in `GlobalRelayComponents` |
 | **Persistence** | `WorldStore` (world id, folder, `Committing` when `Closing`, `WorldChanged`); the per-world folder pattern | `Worlds/<world>/Animals/animals.json` (gzip) |
 | **UI / Interaction** | `IInteractable`, `PlayerInteractor`, `UITheme`, `IExclusivePanel`, `HudFocus`, `InputBindingStore` | `AnimalPen`, `AnimalPenWindow` |
-| **Editor / Validation** | `SMMenu` (new `Animals = 209`), `ProjectValidator` events, `ValidationIssue.WithFix`, `GroundAreaHandles` | `CustomEditor/Animals/AnimalEditors.cs` |
+| **Editor / Validation** | `SMMenu` (new `Animals = 209`), `ProjectValidator` events, `ValidationIssue.WithFix`, `GroundAreaHandles` | `EditorTools/Professions/Animals/AnimalEditors.cs` |
 
 Findings that shaped the design:
 
@@ -76,7 +76,7 @@ Findings that shaped the design:
 
 ```mermaid
 flowchart TD
-    subgraph Core["Animals/Core (pure C#, deterministic)"]
+    subgraph Core["Professions/Animals/Core (pure C#, deterministic)"]
         DATA["Species · Breeds · Foods · Diets<br/>(data only)"]
         REC["AnimalRecord · AnimalPenRecord<br/>(persistent state)"]
         SIM["AnimalSim<br/>lifecycle · hunger · thirst · nutrition<br/>toxins · health · growth · mood · grazing"]
@@ -84,7 +84,7 @@ flowchart TD
         CMD["AnimalCommands<br/>Plan → (caller takes items) → Commit"]
         OBS["AnimalObservation<br/>what can be seen"]
     end
-    subgraph Runtime["Animals/Runtime (Unity)"]
+    subgraph Runtime["Professions/Animals/Runtime (Unity)"]
         DB["AnimalDatabase<br/>(Resources, built-in fallback)"]
         DIR["AnimalDirector<br/>budgeted ticks · presence · boarding · saving"]
         PEN["AnimalPen<br/>(child of a Property, like a garden)"]
@@ -386,7 +386,7 @@ next session.
 
 ## 14. Testing strategy
 
-* **Edit Mode, pure core** (`CustomEditor/Animals/AnimalCoreTests.cs`, 28 tests): no scene and no assets. They cover
+* **Edit Mode, pure core** (`Tests/Professions/Animals/AnimalCoreTests.cs`, 28 tests): no scene and no assets. They cover
   diets, nutrition, growth, hardship, toxins (eaten only as far as hunger drives), grazing, a stocked pasture with its
   usual trough, determinism (slept equals watched; spread over frames equals all at once), commands, rights,
   idempotency, boarded remains, save and load, ids, item codes, data-only species, built-in content and what is
@@ -394,7 +394,7 @@ next session.
 * **The Housing tests** (`HousingCoreTests`, `HousingValidationTests`) still apply unchanged: a property with no pens
   prices as before.
 * **Manual Play Mode checks**:
-  1. Add a property pen (**+ Pasture**), press Play, and use **Animals ▸ Give Me A Keeper's Starter Kit**.
+  1. Add a property pen (**+ Pasture**), press Play, and use **Professions ▸ Animals ▸ Give Me A Keeper's Starter Kit**.
   2. Let a crate out, feed it, stock the feeder and fill the trough.
   3. Skip a day or a week from the pen inspector, then quit and play again.
   4. Online: host plus a client, both near the pen. Check that the client sees the animals and that its requests are
@@ -520,8 +520,8 @@ cleanliness, and `AnimalPenSpec` with its shelter.
 
 ### 15.4 Phase 2 acceptance criteria
 
-The evidence is Edit Mode tests: `AnimalCareTests` and `AnimalCoreTests` (`CustomEditor/Animals/`),
-`AnimalAlchemyTests` (`CustomEditor/Animals/`) and `HarvestRearingTests` (`CustomEditor/Harvesting/`).
+The evidence is Edit Mode tests: `AnimalCareTests` and `AnimalCoreTests` (`Tests/Professions/Animals/`),
+`AnimalAlchemyTests` (`Tests/Professions/Animals/`) and `HarvestRearingTests` (`Tests/Professions/Harvesting/`).
 
 | Criterion | Status | Evidence |
 |---|---|---|
@@ -731,7 +731,7 @@ follow as in §12.
      out by the host's player cannot be worked by the client.
   7. What the stand-ins could not run: a pen under a roof with colliders keeps its animals, fence and carcass on the
      floor (*Follow Ground*); **Assets ▸ Create ▸ SimpleMovements ▸ Animals ▸ Animal Species** makes an asset of Data
-     Version 2; **Validate Animals** warns of an Alchemy station whose own *Database* lacks the veterinary medicines.
+     Version 2; **Setup ▸ Validate ▸ Animals** warns of an Alchemy station whose own *Database* lacks the veterinary medicines.
 
 ## 16. Phase 3: Production (done)
 

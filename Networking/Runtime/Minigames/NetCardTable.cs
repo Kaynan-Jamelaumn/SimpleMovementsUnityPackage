@@ -9,7 +9,7 @@ namespace GameNet
 {
     /// <summary>
     /// Makes a <see cref="CardTable"/> part of a network session. Put it on the table's root next to a NetworkObject
-    /// (Tools ▸ SimpleMovements ▸ Minigames ▸ Make Selected Card Table Networked).
+    /// (Network ▸ Make Selected Networked ▸ Card Table).
     /// <list type="bullet">
     /// <item>The server runs the table and the game. Sitting down is an interaction (relayed by the players'
     /// <see cref="NetInteractor"/>); everything else a seated player does (play a card, call Truco, Ready, Leave) is

@@ -1,7 +1,7 @@
 # Terrain 10 — Erosion
 
-**Scripts:** `Terrain/ErosionGenerator.cs` (thermal + hydraulic), `Terrain/ErosionTiles.cs` (seamless tiles),
-`Terrain/HeightGenerator.cs` (`BuildBaseHeights` builds the erosion maps; `Erode` runs both passes).
+**Scripts:** `Heights/ErosionGenerator.cs` (thermal + hydraulic), `Heights/ErosionTiles.cs` (seamless tiles),
+`Heights/HeightGenerator.cs` (`BuildBaseHeights` builds the erosion maps; `Erode` runs both passes).
 
 ---
 

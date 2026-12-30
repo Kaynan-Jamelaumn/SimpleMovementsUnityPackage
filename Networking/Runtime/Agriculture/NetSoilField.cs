@@ -12,7 +12,7 @@ namespace GameNet
 {
     /// <summary>
     /// Makes a <see cref="SoilField"/> part of a network session, with the server deciding everything. Put it on the field
-    /// next to a NetworkObject (Tools ▸ SimpleMovements ▸ Agriculture ▸ Make Selected Field Networked); a field in the
+    /// next to a NetworkObject (Network ▸ Make Selected Networked ▸ Soil Field); a field in the
     /// city scene is a scene object, spawned with the scene.
     /// <list type="bullet">
     /// <item><b>The server keeps the field</b>: the soil (every hidden number of it), the plants, their genes, the weather

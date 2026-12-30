@@ -128,7 +128,7 @@ Large letters on keys (a key that was hit sits pressed down; the look: [chapter 
 | `SpellingKeyProvider` | `Runtime/` | The live bindings → the pool; key names, labels and reads. |
 | `SpellingOverlay` | `UI/` | The accessible overlay. |
 | Requests | `Networking/Core/RuneMagic/` | `SpellingStart` (12: amount = key slot, text = the usable keys) and `SpellingResult` (13); the owner's view travels like the soul's (`TargetSpellingView`). |
-| `PlayerAbilityController.PreCast` | `Essentials/Ability/Player Ability/` | **Generic** hook: asked with the slot before a cast; knows nothing about runes. |
+| `PlayerAbilityController.PreCast` | `Combat/Abilities/Player/` | **Generic** hook: asked with the slot before a cast; knows nothing about runes. |
 
 ### Existing files this phase touches
 

@@ -333,7 +333,7 @@ The world's save is **version 5**:
 
 A version 4 save loads with every pen as built, no machines, nothing owed and nothing crated. Species assets are
 **Data Version 5**. An older asset takes its egg-tray products and its breeds' yields from the built-in species of its id
-(a breed naming its own specialty keeps it) until **Animals ▸ Update Species Assets To Phase 5** writes them in.
+(a breed naming its own specialty keeps it) until **Professions ▸ Animals ▸ Update Species Assets To Phase 5** writes them in.
 
 ## Tests
 

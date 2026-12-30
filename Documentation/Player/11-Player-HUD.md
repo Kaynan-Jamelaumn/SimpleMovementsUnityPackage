@@ -29,7 +29,7 @@ Select the player (in the scene, in Prefab Mode, or its prefab in the Project wi
 
 * the **Player HUD** component's inspector — add it with *Add Component ▸ Player HUD*, or the validator's
   *Add Player HUD* button — with **Build Status UI**, **Build Abilities UI**, **Build Weather UI**, **Build Status Effects**, **Build All**, **Remove** and **Select**;
-* or the menu **Tools ▸ SimpleMovements ▸ Player ▸ Player HUD ▸ Build Status UI / Build Abilities UI / Build Weather UI /
+* or the menu **Characters ▸ Player HUD ▸ Build Status UI / Build Abilities UI / Build Weather UI /
   Build Status Effects / Build All / Add Player HUD To Selection**;
 * or the **Player Setup Validator ▸ Player HUD** section (Add Player HUD, Build Status UI, Build Abilities UI).
 

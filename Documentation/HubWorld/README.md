@@ -2,7 +2,7 @@
 
 The game-world layer on top of the terrain, dungeons, combat and inventory: one **permanent hub city**, an **open world
 regenerated with a new seed every cycle**, **dungeons in scenes of their own**, **safe and dangerous zones** around the
-city, **visual-only abilities** in the city and **duels**. Scripts are in `Scripts/HubWorld/` (namespace `HubWorld`),
+city, **visual-only abilities** in the city and **duels**. Scripts are in `Scripts/World/HubWorld/` (namespace `HubWorld`),
 with small hooks in the combat core, the terrain and the dungeon runtime.
 
 This is **stage 1** of the multiplayer plan: the complete loop runs locally, without networking, but every decision is
@@ -26,12 +26,12 @@ the Fish-Net stages. With Fish-Net (stages 2 and 3), the server's director decid
 
 ## Quick start
 
-1. *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Hub World Settings (Resources)*.
-2. Select your player prefab, then *Hub World ▸ Build City Scene…* — a City scene with walls, the City Gate, the spawn and
+1. *Setup ▸ Create Settings and Databases ▸ Hub World Settings*.
+2. Select your player prefab, then *World ▸ Hub World ▸ Build City Scene…* — a City scene with walls, the City Gate, the spawn and
    the director (first in Build Settings).
 3. Open the scene that has your `TerrainGenerator` / `EndlessTerrain` / `WeatherSystem` and run *Hub World ▸ Make Open
    Scene The World Scene* — it adds the exterior copy of the city, the Return Gate and the arrival point.
-4. *Hub World ▸ Validate Setup*, open the City scene and press Play. Walk through the gate. To see a jump quickly, set
+4. *Setup ▸ Validate ▸ Hub World*, open the City scene and press Play. Walk through the gate. To see a jump quickly, set
    *Cycle Minutes* to 3, or right-click the director ▸ *Skip To 70 Seconds Before The Jump*.
 
 ## Find the answer to…

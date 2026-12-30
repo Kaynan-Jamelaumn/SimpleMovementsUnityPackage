@@ -1,7 +1,7 @@
 # 12 - Script and component reference
 
 Every networking script in the package: where it goes, who runs it and what it does. "Added by" names the menu under
-**Tools ▸ SimpleMovements ▸ Network** that puts it in place, so you rarely add these by hand.
+**Network** that puts it in place, so you rarely add these by hand.
 
 * **Core** scripts (`Networking/Core`, namespace `GameNet`) are always compiled and contain no Fish-Net code. Gameplay
   code talks to them.
@@ -57,7 +57,7 @@ a Network Observer that ignored the realm rule).
 
 ## 3. On the player prefab root
 
-Added by **Make Selected Prefab Networked ▸ Player**, next to a `NetworkObject` (with prediction settings).
+Added by **Network ▸ Make Selected Networked ▸ Player**, next to a `NetworkObject` (with prediction settings).
 
 | Component | What it does |
 |---|---|
@@ -81,7 +81,7 @@ Added by **Make Selected Prefab Networked ▸ Player**, next to a `NetworkObject
 | Prefab | Menu | Components |
 |---|---|---|
 | Mob | *Make All Mob Prefabs Networked* | `NetworkObject`, `NetMob` (AI runs on the server only), `NetCombatStatus`, `NetAbilityCaster`, `NetworkTransform` (mobs are not predicted). |
-| Summon | *Make Selected Prefab Networked ▸ Summon* | Same as a mob. |
+| Summon | *Network ▸ Make Selected Networked ▸ Summon* | Same as a mob. |
 | Pickup or loot drop | *▸ Pickup or Loot Drop* | `NetworkObject`, `NetWorldItem` (which item, how many, uses left), `NetworkTransform`. |
 | Ability pickup | *▸ Ability Pickup* | `NetworkObject`. |
 | World portal | *▸ World Portal* | `NetworkObject`. The `Portal` reacts only on the server. |
@@ -119,20 +119,21 @@ Added by **Create Dungeon Instance Scene**.
 | `DungeonLayoutCodec`, `DungeonBuildSeed` | Dungeon headers and floors sent to clients, and the per-floor build seeds (the dungeon seed stays secret). |
 | `NetInput` | Keyboard checks for the network tools (F9). |
 
-## 7. Editor tools (`CustomEditor/Networking`)
+## 7. Editor tools (`EditorTools/Networking`)
 
-| Menu | What it does |
+| Menu (**Network**, or as given) | What it does |
 |---|---|
 | Create Bootstrap Scene | Builds the Bootstrap scene described above. |
 | Fix Scene Network Ids (open scenes) | Regenerates Fish-Net scene ids of the open scenes. |
 | Create Dungeon Instance Scene | Builds the dungeon template scene. |
 | Create World Item Prefab | Builds `Resources/SimpleMovements/Networking/NetWorldItem.prefab`. |
-| Build Item Database / Build Ability Database | Stable ids for items and abilities. |
-| Make Selected Prefab Networked ▸ ... | Adds the right components to a prefab (see sections 3 and 4). |
+| Setup ▸ Create Settings and Databases ▸ Item Database / Ability Database | Stable ids for items and abilities. |
+| Make Selected Networked ▸ ... | Adds the right components to the selected prefab (see sections 3 and 4), or to the selected soil fields, gardens and card tables of a scene. |
 | Make All Mob Prefabs Networked | Every mob prefab in the project. |
 | Build ▸ ... / Run ▸ ... | Builds and launches a local dedicated server and clients on `127.0.0.1`. |
 | Play In Editor As ▸ Host / Client / Dedicated Server / Single Player | Chooses how the next Play in the editor starts. |
-| Validate Network Setup | Lists missing pieces with fixes. |
-| Help | Opens these pages. |
+| Accounts ▸ ... / Persistence ▸ ... / Security ▸ ... | Accounts and the server console, the database, the keys and checks of a published server (pages 15 and 16). |
+| Setup ▸ Validate ▸ Network Setup / Network Prefabs | Lists missing pieces with fixes. |
+| Help ▸ SimpleMovements ▸ Network | The steps, in short. |
 
-Tests: `CustomEditor/Networking/Tests` (Unity *Window ▸ General ▸ Test Runner ▸ Edit Mode*).
+Tests: `Tests/Networking` (Unity *Window ▸ General ▸ Test Runner ▸ Edit Mode*).

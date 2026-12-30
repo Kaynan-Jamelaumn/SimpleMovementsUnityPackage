@@ -16,9 +16,9 @@ Nothing here has been run in Unity. It was type-checked against stubs, and its p
 
 ## 2. Turn it on
 
-Menu **Tools > SimpleMovements > Load Test** (always visible):
+Menu **Network > Load Test** (always visible):
 
-* **Enable load-test define** adds `SM_LOADTEST` to the player settings of the active build target (after a confirmation). **Disable load-test define** takes it out. Dedicated Server targets and Build Profiles keep their own define lists: add `SM_LOADTEST` there by hand if you use them.
+* **Enable Load-Test Define** adds `SM_LOADTEST` to the player settings of the active build target (after a confirmation). **Disable Load-Test Define** takes it out. Dedicated Server targets and Build Profiles keep their own define lists: add `SM_LOADTEST` there by hand if you use them.
 * By hand: Project Settings > Player > Scripting Define Symbols.
 
 Do not ship a build made with the define.
@@ -27,7 +27,7 @@ Do not ship a build made with the define.
 
 ### In the Editor
 
-Menu **Run 3-run local test > Mixed | Movement | Combat | Dungeon**. It enters play mode as a dedicated server from the Bootstrap scene with 16 bots (the Stage 1 placeholder, a number to TEST, not a result), 10 s ramp, 60 s steady state, 3 headline runs, and stops by itself (about 9 minutes). The arguments travel through `SessionState` for **one** launch. A report from the Editor is an Editor measurement: use it to check the kit, not to size a server.
+Menu **Network > Load Test > Run 3-Run Local Test > Mixed | Movement | Combat | Dungeon**. It enters play mode as a dedicated server from the Bootstrap scene with 16 bots (the Stage 1 placeholder, a number to TEST, not a result), 10 s ramp, 60 s steady state, 3 headline runs, and stops by itself (about 9 minutes). The arguments travel through `SessionState` for **one** launch. A report from the Editor is an Editor measurement: use it to check the kit, not to size a server.
 
 ### Headless server build (the real use)
 
@@ -116,7 +116,7 @@ The kit's own policy numbers: ramp shape N/4, N/2, N, 2N; 10 s ramp; 60 s steady
 
 ## 8. Apply a report (a person, not the kit)
 
-Menu **Set target machine class...** (the class your game server runs on and whether it is a dedicated machine: **you** say it, the report cannot) and **Apply report to capacity file** (re-validates the report against that target with this machine's calibration, shows the tool, the load profile, that the evidence is bots without a connection, the development-build flag, the objectives, tick rate and frame cap, the claim, the bound kind, the default 20 % margin and the resulting limit, and states that **you accept responsibility**). Applying lifts the governor's ceiling from the placeholder to the claim less the margin; the governor only **clamps** what is configured, so the server accepts more only if you also configure a higher number (for example `NetBootstrap.maxPlayers`). A report of another load profile never replaces the stricter one: both stay and the smallest ceiling wins. The file never holds more than 16 reports (the oldest of another class is dropped with a warning when it would), **Print capacity doctor** (prints the profile and the bots-without-connection note next to every validated limit), **Open last report**. The file is `capacity.json` in the project folder; its digests are checksums, not signatures (they catch typos and truncation, not an operator). **The game does not read `capacity.json` yet**: the startup glue that feeds it to the governor is not written. Until it is, the numbers are a record, not a limit.
+Menu **Set Target Machine Class...** (the class your game server runs on and whether it is a dedicated machine: **you** say it, the report cannot) and **Apply Report To Capacity File** (re-validates the report against that target with this machine's calibration, shows the tool, the load profile, that the evidence is bots without a connection, the development-build flag, the objectives, tick rate and frame cap, the claim, the bound kind, the default 20 % margin and the resulting limit, and states that **you accept responsibility**). Applying lifts the governor's ceiling from the placeholder to the claim less the margin; the governor only **clamps** what is configured, so the server accepts more only if you also configure a higher number (for example `NetBootstrap.maxPlayers`). A report of another load profile never replaces the stricter one: both stay and the smallest ceiling wins. The file never holds more than 16 reports (the oldest of another class is dropped with a warning when it would), **Print capacity doctor** (prints the profile and the bots-without-connection note next to every validated limit), **Open last report**. The file is `capacity.json` in the project folder; its digests are checksums, not signatures (they catch typos and truncation, not an operator). **The game does not read `capacity.json` yet**: the startup glue that feeds it to the governor is not written. Until it is, the numbers are a record, not a limit.
 
 ## 9. A human must check in the Unity Editor (V2: type-checked against stubs only)
 
@@ -136,4 +136,4 @@ Menu **Set target machine class...** (the class your game server runs on and whe
 
 ## 10. Files
 
-`Core/` is pure C# (no Unity types): `LoadTestOptions` (command line), `RampPlan` (ramp and the Known rule), `BotBrain` (decisions, seeded), `PerfCore` (aggregator, bounded ring, histogram, operation timers), `RunRecorder` (a run's numbers and its sidecar record), `LoadTestSlo` (objectives and verdicts through the Telemetry evaluator), `LoadTestReport` (exit codes, report builder, summary), `LoadTestBuildId`, `BotSlots` (a bot's slot within a run). The safe file writer is `Networking/Core/Capacity/SafeFileWriter.cs` (a new temporary file next to the target, no link followed, the full path printed first). Unity side: `PerfSampler` (+ driver), `ServerBotPlayers`, `LoadTestRunner`, `FishNetTrafficProbe`. Editor: `CustomEditor/Networking/LoadTestMenu.cs`. The one edit outside this folder is `ServerScriptedInput` in `Networking/Runtime/Movement/NetPlayerMovement.cs` (compiled only with the define).
+`Core/` is pure C# (no Unity types): `LoadTestOptions` (command line), `RampPlan` (ramp and the Known rule), `BotBrain` (decisions, seeded), `PerfCore` (aggregator, bounded ring, histogram, operation timers), `RunRecorder` (a run's numbers and its sidecar record), `LoadTestSlo` (objectives and verdicts through the Telemetry evaluator), `LoadTestReport` (exit codes, report builder, summary), `LoadTestBuildId`, `BotSlots` (a bot's slot within a run). The safe file writer is `Networking/Core/Capacity/SafeFileWriter.cs` (a new temporary file next to the target, no link followed, the full path printed first). Unity side: `PerfSampler` (+ driver), `ServerBotPlayers`, `LoadTestRunner`, `FishNetTrafficProbe`. Editor: `EditorTools/Networking/LoadTestMenu.cs`. The one edit outside this folder is `ServerScriptedInput` in `Networking/Runtime/Movement/NetPlayerMovement.cs` (compiled only with the define).

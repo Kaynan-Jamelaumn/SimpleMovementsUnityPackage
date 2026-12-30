@@ -1,9 +1,9 @@
 # Player 07: Swimming, Water and Streamed Ground
 
-**Scripts:** `Player/Model/SwimSettings.cs`, `Player/Controller/MovementStateMachine/States/SwimmingState.cs`,
-`MovementStateMachine.cs`, `MovementContext.cs`; `Procedural/World/Queries/WaterQuery.cs`, `StreamedGround.cs`,
-`LoadedTerrain.cs`; `Procedural/World/Water/Submersion.cs`, `SwimmableWater.cs`, `WaterVolume.cs`;
-`PaintedTerrain/Water/Scripts/WaterBasin.cs`, `IWaterShape.cs`.
+**Scripts:** `Characters/Player/Model/SwimSettings.cs`, `Characters/Player/Controller/StateMachines/Movement/States/SwimmingState.cs`,
+`MovementStateMachine.cs`, `MovementContext.cs`; `World/Terrain/Queries/WaterQuery.cs`, `StreamedGround.cs`,
+`LoadedTerrain.cs`; `World/Terrain/Water/Submersion.cs`, `SwimmableWater.cs`, `WaterVolume.cs`;
+`Scenery/PaintedTerrain/Water/Scripts/WaterBasin.cs`, `IWaterShape.cs`.
 
 ---
 
@@ -66,7 +66,7 @@ while the head is underwater and refills at the surface (OxygenManager, see §2)
 
 The player's controller has every parameter below and a **Swim** state, entered from Any State while IsSwimming: a blend
 tree of *Swim Idle* (treading water), *Swim Forward*, *Swim Up* and *Swim Down*. Replace its clips with your own in
-`PlayerPrefab/Character/Player.controller`. In a controller of your own, add the parameters and such a state
+`Characters/Player/Prefab/Character/Player.controller`. In a controller of your own, add the parameters and such a state
 ([08 §2](08-Character-Size-Animator-Audio.md#2-animator-controller)).
 
 | Parameter | Type | Meaning |
@@ -79,7 +79,7 @@ tree of *Swim Idle* (treading water), *Swim Forward*, *Swim Up* and *Swim Down*.
 
 ### Sound
 
-**Tools ▸ SimpleMovements ▸ Player ▸ Add Movement Audio** adds a **Player Movement Audio**. In the water it plays a
+**Characters ▸ Player ▸ Add Movement Audio** adds a **Player Movement Audio**. In the water it plays a
 splash on entering (louder when falling fast), swim strokes, a gasp when surfacing after a long dive, a loop while
 underwater, and muffles the whole world for your own player while the head is under (a low-pass filter on the Audio
 Listener, like Subnautica).
@@ -88,9 +88,9 @@ Listener, like Subnautica).
 
 * **Terrain water** (oceans, lakes, ponds, rivers of the generated world). It is read per cell from the loaded chunks,
   so it needs no setup.
-* **Water in a hole you dug** in a Unity terrain (a pond, a lake, a moat). Choose **Tools ▸ Painted Terrain ▸ Fill a Hole
+* **Water in a hole you dug** in a Unity terrain (a pond, a lake, a moat). Choose **World ▸ Painted Terrain ▸ Fill a Hole
   With Water** and click in the hole. The object it makes has a **Water Basin**, which knows the exact shape of the
-  water, so characters swim where they see water and never on the land beside it. See `PaintedTerrain/README.md`.
+  water, so characters swim where they see water and never on the land beside it. See `Scenery/PaintedTerrain/README.md`.
 * **Hand-placed box of water.** Add a **Swimmable Water** component to an object with a Box Collider covering the water:
   the top of the box is the surface, its bottom the floor. Use it for a pool in the city or a flooded dungeon room.
 

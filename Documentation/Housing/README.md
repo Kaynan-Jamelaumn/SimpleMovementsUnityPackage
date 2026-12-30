@@ -1,12 +1,12 @@
 # Housing, Inns and Rentals
 
-**Scripts:** `Housing/Core/*` (the rules, no MonoBehaviour: the housing office's books — leases, stays, accounts,
+**Scripts:** `World/Housing/Core/*` (the rules, no MonoBehaviour: the housing office's books — leases, stays, accounts,
 grants, what is held for players — the market of houses, the inns' prices, the geometry of areas, the save, the views
-the windows show), `Housing/Runtime/*` (the Property, Inn, Inn Room and Lockable Door components, the Realtor and
+the windows show), `World/Housing/Runtime/*` (the Property, Inn, Inn Room and Lockable Door components, the Realtor and
 Innkeeper NPC options, the Housing Settings, the director and its clock, the access hooks, the service that pays and
-records), `Housing/UI/*` (the realtor's and the innkeeper's windows, the player's own housing page),
-`Networking/Runtime/Housing/NetHousing.cs` (multiplayer), `CustomEditor/Housing/*` (the inspectors and Scene view
-tools, the menus, the checks that keep the areas truthful, Edit Mode tests). It works with
+records), `World/Housing/UI/*` (the realtor's and the innkeeper's windows, the player's own housing page),
+`Networking/Runtime/Housing/NetHousing.cs` (multiplayer), `EditorTools/World/Housing/*` (the inspectors and Scene view
+tools, the menus, the checks that keep the areas truthful), `Tests/World/Housing/*` (Edit Mode tests). It works with
 [Agriculture](../Agriculture/README.md) (a property's gardens are Soil Fields) and with the
 [hub world](../HubWorld/README.md) (the city).
 
@@ -60,7 +60,7 @@ flowchart LR
         INN["Inn + Inn Rooms<br/>area · bed · chest · door"]
         SET["Housing Settings<br/>rules · market · inns · held items"]
     end
-    subgraph Core["Rules (Housing/Core, pure C#)"]
+    subgraph Core["Rules (World/Housing/Core, pure C#)"]
         BOOK["HousingBook<br/>leases · stays · accounts · grants · held"]
         MKT["Market<br/>sealed orders · clearings · each house's price"]
     end

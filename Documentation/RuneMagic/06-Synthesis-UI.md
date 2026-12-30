@@ -5,8 +5,8 @@ The **Rune Synthesis window** is how a Mage uses the [synthesis engine](05-Synth
 ## Opening it
 
 - The **Synthesis** button of the **Rune Soul window**, or
-- the Input Action named in *Rune Magic Database ▸ Settings ▸ Synthesis Action* (default `Synthesis`). **No key is fixed in code.** *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Add Rune Magic Input Actions* adds the action to your Input Actions asset without a key: bind it there; players can rebind it in Key Bindings. An action that is missing does nothing (the button still works).
-- In the editor: *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Toggle Synthesis Window (Play Mode)*.
+- the Input Action named in *Rune Magic Database ▸ Settings ▸ Synthesis Action* (default `Synthesis`). **No key is fixed in code.** *Setup ▸ Input ▸ Add Rune Magic Input Actions* adds the action to your Input Actions asset without a key: bind it there; players can rebind it in Key Bindings. An action that is missing does nothing (the button still works).
+- In the editor: *Characters ▸ Rune Magic ▸ Play Mode ▸ Toggle Synthesis Window*.
 
 Only rune users (Mages) can open it. It is pointer UI; Escape closes it, and it frees the cursor while open. Closing keeps your formula: reopening continues where you left off.
 
@@ -53,11 +53,11 @@ The window never decides anything.
 
 | Piece | Where | Does |
 |---|---|---|
-| `SynthesisDraft` | `RuneMagic/Core/Synthesis/SynthesisDraft.cs` | The nine steps as pure logic: which apply, what each offers, what completes it, the request it builds. Knows only what the player may know. |
+| `SynthesisDraft` | `Combat/RuneMagic/Core/Synthesis/SynthesisDraft.cs` | The nine steps as pure logic: which apply, what each offers, what completes it, the request it builds. Knows only what the player may know. |
 | `SynthesisRequestCodec` | `SynthesisNetwork.cs` | Encodes a request; decodes and validates what a client sent. |
 | `SynthesisReport` | `SynthesisNetwork.cs` | The result for the result screen (also in `RuneListView.report`). |
 | `SynthesisReplica` | `SynthesisNetwork.cs` | The state a client previews with, from what the server sent. |
-| `SynthesisWindow` | `RuneMagic/UI/SynthesisWindow.cs` | A thin renderer over the above, in the Runebound look ([chapter 12](12-The-Look.md)). |
+| `SynthesisWindow` | `Combat/RuneMagic/UI/SynthesisWindow.cs` | A thin renderer over the above, in the Runebound look ([chapter 12](12-The-Look.md)). |
 | `RuneSoul.RequestSynthesis / LastReport / SynthesisSnapshot` | `RuneSoul.Synthesis.cs` | Ask (any machine), the latest result, the runes a synthesis reads. |
 
 To add a step or change what a step offers, change `SynthesisDraft` (and its tests) first; the window follows `draft.Steps()`.
@@ -75,4 +75,4 @@ To add a step or change what a step offers, change `SynthesisDraft` (and its tes
 
 ## Tests
 
-`CustomEditor/RuneMagic/Tests/SynthesisUiCoreTests.cs` (pure): the nine steps and which apply, step gating, effects by support and soul condition, runes and concepts offered (anchored, rank, discovered), ordering and energy editing, a draft built with the window's own operations making a Perfect synthesis, the codec's round trip and everything it refuses, the report, **a client's preview equal to the server's**, and **the preview announcing what the server then does**. `SynthesisRuntimeTests` (needs the Unity engine) checks that the window and the soul refuse non rune users.
+`Tests/Combat/RuneMagic/SynthesisUiCoreTests.cs` (pure): the nine steps and which apply, step gating, effects by support and soul condition, runes and concepts offered (anchored, rank, discovered), ordering and energy editing, a draft built with the window's own operations making a Perfect synthesis, the codec's round trip and everything it refuses, the report, **a client's preview equal to the server's**, and **the preview announcing what the server then does**. `SynthesisRuntimeTests` (needs the Unity engine) checks that the window and the soul refuse non rune users.

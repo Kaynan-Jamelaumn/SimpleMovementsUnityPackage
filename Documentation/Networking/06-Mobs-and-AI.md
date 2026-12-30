@@ -133,7 +133,7 @@ to every mob on the server. The dungeon seed is never involved: mobs arrive full
 
 ## What the prefab needs
 
-On the root of every mob prefab (Tools ▸ SimpleMovements ▸ Network adds them):
+On the root of every mob prefab (Network adds them):
 
 | Component | Settings |
 |---|---|
@@ -149,7 +149,7 @@ server's rotation already includes it. On a child model it keeps aligning the mo
 
 ## Testing locally
 
-1. Build the item database and network the prefabs (Tools ▸ SimpleMovements ▸ Network), then start a host and a client
+1. Build the item database and network the prefabs (Network), then start a host and a client
    on 127.0.0.1 (see 01).
 2. Walk the client's player into the World. Mobs appear near **both** players, and each player's surroundings get their
    own chunk activation. On the client the mobs walk, run and turn smoothly, and their animations match their speed.
@@ -161,7 +161,7 @@ server's rotation already includes it. On a child model it keeps aligning the mo
    disappears for everyone after the destroy delay.
 6. Start a dedicated server (`-batchmode -nographics -server`) and join with two clients. Mobs keep thinking around
    each player, with no camera on the server. Disconnect both clients: the mobs fall asleep.
-7. Edit Mode tests: `CustomEditor/Networking/Tests/MobNetTests.cs` (replicated state, speed estimate, realm rules, AI
+7. Edit Mode tests: `Tests/Networking/Gameplay/MobNetTests.cs` (replicated state, speed estimate, realm rules, AI
    rate tiers, the spawn helper offline).
 
 ## Limitations

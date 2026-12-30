@@ -31,7 +31,7 @@ their attacks, and the equipment layer that turns worn/held items into stats, tr
 3. The `InventoryManager` inspector now shows no problems; any that remain have a **Fix** button.
 4. Create items with **Assets ▸ Create ▸ SimpleMovements ▸ Items ▸ …**. For a weapon, start from
    **Assets ▸ Create ▸ SimpleMovements ▸ Items ▸ Weapon From Template ▸ Sword** (or any other template) and adjust it.
-5. Create an armor set with **Tools ▸ SimpleMovements ▸ Inventory ▸ Armor Set Wizard**, then fill in its bonus tiers.
+5. Create an armor set with **Items ▸ Armor Set Wizard**, then fill in its bonus tiers.
 6. Press Play. In the `InventoryManager` inspector's **Live (Play Mode)** section, give yourself items and watch the equipment,
    stats and set bonuses update.
 

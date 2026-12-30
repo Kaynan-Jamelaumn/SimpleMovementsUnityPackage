@@ -2,7 +2,7 @@
 
 ## 1. Edit Mode tests
 
-*Window ▸ General ▸ Test Runner ▸ EditMode* (`CustomEditor/Caves/Tests/CaveGenerationTests.cs`, compiled when the Unity
+*Window ▸ General ▸ Test Runner ▸ EditMode* (`Tests/World/Caves/CaveGenerationTests.cs`, compiled when the Unity
 Test Framework is present, like the dungeon tests):
 
 | Test | Checks |
@@ -98,7 +98,7 @@ Test Framework is present, like the dungeon tests):
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| No cave entrances in the world | EndlessTerrain ▸ Cave Entrances has no profile, or *Enabled* is off | *Create Cave Setup* and answer Yes, or add a profile; *Validate Cave Setup* |
+| No cave entrances in the world | EndlessTerrain ▸ Cave Entrances has no profile, or *Enabled* is off | *Create Cave Setup* and answer Yes, or add a profile; *Setup ▸ Validate ▸ Cave Setup* |
 | | the chunk isn't ready yet: spawners start once a chunk's objects (and, with Bake NavMesh, its NavMesh within NavMesh Distance) exist | walk closer |
 | | no ground fits (steep, wet, crowded, a forbidden biome or height, a town's area) | raise *Max Slope*, *Max Unevenness* or *Search Radius*; *Enable Detailed Logging* lists every rejection; *Enable Visual Debug* draws the sites |
 | | too few slots | raise *Spawn Chance* (1 = every region) or *Max Per Region*, lower *Region Size* |
@@ -111,7 +111,7 @@ Test Framework is present, like the dungeon tests):
 | | every entry disabled, weight 0, or no entry for that depth | the Resource Table inspector shows *what each depth holds* |
 | The pickaxe does nothing | the weapon's Tool Type isn't *Pick Axe*, or its Tool Damage is 0 | fix the pickaxe item |
 | "your pick only scratches it" | the deposit's *Min Tool Damage* is above the pick's Tool Damage | a better pick, or lower *Min Tool Damage* |
-| Lumps never reach the inventory | the entry's id is unknown to the Crafting Database ("gives nothing") | *Validate Cave Setup* lists such entries |
+| Lumps never reach the inventory | the entry's id is unknown to the Crafting Database ("gives nothing") | *Setup ▸ Validate ▸ Cave Setup* lists such entries |
 | Grey stand-in creatures | the profile's Encounter Table is empty | its inspector: *Add ▸ The Mobs Of The Open World*, or drop mob prefabs on it |
 | Creatures walk through formations | *Formations ▸ Colliders* off, or the profile's *Bake NavMesh* off | turn them on |
 | A mined cave is full again next visit | *Between Visits ▸ Keep State* off, `CaveStore.Enabled` false, or the deposit grew back (*Regrow Minutes*) | check the settings; the Cave Instance inspector shows the record |

@@ -1,15 +1,15 @@
 # Minigames 02 — Blackjack, Poker, Arm Wrestling and Drinking Contests
 
-**Scripts:** `Minigames/CardGames/Core/ChipGameSession.cs` (chip games), `Minigames/CardGames/Blackjack/BlackjackGame.cs`
-and `BlackjackDefinition.cs` (the asset), `Minigames/CardGames/Poker/PokerHands.cs`, `PokerGame.cs` and `PokerDefinition.cs`, `Minigames/CardGames/Contests/ArmWrestlingGame.cs` /
+**Scripts:** `World/Minigames/Core/ChipGameSession.cs` (chip games), `World/Minigames/Blackjack/BlackjackGame.cs`
+and `BlackjackDefinition.cs` (the asset), `World/Minigames/Poker/PokerHands.cs`, `PokerGame.cs` and `PokerDefinition.cs`, `World/Minigames/Contests/ArmWrestlingGame.cs` /
 `ArmWrestlingDefinition.cs`, `DrinkingContestGame.cs` / `DrinkingContestDefinition.cs`, tests in
-`CustomEditor/Minigames/MinigameTests.cs`.
+`Tests/World/Minigames/MinigameTests.cs`.
 
 All four run on the same **Card Table** as Truco ([Minigames 01](01-Card-Games-and-Truco.md)): benches or stools with
 Card Seats, the lobby (host picks the stake, everyone Ready), stakes of money, items or a limb, bots, the table window,
 the 3D cards and the network (each player sees only their own cards). Only the game asset differs.
 
-| Menu (*Tools ▸ SimpleMovements ▸ Minigames ▸*) | Builds | Seats | Bots fill empty seats |
+| Menu (*World ▸ Minigames ▸*) | Builds | Seats | Bots fill empty seats |
 |---|---|---|---|
 | Create Blackjack Table | a round table, 4 stools in an arc facing the dealer | 1-4 players | off (play alone against the dealer) |
 | Create Poker Table | a round table, 6 stools | 2-6 | on |

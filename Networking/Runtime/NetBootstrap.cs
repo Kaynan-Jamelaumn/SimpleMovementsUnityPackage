@@ -131,7 +131,7 @@ namespace GameNet
             if (Options.tickRate > 0)
                 manager.TimeManager.SetTickRate(Options.tickRate);
 #if UNITY_EDITOR
-            // Tools ▸ SimpleMovements ▸ Network ▸ Play In Editor As.
+            // Network ▸ Play In Editor As.
             string editorMode = UnityEditor.SessionState.GetString("GameNet.EditorPlayMode", "");
             if (!Options.mode.HasValue && System.Enum.TryParse(editorMode, out NetMode chosen))
                 Options.mode = chosen;

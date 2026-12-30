@@ -7,9 +7,9 @@
 **How it is drawn:** `Water/WaterLooks.cs` (the materials and waves in use), `Mesh/MeshGenerator.Water.cs`,
 `Mesh/WaterMeshBuilder.cs` with `Water/WaterLattice.cs` (the finer surface with waves), `Mesh/WaterMeshData.cs`,
 `Water/GeneratedWater.cs` (the moving surface, for floating and the view below), and the custom water system in
-[`PaintedTerrain/Water`](../../PaintedTerrain/README.md) — its shaders, materials, wave table and underwater view.
+[`Scenery/PaintedTerrain/Water`](../../Scenery/PaintedTerrain/README.md) — its shaders, materials, wave table and underwater view.
 **Per biome:** `Biome/BiomeWater.cs`. **Queries:** `Queries/WaterQuery.cs`.
-**Inspector:** `CustomEditor/TerrainGenerator/` — `TerrainGeneratorEditor.Water.cs`, `.WaterLooks.cs`, `WaterLookTools.cs`,
+**Inspector:** `EditorTools/World/Terrain/` — `TerrainGeneratorEditor.Water.cs`, `.WaterLooks.cs`, `WaterLookTools.cs`,
 `WaterShaderInBuilds.cs`.
 
 ---

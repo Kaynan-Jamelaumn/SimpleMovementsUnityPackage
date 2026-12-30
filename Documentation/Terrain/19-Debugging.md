@@ -8,7 +8,7 @@
 | **See The World In The Scene** | TerrainGenerator inspector | the real world in the Scene view, without Play mode ([17](17-Editor-Tools.md) §1.4) |
 | **Test Placement** | TerrainGenerator inspector → Biomes | one chunk without Play mode: how many of every object, tree and cover, and what turned the others down |
 | **Validation warnings / Border Check** | TerrainGenerator inspector | settings known to cause artefacts; steep biome borders |
-| **Generation Stats** | Window > SimpleMovements > Generation Stats | per-stage timings, counters, copyable report |
+| **Generation Stats** | World > Generation Stats | per-stage timings, counters, copyable report |
 | **Erosion Debug Visualization** | TerrainGenerator | where erosion removed/deposited material |
 | **EndlessTerrain status box** | EndlessTerrain inspector | viewer, portal/mob problems, distance mismatches; live chunk/mob/portal lists |
 | **SpawnerManager F3 overlay** | runtime | spawner states, last rejection reason |
@@ -68,7 +68,7 @@ Climate off, Enable Erosion off) — each is designed so that turning it off lea
 | **Threading issues** | exceptions from workers, random differences | custom code calling Unity APIs on workers; shared mutable state | — | check the console for worker exceptions |
 | **Incorrect deterministic generation** | world differs between runs | biome renamed; settings changed; Order Independent off; Reload Domain disabled without clearing caches (done in Awake) | biome names, seed, layout option | compare *Copy Settings* output |
 | **World preview mismatch** | map differs from the game | erosion and water guarantees aren't in the preview; sub-pixel features; stale caches in Play mode | preview resolution | zoom in; compare with erosion off |
-| **Portals/mobs missing** | none spawn | see [15](15-Portals-and-Mobs.md) | Portal/Mob Settings | Validate › Dungeon Portals, F3 overlay |
+| **Portals/mobs missing** | none spawn | see [15](15-Portals-and-Mobs.md) | Portal/Mob Settings | Setup › Validate › Dungeon Portals, F3 overlay |
 
 ## 4. Resetting state
 

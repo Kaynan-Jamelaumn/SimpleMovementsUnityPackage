@@ -72,8 +72,8 @@ overlap each other.
 
 The Property, Inn and Inn Room inspectors show their checks every half second, and at once after a change (while a
 point is being dragged, at most every half second, and once more when it is let go). They look only at what is near
-the place - the physics scene finds the colliders over the land - so they stay quick in a big city. *Housing ▸
-Validate Housing* runs them all and logs them to the Console (click a line to select its object); the Project
+the place - the physics scene finds the colliders over the land - so they stay quick in a big city. *Setup ▸
+Validate ▸ Housing* runs them all and logs them to the Console (click a line to select its object); the Project
 Validator runs the same checks, with a fix button where there is one.
 
 **Errors** (must be fixed):

@@ -11,8 +11,8 @@ wallets and stock, and does it.
 | `NetInteractable` | Root of a networked interactable (door, merchant NPC, gate, lever) | Makes it addressable and replicates its state |
 | `NetTrading` | "Network World" object of the Bootstrap scene (global relay) | Player-to-player trading: rules, atomic exchange, per-client state, trade window |
 
-Always-compiled parts: `IInteractionRelay` and `IReplicatedInteractable` (Essentials/Interactables/InteractionNetworking.cs),
-`INPCSessionRelay` (NPC/Core/NPCSessionRelay.cs), `TradeBook`, `TradeExchange`, `TradeView` and `InteractionPath`
+Always-compiled parts: `IInteractionRelay` and `IReplicatedInteractable` (Shared/Interaction/InteractionNetworking.cs),
+`INPCSessionRelay` (Characters/NPC/Core/NPCSessionRelay.cs), `TradeBook`, `TradeExchange`, `TradeView` and `InteractionPath`
 (Networking/Core/Economy). Offline - with or without Fish-Net installed - every hook is null and everything works as
 before.
 
@@ -138,14 +138,14 @@ cycle penalties spend currency on the server, which is authoritative there.
 
 ## Prefab and scene setup
 
-- Player prefab: `NetInteractor` and `NetWallet` next to the `NetworkObject` (Tools ▸ SimpleMovements ▸ Network ▸ Make
-  Selected Prefab Networked ▸ Player adds them). The player needs its `PlayerInteractor` (NPC ▸ Add Player Interactor To
-  Players).
+- Player prefab: `NetInteractor` and `NetWallet` next to the `NetworkObject` (Network ▸ Make
+  Selected Networked ▸ Player adds them). The player needs its `PlayerInteractor` (Characters ▸ Player ▸ Add Player
+  Interactor To Players In Scene).
 - Interactables whose state everyone must see, or that should be addressable by reference (doors, merchant NPCs,
-  gates): Make Selected Prefab Networked ▸ Interactable (`NetworkObject` + `NetInteractable`). NPCs and objects placed
+  gates): Network ▸ Make Selected Networked ▸ Interactable (`NetworkObject` + `NetInteractable`). NPCs and objects placed
   in a scene without a NetworkObject still work through their scene path (but replicate no state).
 - Bootstrap scene: `NetTrading` on the "Network World" object (Create Bootstrap Scene adds it).
-- Build the Item Database (Tools ▸ SimpleMovements ▸ Project Setup ▸ Build Item Database): shop lines, sales and trades name
+- Build the Item Database (Setup ▸ Create Settings and Databases ▸ Item Database): shop lines, sales and trades name
   items by its ids; items without an id cannot be sold, bought or traded in a session.
 - Keep currency asset names unique and identical in every build (`NetworkKey`).
 

@@ -9,10 +9,10 @@ enums), `Placement/VegetationPattern.cs` (clearings and patches), `Placement/Pla
 `Placement/PlacementRandom.cs`, `Placement/PrefabShape.cs`, `Placement/PrefabShapeCache.cs`.
 **Getting it on the screen:** `Placement/PlacementInstantiator.cs`, `Placement/FarObjectSwitcher.cs`,
 `Placement/TerrainObjectKeepFull.cs` (objects); `Placement/ChunkTrees.cs`, `Placement/GeneratedTrees.cs`,
-`Placement/TreeTrunks.cs` (painted trees, with `Trees/`); `Placement/GroundCoverPlanter.cs`,
-`Placement/GroundCoverStreamer.cs` (grass, with `Grass/`).
+`Placement/TreeTrunks.cs` (painted trees, with `Scenery/Trees/`); `Placement/GroundCoverPlanter.cs`,
+`Placement/GroundCoverStreamer.cs` (grass, with `Scenery/Grass/`).
 **Queries:** `Queries/LoadedTerrain.cs`, `Queries/FlatSpots.cs`, `Queries/WorldAreas.cs`.
-**Inspector:** `CustomEditor/TerrainGenerator/` — `TerrainGeneratorEditor.ObjectRules.cs`, `.GroundCover.cs`,
+**Inspector:** `EditorTools/World/Terrain/` — `TerrainGeneratorEditor.ObjectRules.cs`, `.GroundCover.cs`,
 `.Vegetation.cs`, `.Drops.cs`, `ObjectPresets.cs`, `CoverPresets.cs`, `ObjectChooser.cs`, `BiomeFiller.cs`.
 
 ---

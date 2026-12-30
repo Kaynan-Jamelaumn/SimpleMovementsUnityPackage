@@ -78,7 +78,7 @@ particles) plays when it is used.
 
 ## 4. An armor set
 
-1. *Tools ▸ SimpleMovements ▸ Inventory ▸ Armor Set Wizard*: name, colour, folder, material, which pieces, defense per piece, which
+1. *Items ▸ Armor Set Wizard*: name, colour, folder, material, which pieces, defense per piece, which
    tiers (2 / 3 / 4 pieces). It creates the set and every piece, linked both ways.
 2. Open the **Armor Set** asset and fill in the **bonus tiers** (each tier = effects active from N worn pieces).
    The **Bonus Simulator** shows which tiers are active for 1…N pieces.
@@ -202,6 +202,6 @@ colliders on the bones.
 
 * `InventoryManager` inspector ▸ **Live (Play Mode)**: give yourself any item, see equipped items, combat stats,
   active set bonuses and the weapon's current attack.
-* Weapon inspector ▸ **▶** / *Tools ▸ SimpleMovements ▸ Inventory ▸ Attack Preview*: scrub an attack without Play mode.
+* Weapon inspector ▸ **▶** / *Items ▸ Attack Preview*: scrub an attack without Play mode.
 * In Play mode, select the player: the Weapon Controller's gizmo draws the active attack's real hit area, its phase
   and the weapon's range. *Debug Mode* on the Weapon Controller logs attacks, hits and combos.

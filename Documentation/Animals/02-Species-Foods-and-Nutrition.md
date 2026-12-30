@@ -7,7 +7,7 @@ care tool is a new asset or entry (or a new entry of the built-in content).
 
 ## The Animal Database
 
-Create it with **Tools ▸ SimpleMovements ▸ Animals ▸ Create Animal Database**. It lives at
+Create it with **Setup ▸ Create Settings and Databases ▸ Animal Database**. It lives at
 `Resources/SimpleMovements/Settings/AnimalDatabase`. It holds:
 
 * **Rules**: every number below and in [chapter 04](04-Care-Welfare-and-Health.md#the-default-numbers).
@@ -31,7 +31,7 @@ Create it with **Tools ▸ SimpleMovements ▸ Animals ▸ Create Animal Databas
 made before Phase 5** (below 5) no egg-tray products or breed yields. Until they are updated, the database fills in what
 they lack from the built-in species of their id (care, susceptibility and anatomy below 2; products, and the senior
 stage's *Production Enabled*, below 3; breeding, behaviour and perks below 4; which products roll into egg trays and the
-breeds' Product Yield and Specialty below 5), and warns. **Animals ▸ Update Species Assets To Phase 5** writes those into
+breeds' Product Yield and Specialty below 5), and warns. **Professions ▸ Animals ▸ Update Species Assets To Phase 5** writes those into
 the assets (undoable) and sets their Data Version to 5. An asset whose content you made yourself: set its Data Version to
 5 instead. An asset of a species with no built-in twin must be given them by hand. A species asset made now (*Assets ▸
 Create*, or *Reset* in its inspector) starts at Data Version 5: its content is its own.

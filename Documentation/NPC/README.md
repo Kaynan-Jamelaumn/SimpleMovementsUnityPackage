@@ -15,9 +15,9 @@ money, item categories and a shop window that follows the inventory's slot or gr
 ## Five-minute setup
 
 1. **GameObject ▸ SimpleMovements ▸ NPC ▸ Merchant NPC** (or select your character model and use
-   *Tools ▸ SimpleMovements ▸ NPC ▸ Create Merchant NPC*). It gets a collider, an `NPC` and a `Merchant`.
-2. Accept the offer to add a **Player Interactor** to the player (or *Tools ▸ SimpleMovements ▸ NPC ▸ Add Player
-   Interactor To Players*).
+   *Characters ▸ NPCs ▸ Create Merchant NPC*). It gets a collider, an `NPC` and a `Merchant`.
+2. Accept the offer to add a **Player Interactor** to the player (or *Characters ▸ Player ▸ Add Player
+   Interactor To Players In Scene*).
 3. In the **Merchant** inspector: select some item assets in the Project window (lock the inspector) and press
    **Add Selected Items**, or **Add Items From Folder…**. The *Shop preview* shows every item's tab and prices.
 4. Play. Walk up to the merchant: the prompt reads **[E] Trade Merchant**. Press **E** (or click the merchant).
@@ -28,8 +28,8 @@ at runtime when you have not made your own. To customise them:
 
 | To change | Do |
 |---|---|
-| Categories (tabs) | *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Item Category Database (Resources)* and edit it |
-| The money | *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Default Currency (Resources)* |
+| Categories (tabs) | *Setup ▸ Create Settings and Databases ▸ Item Category Database* and edit it |
+| The money | *Setup ▸ Create Settings and Databases ▸ Default Currency* |
 | Starting money | A `CurrencyWallet` on the player (Balances) or the currency's *Starting Amount* |
 | The window's look | *Assets ▸ Create ▸ SimpleMovements ▸ NPC ▸ Merchant UI Skin*, assign it to the merchant |
 | The Interact key | An `Interact` action in your input actions (or the interactor's *Interact Action*) |
@@ -64,16 +64,17 @@ flowchart LR
 
 | Folder | Contents |
 |---|---|
-| `NPC/Core/` | `NPC`, `NPCBehaviour`, `NPCInteractionSession`, `NPCDialogue` |
-| `NPC/UI/` | `NPCWindow` (base of NPC windows, window cache), `NPCDialogueWindow` |
-| `NPC/Merchant/` | `Merchant`, `MerchantStock` (+ entries, runtime stock), `MerchantPricing` (+ modifiers), `MerchantTransactions` |
-| `NPC/Merchant/UI/` | `MerchantWindow`, `MerchantUISkin`, `MerchantUIBuilder`, `MerchantItemEntryUI`, `MerchantTabButton`, `MerchantDetailsPanel`, `MerchantConfirmDialog`, `MerchantDisplayEntry` (+ `MerchantGridPacker`) |
-| `Essentials/Interactables/` | `IInteractable`, `PlayerInteractor`, `InteractionPromptUI`, `LegacyInteractableTarget` |
-| `Essentials/Currency/` | `CurrencyDefinition`, `ICurrencyAccount`, `CurrencyWallet` |
-| `Essentials/Input/PointerCapture.cs`, `Essentials/UI/GameplayUIRoot.cs` | Click claiming, the canvas for gameplay windows |
-| `Inventory/Items/` | `MaterialSO`, `MiscItemSO`, `Categories/ItemCategory`, `Categories/ItemCategoryDatabase` |
-| `Inventory/InventoryManager/IGameplayPanel.cs` | Windows that count as open inventory UI |
-| `CustomEditor/NPC/` | Inspectors, setup menus, Edit Mode tests |
+| `Characters/NPC/Core/` | `NPC`, `NPCBehaviour`, `NPCInteractionSession`, `NPCDialogue` |
+| `Characters/NPC/UI/` | `NPCWindow` (base of NPC windows, window cache), `NPCDialogueWindow` |
+| `Characters/NPC/Merchant/` | `Merchant`, `MerchantStock` (+ entries, runtime stock), `MerchantPricing` (+ modifiers), `MerchantTransactions` |
+| `Characters/NPC/Merchant/UI/` | `MerchantWindow`, `MerchantUISkin`, `MerchantUIBuilder`, `MerchantItemEntryUI`, `MerchantTabButton`, `MerchantDetailsPanel`, `MerchantConfirmDialog`, `MerchantDisplayEntry` (+ `MerchantGridPacker`) |
+| `Shared/Interaction/` | `IInteractable`, `PlayerInteractor`, `InteractionPromptUI`, `LegacyInteractableTarget` |
+| `Items/Currency/` | `CurrencyDefinition`, `ICurrencyAccount`, `CurrencyWallet` |
+| `Shared/Input/PointerCapture.cs`, `UI/GameplayUIRoot.cs` | Click claiming, the canvas for gameplay windows |
+| `Items/Definitions/` | `MaterialSO`, `MiscItemSO`, `Categories/ItemCategory`, `Categories/ItemCategoryDatabase` |
+| `Items/Inventory/UI/IGameplayPanel.cs` | Windows that count as open inventory UI |
+| `EditorTools/Characters/NPC/` | Inspectors, setup menus |
+| `Tests/Characters/NPC/` | Edit Mode tests |
 
 ### Changes to existing scripts
 

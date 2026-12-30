@@ -3,8 +3,8 @@
 Bread, bottles, candlesticks, coins, herbs: what lies about in the world can be taken along, one by one, as real items. Look at the mug on a table, press
 Interact, and it is in the bag and gone from the table.
 
-**Scripts:** `Inventory/Goods/` (the things, their items, their pictures), `CustomEditor/InventoryManager/EverydayThingsWindow.cs`,
-`CustomEditor/DungeonEditor/LooseThingsEditor.cs`.
+**Scripts:** `Items/Goods/` (the things, their items, their pictures), `EditorTools/Items/Definitions/EverydayThingsWindow.cs`,
+`EditorTools/World/Dungeon/Models/LooseThingsEditor.cs`.
 
 - [1. In the game](#1-in-the-game)
 - [2. What things are: the window](#2-what-things-are-the-window)
@@ -26,7 +26,7 @@ Interact, and it is in the bag and gone from the table.
 | Food and drink | eaten and drunk from the bag. Whoever empties a tankard keeps the tankard |
 | Coins | go into the wallet at once |
 | Herbs, mushrooms, berries, moss | ingredients for [Alchemy](../Alchemy/README.md), or something to eat. They can grow back |
-| Sheets of paper, maps, notices | written sheets that can be read ([ReadableBooks](../../ReadableBooks/README.md)) |
+| Sheets of paper, maps, notices | written sheets that can be read ([ReadableBooks](../../Items/Books/README.md)) |
 | Bars, ore, cloth, hides, coal | materials for [Crafting](../Crafting/README.md) |
 | No room in the bag | it stays where it is, and a message says so |
 
@@ -38,7 +38,7 @@ caves and nowhere else: [Caves 03](../Caves/03-Resources-Mining-Crafting.md#7-pl
 
 ## 2. What things are: the window
 
-**Tools › SimpleMovements › Inventory › Everyday Things.** Everything is built in; you only change what you want otherwise. The first change makes the
+**Items › Everyday Things.** Everything is built in; you only change what you want otherwise. The first change makes the
 project's own table (`Assets/Resources/SimpleMovements/Settings/GoodsTable.asset`) with just that in it. *As Built In* takes a change back.
 
 | Page | What it is for |
@@ -77,7 +77,7 @@ Outside of dungeons the component works by itself, in any scene and on any prefa
 
 Herbs, mushrooms, flowers and berry bushes for your biomes:
 
-1. **Tools › SimpleMovements › Dungeon › Built-In Models…**, group *Plants* (or *Cave Plants*): choose what you like and press *Save As Prefab*. The prefabs have *Loose Things* on them.
+1. **World › Dungeon › Built-In Models…**, group *Plants* (or *Cave Plants*): choose what you like and press *Save As Prefab*. The prefabs have *Loose Things* on them.
 2. On the prefab, set *Grows Back After* (900 seconds = a quarter of an hour).
 3. In the inspector of the **TerrainGenerator**, add the prefab to the *Objects* of a biome ([Terrain 14](../Terrain/14-Object-Placement.md)): a small *Probability To Spawn* (0.1–0.5), and
    *Density Noise* if it is to grow in patches. The presets *Grass or Flowers* and *Mushroom (under trees)* set all of this.

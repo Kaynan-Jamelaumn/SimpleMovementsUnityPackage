@@ -13,8 +13,8 @@ namespace GameNet
     /// is told which item it is, how many and their uses left (<see cref="WorldItemState"/>), so the pickup prompt and the
     /// inventory show the right thing.
     /// <para>
-    /// Two ways to use it: on an item's own world prefab (made networked with Tools ▸ SimpleMovements ▸ Network ▸ Make
-    /// Selected Prefab Networked ▸ Pickup or Loot Drop: the prefab's model is used), or on the generic CARRIER - a prefab
+    /// Two ways to use it: on an item's own world prefab (made networked with Network ▸ Make
+    /// Selected Networked ▸ Pickup or Loot Drop: the prefab's model is used), or on the generic CARRIER - a prefab
     /// named "NetWorldItem" in a Resources folder with only a NetworkObject and this component - which builds the model
     /// of whatever item it holds (items whose own prefab is not networked are shown through it). A copy without its own
     /// renderers is a carrier.
@@ -113,7 +113,7 @@ namespace GameNet
             string id = lastItem != null ? ItemDatabase.Id(lastItem) : null;
             if (lastItem != null && string.IsNullOrEmpty(id))
                 Debug.LogWarning($"[Network] World item '{lastItem.Name}' is not in the Item Database: clients cannot show it. " +
-                                 "Run Tools ▸ SimpleMovements ▸ Project Setup ▸ Build Item Database.", this);
+                                 "Run Setup ▸ Create Settings and Databases ▸ Item Database.", this);
             var next = new WorldItemState
             {
                 itemId = id ?? "",

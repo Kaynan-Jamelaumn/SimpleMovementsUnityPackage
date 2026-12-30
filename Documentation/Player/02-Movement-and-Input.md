@@ -1,9 +1,9 @@
 # Player 02 — Movement & Input
 
-**Scripts:** `Player/Controller/MovementStateMachine/MovementStateMachine.cs`, `MovementContext.cs`,
-`MovementState.cs`, `States/*`, `Player/Controller/Movement/PlayerMovementController.cs`,
-`Player/Model/PlayerMovementModel.cs`, `PlayerDashModel.cs`, `PlayerRollModel.cs`,
-`Player/Controller/SharedPlayerInput.cs`, `Player/Controller/AvailabilityStateMachine/*`.
+**Scripts:** `Characters/Player/Controller/StateMachines/Movement/MovementStateMachine.cs`, `MovementContext.cs`,
+`MovementState.cs`, `States/*`, `Characters/Player/Controller/Movement/PlayerMovementController.cs`,
+`Characters/Player/Model/PlayerMovementModel.cs`, `PlayerDashModel.cs`, `PlayerRollModel.cs`,
+`Characters/Player/Controller/SharedPlayerInput.cs`, `Characters/Player/Controller/StateMachines/Availability/*`.
 
 ---
 

@@ -91,7 +91,7 @@ flowchart LR
     C --> D{"join kind"}
     D -->|bridge| E["cells carved across: Walkable + Chasm"]
     D -->|moving platform| F["Platform connection: DoorA/DoorB on the ledges,<br/>Track = the chasm cells between (Reserved)"]
-    D -->|portal (astral)| G["Portal connection: a teleport pad at each end"]
+    D -->|"portal (astral)"| G["Portal connection: a teleport pad at each end"]
     E & F & G --> H["CarveStage: ChasmDepth sets each chasm cell's bottom"]
 ```
 

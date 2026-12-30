@@ -265,10 +265,10 @@ A species' **Products** list (*Animal Species* asset ▸ *Products*) gives what 
 And each **stage** of its life has *Production Enabled*.
 
 **Old species assets.** A species asset made before Phase 3 (*Data Version* below 3) takes its products from the
-built-in species of its id until it is updated (**Tools ▸ SimpleMovements ▸ Animals ▸ Update Species Assets To Phase 5**),
+built-in species of its id until it is updated (**Professions ▸ Animals ▸ Update Species Assets To Phase 5**),
 and so does its senior stage's *Production Enabled*. One with no built-in twin gives nothing until it is given products.
 
-**Validation** (*Validate Animals*) checks: a product's id, its cycle (under half an hour is an error), a capacity below
+**Validation** (*Setup ▸ Validate ▸ Animals*) checks: a product's id, its cycle (under half an hour is an error), a capacity below
 Per Cycle, two products of one id on a species, products with no productive stage, a collection tool that no tool is,
 a product with no item, a product id two species give differently (its item is made from the first), an item binding of
 a product no species gives, and the production rules (every weight 0, Quality Min above Quality Max, tiers out of order).

@@ -1,10 +1,10 @@
 # Dungeon Generation — Technical Reference
 
-A complete onboarding and reference guide to the procedural dungeons in `Scripts/Procedural/Dungeon/` (namespace
-`ProceduralDungeon`), the shared helpers in `Scripts/Procedural/Common/`, and the world portal in
-`Scripts/Essentials/Portal.cs`. It is written for a developer who has never seen the system.
+A complete onboarding and reference guide to the procedural dungeons in `Scripts/World/Dungeon/` (namespace
+`ProceduralDungeon`), the shared helpers in `Scripts/World/Common/`, and the world portal in
+`Scripts/World/Dungeon/Portals/Portal.cs`. It is written for a developer who has never seen the system.
 
-**Making dungeons, not reading code?** *Window ▸ SimpleMovements ▸ Dungeon Studio* has everything about a dungeon in one window, and [11](11-Editor-Tools-and-Testing.md) starts
+**Making dungeons, not reading code?** *World ▸ Dungeon ▸ Dungeon Studio* has everything about a dungeon in one window, and [11](11-Editor-Tools-and-Testing.md) starts
 with a table "I want to…".
 
 Every chapter goes **Concept → Implementation → Data flow → Configuration → Example → Performance → Debugging**. The
@@ -62,7 +62,7 @@ that stage.
 | Where do all these props come from? How do I switch one off or change it? | 08 §6, 11 §4 |
 | How do I use the built-in models somewhere else, or change them? | 11 §7 |
 | What can players take along? What does a jar hold? How are my own props taken? | [Inventory 14](../Inventory/14-Everyday-Things.md), 08, 12 §8d |
-| Which books are on the shelves? How do I make my own shelf? | [ReadableBooks](../../ReadableBooks/README.md#shelves), 12 §8a |
+| Which books are on the shelves? How do I make my own shelf? | [ReadableBooks](../../Items/Books/README.md#shelves), 12 §8a |
 | How does the grid become meshes, colliders and a NavMesh? | 09 |
 | What runs on worker threads and what on the main thread? | 01 §6, 09 §7 |
 | How do I read dungeon data from gameplay code? | 10 §7 |

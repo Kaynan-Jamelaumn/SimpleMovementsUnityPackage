@@ -242,7 +242,7 @@ namespace GameNet
             if (string.IsNullOrEmpty(id))
             {
                 Debug.LogWarning($"[NetWeaponCombat] '{weapon.Name}' is not in the Item Database: it cannot be thrown in a network session " +
-                                 "(Tools > SimpleMovements > Network > Build Item Database).", this);
+                                 "(Setup > Create Settings and Databases > Item Database).", this);
                 return false;
             }
             if (id.Length > MaxItemIdLength)

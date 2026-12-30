@@ -17,7 +17,7 @@ Where this file and DESIGN2 disagree, DESIGN2 wins unless this file says "CHANGE
 | Shared wire + node side | `Networking/Core/Cluster/**` (sub folders `Link`, `Node`) | `GameNet.Cluster` | first line `#if SM_CLUSTER`, last line `#endif` in EVERY file |
 | Hub side | `Tools~/Hub/Src/**` | `GameNet.Hub` | none (net8.0 console app, never compiled by Unity because of the `~`) |
 | Hub tests | `Tools~/Hub/Tests/**` (NUnit) | `GameNet.Hub.Tests` | none |
-| Node/wire tests | `CustomEditor/Networking/Tests/Cluster*Tests.cs` | `GameNet.Tests` | `#if (UNITY_INCLUDE_TESTS || UNITY_EDITOR) && SM_CLUSTER` |
+| Node/wire tests | `Tests/Networking/Cluster/Cluster*Tests.cs` | `GameNet.Tests` | `#if (UNITY_INCLUDE_TESTS || UNITY_EDITOR) && SM_CLUSTER` |
 | Unity glue (R3) | `Networking/Runtime/Cluster/**` | `GameNet` | `#if FISHNET && SM_CLUSTER` |
 
 `SM_CLUSTER` is NOT defined in a user's Unity project by default (the package then behaves as Stage 1/Stage 2 single process, byte for byte); it is defined in the container

@@ -1,6 +1,6 @@
 # 03 — Merchant Setup
 
-**Scripts:** `NPC/Merchant/Merchant.cs`, `MerchantStock.cs`, `MerchantPricing.cs`.
+**Scripts:** `Characters/NPC/Merchant/Merchant.cs`, `MerchantStock.cs`, `MerchantPricing.cs`.
 
 Step-by-step recipes. The shop window is in [04](04-Shop-Window-and-Custom-UI.md); money, categories and how
 transactions are made safe in [05](05-Money-Categories-and-Transactions.md).
@@ -10,15 +10,15 @@ transactions are made safe in [05](05-Money-Categories-and-Transactions.md).
 ## 1. A merchant
 
 1. **GameObject ▸ SimpleMovements ▸ NPC ▸ Merchant NPC** creates a placeholder merchant in front of the scene view.
-   To use your character model, select it in the scene and use *Tools ▸ SimpleMovements ▸ NPC ▸ Create Merchant NPC
+   To use your character model, select it in the scene and use *Characters ▸ NPCs ▸ Create Merchant NPC
    (or make the selection one)*: a capsule collider (when it has none), an `NPC` and a `Merchant` are added.
    `Add Component ▸ SimpleMovements ▸ NPC ▸ Merchant` on any object works too (the `NPC` comes with it).
-2. The player needs a **Player Interactor** — offered when you create the NPC, or *Tools ▸ SimpleMovements ▸ NPC ▸ Add
-   Player Interactor To Players* (also adds it to selected player prefabs).
+2. The player needs a **Player Interactor** — offered when you create the NPC, or *Characters ▸ Player ▸ Add
+   Player Interactor To Players In Scene* (also adds it to selected player prefabs).
 3. On the `NPC`: Display Name, Title, Portrait, greetings ([02](02-NPCs-and-Dialogue.md)).
 4. On the `Merchant`: goods (§2), prices (§4), what it buys (§5). Done.
 
-*Tools ▸ SimpleMovements ▸ Validate ▸ NPCs In Scene* lists every problem (missing collider, layers the interactor
+*Setup ▸ Validate ▸ NPCs In Scene* lists every problem (missing collider, layers the interactor
 does not search, empty goods, items without a price or icon, duplicate ids...). The inspectors show the same problems.
 
 ## 2. Goods and stock

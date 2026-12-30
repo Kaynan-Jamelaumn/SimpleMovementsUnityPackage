@@ -30,5 +30,5 @@ Single player keeps working unchanged, with or without Fish-Net installed.
 | [17 - Stage 2: what exists, what does not, and what to do next](17-Stage2-Status-and-Recommendation.md) | **Stage 2 status:** what the package contains, how sure we are of each part, what is not built (the redirect and takeover coordinator, the run orchestrator, the Unity cluster glue, the telemetry feed, the deploy kit), the CH01 to CH52 list item by item, how to run the container tests, the recommendation and the order to build the rest. The design notes (architecture, cluster spec, wire format, the Unity plan) are in the `Design` folder |
 
 Code: `Networking/Core` (always compiled; the character database is in `Networking/Core/Persistence`), `Networking/Runtime`
-(compiled with Fish-Net; login and saving in `Networking/Runtime/Persistence`), editor tools in `CustomEditor/Networking`
-(Tools ▸ SimpleMovements ▸ Network), tests in `CustomEditor/Networking/Tests`.
+(compiled with Fish-Net; login and saving in `Networking/Runtime/Persistence`), editor tools in `EditorTools/Networking`
+(Network), tests in `Tests/Networking`.

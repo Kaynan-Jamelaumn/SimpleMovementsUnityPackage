@@ -39,7 +39,7 @@ creatures tougher with depth, and restores the cave's memory.
 
 ### 2.1 One click
 
-**Tools ▸ SimpleMovements ▸ Caves ▸ Create Cave Setup…** asks for a folder inside `Assets` (it starts in
+**World ▸ Caves ▸ Create Cave Setup…** asks for a folder inside `Assets` (it starts in
 `Resources/SimpleMovements/Dungeons`) and creates:
 
 | Asset | What it is |
@@ -58,7 +58,7 @@ It then offers to add the profile and the manager to **EndlessTerrain ▸ Cave E
 
 1. Make a Dungeon Profile a cave: create a **Cave Mining Stage** asset (*Create ▸ SimpleMovements ▸ Caves ▸ Cave
    Mining Stage*), add it to the profile's **Custom Stages**. Optionally give it a **Resource Table** (*Create ▸
-   SimpleMovements ▸ Caves ▸ Resource Table*, or *Caves ▸ Create Resource Table…*). Without one it uses the built-in
+   SimpleMovements ▸ Caves ▸ Resource Table*, or *World ▸ Caves ▸ Create Resource Table…*). Without one it uses the built-in
    resources. `CaveDefaults.ApplyProfile` (called by the setup) gives a profile the cave layout settings. Any profile
    works, but caverns are where deposits go (Deposits ▸ Caves Only).
 2. World entrances: on **EndlessTerrain ▸ Cave Entrances** add the profile to **Cave Profiles** (several = each
@@ -102,11 +102,11 @@ It then offers to add the profile and the manager to **EndlessTerrain ▸ Cave E
 
 | Menu | Does |
 |---|---|
-| *Tools ▸ SimpleMovements ▸ Caves ▸ Create Cave Setup…* | Everything in §2.1 |
+| *World ▸ Caves ▸ Create Cave Setup…* | Everything in §2.1 |
 | *… ▸ Add Cave Entrance Here* | A Cave Entrance where the Scene view looks (selected cave profile, else the first in the project) |
 | *… ▸ Create Resource Table…* | A Resource Table with the built-in deposits |
-| *… ▸ Validate Cave Setup* | Checks every cave profile (encounters, kept generations, theme, every resource id against the Crafting Database, depth coverage, the bottom), every Cave Entrance in the open scenes and EndlessTerrain's Cave Entrances |
-| *… ▸ Help* | Opens this guide |
+| *Setup ▸ Validate ▸ Cave Setup* | Checks every cave profile (encounters, kept generations, theme, every resource id against the Crafting Database, depth coverage, the bottom), every Cave Entrance in the open scenes and EndlessTerrain's Cave Entrances |
+| *Help ▸ SimpleMovements ▸ Caves* | Opens this guide |
 
 Inspectors: the **Resource Table** is a list of every deposit with its picture, how deep it lies and how often it comes, with a chart of *what each depth holds* above it; the
 **Cave Mining Stage** has the same chart, the depth of every floor drawn over it, and everything else about caves in groups. Prefabs dropped on the table become deposits of what

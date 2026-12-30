@@ -1,13 +1,13 @@
 # Rune Magic 09 — Data reference
 
-Every table the Rune Magic System reads, field by field, with its built-in default. **Generated** from the definitions in `RuneMagic/Core/Data/` (the source of truth: a field is added there, with its tooltip, and the next generation lists it). All of it is edited in the **Rune Magic Database** asset (*Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Rune Magic Database (Resources)*), is validated by *Rune Magic ▸ Validate Rune Magic Database*, and is shown in numbers by *Rune Magic ▸ Balance Report*.
+Every table the Rune Magic System reads, field by field, with its built-in default. **Generated** from the definitions in `Combat/RuneMagic/Core/Data/` (the source of truth: a field is added there, with its tooltip, and the next generation lists it). All of it is edited in the **Rune Magic Database** asset (*Setup ▸ Create Settings and Databases ▸ Rune Magic Database*), is validated by *Setup ▸ Validate ▸ Rune Magic Database*, and is shown in numbers by *Characters ▸ Rune Magic ▸ Reports ▸ Balance Report*.
 
 Reading the tables: **Default** is the value of a new database; **Range** is the clamp of the inspector (the rules clamp too); a list's **Default** is empty here, because the built-in content is created by `RuneDefaults` (see the [extending guide](09-Extending-Guide.md)). Ids are lowercase and stable: saves and network messages store ids, never positions.
 
 
 ## The database (`RuneMagicData`, the content of the Rune Magic Database asset)
 
-`RuneMagic/Core/Data/RuneMagicData.cs`
+`Combat/RuneMagic/Core/Data/RuneMagicData.cs`
 
 
 ### `RuneMagicData`
@@ -36,7 +36,7 @@ Reading the tables: **Default** is the value of a new database; **Range** is the
 
 ## Settings: who is a rune user, switches
 
-`RuneMagic/Core/Data/RuneMagicSettings.cs`
+`Combat/RuneMagic/Core/Data/RuneMagicSettings.cs`
 
 
 ### `RuneMagicSettings`
@@ -47,10 +47,10 @@ Reading the tables: **Default** is the value of a new database; **Range** is the
 | `runeUserClassNames` | `List<string>` | `new List<string> { "Mage" }` |  | Classes whose players use Rune Magic, by name: a class matches by its asset name, its display name or the name of its Class archetype (case does not matter). The Rune Magic Database can also list class assets. |
 | `matchClassArchetypes` | `bool` | `true` |  | Also match the Class archetypes a character has (classes defined only as an archetype, or a class whose archetype is the Mage preset). |
 | `essenceRollsOnRuneUserKills` | `bool` | `true` |  | When a rune user kills a mob, its absorbable abilities still roll and drop as pickups for the other players (the rune user is never the one who takes them). Off: a rune user's kills roll no absorption at all. |
-| `addMissingSoulComponents` | `bool` | `true` |  | A rune user whose player object has no Rune Soul gets one when the game starts (with a warning): their soul is kept and its rules run. Add Rune Magic to the player prefab (Tools ▸ SimpleMovements ▸ Rune Magic) for the HUD gauge, meditation input and network replication. |
+| `addMissingSoulComponents` | `bool` | `true` |  | A rune user whose player object has no Rune Soul gets one when the game starts (with a warning): their soul is kept and its rules run. Add Rune Magic to the player prefab (Characters ▸ Rune Magic) for the HUD gauge, meditation input and network replication. |
 | `debugPanel` | `bool` | `true` |  | Development builds and the editor: the Debug Panel input action shows the Rune Magic debug panel (the local player's soul; tools to damage, heal and test it where the rules run). |
 | **Input actions (names in the player's Input Actions asset)** | | | | |
-| `meditateAction` | `string` | `"Meditate"` |  | Rune Magic reads its inputs only from these actions of the Input Actions asset: no key is fixed in code. Add them to the Player map and bind them there (Tools ▸ SimpleMovements ▸ Rune Magic ▸ Add Rune Magic Input Actions adds missing ones without a key); players rebind them in Key Bindings. An action that is missing does nothing. |
+| `meditateAction` | `string` | `"Meditate"` |  | Rune Magic reads its inputs only from these actions of the Input Actions asset: no key is fixed in code. Add them to the Player map and bind them there (Setup ▸ Input ▸ Add Rune Magic Input Actions adds missing ones without a key); players rebind them in Key Bindings. An action that is missing does nothing. |
 | `runeSoulAction` | `string` | `"RuneSoul"` |  | Opens and closes the Rune Soul window. |
 | `debugPanelAction` | `string` | `"RuneMagicDebug"` |  | Opens and closes the debug panel (development builds and the editor). |
 | `synthesisAction` | `string` | `"Synthesis"` |  | Opens and closes the Rune Synthesis window (the Rune Soul window also has a button for it). |
@@ -64,7 +64,7 @@ The rule that decides from a character's class whether it is a rune user (pure, 
 
 ## Enumerations
 
-`RuneMagic/Core/Data/RuneEnums.cs`
+`Combat/RuneMagic/Core/Data/RuneEnums.cs`
 
 
 ### `RuneKind`
@@ -117,7 +117,7 @@ What a `CompatibilityRule` relates.
 
 ## Content definitions: aspects, alignments, runes, concepts, intentions, desired effects, rules
 
-`RuneMagic/Core/Data/RuneDefinitions.cs`
+`Combat/RuneMagic/Core/Data/RuneDefinitions.cs`
 
 
 ### `AspectDef`
@@ -270,7 +270,7 @@ Concepts a content pack adds to (or replaces in) a rune defined elsewhere, witho
 
 ## Balance tables: soul, capacity, energy, kills, conditions
 
-`RuneMagic/Core/Data/RuneBalance.cs`
+`Combat/RuneMagic/Core/Data/RuneBalance.cs`
 
 
 ### `CapacityStage`
@@ -415,7 +415,7 @@ All the balancing tables of the Rune Magic System, with the lookups the rules us
 
 ## Soul balance: integrity, damage kinds, recovery
 
-`RuneMagic/Core/Data/SoulBalance.cs`
+`Combat/RuneMagic/Core/Data/SoulBalance.cs`
 
 
 ### `SoulRecoveryBalance`
@@ -477,7 +477,7 @@ What a Soul Collapse (Soul Integrity reaching 0) does (design spec 14.3, decisio
 
 ## Drops and acquisition
 
-`RuneMagic/Core/Data/RuneDrops.cs`
+`Combat/RuneMagic/Core/Data/RuneDrops.cs`
 
 
 ### `MonsterRarity`
@@ -596,7 +596,7 @@ How runes and magical energy are obtained, absorbed and released (design spec 3,
 
 ## Concept discovery: sources, riddles, minigame, bands
 
-`RuneMagic/Core/Data/DiscoveryDefs.cs`
+`Combat/RuneMagic/Core/Data/DiscoveryDefs.cs`
 
 
 ### `DiscoverySourceKind`
@@ -684,7 +684,7 @@ A riddle written for a concept (design spec 17.3): its text, and optionally the 
 
 ## Synthesis: engine balance, archetypes, flaws, failure penalties
 
-`RuneMagic/Core/Data/SynthesisDefs.cs`
+`Combat/RuneMagic/Core/Data/SynthesisDefs.cs`
 
 
 ### `SynthesisMode`
@@ -872,7 +872,7 @@ The numbers of the synthesis engine. Every value is a proposal (the spec gives r
 
 ## Spells: forms, balance (cost, strain, casting)
 
-`RuneMagic/Core/Data/SpellDefs.cs`
+`Combat/RuneMagic/Core/Data/SpellDefs.cs`
 
 
 ### `SpellFormDef`
@@ -937,7 +937,7 @@ The numbers of spellcasting (design spec 16.1, 16.2, 14.1): what a cast costs in
 
 ## The Spelling System: balance, rules, models
 
-`RuneMagic/Core/Data/SpellingDefs.cs`
+`Combat/RuneMagic/Core/Data/SpellingDefs.cs`
 
 
 ### `SpellingMode`
@@ -1124,7 +1124,7 @@ The numbers of the Spelling System (design spec 16.5): the global mode, which ke
 
 ## The Grimoire: balance
 
-`RuneMagic/Core/Data/GrimoireDefs.cs`
+`Combat/RuneMagic/Core/Data/GrimoireDefs.cs`
 
 
 ### `GrimoireBalance`

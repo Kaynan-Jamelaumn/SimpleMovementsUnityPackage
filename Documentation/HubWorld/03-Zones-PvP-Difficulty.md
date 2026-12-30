@@ -1,8 +1,8 @@
 # Hub World 03 — Zones, PvP and Difficulty
 
-**Scripts:** `HubWorld/Core/ZoneMap.cs`; `HubWorld/Runtime/HubCombatPolicy.cs`, `HubWorldDirector.cs` (`UpdateZone`,
-`InstallWorldRules`), `CyclePenalties.cs` (`ZoneMobStrength`), `HubWorldHud.cs`; `Procedural/World/Queries/WorldAreas.cs`,
-`Procedural/World/Spawnable/WorldSpawnHooks.cs`.
+**Scripts:** `World/HubWorld/Core/ZoneMap.cs`; `World/HubWorld/Runtime/HubCombatPolicy.cs`, `HubWorldDirector.cs` (`UpdateZone`,
+`InstallWorldRules`), `CyclePenalties.cs` (`ZoneMobStrength`), `HubWorldHud.cs`; `World/Terrain/Queries/WorldAreas.cs`,
+`World/Terrain/Spawnable/WorldSpawnHooks.cs`.
 
 ---
 

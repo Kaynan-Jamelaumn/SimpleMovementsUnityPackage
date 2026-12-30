@@ -9,8 +9,8 @@ Draw less without seeing less:
 - **Trees:** painted the same way, with the colliders of their prefabs, wind and falling leaves.
 - **Generated worlds** plant and draw their grass and trees with the same two systems, by rules set per biome.
 
-The first three are in one window: **Tools ▸ SimpleMovements ▸ Scene ▸ LOD and Occlusion Culling…** Grass and trees have
-their own: **Tools ▸ SimpleMovements ▸ Scene ▸ Grass Painter…** and **Tree Painter…**
+The first three are in one window: **World ▸ LOD and Occlusion Culling…** Grass and trees have
+their own: **World ▸ Grass Painter…** and **Tree Painter…**
 
 | Chapter | Covers |
 |---|---|
@@ -22,7 +22,7 @@ their own: **Tools ▸ SimpleMovements ▸ Scene ▸ Grass Painter…** and **Tr
 
 **Levels of detail for a model in your scene or a prefab:**
 
-1. Open **Tools ▸ SimpleMovements ▸ Scene ▸ LOD and Occlusion Culling…**, tab **LOD**.
+1. Open **World ▸ LOD and Occlusion Culling…**, tab **LOD**.
 2. Select the object (in the scene, in Prefab Mode, or prefabs in the Project window).
 3. Press **Build LOD Group on Selection**. The result box lists the triangles of every level.
 
@@ -37,13 +37,13 @@ their own: **Tools ▸ SimpleMovements ▸ Scene ▸ Grass Painter…** and **Tr
 
 **Grass that a scene has already (Terrain details, trees or placed prefabs):**
 
-1. Open **Tools ▸ SimpleMovements ▸ Scene ▸ Grass Painter…**, tab **Convert**.
+1. Open **World ▸ Grass Painter…**, tab **Convert**.
 2. Press **Look for Grass in the Open Scenes**, then **Convert**. **Ctrl+Z** brings the old grass back.
 
 **New grass:** drop the prefabs of your tufts on the same window, tab **Paint**, press **Start Painting** and hold the
 left mouse button in the Scene view.
 
-**Trees:** the same in **Tools ▸ SimpleMovements ▸ Scene ▸ Tree Painter…**: tab **Convert** for the trees a scene has, tab
+**Trees:** the same in **World ▸ Tree Painter…**: tab **Convert** for the trees a scene has, tab
 **Paint** for new ones.
 
 **Grass and trees in the generated world:** drop the prefabs on a biome in the **Terrain Generator ▸ Biomes**

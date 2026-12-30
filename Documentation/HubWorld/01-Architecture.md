@@ -1,8 +1,8 @@
 # Hub World 01 — Architecture
 
-**Scripts:** `HubWorld/Runtime/HubWorldDirector.cs`, `RealmScene.cs`, `RealmTravel.cs`, `RealmGate.cs`,
-`PlayerRealmState.cs`, `HubCombatPolicy.cs`; `Procedural/Dungeon/Runtime/DungeonSession.cs` (`DungeonRun`),
-`DungeonScenes.cs`; `Essentials/ScenePhysics.cs`; `Essentials/Ability/Core/CombatRules.cs`.
+**Scripts:** `World/HubWorld/Runtime/HubWorldDirector.cs`, `RealmScene.cs`, `RealmTravel.cs`, `RealmGate.cs`,
+`PlayerRealmState.cs`, `HubCombatPolicy.cs`; `World/Dungeon/Runtime/DungeonSession.cs` (`DungeonRun`),
+`DungeonScenes.cs`; `Shared/Physics/ScenePhysics.cs`; `Combat/Core/CombatRules.cs`.
 
 ---
 
@@ -52,7 +52,7 @@ flowchart LR
 
 * Clients **ask** (a gate's trigger calls `RequestLeaveCity`), the director **decides** (gate open? player in the city?)
   and **acts** (moves the player, loads the world). Nothing else moves players between realms.
-* The rules themselves are plain classes (`HubWorld/Core`): `WorldCycleClock`, `CycleSeeds`, `ZoneMap`, `LootLossRule`,
+* The rules themselves are plain classes (`World/HubWorld/Core`): `WorldCycleClock`, `CycleSeeds`, `ZoneMap`, `LootLossRule`,
   `DuelBook`, `CycleRules` — no MonoBehaviours, covered by Edit Mode tests, reusable on a server.
 * Presentation reads state and never changes it: `HubWorldHud`, `CycleAtmosphere`, `RealmScene.SetHidden`.
 

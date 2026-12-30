@@ -160,7 +160,7 @@ Concept knowledge belongs to the player, per rune definition:
 
 **Opening it:**
 - with the `RuneSoul` input action of your Input Actions asset (no key is fixed in code; see [soul resources ▸ Input](02-Soul-Resources.md#input));
-- or with *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Toggle Rune Soul Window (Play Mode)*.
+- or with *Characters ▸ Rune Magic ▸ Play Mode ▸ Toggle Rune Soul Window*.
 
 Only rune users can open it. Escape or its × closes it, and it frees the cursor while open.
 

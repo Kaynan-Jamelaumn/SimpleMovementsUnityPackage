@@ -299,7 +299,7 @@ With **Theme Props** on (Population), every kind of dungeon also has what belong
 ### Shelves hold real books
 
 Bookcases, scroll racks, lecterns, desks, small shelves on walls and piles of books on tables hold **books that can be read and taken** (`BookShelf`, see
-[ReadableBooks](../../ReadableBooks/README.md#shelves)). What they are about goes with the room: hymns in a chapel, ledgers in a storeroom, muster rolls in a guardroom,
+[ReadableBooks](../../Items/Books/README.md#shelves)). What they are about goes with the room: hymns in a chapel, ledgers in a storeroom, muster rolls in a guardroom,
 and in a library what fits the kind of dungeon. The profile's **Books** say which collection they come from, what they are about, how full the shelves are, and
 whether players may take them. Every player sees the same books; the server tells the others when one is taken.
 

@@ -1,7 +1,7 @@
 # Validation, auto-assign and tests
 
 Editor tools that find broken setups before you press Play, and fill empty references for you. Everything is in
-**Tools ▸ SimpleMovements ▸ Validate** and in **Window ▸ SimpleMovements ▸ Project Validator**. Nothing here runs in a
+**Setup ▸ Validate** and in **Setup ▸ Project Validator**. Nothing here runs in a
 build.
 
 | Tool | What it does |
@@ -12,12 +12,12 @@ build.
 | [Missing scripts](#missing-scripts) | Finds and removes components whose script was deleted or renamed |
 | [Network checks](#network-checks) | Network prefab mistakes (Fish-Net) |
 | [Game setup checks](#game-setup-checks) | The Input Actions asset (every action the scripts read, keys bound twice) and the open scenes (weather, day/night, relays) |
-| [The Tools ▸ SimpleMovements menu](#the-tools--simplemovements-menu) | How the menu is organised |
+| [The menus](#the-menus) | Where every tool is in the menu bar |
 | [Tests](#tests) | Edit Mode tests for the validators, the network core and every network module |
 
 ## Project Validator window
 
-**Window ▸ SimpleMovements ▸ Project Validator** (or **Tools ▸ SimpleMovements ▸ Project Validator**).
+**Setup ▸ Project Validator…** (**Setup ▸ Check Everything…** opens it and runs every check on everything).
 
 1. Choose the **scope**: *Selection* (scene objects and prefab assets), *Open Scenes*, *All Prefabs* (everything under
    `Assets/`), or *Everything*.
@@ -46,15 +46,15 @@ At the bottom, **Auto-assign and other validators** has the auto-assign buttons.
 validators: players, abilities, traits, NPCs in the scene, dungeon portals, hub world and network setup.
 
 The same checks are also in the menu, with results in the Console:
-**Validate ▸ Validate Selection / Validate Open Scenes / Validate All Prefabs**. Click a Console line to select its
+**Setup ▸ Validate ▸ Selection / Open Scenes / All Prefabs**. Click a Console line to select its
 object.
 
 ## Auto-assign references
 
-**Tools ▸ SimpleMovements ▸ Auto-Assign**:
+**Setup ▸ Auto-Assign**:
 
-- **In Selection**, **In Open Scenes** and **In All Prefabs** fill the fields.
-- Each one has a **Preview** entry that only reports what it would do.
+- **References In Selection**, **References In Open Scenes** and **References In All Prefabs** fill the fields.
+- The first two have a **Preview** entry that only reports what it would do.
 - Every component's context menu (the ⋮ in the inspector) has **Auto-Assign Missing References** and
   **Preview Auto-Assign**.
 
@@ -89,7 +89,7 @@ Names are compared without case, spaces, `_`, `m_` and `(Clone)`, and word by wo
 
 ## Attributes for your own scripts
 
-Both attributes are in `Essentials/ReferenceAttributes.cs`, in the global namespace. They do nothing at runtime.
+Both attributes are in `Shared/Validation/ReferenceAttributes.cs`, in the global namespace. They do nothing at runtime.
 
 ```csharp
 public class Turret : MonoBehaviour
@@ -124,28 +124,28 @@ public class Turret : MonoBehaviour
 
 ## Missing scripts
 
-**Tools ▸ SimpleMovements ▸ Validate ▸ Remove Missing Scripts ▸ In Selection / In Open Scenes / In All Prefabs**
+**Setup ▸ Remove Missing Scripts ▸ In Selection / In Open Scenes / In All Prefabs**
 lists the objects, asks first, then removes the dead components. Inside prefabs, the prefab is opened, cleaned and
 saved. A missing script that comes from a prefab must be removed from that prefab: the issue names it.
 
 ## Network checks
 
-With Fish-Net installed, the **Network** check (also **Validate ▸ Validate Network Prefabs** and
-**Network ▸ Validate Network Prefabs**) reports these problems:
+With Fish-Net installed, the **Network** check (also **Setup ▸ Validate ▸ Network Prefabs**)
+reports these problems:
 
 | Problem | Severity | Fix |
 |---|---|---|
 | A network component with no NetworkObject on its object or a parent (it never runs) | Error | Add a NetworkObject |
-| A player whose NetworkObject has prediction off, or a Rigidbody prediction type | Error / Warning | Re-apply *Make Networked ▸ Player* |
+| A player whose NetworkObject has prediction off, or a Rigidbody prediction type | Error / Warning | Re-apply *Network ▸ Make Selected Networked ▸ Player* |
 | A player with no Graphical Object (the model is not smoothed between ticks), or with the root as its Graphical Object | Warning / Error | Re-apply (finds the visual child) |
 | A player with no CharacterController on its root | Warning | - |
 | A mob with no NetworkTransform, or a mob or world item with a client-authoritative NetworkTransform (the server cannot move it) | Error | Re-apply / make it server-authoritative |
 | A mob prefab without a NetworkObject (clients never see it) | Warning | *Make Networked ▸ Mob* |
 | A network prefab missing a module component (NetCombatStatus, NetInventory, ...) | Warning | Re-apply |
 | A NetworkObject with *Is Networked* off | Note | - |
-| Everything that **Validate ▸ Network Setup** lists (Bootstrap scene first in the build, City, World and dungeon instance scenes in the build, player prefab, world item carrier) | Warning | Create the world item prefab |
+| Everything that **Setup ▸ Validate ▸ Network Setup** lists (Bootstrap scene first in the build, City, World and dungeon instance scenes in the build, player prefab, world item carrier) | Warning | Create the world item prefab |
 
-The "re-apply" fixes run **Tools ▸ SimpleMovements ▸ Network ▸ Make Selected Prefab Networked** on the prefab again.
+The "re-apply" fixes run **Network ▸ Make Selected Networked** on the prefab again.
 It only adds what is missing and fixes the prediction and NetworkTransform settings.
 
 ## Tests
@@ -154,12 +154,17 @@ Open **Window ▸ General ▸ Test Runner ▸ Edit Mode** and press **Run All**.
 
 | Folder | Covers |
 |---|---|
-| `CustomEditor/Validation/Tests` | Name matching (`ReferenceMatcherTests`). The auto-assigner on a small hierarchy: nearest and named candidates, ties, Transforms by name, attributes, dry run, existing values kept, the components' own methods (`ReferenceAutoAssignerTests`). The validator's required, assignable and broken references. The network checks (`NetworkPrefabValidatorTests`, with Fish-Net). |
-| `CustomEditor/Networking/Tests` | The network core: command line, pose history, authority per mode (`AuthorityAndDatabaseTests`), realm separation, stable item ids. Every network module: movement, abilities, status, weapons, mobs, inventory, economy, hub world, dungeons, terrain. |
-| `CustomEditor/HubWorld`, `CustomEditor/DungeonEditor/Tests`, `CustomEditor/InventoryManager`, `CustomEditor/NPC`, `CustomEditor/Player` | The hub world (cycles, zones, duels, travel), dungeon generation, inventory and equipment, merchants, progression. |
-| `CustomEditor/Agriculture` | Soil, water and weather, plants, instruments, actions, the network rules of a field, sleeping gardens and their catch-up (`AgricultureTests`). |
-| `CustomEditor/Housing` | Areas and base rents, inns and their prices, the market of houses (orders and their notice, clearings, protection, renewals, each house's price from binding offers and vacancy, the order held for the house a rent rests on, moving and Max Houses), grants, held items, the save (`HousingCoreTests`); the editor's checks of overlapping plots, houses off their land, objects standing on a plot, rooms without a bed or chest, foreign gardens (`HousingValidationTests`). |
-| `CustomEditor/Animals` | Diets, nutrition apart from hunger, growth that follows care, hunger, thirst, toxins and the owner-away floor, pasture grass, room and habitat kinds, a catch-up that ends exactly as watched hour by hour (and spread over frames), all-or-nothing commands, rights and ownership, requests done once, the save, ids never reused, item codes, a species added as data (`AnimalCoreTests`). Care, its tools and too much of it, hygiene, comfort, stress and welfare, the floor, bedding and trough (who may pour and scrub), illnesses with their causes, stages, contagion and relapse, diagnosis, medicine (doses by size, doses together, a dose too soon, a whole pen), the veterinarian, the histories, slaughter and remains, the Phase 2 save, names kept free of invisible characters and cut only where a whole character ends, the pen inspector's *Heal all* (`AnimalCareTests`). The veterinary medicines added to Alchemy: installed once, never changing a database asset or another brew, made by the documented recipes (`AnimalAlchemyTests`). How an animal was raised shows in its carcass: `HarvestRearingTests`, in `CustomEditor/Harvesting`. |
+| `Tests/Validation` | Name matching (`ReferenceMatcherTests`). The auto-assigner on a small hierarchy: nearest and named candidates, ties, Transforms by name, attributes, dry run, existing values kept, the components' own methods (`ReferenceAutoAssignerTests`). The validator's required, assignable and broken references. The network checks (`NetworkPrefabValidatorTests`, with Fish-Net). |
+| `Tests/Networking` | The network core: command line, pose history, authority per mode (`AuthorityAndDatabaseTests`), realm separation, stable item ids. Every network module: movement, abilities, status, weapons, mobs, inventory, economy, hub world, dungeons, terrain. |
+| `Tests/World/HubWorld`, `Tests/World/Dungeon`, `Tests/Items/Inventory`, `Tests/Characters/NPC`, `Tests/Characters/Player` | The hub world (cycles, zones, duels, travel), dungeon generation, inventory and equipment, merchants, progression. |
+| `Tests/Professions/Agriculture` | Soil, water and weather, plants, instruments, actions, the network rules of a field, sleeping gardens and their catch-up (`AgricultureTests`). |
+| `Tests/World/Housing` | Areas and base rents, inns and their prices, the market of houses (orders and their notice, clearings, protection, renewals, each house's price from binding offers and vacancy, the order held for the house a rent rests on, moving and Max Houses), grants, held items, the save (`HousingCoreTests`); the editor's checks of overlapping plots, houses off their land, objects standing on a plot, rooms without a bed or chest, foreign gardens (`HousingValidationTests`). |
+| `Tests/Professions/Animals` | Diets, nutrition apart from hunger, growth that follows care, hunger, thirst, toxins and the owner-away floor, pasture grass, room and habitat kinds, a catch-up that ends exactly as watched hour by hour (and spread over frames), all-or-nothing commands, rights and ownership, requests done once, the save, ids never reused, item codes, a species added as data (`AnimalCoreTests`). Care, its tools and too much of it, hygiene, comfort, stress and welfare, the floor, bedding and trough (who may pour and scrub), illnesses with their causes, stages, contagion and relapse, diagnosis, medicine (doses by size, doses together, a dose too soon, a whole pen), the veterinarian, the histories, slaughter and remains, the Phase 2 save, names kept free of invisible characters and cut only where a whole character ends, the pen inspector's *Heal all* (`AnimalCareTests`). The veterinary medicines added to Alchemy: installed once, never changing a database asset or another brew, made by the documented recipes (`AnimalAlchemyTests`). How an animal was raised shows in its carcass: `HarvestRearingTests`, in `Tests/Professions/Harvesting`. |
+| `Tests/Professions/Alchemy`, `Crafting`, `Harvesting` | The rules of the crafts: reactions and brews, heat, forging, leather, wood, cloth, gems and the kitchen; carcasses, tools, yields and freshness. |
+| `Tests/Combat`, `Tests/Characters` | Hit locations, injuries, illnesses, disabilities and needs; Rune Magic; mobs' ways of moving, senses and vision, parties. |
+| `Tests/Items/Books`, `Tests/Items/Containers` | The written books and the shelves; bags and what is in them. |
+| `Tests/Scenery`, `Tests/World/Terrain`, `Caves`, `Weather`, `Minigames` | Grass, trees and LODs; terrain, water and placement; caves; the weather's rules; the card tables. |
+| `Tests/Audio`, `Tests/Project` | Sounds and soundscapes; files that Unity can read. |
 
 The tests only create temporary objects and remove them afterwards. They do not open or change your scenes or
 assets.
@@ -167,12 +172,12 @@ assets.
 ## Game setup checks
 
 Part of the Project Validator (the **Game Setup** check), and also in the menu:
-* **Validate ▸ Input Actions** (also **Input ▸ Check Input Actions Asset**);
-* **Validate ▸ Scene Setup (open scenes)**.
+* **Setup ▸ Validate ▸ Input Actions**;
+* **Setup ▸ Validate ▸ Scene Setup (open scenes)**.
 
 | Check | Severity | Fix |
 |---|---|---|
-| An action the scripts read is missing from the Input Actions asset's Player map: Movement, Jump, Use, Interact, Inventory... (error), or SelectTarget, CycleTarget, InspectTarget, TargetMenu, Trade, AcceptRequest, DeclineRequest, InteractClick, Map... (warning) | Error / Warning | **Add**: added on its usual key when that key is free, else without a key. All at once: **Auto-Assign ▸ Add Missing Input Actions** |
+| An action the scripts read is missing from the Input Actions asset's Player map: Movement, Jump, Use, Interact, Inventory... (error), or SelectTarget, CycleTarget, InspectTarget, TargetMenu, Trade, AcceptRequest, DeclineRequest, InteractClick, Map... (warning) | Error / Warning | **Add**: added on its usual key when that key is free, else without a key. All at once: **Setup ▸ Input ▸ Add Missing Input Actions** |
 | One key bound to several actions of the same map | Warning (Info when it is on purpose: the left click shared by Use, SelectTarget and InteractClick) | Rebind one in the Input Actions editor |
 | The Weather System is not in a scene with the terrain, or is on a player | Warning / Error | - |
 | No Player Weather Effects (the weather is only visual) | Info | **Add Player Weather Effects** |
@@ -183,19 +188,47 @@ Part of the Project Validator (the **Game Setup** check), and also in the menu:
 | Several Player Targeting or Party System objects | Warning | - |
 | The Network World misses a relay (NetHubWorld, NetDuels, NetTrading, NetWorldChunks, NetSocial) | Warning | **Add the relays** |
 
-**Auto-Assign ▸ Fix Scene Setup (open scenes)** applies every fix of the scene checks at once.
+**Setup ▸ Fix Scene Setup (open scenes)** applies every fix of the scene checks at once.
 
-## The Tools ▸ SimpleMovements menu
+## The menus
 
-Sections are grouped with separators. The layout (paths and order) is defined in one file, `CustomEditor/SMMenu.cs`.
+The tools have six menus of their own in Unity's menu bar, named like the folders of the scripts, and one page list under
+*Help*. Each of the six begins with a **★** (**★ Setup**, **★ Characters**…), to tell it from the menus of Unity and of other
+packages; the guides leave the star out. The layout (names and order) is defined in one file, `EditorTools/Menus/SMMenu.cs`: its
+summary says how to add an entry and how to put everything under one menu again, and `Mark` is the star, if you want another symbol.
 
-| Block | Sections | What is there |
-|---|---|---|
-| Checking and fixing | **Project Validator...**, **Check Everything...**, **Validate**, **Auto-Assign** | The validator window; everything at once; one area at a time (Selection, Open Scenes, All Prefabs, Players, Abilities, Traits, NPCs, Dungeon Portals, Hub World, Network Setup and Prefabs, Input Actions, Scene Setup, Remove Missing Scripts); fixers (references, players' setup, player interactors, missing input actions, scene setup) |
-| Project | **Project Setup**, **Input** | Settings and databases in Resources (combat, abilities, traits, absorption, item categories, currency, hub world), building the item and ability databases; checking / completing the Input Actions asset and the saved key bindings |
-| Characters and items | **Player**, **Inventory**, **Mobs**, **NPC**, **Social** | Setup validator, animator controller, movement audio, player social; inventory UI and tools; mob creation; NPCs; targeting and parties |
-| World | **Hub World**, **Weather**, **Dungeon**, **Scene** | City scene and gates; day/night, weather effects, condition assets; dungeons and portals; menus, character creation, realm music |
-| Multiplayer | **Network** | Bootstrap scene, networked prefabs, relays, builds, local runs, Play In Editor As |
-| Other | **Legacy**, **Help** | Old-asset converters; open the documentation, what is in the menu |
+| Menu | Sections |
+|---|---|
+| **Setup** | **Project Validator…**, **Check Everything…** · **Scenes and Prefabs** (a page per scene and prefab the game needs), **Create Settings and Databases** (every settings asset and database of the project), **Input** (add missing input actions, saved key bindings), **Build Character Creation Screen**, **Build Pause & Settings Menu** · **Validate** (one check per system: players, mobs, NPCs, abilities, traits, rune magic, each profession, hub world, dungeon portals, caves, housing, network, scene setup, input, sound), **Auto-Assign** (fill empty references), **Remove Missing Scripts**, **Fix Scene Setup** · **Project Files** (organise generated assets, Unity upgrade tools) |
+| **Characters** | **Player** (auto-setup, setup validator, movement audio, social, interactor, targeting and parties, character vision), **Player HUD**, **Mobs**, **NPCs** · **Abilities and Traits**, **Injuries**, **Rune Magic** |
+| **Items** | **Everyday Things…**, **Armor Set Wizard…**, **Attack Preview…** · **Inventory UI Builder…**, **Auto-Build Inventory UI When Missing**, **Suggest Grid Sizes For 1x1 Items** · the starter item library and movesets, the Item Drop Manager · **Books** |
+| **Professions** | **Alchemy**, **Crafting**, **Harvesting**, **Agriculture**, **Animals** |
+| **World** | **Hub World**, **Dungeon**, **Caves**, **Weather** · **Housing**, **Medieval Houses**, **Minigames** · **Grass Painter…**, **Tree Painter…**, **Low Poly Trees**, **Painted Terrain** · **Sound**, **LOD and Occlusion Culling…**, **Generation Stats…** |
+| **Network** | bootstrap and dungeon instance scenes · world item and carcass prefabs, **Make Selected Networked**, **Make All Mob Prefabs Networked** · **Play In Editor As**, **Run**, **Build** · **Accounts**, **Persistence**, **Security**, **Load Test** · scene network ids, missing relays |
+| *Help ▸ SimpleMovements* | the documentation, *What Is In The Menus*, and a page per system |
 
-Moved items: *Validate All …* are now **Validate ▸ Players / Abilities / Traits**; *Auto-Assign References* is its own **Auto-Assign** section; *NPC ▸ Validate NPCs*, *Dungeon ▸ Validate Portal Setup*, *Hub World ▸ Validate Setup* and *Network ▸ Validate Network Setup / Prefabs* are under **Validate**; *Network ▸ Build Item / Ability Database* and *Hub World ▸ Create Settings Asset* are under **Project Setup**; *Player ▸ Auto-Setup All Players* and *NPC ▸ Add Player Interactor To Players* are under **Auto-Assign**; *Scene UI* and *Audio* are merged into **Scene**; *Social ▸ Add Player Social* is under **Player**.
+**Where things are**, in three rules:
+
+* a tool is in the menu of the thing it makes or changes;
+* every check is in **Setup ▸ Validate**, and every settings asset or database in **Setup ▸ Create Settings and Databases**;
+* everything that makes a prefab or an object networked is in **Network**.
+
+**Coming from *Tools ▸ SimpleMovements*?** Nearly every entry kept its name; its place changed:
+
+| It was in | It is in |
+|---|---|
+| *Project Setup* | **Setup ▸ Create Settings and Databases**; *Organise Generated Assets* and *Unity Upgrade*: **Setup ▸ Project Files** |
+| *Scene and Prefab Setup*, *Validate*, *Auto-Assign*, *Input* | **Setup** |
+| *Player*, *Mobs*, *NPC*, *Rune Magic* | **Characters** |
+| *Social* | **Characters ▸ Player** |
+| *Legacy* | **Characters ▸ Abilities and Traits** |
+| *Inventory*, *Books* | **Items** |
+| *Alchemy*, *Crafting*, *Harvesting*, *Agriculture*, *Animals* | **Professions** (their *Validate …* entries: **Setup ▸ Validate**) |
+| *Hub World*, *Dungeon*, *Caves*, *Weather*, *Housing*, *Minigames* | **World** |
+| *Scene* | the grass and tree painters, sounds, LOD: **World**; character creation and pause menu: **Setup**; character vision: **Characters ▸ Player** |
+| *Network ▸ Persistence* | accounts and the server console: **Network ▸ Accounts**; the rest: **Network ▸ Persistence** |
+| *Load Test* | **Network ▸ Load Test** |
+| *Tools ▸ Low Poly Trees*, *Medieval Houses*, *Painted Terrain* | **World** |
+| *Window ▸ SimpleMovements* | Dungeon Studio and Preview: **World ▸ Dungeon**; Generation Stats: **World**; Project Validator and Scenes and Prefabs: **Setup** |
+| every *Help* | *Help ▸ SimpleMovements* |
+

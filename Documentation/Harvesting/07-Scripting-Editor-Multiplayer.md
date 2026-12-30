@@ -86,7 +86,7 @@ Create Animal Carcass Prefab*: NetworkObject, Harvestable Creature, NetCarcass a
 animal lying on its side on every machine and marks the body as laid out from code). Its rule makes every farm animal's
 carcass its **owner's only**, whatever the land. See the Animals documentation for the rest.
 
-### The rules (`Harvesting/Core`, plain C#)
+### The rules (`Professions/Harvesting/Core`, plain C#)
 
 The whole simulation runs without a scene — for your own UI, an AI that butchers, a simulation or a test:
 
@@ -151,21 +151,21 @@ HarvestOutcome outcome = HarvestResolver.Resolve(bear, rules, carcass, result, m
 
 ## Editor tools
 
-*Tools ▸ SimpleMovements ▸ Harvesting*:
+*Professions ▸ Harvesting*:
 
 | Menu | |
 |---|---|
-| **Create Harvest Database** | The project's database (also *Project Setup ▸ Create Harvest Database (Resources)*). |
 | **Make Selected Mob Harvestable** | A Harvestable Creature (and a NetCarcass for network prefabs) on the selected mobs or mob prefabs; says which creature each one is. |
 | **Create Practice Carcass ▸ …** | A practice body of a bear, wolf, deer, drake, troll, eagle, salmon, giant serpent, giant spider, slime, giant turtle, cerberus or hydra at the Scene view's pivot. |
 | **Create Creature Anatomy Assets** | Editable copies of the built-in creatures, registered in the database. |
 | **Create Tools** | The eight harvesting tools, with drawn icons and pickable model prefabs. Run again, it repairs older tool models that could not be picked up from the ground (a pickup box on the root). |
 | **Create Items** | An item asset (with its icon) for every material of every creature, bound in the database; older generated models without a pickup collider are repaired. |
-| **Validate Harvest Database** | Logs every problem: each creature, the item bindings, the hides the tannery lacks, the substances alchemy does not know. |
-| **Add Harvested Hides to the Crafting Database** | Adds the built-in hides the creatures give that the project's Crafting Database lacks. |
+| *Setup ▸ Validate ▸ Harvest Database* | Logs every problem: each creature, the item bindings, the hides the tannery lacks, the substances alchemy does not know. |
+| **Add Harvested Hides To The Crafting Database** | Adds the built-in hides the creatures give that the project's Crafting Database lacks. |
 | **Create Preserving Storage ▸ …** | A salting barrel, smokehouse, drying rack, brine crock, cooking pot, embalming vat, cold cellar or freezer at the Scene view's pivot: a chest (a `Storage` with the preset's slots) with a Preserving Storage already set up and a placeholder model to replace. Undoable. |
 | **Make Selected Chest Preserving** | Adds a Preserving Storage (a salting barrel's set-up) to the chests in the selected scene objects or prefab assets, and says what it did. |
-| **Help** | Opens this documentation. |
+| *Setup ▸ Create Settings and Databases ▸ Harvest Database* | The project's database. |
+| *Help ▸ SimpleMovements ▸ Harvesting* | Opens this documentation. |
 
 Inspectors: the **Harvest Database** (summary, problems, buttons for the assets above, and *Add Built-in Treatments* when
 the Treatments list lacks the built-in six), a **Creature Anatomy** (*Start
@@ -179,7 +179,7 @@ Prefab Networked ▸ Mob* adds a NetCarcass to harvestable mobs, and the network
 ## Multiplayer
 
 With Fish-Net in the project, a harvestable mob needs a **NetCarcass** next to its Harvestable Creature (on its network
-prefab) — *Make Selected Mob Harvestable* and *Make Selected Prefab Networked ▸ Mob* add it. A practice carcass in a
+prefab) — *Make Selected Mob Harvestable* and *Network ▸ Make Selected Networked ▸ Mob* add it. A practice carcass in a
 scene needs a NetworkObject and a NetCarcass too. Without one, in a session the mob dies and drops loot as before.
 
 ```mermaid

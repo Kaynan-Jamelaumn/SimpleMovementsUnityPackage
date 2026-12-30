@@ -1,7 +1,7 @@
 # Mobs 02 — AI, Profiles & Behaviour
 
-**Scripts:** `Mob/Controller/MovementStateMachine/MobMovementStateMachine.cs`, `States/*`, `Mob/AI/MobProfile.cs`,
-`MobPerception.cs`, `MobBrain.cs`, `MobMotor.cs`, `MobCombatCoordinator.cs`, `Mob/Mob.cs`.
+**Scripts:** `Characters/Mob/Controller/StateMachine/MobMovementStateMachine.cs`, `States/*`, `Characters/Mob/AI/MobProfile.cs`,
+`MobPerception.cs`, `MobBrain.cs`, `MobMotor.cs`, `MobCombatCoordinator.cs`, `Characters/Mob/Mob.cs`.
 
 ---
 

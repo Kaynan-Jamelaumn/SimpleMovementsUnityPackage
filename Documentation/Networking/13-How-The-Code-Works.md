@@ -46,7 +46,7 @@ layer 2 and the same gameplay code becomes multiplayer.
 Take the inventory. `InventoryManager` (gameplay) has a property:
 
 ```csharp
-// Inventory/InventoryManager/InventoryManager.Network.cs
+// Items/Inventory/Manager/InventoryManager.Network.cs
 public interface IInventoryNetBridge
 {
     void Send(InventoryManager inventory, InventoryRequest request);        // "please do this to my inventory"

@@ -11,8 +11,7 @@ namespace GameNet
     /// <see cref="Portal.ClientSlotsRequest"/>) and this relay answers that client only with the server's
     /// <see cref="Portal.ComputeSlots"/> - the player limit (the spawner type's, which only the server knows), the players
     /// inside the portal's running shared or linked dungeon, whether it is open, and its difficulty. Put it on the
-    /// "Network World" object of the Bootstrap scene, next to <see cref="NetHubWorld"/> (Tools ▸ SimpleMovements ▸
-    /// Network ▸ Add Missing Relays To Network World).
+    /// "Network World" object of the Bootstrap scene, next to <see cref="NetHubWorld"/> (Network ▸ Add Missing Relays To Network World).
     /// </summary>
     /// <remarks>
     /// Only portals that are network objects (world portals spawned by the server's <see cref="PortalSpawner"/>, or

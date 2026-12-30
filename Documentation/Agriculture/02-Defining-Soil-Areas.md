@@ -142,7 +142,7 @@ rules run; **Starter kit**, **+6 h**, **+1 day**, **+1 week**, **Rebuild from la
 The inspector lists the layout's problems as you work: a broken outline (fewer than three points, under a quarter of a
 square metre), cells grown for a large field, a missing base soil, a polygon
 section with too few points, a section that changes nothing or lies outside the field, more than 250 sections.
-**Agriculture ▸ Validate Agriculture** (and the Project Validator) also finds two fields with the same Field Id (a
+**Setup ▸ Validate ▸ Agriculture** (and the Project Validator) also finds two fields with the same Field Id (a
 duplicated object would share one save — the fix gives it a new id), scaled fields, fields in prefabs, and, with
 Fish-Net in the project, fields without a NetSoilField.
 

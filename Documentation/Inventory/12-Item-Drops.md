@@ -10,7 +10,7 @@ tier. Two assets do it:
 
 ## 1. Setup (once)
 
-1. **Tools ▸ SimpleMovements ▸ Inventory ▸ Item Drops ▸ Create Item Drop Manager.** It creates
+1. **Items ▸ Create Item Drop Manager.** It creates
    `Assets/Resources/SimpleMovements/Items/Drops/ItemDropManager.asset` (keep it there under that name) with two
    empty tables in `Assets/Resources/SimpleMovements/Items/Drops/Tables`: **Chest Drops** and **Breakable Drops**, already set as the
    manager's Chest and Breakable tables.

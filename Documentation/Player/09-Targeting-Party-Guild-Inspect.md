@@ -1,10 +1,10 @@
 # Player 09: Targeting, the target frame, parties, guilds, duels, trading and inspecting
 
-**Scripts:** `Essentials/Social/PlayerTargeting.cs`, `PartySystem.cs`, `PartyBook.cs`, `PlayerSocial.cs`
-(`PlayerSocial`, `CombatSocial`), `PlayerInspection.cs`, `PlayerActions.cs`; UI in `Essentials/Social/UI/`
+**Scripts:** `Characters/Social/PlayerTargeting.cs`, `PartySystem.cs`, `PartyBook.cs`, `PlayerSocial.cs`
+(`PlayerSocial`, `CombatSocial`), `PlayerInspection.cs`, `PlayerActions.cs`; UI in `Characters/Social/UI/`
 (`TargetFrame`, `PartyFrame`, `InspectWindow`, `PlayerNameplates`, `PortalInfoPanel`, `SocialUI`); `PlayerHighlights.cs`
 with its shader `Resources/SimpleMovementsSilhouette.shader`; `PlayerBonds.cs` (`PlayerBonds`, `CombatActivity`); network relay `Networking/Runtime/Social/NetSocial.cs`
-(`#if FISHNET`); editor `CustomEditor/Social/SocialSetupMenu.cs`, tests `PartyBookTests.cs`. Combat rule changes in
+(`#if FISHNET`); editor `EditorTools/Characters/Social/SocialSetupMenu.cs`, tests `PartyBookTests.cs`. Combat rule changes in
 `CombatEntity.cs` (`CombatRelations.Get`) and `CombatSettings.cs`.
 
 ---
@@ -70,7 +70,7 @@ Opening the menu frees the cursor and stops clicks from attacking. Escape or pic
 * **Party frame** (left side): every member with a health bar; the leader is marked ★. Click a member to target them.
 * **Leaving and the leader:** if the leader leaves, the next member leads. A party of one is disbanded.
 * **Disconnecting:** a player gone for 10 s leaves their party.
-* **Settings** (put a *Party System* in a scene with **Tools ▸ SimpleMovements ▸ Social ▸ Create Player Targeting And
+* **Settings** (put a *Party System* in a scene with **Characters ▸ Player ▸ Create Player Targeting And
   Party System**):
 
 | Setting | Default | Meaning |
@@ -104,8 +104,8 @@ zone / city rules           → enemies in PvP zones, allies in the city and saf
 
 ## 4. Guilds, alliances, fame (Player Social)
 
-Every player has a **Player Social** component, added automatically. Add it yourself with **Tools ▸ SimpleMovements ▸
-Social ▸ Add Player Social** to set values for testing.
+Every player has a **Player Social** component, added automatically. Add it yourself with **Characters ▸ Player ▸ Add Player Social**
+to set values for testing.
 
 | Field | Meaning |
 |---|---|
@@ -145,7 +145,7 @@ network session the server builds it from its own copy and sends it to the playe
 
 ## 6. Multiplayer
 
-1. **Add the relay:** open the Bootstrap scene, then **Tools ▸ SimpleMovements ▸ Network ▸ Add Missing Relays To
+1. **Add the relay:** open the Bootstrap scene, then **Network ▸ Add Missing Relays To
    Network World**, and save. This adds `NetSocial` to the *Network World* object. *Create Bootstrap Scene* adds it to
    new scenes.
 2. **What `NetSocial` syncs:**
@@ -162,7 +162,7 @@ are only allowed in the city unless *Duel Settings ▸ Allow Outside City* is on
 
 ## 7. Settings of the Player Targeting
 
-Create it with **Tools ▸ SimpleMovements ▸ Social ▸ Create Player Targeting And Party System** to change:
+Create it with **Characters ▸ Player ▸ Create Player Targeting And Party System** to change:
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -222,7 +222,7 @@ Outline Sharpness, Through Walls Strength and Ground Glow Scale. A duel wins ove
 alliance.
 
 How it works: the glow and the silhouette are two extra materials (shader *SimpleMovements/Player Silhouette*, in
-`Essentials/Social/Resources/`, so it is always in builds; works in URP and the Built-in pipeline) added to the
+`Characters/Social/Resources/`, so it is always in builds; works in URP and the Built-in pipeline) added to the
 character's Skinned Mesh / Mesh Renderers, and removed when the bond ends or the player leaves the range. Renderers are
 re-checked every second, so newly equipped armour is marked too. A renderer with several sub-meshes is marked on its
 last sub-mesh only (Unity draws extra materials with the last sub-mesh). Without the shader, the ground glow is used
@@ -259,5 +259,5 @@ client asks the server about once a second while the panel is shown, through the
 | "Trading works in a network session" | Offline there is nobody to trade with | Expected |
 | No names above players | Create Interface off, or they are farther than Max Distance / in another realm | Check the Player Nameplates settings |
 | Party members show no green bar or glow online | Parties do not reach the clients | Add `NetSocial` to the Network World |
-| No outline glow, only a disc on the ground | The *SimpleMovements/Player Silhouette* shader is missing from the build | Keep `Essentials/Social/Resources/SimpleMovementsSilhouette.shader` |
+| No outline glow, only a disc on the ground | The *SimpleMovements/Player Silhouette* shader is missing from the build | Keep `Characters/Social/Resources/SimpleMovementsSilhouette.shader` |
 | Portal panel stays on "(asking the server…)" | No `NetPortals` on the Network World, or the portal is not a network object | Add Missing Relays To Network World |

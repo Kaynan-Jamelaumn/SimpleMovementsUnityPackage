@@ -5,29 +5,29 @@
 Nothing is required: with no setup at all, the sixteen built-in creatures are used and any mob whose type or name
 matches one of them (a mob of type *Bear*, a mob called *Grey Wolf*) becomes harvestable by itself.
 
-1. **The rules (optional).** *Tools ▸ SimpleMovements ▸ Harvesting ▸ Create Harvest Database* creates
+1. **The rules (optional).** *Setup ▸ Create Settings and Databases ▸ Harvest Database* creates
    `Resources/SimpleMovements/Settings/HarvestDatabase.asset` with the default rules. Edit it to tune the system (see
    [05 — Authoring Creatures](05-Authoring-Creatures.md#the-harvest-database)).
 2. **Your mobs.** Either rely on **Auto Attach** (on by default: a mob whose Mob Profile, type or name matches a
    creature's *Mob Types* gets a Harvestable Creature when it wakes), or select mob prefabs (or mobs in the scene) and
-   use *Harvesting ▸ Make Selected Mob Harvestable*: it adds a **Harvestable Creature** next to the Mob Status
+   use *Professions ▸ Harvesting ▸ Make Selected Mob Harvestable*: it adds a **Harvestable Creature** next to the Mob Status
    Controller, and a **NetCarcass** when the prefab is a network object, then tells you which creature it found. A mob
    that matches nothing needs an *Anatomy Id* (a popup lists the database's creatures) or its own Creature Anatomy.
-3. **Tools.** *Harvesting ▸ Create Tools* makes eight harvesting tools with icons (skinning knife, butcher's knife,
+3. **Tools.** *Professions ▸ Harvesting ▸ Create Tools* makes eight harvesting tools with icons (skinning knife, butcher's knife,
    cleaver, hunting knife, lancet, bone saw, fleshing scraper, pliers) in `Items/Harvesting/Tools`. Give some to the
    player — starting items, a merchant, loot. Without them the player works with whatever blades they carry, or bare
    hands (which can only pull and pry: a hide cannot be opened without a blade). Each tool also gets a model prefab in
    `Items/Harvesting/Models` that can be dropped into a scene and picked up; it has one pickup box on its root. Tool
    models made by an older version had colliders only on their tiny handle and blade and could not be picked up from
    the ground: run *Create Tools* again and it repairs them (your own prefabs are never changed).
-4. **Try it.** *Harvesting ▸ Create Practice Carcass ▸ Bear* (or a wolf, a deer, a drake, a troll, an eagle, a salmon, a
+4. **Try it.** *Professions ▸ Harvesting ▸ Create Practice Carcass ▸ Bear* (or a wolf, a deer, a drake, a troll, an eagle, a salmon, a
    giant serpent, a giant spider) puts a body built from primitives at the Scene view's pivot: a carcass from the start,
    with a couple of wounds, that is laid out fresh each time it is emptied. Press Play, walk up to it and press
    **Interact** at it (the prompt offers to *Harvest* the *Bear carcass*).
 
-Optional extras: *Harvesting ▸ Create Creature Anatomy Assets* (editable copies of the built-in creatures),
-*Harvesting ▸ Create Items* (an item asset with an icon for every material, to give them your own icons, models and
-prices or use them in recipes and quests), *Harvesting ▸ Add Harvested Hides to the Crafting Database* (a Crafting
+Optional extras: *Professions ▸ Harvesting ▸ Create Creature Anatomy Assets* (editable copies of the built-in creatures),
+*Professions ▸ Harvesting ▸ Create Items* (an item asset with an icon for every material, to give them your own icons, models and
+prices or use them in recipes and quests), *Professions ▸ Harvesting ▸ Add Harvested Hides To The Crafting Database* (a Crafting
 Database made before harvesting existed lacks the troll hide and the snakeskin).
 
 ## From the kill to the last piece

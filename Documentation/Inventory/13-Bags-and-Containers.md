@@ -7,10 +7,10 @@ trades, the ground, the character's save.
 
 ## 1. Quick start
 
-1. **Tools ▸ SimpleMovements ▸ Inventory ▸ Generate Starter Item Library** now also makes five bags in
+1. **Items ▸ Generate Starter Item Library** now also makes five bags in
    `Assets/Resources/SimpleMovements/Items/Containers/Starter` (see §3), or create one with
    **Assets ▸ Create ▸ SimpleMovements ▸ Items ▸ Container (Bag, Pouch, Quiver)**.
-2. Run **Tools ▸ SimpleMovements ▸ Project Setup ▸ Build Item Database** so the bag has an item id. A bag without one cannot
+2. Run **Setup ▸ Create Settings and Databases ▸ Item Database** so the bag has an item id. A bag without one cannot
    be packed: the message says so.
 3. Press Play, give yourself the bag, open the inventory and:
    * **right-click** the bag: its window opens next to the pointer;
@@ -133,10 +133,10 @@ items and back.
 
 ## 8. Tests
 
-* **Container core** (`CustomEditor/Containers/ContainerCoreTests.cs`, 24 tests): the definition's one spelling and strict
+* **Container core** (`Tests/Items/Containers/ContainerCoreTests.cs`, 24 tests): the definition's one spelling and strict
   reading, the id as its hash, kinds, size, weight, room, count and levels, partial packing, merging without mixing values,
   taking out and putting back, the spoiling clock. Plain C#: they also run outside Unity.
-* **Containers as items** (`CustomEditor/Containers/ContainerItemsTests.cs`, Edit Mode): an empty bag is its asset, a packed one
+* **Containers as items** (`Tests/Items/Containers/ContainerItemsTests.cs`, Edit Mode): an empty bag is its asset, a packed one
   a runtime item weighing what it holds, the same contents the same object, forged definitions refused, a bag in a bag named
   first, the rules from the empty bag, the world file's id scan.
 

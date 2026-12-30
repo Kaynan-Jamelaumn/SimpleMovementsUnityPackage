@@ -214,7 +214,7 @@ Only then does it call `NetInteract(player)`, which runs the object's normal ser
 
 ## What the prefab and scenes need
 
-- **Dungeon instance scene** (Tools ▸ SimpleMovements ▸ Network ▸ Create Dungeon Instance Scene, in the build): its
+- **Dungeon instance scene** (Network ▸ Create Dungeon Instance Scene, in the build): its
   "Dungeon Instance" object holds `DungeonInstanceSceneMarker`, a `NetworkObject` (a scene object, with no observer
   override, so the realm observer condition shows it to the players in that copy of the scene only) and
   `GameNet.NetDungeonRun`. A scene made before the relay existed needs the last two added by hand (or the scene

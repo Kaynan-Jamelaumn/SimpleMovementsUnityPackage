@@ -1,6 +1,6 @@
 # 04 — Shop Window & Custom UI
 
-**Scripts:** `NPC/Merchant/UI/MerchantWindow.cs`, `MerchantUISkin.cs`, `MerchantUIBuilder.cs`,
+**Scripts:** `Characters/NPC/Merchant/UI/MerchantWindow.cs`, `MerchantUISkin.cs`, `MerchantUIBuilder.cs`,
 `MerchantItemEntryUI.cs`, `MerchantTabButton.cs`, `MerchantDetailsPanel.cs`, `MerchantConfirmDialog.cs`,
 `MerchantDisplayEntry.cs`.
 

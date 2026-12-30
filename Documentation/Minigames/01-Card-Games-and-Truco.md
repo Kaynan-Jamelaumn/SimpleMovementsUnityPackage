@@ -1,10 +1,10 @@
 # Minigames 01 — Card Tables and Truco
 
-**Scripts:** `Minigames/CardGames/Core/*` (`PlayingCard`, `CardDeck`, `CardTableView`, `CardGameDefinition`,
-`CardGameSession`), `Minigames/CardGames/Truco/*` (`TrucoRules`, `TrucoGame`, `TrucoGameDefinition`),
-`Minigames/CardGames/Table/*` (`CardTable`, `CardSeat`, `CardStake`, `CardTableVisuals`, `CardTableUI`),
-`Networking/Runtime/Minigames/NetCardTable.cs`, `CustomEditor/Minigames/CardTableEditors.cs` (menus, inspectors),
-`CustomEditor/Minigames/TrucoTests.cs`.
+**Scripts:** `World/Minigames/Core/*` (`PlayingCard`, `CardDeck`, `CardTableView`, `CardGameDefinition`,
+`CardGameSession`), `World/Minigames/Truco/*` (`TrucoRules`, `TrucoGame`, `TrucoGameDefinition`),
+`World/Minigames/Table/*` (`CardTable`, `CardSeat`, `CardStake`, `CardTableVisuals`, `CardTableUI`),
+`Networking/Runtime/Minigames/NetCardTable.cs`, `EditorTools/World/Minigames/CardTableEditors.cs` (menus, inspectors),
+`Tests/World/Minigames/TrucoTests.cs`.
 
 A table with benches where four players sit down and play cards: Truco here; blackjack, Texas Hold'em, arm wrestling
 and drinking contests use the same table, seats, stakes, bots, window, 3D cards and network
@@ -14,7 +14,7 @@ and drinking contests use the same table, seats, stakes, bots, window, 3D cards 
 
 ## 1. Setup (two minutes)
 
-1. *Tools ▸ SimpleMovements ▸ Minigames ▸ Create Truco Table*. It builds a table in the open scene (at the Scene view's
+1. *World ▸ Minigames ▸ Create Truco Table*. It builds a table in the open scene (at the Scene view's
    centre): a table top with its **Center** marker, four benches with a **Card Seat** each (seats 1–4 clockwise;
    teammates face each other), the **Truco** game asset (`Resources/SimpleMovements/Minigames/Truco`), and — when Fish-Net
    is in the project — a NetworkObject and a `NetCardTable`.
@@ -145,7 +145,7 @@ lobby (everyone's Ready is reset when it changes). The seats' prompt shows it (*
 
 ## 5. Multiplayer
 
-`NetCardTable` (with a NetworkObject on the table; *Minigames ▸ Make Selected Card Table Networked*, or the inspector's
+`NetCardTable` (with a NetworkObject on the table; *Network ▸ Make Selected Networked ▸ Card Table*, or the inspector's
 *Make Networked* button) runs the table and the game **on the server**:
 
 * Sitting down is an ordinary interaction (relayed by the player's `NetInteractor`); everything else a seated player

@@ -11,12 +11,12 @@ Code:
 - `Networking/Core/Inventory/InventorySnapshot.cs` (always compiled, pure): `InventorySlotRef`, `InventoryStackData`,
   `InventorySnapshot`, `InventoryAppearance`, `InventoryRequest`, `InventoryNetRules` (validation), the send schedule
   and `InventorySnapshotDiff` (how a client shows a snapshot). `SceneObjectPath.cs`, `WorldItemState.cs`.
-- `Inventory/InventoryManager/InventoryManager.Network.cs` (always compiled): `NetRole`, `IInventoryNetBridge`,
+- `Items/Inventory/Manager/InventoryManager.Network.cs` (always compiled): `NetRole`, `IInventoryNetBridge`,
   snapshot capture / apply, appearance, `ApplyRequest` (the server repeating a request).
-- `Inventory/WorldItems.cs` (always compiled): creating, publishing and removing world items.
+- `Items/Pickups/WorldItems.cs` (always compiled): creating, publishing and removing world items.
 - `Networking/Runtime/Inventory/NetInventory.cs`, `NetInventory.Definitions.cs` and `NetWorldItem.cs` (`#if FISHNET`).
-- `Inventory/Items/ItemDatabase.cs` (always compiled): item ids, and `IRuntimeItemSource` for items made at runtime.
-- Tests: `CustomEditor/Networking/Tests/InventoryNetTests.cs`.
+- `Items/Definitions/ItemDatabase.cs` (always compiled): item ids, and `IRuntimeItemSource` for items made at runtime.
+- Tests: `Tests/Networking/Gameplay/InventoryNetTests.cs`.
 
 ## Roles
 
@@ -108,8 +108,8 @@ run everywhere. Damage, healing, item use and every number that matters are deci
   (`WeaponProjectile.RecoveredItemSpawner`, installed by `NetWorldItemService` on the server). Clients never create them.
 - Each one is **moved into the scene of what it came from** (the player, mob, chest or projectile) and
   **network-spawned** (`WorldItems.Publish`): interest management and physics are per scene.
-- **Which prefab**: when the item's own world prefab is a network prefab (Tools ▸ SimpleMovements ▸ Network ▸ Make
-  Selected Prefab Networked ▸ Pickup or Loot Drop: NetworkObject + `NetWorldItem` + NetworkTransform), it is used.
+- **Which prefab**: when the item's own world prefab is a network prefab (Network ▸ Make
+  Selected Networked ▸ Pickup or Loot Drop: NetworkObject + `NetWorldItem` + NetworkTransform), it is used.
   Otherwise the generic **carrier** is used: a prefab `Resources/SimpleMovements/Networking/NetWorldItem` with a NetworkObject and a
   `NetWorldItem` and no renderer; it builds the item's model (Equipment Visuals model, else its world prefab, stripped of
   scripts and physics) on every machine and fits a collider for the pickup raycast. Without either, the item exists on
@@ -163,18 +163,18 @@ items keep their uses left and rounds loaded, and random contents are rolled onl
 
 - **Player prefab**: `NetInventory` on the root next to the NetworkObject (the editor tool adds it). The inventory and
   its UI canvas must be part of the player prefab (`NetPlayer` hides the canvas of other players' copies).
-- **Item database**: Tools ▸ SimpleMovements ▸ Project Setup ▸ Build Item Database. Items that are not in it cannot be sent
+- **Item database**: Setup ▸ Create Settings and Databases ▸ Item Database. Items that are not in it cannot be sent
   (they are left out of snapshots, with a warning).
 - **Carrier**: `Assets/Resources/SimpleMovements/Networking/NetWorldItem.prefab` - an empty GameObject with a NetworkObject and `NetWorldItem`
   (Fish-Net registers it as a network prefab automatically).
-- **Networked pickups / loot / collectables**: Make Selected Prefab Networked ▸ Pickup or Loot Drop (adds the
+- **Networked pickups / loot / collectables**: Network ▸ Make Selected Networked ▸ Pickup or Loot Drop (adds the
   NetworkObject, `NetWorldItem` and a NetworkTransform). Scene chests and pickups can stay plain scene objects.
 
 ## Testing locally
 
 1. Build the item database, create the carrier prefab, add `NetInventory` to the player prefab (Make Selected Prefab
    Networked ▸ Player).
-2. Tools ▸ SimpleMovements ▸ Network ▸ Run ▸ Server And Two Clients (or Play In Editor As ▸ Host plus a client build).
+2. Network ▸ Run ▸ Server And Two Clients (or Network ▸ Play In Editor As ▸ Host plus a client build).
 3. On client 1: drag items between hotbar, bag, grid and equipment; split, rotate, use a potion, assign and use a
    quickslot; the server log shows no warnings and the result stays after a moment (the snapshot confirms it).
 4. Equip a helmet and a sword on client 1 and select the sword: client 2 sees them on client 1's character; drawing and
@@ -183,7 +183,7 @@ items keep their uses left and rounds loaded, and random contents are rolled onl
    2's inventory only. Kill a mob: its loot appears for both in that scene only.
 6. Open a chest on client 1, then try on client 2 ("Someone else is using this"); take an item on client 1, close, open
    on client 2: the item is gone from the chest, no duplicate.
-7. Single player (Play In Editor As ▸ Single Player, or without Fish-Net): everything works as before.
+7. Single player (Network ▸ Play In Editor As ▸ Single Player, or without Fish-Net): everything works as before.
 8. Edit Mode tests: Window ▸ General ▸ Test Runner ▸ `GameNet.Tests.InventoryNetTests`.
 
 ## Limitations

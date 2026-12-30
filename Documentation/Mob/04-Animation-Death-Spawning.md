@@ -1,8 +1,8 @@
 # Mobs 04 — Animation, Death & Spawning
 
-**Scripts:** `Mob/AI/MobAnimationDriver.cs`, `Mob/AI/MobProfile.cs` (Animation, Death), `Mob/Controller/MobStatusController.cs`,
-`Mob/Controller/MovementStateMachine/States/MobDeadState.cs`, `Procedural/World/Spawnable/MobSpawner.cs`,
-`MobSettings.cs`, `SpawnableMob.cs`, `Procedural/Dungeon/DungeonMobSpawner.cs`, `Config/DungeonEncounterTable.cs`.
+**Scripts:** `Characters/Mob/AI/MobAnimationDriver.cs`, `Characters/Mob/AI/MobProfile.cs` (Animation, Death), `Characters/Mob/Controller/MobStatusController.cs`,
+`Characters/Mob/Controller/StateMachine/States/MobDeadState.cs`, `World/Terrain/Spawnable/MobSpawner.cs`,
+`MobSettings.cs`, `SpawnableMob.cs`, `World/Dungeon/Legacy/DungeonMobSpawner.cs`, `Config/DungeonEncounterTable.cs`.
 
 ---
 

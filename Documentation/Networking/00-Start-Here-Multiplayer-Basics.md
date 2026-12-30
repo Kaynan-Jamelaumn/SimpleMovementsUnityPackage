@@ -125,7 +125,7 @@ Bootstrap.unity
 
 ## 5. Setting it up, step by step (do this once)
 
-Menus are under **Tools ▸ SimpleMovements ▸ Network**.
+The menu is **★ Network**, in the menu bar.
 
 1. **Install Fish-Net** (Asset Store or GitHub, version 4.x). Wait for the recompile. Check *Project Settings ▸ Player
    ▸ Scripting Define Symbols* contains `FISHNET`.
@@ -133,19 +133,19 @@ Menus are under **Tools ▸ SimpleMovements ▸ Network**.
 3. **Create Bootstrap Scene.** Creates `Assets/Scenes/Bootstrap.unity`, puts it first in *Build Settings*, creates the
    observer condition asset and `Resources/SimpleMovements/Networking/NetWorldItem.prefab` (the networked carrier for dropped items).
 4. **Create Dungeon Instance Scene.** The empty template each dungeon run stacks.
-5. **Build Item Database** and **Build Ability Database.** Gives every item and ability a stable number that is the
+5. **Setup ▸ Create Settings and Databases ▸ Item Database** and **Ability Database.** Gives every item and ability a stable number that is the
    same on every machine (messages send the number, not the asset).
-6. **Make your player networked.** Select the player prefab in the Project window, then **Make Selected Prefab
+6. **Make your player networked.** Select the player prefab in the Project window, then **Network ▸ Make Selected
    Networked ▸ Player**. It adds a NetworkObject and these components to the root: `NetPlayer`, `NetPlayerMovement`,
    `NetAbilityCaster`, `NetWeaponCombat`, `NetCombatStatus`, `NetInventory`, `NetWallet`, `NetPlayerRealm`,
    `NetInteractor`. It also sets up model smoothing. Then open the Bootstrap scene and assign the prefab on
    **Net Player Spawner ▸ Player Prefab** (it is filled automatically when the hub world settings name it).
 7. **Make the rest networked:**
    * **Make All Mob Prefabs Networked** (adds `NetMob`, `NetCombatStatus`, `NetAbilityCaster`, `NetworkTransform`).
-   * **Make Selected Prefab Networked ▸** *Summon*, *Pickup or Loot Drop*, *Ability Pickup*, *World Portal*,
+   * **Make Selected Networked ▸** *Summon*, *Pickup or Loot Drop*, *Ability Pickup*, *World Portal*,
      *Interactable (merchant, chest, door, gate)* for those prefabs.
-8. **Validate Network Setup.** Lists anything missing, with what to do. Also open *Tools ▸ SimpleMovements ▸
-   Validation* for the full project check.
+8. **Setup ▸ Validate ▸ Network Setup.** Lists anything missing, with what to do. Also open *Setup ▸ Project Validator*
+   for the full project check.
 9. If the Console says a scene object is "expected to be initialized" or has a bad scene id, open the scenes and run
    **Fix Scene Network Ids (open scenes)**.
 
@@ -156,11 +156,11 @@ NetworkTransform fights it and causes shaking), or Fish-Net's own `PlayerSpawner
 
 | I want to... | Do this |
 |---|---|
-| Test quickly in the editor | **Play In Editor As ▸ Host**. You are the server and a player. |
-| Test the game without network | **Play In Editor As ▸ Single Player**, or the *Single player* button. |
-| Have 2 players | **Build ▸ Server And Client**, then **Run ▸ Server And Two Clients**: a headless server plus two game windows, all on `127.0.0.1`. |
-| Play in the editor next to a built server | **Run ▸ Local Dedicated Server**, then **Play In Editor As ▸ Client**. |
-| Stop the launched programs | **Run ▸ Stop Launched Processes**. |
+| Test quickly in the editor | **Network ▸ Play In Editor As ▸ Host**. You are the server and a player. |
+| Test the game without network | **Network ▸ Play In Editor As ▸ Single Player**, or the *Single player* button. |
+| Have 2 players | **Network ▸ Build ▸ Server And Client**, then **Network ▸ Run ▸ Server And Two Clients**: a headless server plus two game windows, all on `127.0.0.1`. |
+| Play in the editor next to a built server | **Network ▸ Run ▸ Local Dedicated Server**, then **Network ▸ Play In Editor As ▸ Client**. |
+| Stop the launched programs | **Network ▸ Run ▸ Stop Launched Processes**. |
 | See the connection state | Press **F9** in game (mode, players, ping, tick rate). |
 | Read server logs | `Builds/*.log`. |
 
@@ -211,9 +211,9 @@ Port 7770 must be allowed by the firewall.
 | Two characters, or a character standing still in the City | A player placed in the scene for single player | Removed automatically in network sessions; or delete it from the scene. |
 | "Expected to be initialized" / scene id errors | Scene objects created without ids | **Fix Scene Network Ids (open scenes)** with the scenes open, then save. |
 | My character shakes or jitters | A NetworkTransform on the player, root motion on, or the camera updating at the wrong time | Remove NetworkTransform from the player; turn off *Apply Root Motion*; CinemachineBrain *Update Method* = Late Update. See page 02. |
-| Keys work for one player but move another | Missing `NetPlayer`, so input is not switched off on other copies | Re-run **Make Selected Prefab Networked ▸ Player**. |
+| Keys work for one player but move another | Missing `NetPlayer`, so input is not switched off on other copies | Re-run **Network ▸ Make Selected Networked ▸ Player**. |
 | Mobs visible only on the host | Mob prefab not networked | **Make All Mob Prefabs Networked**. |
-| Item names wrong or pickups refused | Item database out of date | **Build Item Database** after adding items. |
+| Item names wrong or pickups refused | Item database out of date | **Setup ▸ Create Settings and Databases ▸ Item Database** after adding items. |
 | Client cannot connect | Server not running, wrong address or port, firewall | Check F9 on the server, use `127.0.0.1:7770` locally. |
 
 Next: **01 - Architecture and local setup**, then the system you care about. **12 - Script and component reference**

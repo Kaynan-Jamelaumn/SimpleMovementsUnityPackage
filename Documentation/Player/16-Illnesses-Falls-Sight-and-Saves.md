@@ -1,11 +1,11 @@
 # 16 — Illnesses, Falls, Sight & Saves
 
-**Scripts:** `Essentials/Combat/Injuries/InjuryController.Illness.cs` (exposures, complications, contagion, immunity,
+**Scripts:** `Combat/Injuries/InjuryController.Illness.cs` (exposures, complications, contagion, immunity,
 falls, sight), `InjurySettings.cs` (`IllnessRules`, `IllnessExposure`, `InjuryComplication`, `FallRules`),
 `InjuryTypes.cs` (`VisionEffect`, `InjuryVision`, `ExposureSource`, `ComplicationWhen`), `InjuryDefaults.cs` (the
-illnesses, their medicines, the upgrade of older assets), `InjurySaves.cs`, `Essentials/UI/HUD/InjuryScreenEffect.cs`,
-`Inventory/Items/ConsumableSO.cs` (`IllnessRisk`), `Harvesting/Items/HarvestedFoodSO.cs`, tests in
-`CustomEditor/Combat/InjuryIllnessTests.cs`.
+illnesses, their medicines, the upgrade of older assets), `InjurySaves.cs`, `UI/HUD/InjuryScreenEffect.cs`,
+`Items/Definitions/ConsumableSO.cs` (`IllnessRisk`), `Professions/Harvesting/Items/HarvestedFoodSO.cs`, tests in
+`Tests/Combat/InjuryIllnessTests.cs`.
 
 The injury system ([Player 13](13-Injuries-and-Treatment.md)) also makes the character **ill**: a wound left dirty
 gives tetanus, a severe infection reaches the blood, the cold gives a cold that may turn into a flu and then
@@ -27,7 +27,7 @@ page 13 and [page 14](14-Damage-Forms-and-Injury-Resistances.md) applies. All of
   and links the old types to the new ones (a severe infection now ends in sepsis, frostbite in gangrene, dirty wounds
   may give tetanus). **It keeps your own changes**: a type you already have is never replaced, a link is only set
   where the type still has its old default, and a dialog lists what it did (one Undo step).
-* Then run *Tools ▸ SimpleMovements ▸ Player ▸ Injuries ▸ Create Medical Items (Presets)* again for the new medicines
+* Then run *Characters ▸ Injuries ▸ Create Medical Items (Presets)* again for the new medicines
   (and the new uses of the old items), and put some in loot tables or shops.
 * Optional: give food and drink **Illness Risks** (§3d).
 

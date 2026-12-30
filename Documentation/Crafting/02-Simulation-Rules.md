@@ -1,6 +1,6 @@
 # 02 — Simulation Rules
 
-Everything below is `Crafting/Core`: plain C# with no MonoBehaviour, run in fixed steps (`stepSeconds`, 0.1 s) whatever
+Everything below is `Professions/Crafting/Core`: plain C# with no MonoBehaviour, run in fixed steps (`stepSeconds`, 0.1 s) whatever
 the frame rate. Every number named here is a field of **Simulation Settings** in the Crafting Database.
 
 ## The workshop and its pieces

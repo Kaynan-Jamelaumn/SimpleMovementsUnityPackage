@@ -144,7 +144,7 @@ HousingDirector.SaveNow();
 * **Access hooks**: `SoilField.AccessCheck`, `Storage.AccessCheck`, `SleepSpot.AccessCheck` and
   `LockableDoor.AccessCheck` are installed by Housing (`HousingGate.Install`); each returns a refusal or null. Your own
   rules can wrap them (keep the previous delegate and call it first).
-* **The rules are plain C#** (`Housing/Core`): `HousingBook` takes the world's facts (`SetWorld`), a save (`Load`) and
+* **The rules are plain C#** (`World/Housing/Core`): `HousingBook` takes the world's facts (`SetWorld`), a save (`Load`) and
   the time (`Advance(now, utcNow)`), and answers quotes and changes (`QuoteStay`/`Stay`, `QuoteOrder`/`PlaceOrder`,
   `SetRenewal`, `Deposited`/`Withdraw`, `Grant`, `Hold`/`Claimed`...). It never touches a wallet or a chest: the caller
   pays and takes, then records it; what the world must follow comes out as `Events`.
@@ -173,7 +173,7 @@ Measured on the rules alone (one core, a realtor's listings and two orders per h
 
 **Window ▸ General ▸ Test Runner ▸ Edit Mode**:
 
-* `CustomEditor/Housing/HousingCoreTests.cs` — areas (touching areas do not overlap, crossing ones do; concave and
+* `Tests/World/Housing/HousingCoreTests.cs` — areas (touching areas do not overlap, crossing ones do; concave and
   turned outlines measured exactly; a repeated point is not a crossing; plots far from the origin that share a fence do
   not overlap), base rents from sizes, district, quality and garden zones; inns (a stay gives a free room until it
   ends; the last rooms cost more and a full inn refuses; a busy inn raises its prices, an empty one lowers them, and
@@ -198,9 +198,9 @@ Measured on the rules alone (one core, a realtor's listings and two orders per h
   withdrawals the purse refuses are put back; the clearing does not depend on the order of the books); managers give
   only what they have and removing one removes everyone under them; fingerprints; held items (free days, a partial
   claim pays once, thrown-away items are told); the books save and load whole.
-* `CustomEditor/Housing/HousingValidationTests.cs` — two overlapping plots are an error (touching ones are not), a
+* `Tests/World/Housing/HousingValidationTests.cs` — two overlapping plots are an error (touching ones are not), a
   house off its land, an object of the city standing on a plot (not when it is part of the property), a room without a
   bed or a chest, a foreign garden on a plot.
-* `CustomEditor/Agriculture/AgricultureTests.cs` — sleeping gardens: a garden asleep for weeks wakes up as if it had
+* `Tests/Professions/Agriculture/AgricultureTests.cs` — sleeping gardens: a garden asleep for weeks wakes up as if it had
   been watched hour by hour (lavender, carrots, wheat: their stages, health, soil water and nutrients), a catch-up
   spread over many frames ends the same as one done at once, and a catch-up follows the seasons.

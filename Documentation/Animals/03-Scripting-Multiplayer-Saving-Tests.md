@@ -103,7 +103,7 @@ if (cowView.vetCanCome)
 
 ### The commands
 
-**The commands** (`Animals/Core/AnimalCommands.cs`) work in two steps, so a command is all or nothing:
+**The commands** (`Professions/Animals/Core/AnimalCommands.cs`) work in two steps, so a command is all or nothing:
 
 1. `AnimalCommands.Plan(book, request, actor, now, ctx)` checks everything against the present and changes nothing:
    rights, the animal, the food and whether it will take it, the count carried, room in the feeder or pen, the
@@ -180,7 +180,7 @@ Its `name` is the player's name as other players read it in histories and messag
    * a payment saves the purse at once;
 7. the request is remembered, the owners are told, the pen's watchers are sent its new picture.
 
-**The rules of Phase 2** are plain C# in `Animals/Core`. The commands and the simulation only call them:
+**The rules of Phase 2** are plain C# in `Professions/Animals/Core`. The commands and the simulation only call them:
 
 | Class | What it holds |
 |---|---|
@@ -402,8 +402,9 @@ perks from the built-in species of their id until updated.
 |---|---|
 | Property inspector | **+ Pasture**, **+ Coop**, **+ Sty**: a pen on a free spot of the land, like **+ Garden**; pens drawn in the Scene view; the checks of pens against the land, the house, the zones, the gardens and each other |
 | Animal Pen inspector | **Edit Outline** (Scene view), *Snap*, **New Id**, the checks (a foreign property's land is an error; shelter and shade out of range warn). In Play mode: the feeder, the water and its fouling, the grass, the floor (dirt, bedding, worms, when last mucked out), the veterinarian, and every animal's numbers: its needs; coat, comfort and stress with what causes them; welfare and band, hooves and bond; each illness (severity, stage, cause, hidden or named, treatment, seen by the vet, needs the vet, recovering) and the build-up of the next ones against their onset. Buttons: **+6 h**, **+1 day**, **+1 week**, **Save now**, **Starter kit**, **Care kit**, and the debug tools **Dirty pen**, **Heal all** (`AnimalPenEditor.HealNow(animal, catalog, rules, now)` for each animal here, testable in Edit Mode: a living animal loses its illnesses and their build-up, its toxins and upset, and is at full health; each illness its keepers knew of, shown or named, is logged as over, as when one clears by itself, and no other is), and per animal **Infect…** (an illness at a chosen stage) and **Kill (illness)** |
-| Tools ▸ SimpleMovements ▸ Animals | Create Pasture / Coop / Sty On Selected Property, Create Standalone Pen, Create Veterinarian In City, Add Animal Goods To Selected Merchant, Create Animal Database, Create Species Assets, Create Food Assets, Update Species Assets To Phase 5, Create Animal Carcass Prefab (Network), Give Me A Keeper's Starter Kit (Play Mode), Give Me A Care Kit (Play Mode), Validate Animals, Help |
-| Tools ▸ SimpleMovements ▸ Network | Create Animal Carcass Prefab; Add Missing Relays To Network World |
+| Professions ▸ Animals | Create Pasture / Coop / Sty On Selected Property, Create Standalone Pen, Create Veterinarian In City, Add Animal Goods To Selected Merchant, Create Species Assets, Create Food Assets, Update Species Assets To Phase 5, Give Me A Keeper's Starter Kit (Play Mode), Give Me A Care Kit (Play Mode) |
+| Setup | Create Settings and Databases ▸ Animal Database; Validate ▸ Animals |
+| Network | Create Animal Carcass Prefab; Add Missing Relays To Network World |
 | Assets ▸ Create ▸ SimpleMovements ▸ Animals | Animal Database, Animal Species, Animal Food, Animal Feed (Item), Livestock (Item), Care Tool (Item) |
 | Add Component ▸ SimpleMovements ▸ Animals | Animal Pen, Veterinarian, Animal Goods (Merchant), Animal Carcass Look |
 | Project Validator | The database (rules, species, foods, diets naming unknown foods, item bindings; illnesses, medicines, tools, species' care and susceptibility, anatomies, welfare; species assets made before Phase 5, with an **Update** fix), every pen (outline, kind, stations, scale, prefabs, duplicated ids with a **New Id** fix, lying on another property's land, shelter values), the veterinarian and the merchant of care tools where animals are kept (with fixes), Alchemy stations there whose own *Database* lacks the veterinary medicines, and with Fish-Net the carcass prefab (with a fix). The veterinary outcomes are added to Alchemy first, so the medicines that name them check out |
@@ -412,7 +413,7 @@ perks from the built-in species of their id until updated.
 
 Run them from **Window ▸ General ▸ Test Runner ▸ Edit Mode**. They are plain C# (no scene).
 
-**`CustomEditor/Animals/AnimalCoreTests.cs`** (28, Phase 1). It covers:
+**`Tests/Professions/Animals/AnimalCoreTests.cs`** (28, Phase 1). It covers:
 
 * **Diets**: by id and tag, items as foods (produce, harvested meat by prefix).
 * **Nutrition**:
@@ -454,7 +455,7 @@ Run them from **Window ▸ General ▸ Test Runner ▸ Edit Mode**. They are pla
   * the built-in content is sound;
   * what is shown is coarse and hides the numbers.
 
-**`CustomEditor/Animals/AnimalCareTests.cs`** (86, Phase 2 and the fixes of its four reviews). It covers:
+**`Tests/Professions/Animals/AnimalCareTests.cs`** (86, Phase 2 and the fixes of its four reviews). It covers:
 
 * **Care**:
   * brushing cleans and soothes, needs a brush, waits its turn and wears the brush; petting needs no tool; a worn brush
@@ -580,13 +581,13 @@ Run them from **Window ▸ General ▸ Test Runner ▸ Edit Mode**. They are pla
   * what is shown of health stays coarse (no severities, build-ups or hidden keys);
   * the built-in health and care content is sound.
 
-**`CustomEditor/Animals/AnimalAlchemyTests.cs`** (8): the veterinary pack installs once and adds only its three
+**`Tests/Professions/Animals/AnimalAlchemyTests.cs`** (8): the veterinary pack installs once and adds only its three
 outcomes; it never changes an Alchemy Database asset (a wrapper takes its place in play); the outcomes count as existing
 even on an asset left as it is; they use only what the rules can make; liquids made by hand are each veterinary medicine
 and nothing else is; the documented recipes make them; every existing documented recipe keeps its outcome and tier with
 the pack; a bottle is its outcome to the animals and each copy keeps its quality.
 
-**`CustomEditor/Animals/AnimalProductionTests.cs`** (36, Phase 3): what each built-in species gives and content that can
+**`Tests/Professions/Animals/AnimalProductionTests.cs`** (36, Phase 3): what each built-in species gives and content that can
 never be made; the quality formula, hygiene, the tiers and Special; quality over the whole cycle, never the last meal;
 the rate's factors alone and together; a hen's laying, her full nest and laying again; what stops production; an
 absent owner; milk's yield; freshness; collected copies' quality, serial and origin; the code's bounds; tools, wear and
@@ -596,7 +597,7 @@ and eleven for the defects of the review (a full store pauses, a lot fits its st
 notice, two tools, the prompt save, Special on every machine, production off, *Others Collect*, a worn-out tool).
 [Chapter 05](05-Production.md#tests) says more, with the Play Mode checks.
 
-**`CustomEditor/Animals/AnimalBreedingTests.cs`** (23, Phase 4): the species' breeding, behaviour and perks; a pair's calf
+**`Tests/Professions/Animals/AnimalBreedingTests.cs`** (23, Phase 4): the species' breeding, behaviour and perks; a pair's calf
 and what it knows; who may be bred (every refusal, the cost); close kin and kinship; the chance to conceive; inheritance,
 mutations, rare traits, coats and inbreeding; a whole clutch; nursing; losing the young; births in a catch-up and after
 a load; companions, missing one, rivals; time together, perks, calm handling, a bond that never stands in for welfare;
@@ -605,7 +606,7 @@ mating, time together and the day's history, bonds in a crowded pen and rivals, 
 the cost taken whole). [Chapter 06](06-Breeding-Genetics-and-Behaviour.md#tests) says more, with the
 Play Mode checks.
 
-**`CustomEditor/Animals/AnimalTradeTests.cs`** (25, Phase 5): crate codes; crating and letting out to a new owner, once,
+**`Tests/Professions/Animals/AnimalTradeTests.cs`** (25, Phase 5): crate codes; crating and letting out to a new owner, once,
 whole; a crate of the wrong kind; what keeps an animal from travelling; crates through a save and their wait in real
 days; worth by grade and stage; pen levels (room, price, rights, short payment), their prices and upkeep by size, and
 their room, comfort, cleanliness and production; upkeep, disrepair, paying and paying ahead; the hopper, the waterer and
@@ -614,7 +615,7 @@ save; the pen's picture; wool quality in Crafting; and the review's cases (choos
 machine, upgrades off, undoing a failed crating, yields that do not count twice, orphan tray lots). [Chapter 07](07-Trading-Upgrades-and-Automation.md#tests) says more,
 with the Play Mode checks.
 
-**`CustomEditor/Harvesting/HarvestRearingTests.cs`** (9, in Harvesting's suite): rearing scales the quality of every
+**`Tests/Professions/Harvesting/HarvestRearingTests.cs`** (9, in Harvesting's suite): rearing scales the quality of every
 piece, and a body that names no rearing is judged as before; the farm anatomies are sound and every material can be
 planned; a neglected cow's tannery hide is worse than a well-raised one's; a farm animal's remains show in its carcass;
 the carcass lies outside the fence away from the feeder and trough; a farm carcass is its owner's only; the hours dead

@@ -1,6 +1,6 @@
 # Terrain 04 — Height Generator and Landforms
 
-**Scripts:** `Terrain/HeightGenerator.cs`, `Terrain/TerrainHeightSampler.cs`, `LandForms/LandFormGenerator.cs`,
+**Scripts:** `Heights/HeightGenerator.cs`, `Heights/TerrainHeightSampler.cs`, `LandForms/LandFormGenerator.cs`,
 `LandformGenerator.Shapes.cs`, `.Seafloor.cs`, `.Massifs.cs`, `.Noise.cs`, `LandForms/MountainMassifs.cs`,
 `LandForms/LandformSettings.cs`, `LandformTypes.cs`.
 

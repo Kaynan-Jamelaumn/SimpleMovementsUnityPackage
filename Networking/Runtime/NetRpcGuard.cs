@@ -31,7 +31,7 @@ namespace GameNet
     /// <item>and kicks a connection that keeps abusing it.</item>
     /// </list>
     /// The limits live in one place (<see cref="RpcGuardCore"/>, tested in the container), use a monotonic clock, keep per-connection state in a table that cannot grow without bound, and never
-    /// reset themselves. <c>Tools~/rpc_lint.py</c> and the build check (Tools &gt; SimpleMovements &gt; Network &gt; Security) fail when a handler skips it, so a new RPC cannot ship unguarded.
+    /// reset themselves. <c>Tools~/rpc_lint.py</c> and the build check (Network &gt; Security) fail when a handler skips it, so a new RPC cannot ship unguarded.
     /// The mode (<see cref="RpcGuardMode"/>) comes from the Security Settings: Enforce by default; Report Only counts what would be dropped while the limits are calibrated with a load test.
     /// <para><b>What it does not cover.</b> It gates the methods marked <c>[ServerRpc]</c>, which is every call a client can make by name. Fish-Net has one more client-to-server path that is not an RPC: the prediction input
     /// (<c>[Replicate]</c>, today only <c>NetPlayerMovement.PerformReplicate</c>). Only the owner of a spawned player can feed it, Fish-Net's own per-object queue bounds it (the Prediction Manager's limit on the replicates the server queues per

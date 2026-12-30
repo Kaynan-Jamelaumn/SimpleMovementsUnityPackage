@@ -134,7 +134,7 @@ reuses them.
 1. Add it to the Crafting Database (its ore, gem or supply definition), as for any crafting material.
 2. Add an entry to the cave's Resource Table: Kind and Craft Id of the new material, its depth range and peak, weight,
    rarity, mount, vein and mining values.
-3. *Validate Cave Setup* (or the table's inspector) checks that the id gives an item and that every depth band still has
+3. *Setup ▸ Validate ▸ Cave Setup* (or the table's inspector) checks that the id gives an item and that every depth band still has
    resources.
 
 An entry can also give any item asset (**Item Override**), for example a quest crystal that isn't a crafting material.

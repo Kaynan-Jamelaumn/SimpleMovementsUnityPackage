@@ -9,7 +9,7 @@ namespace GameNet
 {
     /// <summary>
     /// Makes an interactable object (a door, a merchant NPC, a gate, a lever, a chest) part of a network session. Put it
-    /// on the object's root next to a NetworkObject (Tools ▸ SimpleMovements ▸ Network ▸ Make Selected Prefab Networked ▸
+    /// on the object's root next to a NetworkObject (Network ▸ Make Selected Networked ▸
     /// Interactable).
     /// <list type="bullet">
     /// <item>The NetworkObject lets every machine name the object (its interactables are found below it by path), whether

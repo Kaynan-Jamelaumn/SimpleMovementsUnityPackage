@@ -6,9 +6,9 @@ director decides everything and the clients show it. Single player is unchanged:
 installed but no session running, the director runs every rule locally as before.
 
 **Scripts:** `Networking/Runtime/HubWorld/NetHubWorld.cs`, `NetDuels.cs`, `NetPlayerRealm.cs` (all `#if FISHNET`);
-always compiled: `HubWorld/Runtime/HubWorldDirector.cs`, `PlayerRealmState.cs`, `RealmTravel.cs`, `RealmGate.cs`,
+always compiled: `World/HubWorld/Runtime/HubWorldDirector.cs`, `PlayerRealmState.cs`, `RealmTravel.cs`, `RealmGate.cs`,
 `RealmScene.cs`, `HubWorldMessages.cs`, `DuelSystem.cs`, `DuelChallengeTarget.cs`, `CityAbilityRelay.cs`,
-`HubWorld/Core/DuelBook.cs`, `DuelSnapshot.cs`.
+`World/HubWorld/Core/DuelBook.cs`, `DuelSnapshot.cs`.
 
 ## Who decides what
 
@@ -158,7 +158,7 @@ The City and World scenes must be in the Build Settings (Fish-Net loads them by 
 
 ## Testing locally
 
-1. Tools ▸ SimpleMovements ▸ Hub World ▸ Build City Scene / Build World Scene, then the networking setup menu.
+1. World ▸ Hub World ▸ Build City Scene / Make Open Scene The World Scene, then the Network menu (Create Bootstrap Scene, Make Selected Networked ▸ Player).
 2. Start a host and join with one or two clients on 127.0.0.1 (see 01).
 3. Walk a client through the City Gate. The veil stays up until the World is loaded and the ground is there. The zone
    label and the PvP flag follow the server. The other players' HUD shows the same countdown.
@@ -169,7 +169,7 @@ The City and World scenes must be in the Build Settings (Fish-Net loads them by 
    players and for onlookers. The fight is allowed only between the two, and the loser is saved at low health.
 6. Start a dedicated server with `-shard 1234` twice. Both runs give the same worlds.
 
-Edit Mode tests: `CustomEditor/Networking/Tests/HubWorldNetTests.cs` (the duel book copy, snapshots, the mirrored
+Edit Mode tests: `Tests/Networking/Gameplay/HubWorldNetTests.cs` (the duel book copy, snapshots, the mirrored
 clock, message forwarding, and the wire types).
 
 ## Limitations

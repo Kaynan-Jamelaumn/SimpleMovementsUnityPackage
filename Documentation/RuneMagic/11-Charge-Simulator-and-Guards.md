@@ -6,7 +6,7 @@ Three additions made after the grimoire (batch 1 of the second round of features
 
 **What the player does:** press the key of a chargeable ability and **keep holding it**: a bar under the crosshair fills. **Let go** to cast with the charge: the longer the hold, the stronger the cast, up to a maximum (the cast goes off by itself there, or waits for the key, as you choose). A tap shorter than the minimum casts the ability as usual (or cancels it, as you choose). Stun, silence, death, a changed slot or an empty resource drop the charge; optionally taking damage does too.
 
-**What a charge multiplies** (a *full* charge reaches the numbers below; a partial charge is in between along a curve): damage, healing, crowd-control duration, range, area, lingering duration and cost (`ChargeProfile`, `Essentials/Ability/Core/AbilityCharging.cs`). Defaults: damage ×2, healing ×2, control ×1.5, range ×1.25, area ×1.25, duration ×1.25, cost ×1.5; minimum 0.35 s, maximum 2.5 s.
+**What a charge multiplies** (a *full* charge reaches the numbers below; a partial charge is in between along a curve): damage, healing, crowd-control duration, range, area, lingering duration and cost (`ChargeProfile`, `Combat/Abilities/Core/AbilityCharging.cs`). Defaults: damage ×2, healing ×2, control ×1.5, range ×1.25, area ×1.25, duration ×1.25, cost ×1.5; minimum 0.35 s, maximum 2.5 s.
 
 ### Any ability (not only the Mage's)
 1. Add **Ability Charger** (*SimpleMovements ▸ Abilities ▸ Ability Charger*) to the player, next to the Player Ability Controller. The Player Setup Validator lists it (Optional) with an **Add** button.
@@ -27,9 +27,9 @@ Three additions made after the grimoire (batch 1 of the second round of features
 
 ## 2. The spell simulator
 
-*Tools ▸ SimpleMovements ▸ Rune Magic ▸ **Spell Simulator*** builds 3,000 random spells from the database (a random effect, rank 1–5, complexity, power and stability), compiles each the way the game does and logs: the spread of **energy, strain, punch** (damage factor), **punch per second** (cast time and cooldown), **punch per 1,000 energy**, **punch per strain** and **casts to Strained**; the averages **by rank** and **by form**; and the **outliers**: builds more than three inter-quartile ranges beyond the quartiles of their rank. *Spell Simulator (fully charged)* does the same with every chargeable spell held to a full charge (the hold counts as time).
+***Characters ▸ Rune Magic ▸ Spell Simulator*** builds 3,000 random spells from the database (a random effect, rank 1–5, complexity, power and stability), compiles each the way the game does and logs: the spread of **energy, strain, punch** (damage factor), **punch per second** (cast time and cooldown), **punch per 1,000 energy**, **punch per strain** and **casts to Strained**; the averages **by rank** and **by form**; and the **outliers**: builds more than three inter-quartile ranges beyond the quartiles of their rank. *Spell Simulator (fully charged)* does the same with every chargeable spell held to a full charge (the hold counts as time).
 
-Reading it: punch is compared only among **attacks** (offense effects); the other effects are measured by cost and strain. An outlier on *punch per 1,000 energy* is a form or effect that is too cheap or too dear for what it does; on *punch per strain*, too safe or too risky. The built-in data has **no outlier** (a test keeps it so, charged or not); change a table, run it again, and read what moved. It is pure (`SpellSimulator`, `RuneMagic/Core/Balance/`): the same seed and data give the same report.
+Reading it: punch is compared only among **attacks** (offense effects); the other effects are measured by cost and strain. An outlier on *punch per 1,000 energy* is a form or effect that is too cheap or too dear for what it does; on *punch per strain*, too safe or too risky. The built-in data has **no outlier** (a test keeps it so, charged or not); change a table, run it again, and read what moved. It is pure (`SpellSimulator`, `Combat/RuneMagic/Core/Balance/`): the same seed and data give the same report.
 
 ## 3. The grimoire's guards
 
@@ -43,7 +43,7 @@ Copying a rune costs energy and a slot, so a loop of imprint and absorb is how a
 | Log To Console | off |
 
 - A Mage who goes too fast is told why and for how long (*Your hand is still steadying…*); the refusal is written in the book's log; nothing changes.
-- **Every book keeps an audit log**: imprint, absorb, erase and refusals with the player's key and name, the page, the rune (rank, quality; a composite rune by name) and the time. *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Log Grimoire Audit (Play Mode)* prints the logs of every book of the world (where the rules run). The log is saved with the book.
+- **Every book keeps an audit log**: imprint, absorb, erase and refusals with the player's key and name, the page, the rune (rank, quality; a composite rune by name) and the time. *Characters ▸ Rune Magic ▸ Reports ▸ Grimoire Audit (Play Mode)* prints the logs of every book of the world (where the rules run). The log is saved with the book.
 - The limits are in memory per soul: they start again when the game restarts (the cooldown a Mage waits through is no weaker for that).
 
 ## Tests

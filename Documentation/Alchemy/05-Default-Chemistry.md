@@ -1,6 +1,6 @@
 # Alchemy 05 — The Default Chemistry
 
-**Spoilers.** This is the built-in content (`Alchemy/Core/AlchemyDefaults.cs`), what *Create Alchemy Database* copies into
+**Spoilers.** This is the built-in content (`Professions/Alchemy/Core/AlchemyDefaults.cs`), what *Create Settings and Databases ▸ Alchemy Database* copies into
 your project: **65 ingredients (and 17 in the [herbal pack](#herbal-pack-more-ingredients-new-potions-and-several-recipes-for-the-same-potion), 9 in the [cave pack](#cave-pack-herbs-that-grow-in-caves-only)), 99 substances, 54 authored reactions (101 once the rules add the breakdowns, clashes and ways back),
 44 outcomes, 3 filters, 4 fuels and 6 vessels**. Players are meant to discover it; designers can read it here, change it,
 or replace it. With Animal Husbandry in the project, three veterinary outcomes join them at start - no new substance or
@@ -859,7 +859,7 @@ Measured (Iron Cauldron, 20 °C):
 With the Animals system in the project, the alchemy has three more outcomes: a **Vermifuge**, an **Antiseptic Wash** and
 an **Electrolyte Drench**, the medicines a keeper brews for sick livestock (what each cures:
 `Documentation/Animals/04-Care-Welfare-and-Health.md`). They are an extension pack of the Alchemy Database made by
-`Animals/Runtime/AnimalAlchemy.cs`:
+`Professions/Animals/Runtime/AnimalAlchemy.cs`:
 
 * **Installed on every machine before the first scene loads** (`AnimalAlchemy.EnsureInstalled()`, which the Animals
   validators and tests call too): every machine of a network session has the same rules, as the stations' mirrors need.
@@ -869,7 +869,7 @@ an **Electrolyte Drench**, the medicines a keeper brews for sick livestock (what
   potion or a material today changes. Measured over every built-in ingredient alone and with Rock Salt, Honey, Wormwood,
   Oak Gall, Grain Spirit or Vinegar, in water and in spirit, at three fire settings (13 632 samples): only failures became
   veterinary medicines; every documented recipe (antidote, willowbark draught, healing salve, soft soap, mead...) keeps its
-  outcome, tier and quality at every moment (`CustomEditor/Animals/AnimalAlchemyTests.cs`).
+  outcome, tier and quality at every moment (`Tests/Professions/Animals/AnimalAlchemyTests.cs`).
 * **The built-in database** (made in memory) takes the pack among its extensions. **A project's Alchemy Database asset is
   never changed**: while playing, a database made in memory holds the asset and the pack and takes its place as
   `AlchemyDatabase.Instance`; in the editor outside play mode the asset is left as it is (its tools work on the asset; the
@@ -929,7 +929,7 @@ Measured (iron cauldron, 20 °C, seed 1). What the veterinarian says of each is 
 * Alum, the dyers' astringent, barely dissolves in spirit (0.4 %) and adds nothing; in water it crystallises out of a
   brew bottled cold.
 
-**For the animals** the bottles are medicines (`Animals/Core/AnimalDefaultsCare.cs`): the Vermifuge is a drench against
+**For the animals** the bottles are medicines (`Professions/Animals/Core/AnimalDefaultsCare.cs`): the Vermifuge is a drench against
 worms (2 doses a bottle; again within 24 game hours of the last dose that did its good, it does no more good and is an
 overdose), the Antiseptic Wash is rubbed into wounds, rotting hooves and infected skin (3 doses a bottle; not on a herd
 at once), the Electrolyte Drench gives back water to a parched or scouring animal (2 doses a bottle). Every bottle keeps

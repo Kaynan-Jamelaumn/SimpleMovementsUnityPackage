@@ -1,7 +1,7 @@
 # Project Organisation — generated assets and the script layout
 
 Two things live here: **where every asset the tools generate goes** (one place, organised by kind), and **how the
-scripts are organised**, with the moves recommended to make the layout clearer and the game buildable.
+scripts are organised**: which folder holds what, where each folder of the old layout went, and how to add to it.
 
 ---
 
@@ -9,17 +9,18 @@ scripts are organised**, with the moves recommended to make the layout clearer a
 
 Every tool of the package that creates an asset without asking you where (settings, databases, profiles, abilities,
 prefabs, materials, meshes, backups) now writes it under one folder, with one subfolder per kind. The paths are defined
-once, in `Essentials/Project/SMAssets.cs` (runtime) and `CustomEditor/Project/SMAssetsEditor.cs` (editor).
+once, in `Shared/Project/SMAssets.cs` (runtime) and `EditorTools/Project/SMAssetsEditor.cs` (editor).
 
 ```
 Assets/Resources/SimpleMovements/
-├─ Settings/          CombatSettings, AbsorptionSettings, HubWorldSettings, ElementalSystem, InjurySettings, AlchemyDatabase
+├─ Settings/          Combat, Absorption, Hub World, Injury, Housing, Security and Persistence Settings, ElementalSystem, GoodsTable;
+│                     the Alchemy, Crafting, Harvest, Agriculture, Animal and Rune Magic Databases
 ├─ Databases/         AbilityDatabase, TraitDatabase, ItemDatabase, ItemCategoryDatabase, CharacterCatalog
 ├─ Economy/           DefaultCurrency
 ├─ Characters/
 │  ├─ Races/          example races (Human, Dwarf, Elf, Barbarian), race presets
 │  ├─ Classes/        class archetypes, class presets, "New Player Class"
-│  └─ Traits/         traits made from presets (Trait Manager, Trait Database, Assets ▸ Create)
+│  └─ Traits/         traits made from presets (Trait Manager, Trait Database, Assets ▸ Create); Disabilities/
 ├─ Abilities/         ability definitions from presets, converted legacy abilities, saved runtime copies
 ├─ Mobs/
 │  └─ <Type>/         one folder per mob type: <Type> Profile, <Type> Basic Attack, its abilities and body parts
@@ -32,7 +33,12 @@ Assets/Resources/SimpleMovements/
 │  ├─ Ammo/           ammo presets, ammo made from a weapon
 │  ├─ Medical/        medical item presets (bandage, splint, suture kit...) and their icons / model
 │  ├─ Limbs/          severed limb items (one per body part that can be lost), icons, models
-│  ├─ Alchemy/        Ingredients/, Potions/ (one per outcome tier), Icons/, Models/
+│  ├─ Containers/     bags, satchels, potion belts
+│  ├─ Books/          books of the Book Maker: the text, the item, the model
+│  ├─ Alchemy/        Ingredients/, Potions/ (one per outcome tier), Icons/, Models/, Pickables/
+│  ├─ Crafting/       Stock/, Templates/, Icons/
+│  ├─ Harvesting/     Tools/, Icons/, Models/, Containers/, one folder per creature
+│  ├─ Agriculture/    Seeds/, Produce/, Soil Materials/, Equipment/, Icons/, Models/
 │  └─ Drops/          ItemDropManager; Tables/ (Chest Drops, Breakable Drops, your tables)
 ├─ UI/
 │  ├─ HUD/            HUD prefabs made from the Player HUD inspector
@@ -40,33 +46,41 @@ Assets/Resources/SimpleMovements/
 ├─ World/
 │  ├─ Weather/        Weather Condition assets
 │  ├─ Hub World/      hub city materials and wall meshes
-│  └─ Biome Backups/  biome backup files (JSON)
+│  ├─ Biomes/         biomes made from presets; Biome Backups/ (JSON files)
+│  ├─ Placement Rules/ your own rules for what grows and lies where
+│  ├─ Grass/, Trees/  grass and tree types, their materials, painted fields
+│  └─ Water/          your own looks of the water
 ├─ Alchemy/
 │  └─ Equipment/      vessel presets (Iron Cauldron, Copper Alembic, Glass Retort, Frost Basin)
+├─ Harvesting/
+│  └─ Anatomies/      creature anatomies
+├─ Agriculture/       Species/ (plants), Materials/ (of wells, barrels, greenhouses)
+├─ Animals/           Species/, Foods/
+├─ Minigames/         card game rules
 ├─ Dungeons/          default folder of Dungeon ▸ Create Default Setup / Create Dungeon Type, and portals
-├─ Networking/        NetWorldItem prefab, RealmObserverCondition
+├─ Networking/        NetWorldItem and AnimalCarcass prefabs, RealmObserverCondition
 └─ Generated/         anything else older versions put in Assets/Generated
 ```
 
 | You create… | With | Goes to |
 |---|---|---|
-| Combat / Absorption Settings, Ability Database | Tools ▸ SimpleMovements ▸ Project Setup ▸ Create … (Resources) | `Settings/`, `Databases/` |
-| Trait Database, Character Catalog, Item Category Database, Default Currency, Hub World Settings | Project Setup ▸ Create … | `Databases/`, `Economy/`, `Settings/` |
-| Item Database | Project Setup ▸ Build Item Database | `Databases/` |
-| Item Drop Manager, drop tables | Inventory ▸ Item Drops ▸ Create Item Drop Manager / Create New Drop Table | `Items/Drops/`, `Items/Drops/Tables/` |
-| Injury Settings | Project Setup ▸ Create Injury Settings (Resources) | `Settings/` |
-| Medical items, severed limb items | Player ▸ Injuries ▸ Create Medical Items / Create Severed Limb Items | `Items/Medical/`, `Items/Limbs/` |
-| Alchemy Database | Project Setup ▸ Create Alchemy Database (Resources) | `Settings/` |
-| Alchemy ingredients, potions, vessels | Alchemy ▸ Create Ingredient Items / Create Potion Items / Create Equipment Presets | `Items/Alchemy/…`, `Alchemy/Equipment/` |
-| A mob's profile, basic attack, abilities, body parts | Mobs ▸ Create New Mob, Quick Setup Mob, the mob inspectors | `Mobs/<Type>/` |
+| Any settings asset or database | Setup ▸ Create Settings and Databases ▸ … | `Settings/`, `Databases/`, `Economy/` |
+| Item Drop Manager, drop tables | Items ▸ Create Item Drop Manager, its *New Drop Table* button | `Items/Drops/`, `Items/Drops/Tables/` |
+| Medical items, severed limb items | Characters ▸ Injuries ▸ Create Medical Items / Create Severed Limb Items | `Items/Medical/`, `Items/Limbs/` |
+| Crafting, harvesting and farming items; plant and animal species, anatomies | Professions ▸ Crafting, Harvesting, Agriculture, Animals ▸ Create … | `Items/Crafting/`, `Items/Harvesting/`, `Items/Agriculture/`; `Agriculture/`, `Animals/`, `Harvesting/` |
+| Books | Items ▸ Books ▸ Book Maker | `Items/Books/` |
+| Biomes, placement rules, water looks | the terrain generator's inspector | `World/…` |
+| Grass and tree types, painted fields | World ▸ Grass Painter, Tree Painter | `World/Grass/`, `World/Trees/` |
+| Alchemy ingredients, potions, vessels | Professions ▸ Alchemy ▸ Create Ingredient Items / Create Potion Items / Create Equipment Presets | `Items/Alchemy/…`, `Alchemy/Equipment/` |
+| A mob's profile, basic attack, abilities, body parts | Characters ▸ Mobs ▸ Create New Mob, Quick Setup Mob, the mob inspectors | `Mobs/<Type>/` |
 | Player abilities | Ability presets on the player, casters, legacy conversion | `Abilities/` |
-| Example races, class archetypes | Project Setup ▸ Create Example Races, Player Class ▸ Create Class Archetype | `Characters/Races/`, `Characters/Classes/` |
-| Weather conditions | Weather ▸ Create Default Weather Condition Assets | `World/Weather/` |
-| Hub city materials and meshes | Hub World ▸ Build City Scene | `World/Hub World/` |
+| Example races, class archetypes | Setup ▸ Create Settings and Databases ▸ Example Races; *Create Class Archetype* in a Player Class | `Characters/Races/`, `Characters/Classes/` |
+| Weather conditions | World ▸ Weather ▸ Create Default Weather Condition Assets | `World/Weather/` |
+| Hub city materials and meshes | World ▸ Hub World ▸ Build City Scene | `World/Hub World/` |
 | HUD prefabs | Player HUD inspector ▸ … Prefab buttons | `UI/HUD/` |
 | Inventory slot / item prefabs | Inventory UI Builder (Prefab Folder) | `UI/Inventory/` |
-| World item carrier, observer condition | Network ▸ Create World Item Prefab, Create Bootstrap Scene | `Networking/` |
-| Dungeon setups, world portals | Dungeon ▸ Create Default Setup… / Create Dungeon Type… (the folder dialog starts in `Dungeons/`) | the folder you pick |
+| World item carrier, observer condition | Network ▸ Create World Item Prefab, Network ▸ Create Bootstrap Scene | `Networking/` |
+| Dungeon setups, world portals | World ▸ Dungeon ▸ Create Default Setup… / Create Dungeon Type… (the folder dialog starts in `Dungeons/`) | the folder you pick |
 
 **Assets ▸ Create menus** (weapon templates, item presets, ability and trait presets, archetype presets, mob profile
 presets) keep Unity's convention: the asset goes into the folder **selected in the Project window**; with nothing
@@ -81,7 +95,7 @@ breaks before you organise an older project**.
 
 ### Organising an older project
 
-**Tools ▸ SimpleMovements ▸ Project Setup ▸ Organise Generated Assets…** lists every asset older versions generated and
+**Setup ▸ Project Files ▸ Organise Generated Assets…** lists every asset older versions generated and
 moves them into the layout above after you confirm:
 
 | From | To |
@@ -108,7 +122,7 @@ moves them into the layout above after you confirm:
 * Mob profiles and basic attacks that older versions saved **next to a mob prefab** are not moved (they are your
   folders); new ones go to `Mobs/<Type>/`.
 * The **Project Validator** (Project Assets checks) says when there is something to organise and has an *Organise*
-  button. *Project Setup ▸ Show Generated Assets Folder* selects the folder.
+  button. *Setup ▸ Project Files ▸ Show Generated Assets Folder* selects the folder.
 
 ### Resources and builds
 
@@ -121,115 +135,84 @@ longer need.
 
 ## 2. The script layout
 
-890 scripts, organised by system. Most of the structure is good: `Networking/` (Core = plain logic and tests,
-Runtime = Fish-Net components), `Procedural/Dungeon/` (Config, Core, Stages, Presentation, Build, Runtime), `Procedural/World/`,
-`HubWorld/` (Config, Core, Runtime), `NPC/`, `Mob/AI`, `Inventory/Items`, `Essentials/UI/*`. The recommendations
-below fix what breaks a build, then what is hard to find.
+Sorted by what a thing is **about**. The first level says which part of the game, the second which system; inside a system the
+folders are the same everywhere. The six menus in Unity's menu bar have the same names ([the menus](Validation/README.md#the-menus)).
 
-### 2.1 Must do: make the editor scripts editor-only
+```
+Assets/Scripts/
+├─ Characters/     Player · Mob · NPC · Appearance · Creation · Status · Senses · Vision · Social
+├─ Combat/         Core · Abilities · BodyParts · Injuries · Blocking · Buffs · Downed · Noise · Projectiles · RuneMagic
+├─ Items/          Definitions · Inventory · Equipment · Armor · Weapons · Containers · Storage · Pickups · Loot · Goods · Currency · Books
+├─ Professions/    Alchemy · Crafting · Harvesting · Agriculture · Animals
+├─ World/          Terrain · Weather · Dungeon · Caves · HubWorld · Housing · Minigames · Common
+├─ Scenery/        Grass · Trees · LowPolyTrees · PaintedTerrain · MedievalHouses      what is painted or placed in a scene
+├─ UI/             HUD · CharacterSheet · PauseMenu · Responsive · Theme               what belongs to no single system
+├─ Audio/          Runtime · Sounds · Soundscapes · Voices · Resources
+├─ Networking/     Core (plain logic) · Runtime (Fish-Net components)
+├─ Shared/         Input · Interaction · Physics · Project · Rendering · Settings · StateMachine · Utilities · Validation
+├─ EditorTools/    inspectors, windows and menus, in the same folders as what they edit; Menus/SMMenu.cs is the menu layout
+├─ Tests/          Edit Mode tests, in the same folders as what they test
+├─ Legacy/         old code nothing in the game uses (see its README)
+├─ Documentation/  these guides
+└─ Tools~/         programs outside Unity (the hub server, code checks): Unity ignores folders that end in ~
+```
 
-`CustomEditor` is **not** a Unity "Editor" folder and the project has no assembly definitions, so every script in it
-is compiled into the **game** assembly. Scripts wrapped in `#if UNITY_EDITOR` are fine, but **60 of them are not**
-(all of `CustomEditor/DungeonEditor`, `CustomEditor/TerrainGenerator`, every `*Tests.cs`, `PlayerAnimatorSetup`,
-`PlayerAudioSetup`, `PlayerClassEditor`, `SocialSetupMenu`, `SpawnableMobEditor`, `CharacterBodyEditor`, `SMHelpMenu`…).
-They use `UnityEditor` (or NUnit), which does not exist in a player build: **File ▸ Build fails** while the editor
-works.
+### 2.1 Inside a system
 
-**Fix: rename the folder `CustomEditor` to `Editor`** (in Unity's Project window, so the .meta files move with it).
-Unity compiles every folder named `Editor` into the editor assembly only. Checked before recommending it:
-
-* No game script uses a type defined in `CustomEditor`, so nothing else needs to change.
-* `MobQuickSetup` (a MonoBehaviour that only holds the mob menu items) cannot be added to objects any more. Nothing
-  needs it on an object; if an old prefab has it, Unity shows a missing script there: remove it.
-* `SerializableDictionary` (in `CustomEditor`) is not used anywhere: delete it, or move it to `Essentials/Utilities` if
-  you want to keep it for your own scripts.
-
-Already fixed in this update: three game scripts had an unused `using UnityEditor` that would also break a build
-(`EquipmentVisuals`, `SlotTypeHelper`, `PlacementPlan`).
-
-### 2.2 One place for legacy code
-
-Old systems are spread over five folders. Put them under one `Legacy/` folder (or delete what is only comments):
-
-| Script(s) | State | Do |
-|---|---|---|
-| `Procedural/Dungeon/Old/BackUp.cs`, `BackUp2.cs`, `NewDungeonGenerator.cs`, `OldOldDungeonGenerator.cs` | entirely commented out | delete |
-| `Inventory/Items/BackUpWeaponController.cs`, `Procedural/LEGACY/FuncationBackUp.cs` | entirely commented out | delete |
-| `Procedural/LEGACY/NewTerrain.cs`, `Procedural/LEGACY/OldOldTerrain/`, `Procedural/World/LEGACY_VoronoiGeneratior.cs` | not used by any script | `Legacy/Terrain/` (or delete) |
-| `Procedural/LEGACY/SingleTerrain/` | used only among themselves | `Legacy/Terrain/SingleTerrain/` |
-| `Procedural/Dungeon/WallCollision.cs` | not used | delete |
-| `Procedural/Dungeon/DungeonGenerator.cs`, `DungeonMobSpawner.cs`, `RoomBehaviour.cs` | the old 7×7 room dungeon; `RoomBehaviour` is still used by Legacy Room templates | `Procedural/Dungeon/Legacy/` |
-| `Inventory/InventoryManager/SlotManager/OLDSlotValidationManager.cs` | not used | delete |
-| `Essentials/Ability/` root (`AbilityEffectSO`, `AbilityHolder`, `AbilitySO`, `AbilitySpawner`, `BaseAbilityController`, `BaseAbilityHolder`) and `Essentials/Ability/Player Ability/` | the legacy ability system (still read by the converter and old mobs) | `Essentials/Ability/Legacy/` and `Essentials/Ability/Legacy/Player/` (no space in the folder name) |
-| `Essentials/CharacterCreation/` root (`CharacterCreationUI`, `ClassSelectionManager`, `RaceSelectionManager`, `TraitSelectionManager`, `PlayerCreationManager`, `UIDisplayManager`, `CharacterCreationUIHelpers`, `CharacterCreationValidator`) | the old creation screen; the current one is `CharacterCreation/Runtime` | `Essentials/CharacterCreation/Legacy/` |
-| `Essentials/UI/UIPlayerManager.cs`, `LoadingDisplayManager.cs` | not used by any script (check your scenes) | `Legacy/UI/` |
-| `ComponentValidator.cs` (project root) | not used by any script | delete, or `Essentials/Validation/` |
-
-### 2.3 Files at the wrong level
-
-| Move | To | Why |
-|---|---|---|
-| `Essentials/IAssignmentsValidator.cs`, `Essentials/ReferenceAttributes.cs` | `Essentials/Validation/` | validation attributes and interfaces, next to each other |
-| `Essentials/Casts.cs`, `Essentials/ScenePhysics.cs` | `Essentials/Physics/` | detection casts and scene-aware physics queries |
-| `Essentials/GenericMethods.cs` | `Essentials/Utilities/` | helpers |
-| `Essentials/PlayerNameComponent.cs` | `Player/` | it is the player's name |
-| `Essentials/Portal.cs` | `Procedural/Dungeon/Runtime/` | the world portal that starts dungeon sessions (with `DungeonSession`, `DungeonManager`) |
-| `Essentials/UI/DayNightManager.cs` | `Procedural/World/Weather/` | day / night lives with `DayNightCycle` and `WorldTime` (which uses it) |
-| `Essentials/Project/SMAssets.cs` | (new) | where generated assets go, see section 1 |
-| Combat core in `Essentials/Ability/Core/`: `CombatEntity`, `CombatEvents`, `CombatFaction`, `CombatQuery`, `CombatRules`, `CombatSettings`, `CombatTargeting`, `DamageTypes`, `ForcedMovement`, `HazardRegistry` | `Essentials/Combat/Core/` | 37 files mix the combat core with abilities; every system uses the combat core |
-| `Mob/Essentials/RotateToGroundNormal.cs` | `Mob/Utilities/` | "Essentials" inside Mob is easily confused with the top-level `Essentials` |
-| `Player/Controller/AbilitiesStateMachine/`, `AbilityStateMachine/`, `AvailabilityStateMachine/`, `MovementStateMachine/` | `Player/Controller/StateMachines/Abilities/`, `…/Ability/`, `…/Availability/`, `…/Movement/` | four state machines side by side, two with nearly the same name |
-| `Inventory/` root: `CollectableItem`, `ItemPickable`, `ItemSpawner`, `RegenerateCollectableItem`, `WorldItems`, `RandomSpawningItems` | `Inventory/World/` | items in the world |
-| `Inventory/` root: `Storage`, `StorageItem` | `Inventory/Storage/` | chests and storage |
-| `Inventory/` root: `InventoryItem`, `InventorySlot`, `ItemInfo` | `Inventory/InventoryManager/UI/` | the inventory's UI elements |
-| `Inventory/InventoryManager/`: `DragHandler`, `InventoryDropZone`, `InventoryPointerRelay`, `ItemHoverPanel`, `SplitStackPopup`, `StatusBarsUI`, `InventoryUIFactory`, `InventorySlotStyle`, `UILayoutManager`, `UIStateManager`, `InventoryFeedback` | `Inventory/InventoryManager/UI/` | 25 files mix logic (stacks, use, pickup) with UI |
-| `Inventory/Items/Armor/`: `EffectRegistry`, `EquippableEffectType`, `SpecialMechanic*`, `ISpecialMechanicHandler`, `TraitEnhancement` | `Inventory/Equipment/Mechanics/` | equipment mechanics used by every equippable, not only armor |
-| `Inventory/Loot/` | (new) | drop tables and the Item Drop Manager |
-
-### 2.4 The editor folder (after renaming it `Editor`)
-
-Mirror the game folders so an inspector is found where its component is:
-
-| Now | Recommended |
+| Folder | What is in it |
 |---|---|
-| `CustomEditor/` root: `CharacterCatalogEditor`, `CharacterCreationUIEditor` | `Editor/Character/` |
-| `CustomEditor/` root: `TraitEditor`, `TraitDatabaseEditor`, `TraitManagerEditor`, `TraitModifierDrawer` | `Editor/Player/Traits/` |
-| `CustomEditor/` root: `SMMenu`, `SMHelpMenu` | `Editor/Menus/` |
-| `CustomEditor/SpawnableMobEditor.cs` | `Editor/World/` (it edits the world spawner's mob entries) |
-| `CustomEditor/InventoryManager/` | `Editor/Inventory/` (`CombatFactionEditor` → `Editor/Combat/`) |
-| `CustomEditor/MobEditor/`, `DungeonEditor/`, `TerrainGenerator/` | `Editor/Mob/`, `Editor/Dungeon/`, `Editor/World/` |
-| Tests spread over 9 folders (`DungeonEditor/Tests`, `Networking/Tests`, `Validation/Tests`, `HubWorld/*Tests`, `InventoryManager/*Tests`, `NPC/MerchantSystemTests`, `Player/ProgressionStatTests`, `Social/PartyBookTests`, `TerrainGenerator/WeatherRuleTests`) | `Editor/Tests/<System>/` |
-| `CustomEditor/Project/SMAssetsEditor.cs` | `Editor/Project/` (new: generated-asset folders and Organise) |
+| `Core/` | the rules, in plain C#: no MonoBehaviour, testable without a scene |
+| `Items/` | the item assets of the system |
+| `Runtime/` | components, databases, the scene side |
+| `UI/` | its windows |
+| `Config/` | settings assets (terrain, dungeons, caves, hub world) |
+| `Legacy/` | an older way that existing scenes and prefabs may still use: `Combat/Abilities/Legacy`, `Characters/Creation/Legacy`, `World/Dungeon/Legacy` |
+| `Resources/` | loaded by name while playing. Do not rename: the name after `Resources/` is in the code |
+| `Editor/` | only in the packs that bring their own tools (`Items/Books`, `Scenery/LowPolyTrees`, `PaintedTerrain`, `MedievalHouses`): Unity compiles a folder of this name for the editor only |
 
-### 2.5 The recommended tree
+### 2.2 Where is…
 
-```
-Assets/Scripts/            (the package)
-├─ Essentials/
-│  ├─ Ability/  Core/ · Legacy/ (+ Player/)
-│  ├─ Character/ · CharacterCreation/ (Runtime/ · Legacy/)
-│  ├─ Combat/  Core/ · Blocking/ · BodyParts/ · Buffs/ · Downed/ · Projectiles/
-│  ├─ Currency/ · Input/ · Interactables/ · Physics/ · Project/ · Social/ · StateMachine/
-│  ├─ Status/  Conditions/ · StatusEffects/
-│  ├─ UI/  CharacterSheet/ · HUD/ · PauseMenu/ · Theme/
-│  ├─ Utilities/ · Validation/
-├─ Player/  Animation/ · Audio/ · Controller/ (Movement/ · StateMachines/) · Model/ · RPGSystem/ · View/
-├─ Mob/  AI/ · Controller/ · Utilities/
-├─ Inventory/  Equipment/ (Mechanics/ · Visuals/) · Grid/ · InventoryManager/ (SlotManager/ · UI/) · Items/ · Loot/ · QuickSlots/ · Storage/ · World/
-├─ NPC/ · HubWorld/ · Networking/ · AudioSystem/
-├─ Procedural/  Common/ · Dungeon/ (… · Legacy/) · World/
-├─ Legacy/  Terrain/ · UI/
-├─ Editor/  Ability/ · Character/ · Combat/ · Dungeon/ · HubWorld/ · Inventory/ · Menus/ · Mob/ · NPC/ · Networking/ · Player/ · Project/ · Social/ · UI/ · Validation/ · World/ · Tests/
-└─ Documentation/
-```
+| The old folder | is now |
+|---|---|
+| `Player/` | `Characters/Player/` · `RPGSystem/` → `Progression/` (`Trait/` → `Traits/`) · the four state machines → `Controller/StateMachines/` |
+| `PlayerPrefab/` | `Characters/Player/Prefab/` |
+| `Mob/`, `NPC/` | `Characters/Mob/` (`Essentials/` → `Utilities/`), `Characters/NPC/` |
+| `Essentials/Character/`, `Essentials/CharacterCreation/` | `Characters/Appearance/`, `Characters/Creation/` (the old screen: `Creation/Legacy/`) |
+| `Essentials/Status/`, `Senses/`, `Vision/`, `Social/` | `Characters/…`, same names |
+| `Essentials/Ability/` | `Combat/Abilities/` (`Core`, `Actions`, `Absorption`, `Player`, `Powers`, `Legacy`); what every fight needs (`CombatEntity`, `DamageTypes`…) → `Combat/Core/` |
+| `Essentials/Combat/`, `RuneMagic/` | `Combat/` (one folder per system: `Blocking`, `BodyParts`, `Injuries`…), `Combat/RuneMagic/` |
+| `Essentials/UI/` | `UI/` |
+| `Essentials/Input/`, `Interactables/`, `Project/`, `Rendering/`, `Settings/`, `StateMachine/` | `Shared/…` (`Interactables/` → `Interaction/`) |
+| `Essentials/` root | `Shared/Physics`, `Shared/Utilities`, `Shared/Validation`; `Portal` → `World/Dungeon/Portals/` |
+| `Essentials/Currency/` | `Items/Currency/` |
+| `Inventory/InventoryManager/`, `Grid/`, `QuickSlots/` | `Items/Inventory/` (`Manager`, `Slots`, `UI`, `Grid`, `QuickSlots`) |
+| `Inventory/Items/` | `Items/Definitions/`, `Items/Armor/`, `Items/Weapons/` (`WeaponController/` → `Controller/`); effects every equippable uses → `Items/Equipment/Mechanics/` |
+| `Inventory/Equipment/`, `Containers/`, `Goods/`, `Loot/` | `Items/…`, same names |
+| `Inventory/` root | `Items/Pickups/`, `Items/Storage/`, `Items/Inventory/UI/` |
+| `ReadableBooks/` | `Items/Books/` |
+| `Alchemy/`, `Crafting/`, `Harvesting/`, `Agriculture/`, `Animals/` | `Professions/…`, same names |
+| `Procedural/World/` | `World/Terrain/` (`Terrain/` → `Heights/`); `Weather/` → `World/Weather/` |
+| `Procedural/Dungeon/`, `Caves/`, `Common/` | `World/Dungeon/` (`Runtime/` sorted into `Doors`, `Traps`, `Objects`, `Encounters`), `World/Caves/`, `World/Common/` |
+| `HubWorld/`, `Housing/`, `Minigames/CardGames/` | `World/HubWorld/`, `World/Housing/`, `World/Minigames/` |
+| `Grass/`, `Trees/`, `PaintedTerrain/`, `MedievalHouses/`, `LowPolyTrees/LowPolyTrees/` | `Scenery/…`, same names (`LowPolyTrees` once instead of twice) |
+| `AudioSystem/` | `Audio/` (its scripts: `Audio/Runtime/`) |
+| `Shaders/` | `World/Terrain/Shaders/`; `Shaders/Settings/` → `Shared/Rendering/Pipeline Settings/` |
+| `Prefabs/` | `Scenery/MedievalHouses/Books/` (the cemeteries use them) |
+| `CustomEditor/` | `EditorTools/`, sorted like the game folders: `MobEditor/` → `Characters/Mob/`, `DungeonEditor/` → `World/Dungeon/`, `TerrainGenerator/` → `World/Terrain/`, `InventoryManager/` → `Items/…`, `Sound/` → `Audio/` |
+| every `Tests/` folder and `*Tests.cs` | `Tests/`, sorted the same way; the network tests by subject (`Accounts`, `AntiCheat`, `Capacity`, `Cluster`, `Persistence`, `Security`, `Telemetry`…) |
+| `Procedural/LEGACY/`, `Procedural/Dungeon/Old/`, backups | `Legacy/` |
 
-### 2.6 Moving scripts safely
+Every file kept its `.meta`, so scenes, prefabs and assets find their scripts, models and materials as before. Class names and
+namespaces did not change: they do not depend on folders.
 
-* **Move in Unity's Project window** (drag folders and files there), never in the file explorer: Unity moves each
-  `.meta` file with its script, so the GUIDs stay and no component in a scene or prefab becomes a missing script.
-* If you move outside Unity, move the `.meta` file together with each script.
-* Class names and namespaces do not depend on folders: nothing needs to be renamed in code.
-* Do one row of the tables at a time and let Unity recompile before the next.
-* Commit (or back up) first: a move is easy to undo with version control.
-* Deleting a script that a scene or prefab still uses leaves a missing script there: the Project Validator finds them
-  (Missing Scripts) and removes them.
+### 2.3 Adding to it
+
+* **A new script** goes to the system it is about; its inspector or window to the same path under `EditorTools/`; its tests to the same
+  path under `Tests/`. Wrap editor code in `#if UNITY_EDITOR` and tests in `#if UNITY_INCLUDE_TESTS && UNITY_EDITOR`: these two folders
+  are *not* Unity "Editor" folders, so that game code and tests see the same types.
+* **A menu entry** takes its path from `EditorTools/Menus/SMMenu.cs`; its summary shows how.
+* **Move in Unity's Project window**, or move the `.meta` file together with the file. Without it Unity gives the file a new identity and
+  every scene that uses it loses it.
+* **Shaders include each other by path** (`#include "../../../World/Weather/Resources/…"`): the grass, the trees, the painted ground, the water
+  and the terrain use the weather's file. Moving one of these folders means correcting those lines.
+* **Some tests read the sources** (`Tests/Networking`): they look for `Networking/`, `EditorTools/Networking/` and `Tools~/` beside `Tests/`.

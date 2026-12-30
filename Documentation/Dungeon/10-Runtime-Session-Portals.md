@@ -1,9 +1,9 @@
 # Dungeon 10 — Runtime: Session, Portals and Gameplay API
 
-**Scripts:** `Essentials/Portal.cs` (world portal), `Runtime/DungeonSession.cs` (`DungeonSession`,
+**Scripts:** `World/Dungeon/Portals/Portal.cs` (world portal), `Runtime/DungeonSession.cs` (`DungeonSession`,
 `DungeonWorldPause`, `DungeonAtmosphere`), `Runtime/DungeonManager.cs` (+ `DungeonWorkers`), `Runtime/DungeonPortal.cs`,
-`Runtime/DungeonInstance.cs`, `Runtime/DungeonFloorStreamer.cs`, `Runtime/DungeonRespawnDirector.cs`,
-`Runtime/DungeonHazard.cs`, `Runtime/DungeonSecretDoor.cs`, `Runtime/DungeonFlicker.cs`, `Runtime/DungeonSpawned.cs`.
+`Runtime/DungeonInstance.cs`, `Runtime/DungeonFloorStreamer.cs`, `Runtime/Encounters/DungeonRespawnDirector.cs`,
+`Runtime/Traps/DungeonHazard.cs`, `Runtime/Doors/DungeonSecretDoor.cs`, `Runtime/Objects/DungeonFlicker.cs`, `Runtime/Encounters/DungeonSpawned.cs`.
 Terrain side: `PortalSpawner`, `WorldSpawnRegistry` ([Terrain 15](../Terrain/15-Portals-and-Mobs.md)).
 
 ---
@@ -253,7 +253,7 @@ building (time-sliced) — see [09](09-Meshing-and-Build.md).
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Walking into the portal does nothing | no trigger collider (auto-added only if the portal has none); player not tagged; no CharacterController/Rigidbody; inside the 3 s cooldown; no profile | **Tools › SimpleMovements › Validate › Dungeon Portals**; Portal inspector status box |
+| Walking into the portal does nothing | no trigger collider (auto-added only if the portal has none); player not tagged; no CharacterController/Rigidbody; inside the 3 s cooldown; no profile | **Setup › Validate › Dungeon Portals**; Portal inspector status box |
 | "no dungeon to build" error | neither a Dungeon Manager with a profile nor a Dungeon Profile on the portal | assign one |
 | Player stuck frozen | should not happen (every path re-enables controls); a custom controller not covered by `SetControls` | toggle your controller on `DungeonSession.Entered/Exited/Failed` |
 | Terrain appears inside the dungeon | the dungeon origin is inside the world | keep Dungeon Origin far below the lowest terrain (default y = −10000) |

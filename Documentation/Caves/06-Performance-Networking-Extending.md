@@ -62,7 +62,7 @@ unloaded and loaded again.
 
 ## 4. Extending: the build-extension API
 
-The cave system builds its part through a generic hook that any custom stage can use (`Procedural/Dungeon/Build/
+The cave system builds its part through a generic hook that any custom stage can use (`World/Dungeon/Build/
 DungeonBuildExtensions.cs`). A `DungeonStageAsset` that also implements `IDungeonBuildExtension` is asked for an
 `IDungeonBuildSession` whenever a dungeon of its profile is built, and also for every network client's copy:
 

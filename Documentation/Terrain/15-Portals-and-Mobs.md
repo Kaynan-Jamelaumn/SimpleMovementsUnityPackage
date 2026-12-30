@@ -3,7 +3,7 @@
 **Scripts:** `Spawnable/ChunkSpawnerBase.cs`, `Spawnable/PortalSpawner.cs`, `Spawnable/PortalSitePlanner.cs`,
 `Spawnable/PortalSettings.cs`, `Spawnable/SpawnablePortal.cs`, `Spawnable/MobSpawner.cs`, `Spawnable/MobSettings.cs`,
 `Spawnable/SpawnableMob.cs`, `Spawnable/SpawnGround.cs`, `Spawnable/WorldSpawnRegistry.cs`,
-`Spawnable/SpawnerManager.cs`, `Queries/FlatSpots.cs`, `Queries/LoadedTerrain.cs`, `Essentials/Portal.cs`.
+`Spawnable/SpawnerManager.cs`, `Queries/FlatSpots.cs`, `Queries/LoadedTerrain.cs`, `World/Dungeon/Portals/Portal.cs`.
 
 This chapter covers the terrain side. What happens after the player enters a portal is in the Dungeon documentation.
 
@@ -164,7 +164,7 @@ Full tables: [Configuration Reference](18-Configuration-Reference.md).
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| No portals | empty Prefabs, Spawn Chance low, big Region Size, chunk has no NavMesh | *Tools ▸ SimpleMovements ▸ Validate ▸ Dungeon Portals*; test with Spawn Chance 1, Region Size 400; Visual Debug gizmos |
+| No portals | empty Prefabs, Spawn Chance low, big Region Size, chunk has no NavMesh | *Setup ▸ Validate ▸ Dungeon Portals*; test with Spawn Chance 1, Region Size 400; Visual Debug gizmos |
 | Red portal gizmo | no flat, dry, open spot near the planned point | raise Search Radius or Max Slope, lower Object Clearance |
 | No mobs | Bake NavMesh off, Activation > NavMesh Distance, wrong agent type, forbidden biomes | EndlessTerrain status box; F3 overlay |
 | Mobs pop in front of the player | Avoid Camera View off, small Min Distance From Player | enable, raise |

@@ -1,7 +1,7 @@
 # 01 — Interaction
 
-**Scripts:** `Essentials/Interactables/PlayerInteractor.cs`, `IInteractable.cs`, `InteractionPromptUI.cs`,
-`LegacyInteractableTarget.cs`, `Essentials/Input/PointerCapture.cs`.
+**Scripts:** `Shared/Interaction/PlayerInteractor.cs`, `IInteractable.cs`, `InteractionPromptUI.cs`,
+`LegacyInteractableTarget.cs`, `Shared/Input/PointerCapture.cs`.
 
 The `PlayerInteractor` (on the player) finds what the player can interact with, shows a prompt, and interacts with
 the **Interact** input or a **click**. It works with every `IInteractable` — NPCs, and your own objects.

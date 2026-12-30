@@ -33,7 +33,7 @@ checked so it cannot cut any other part of a floor off, and room fights reopen i
 ## 2. Dungeon types
 
 Pick one in the **Dungeon Studio** (it shows a picture of each; *Overview ▸ Change It* in a dungeon that exists), or create a complete setup with
-*Tools ▸ SimpleMovements ▸ Dungeon ▸ Create Dungeon Type ▸ …* (profile, theme with matching colours, prop / loot /
+*World ▸ Dungeon ▸ Create Dungeon Type ▸ …* (profile, theme with matching colours, prop / loot /
 encounter tables, templates, a Dungeon Manager prefab and a world portal). From code: `DungeonTypes.Apply(profile,
 type)` and `DungeonTypes.ApplyTheme(theme, type)`.
 

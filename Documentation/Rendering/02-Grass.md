@@ -2,14 +2,14 @@
 
 Dense grass made of modelled blades that bend in the wind, for as little work of the graphics card as its size on the
 screen allows. You paint it, fill a Terrain with it, or convert the grass a scene already has. The window is
-**Tools ▸ SimpleMovements ▸ Scene ▸ Grass Painter…**
+**World ▸ Grass Painter…**
 
 **In the generated world** grass grows by itself, by rules you set per biome in the Terrain Generator
 ([Terrain 14 §3.2](../Terrain/14-Object-Placement.md)). It is planted and drawn by this same system, with the same Grass Types: what §1 and
 §5 to §7 say about look, wind, feet and speed holds for it, too.
 
-The code is in `Grass/` (`Core/` the rules, `Runtime/` the drawing, `Urp/` the link to URP, `Resources/` the shaders) and
-`CustomEditor/Grass/` (the window). It needs the Universal Render Pipeline and Unity 6 or later.
+The code is in `Scenery/Grass/` (`Core/` the rules, `Runtime/` the drawing, `Urp/` the link to URP, `Resources/` the shaders) and
+`EditorTools/Scenery/Grass/` (the window). It needs the Universal Render Pipeline and Unity 6 or later.
 
 ## 1. Where the work goes, and what is done about it
 
@@ -46,7 +46,7 @@ milliseconds: those depend on your graphics card. The **Numbers** tab counts you
 For a scene that already has grass as Terrain details, as Terrain trees, or as prefabs placed by hand:
 
 1. Open the scene, for example `City`, and save it.
-2. **Tools ▸ SimpleMovements ▸ Scene ▸ Grass Painter…**, tab **Convert**.
+2. **World ▸ Grass Painter…**, tab **Convert**.
 3. **Look for Grass in the Open Scenes**. The list shows every kind it found, how many there are and where.
 4. Untick what should stay as it is, and press **Convert**.
 
@@ -251,10 +251,10 @@ Forty bodies took about 0.3 ms of the CPU (measured outside Unity, without Unity
 - **Grass Types**, their materials and the painted fields are in `Assets/Resources/SimpleMovements/World/Grass/`. You can
   move them in the Project window: a field knows its assets, not their folder.
 - A painted field is one asset. It holds the grass in tiles of 64 × 64 m, and an undo only keeps the tiles you touched.
-- The shaders are in `Grass/Resources/`, so they are always in builds.
+- The shaders are in `Scenery/Grass/Resources/`, so they are always in builds.
 - Generated grass is in no file: its tiles are planted around the player while the game runs, always the same for the same
   world seed and rules.
-- `Grass/Urp/` has an assembly definition of its own, because it names URP's. It needs no setting up.
+- `Scenery/Grass/Urp/` has an assembly definition of its own, because it names URP's. It needs no setting up.
 
 ## 9. From code
 
@@ -271,7 +271,7 @@ GrassRenderer.Measure(Camera.main, n =>      // answers a few pictures later
 ## 10. Verification and limits
 
 - **Tested outside Unity (pure C#, passing):** the rules of culling, thinning and levels of detail, how tufts are packed,
-  the scattering, the brushes and the depth pyramid's maths. The tests are in `CustomEditor/Grass/Tests/` and also run in
+  the scattering, the brushes and the depth pyramid's maths. The tests are in `Tests/Scenery/Grass/` and also run in
   Unity's Test Runner (Edit Mode).
 - **Run outside Unity on a software graphics card (Vulkan), with the package's real shaders and runtime code and
   stand-ins for Unity's own calls:**

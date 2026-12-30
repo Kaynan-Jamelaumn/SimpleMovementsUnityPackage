@@ -1,6 +1,6 @@
 # Terrain Generation — Technical Reference
 
-A complete onboarding and reference guide to the procedural world in `Scripts/Procedural/World/`. Written for a
+A complete onboarding and reference guide to the procedural world in `Scripts/World/Terrain/`. Written for a
 developer who has never seen the system: every chapter goes **Concept → Implementation → Data flow → Configuration →
 Example → Performance → Debugging**, with flowcharts (Mermaid) that mirror the actual code.
 

@@ -3,7 +3,7 @@
 > **Who this is for:** a developer who has never opened this terrain system. Read this chapter first; every later
 > chapter zooms into one box of the diagrams below.
 >
-> **Source root:** `Scripts/Procedural/World/` (runtime) and `Scripts/CustomEditor/TerrainGenerator/` (editor).
+> **Source root:** `Scripts/World/Terrain/` (runtime) and `Scripts/EditorTools/World/Terrain/` (editor).
 
 ---
 
@@ -342,24 +342,24 @@ It is resolved lazily and cached, so it cannot loop.
 
 | Folder | Key classes | Chapter |
 |---|---|---|
-| `World/` | `TerrainGenerator` (+`.Generation`, `.Properties`, `.Threading`), `EndlessTerrain` (+`.TerrainChunk`), `DataStructure`, `TerrainMonitor` | [02](02-World-Chunks-Streaming.md), [16](16-Performance-and-Threading.md) |
-| `World/Threading/` | `TerrainWorkerPool`, `WorkToken` | [16](16-Performance-and-Threading.md) |
-| `World/Terrain/` | `HeightGenerator`, `TerrainHeightSampler`, `ErosionGenerator`, `ErosionTiles` | [04](04-Height-and-Landforms.md), [10](10-Erosion.md) |
-| `World/LandForms/` | `LandformGenerator` (5 partials), `MountainMassifs`, `LandformSettings`, `Volcanoes/*` | [04](04-Height-and-Landforms.md), [05](05-Volcanoes.md) |
-| `World/Biome/` | `Biome`, `BiomeInstance`, `BiomeObject`, `GroundCover`, `BiomeWater`, `Layout/VoronoiBiomeGenerator` (5 partials), `ClimateGenerator`, `TerrainClimate` | [06](06-Voronoi.md), [07](07-Climate.md), [08](08-Biomes.md) |
-| `World/Water/` | `WaterGenerator`, `WaterSettings`, `ChunkWaterContext`, `WaterMapData`, `Oceans/*`, `Lakes/*`, `Rivers/*`, `WaterLooks`, `WaterLattice`, `GeneratedWater`, `WaterVolume` | [09](09-Water.md) |
-| `World/Mesh/` | `MeshGenerator` (+`.Water`), `MeshData`, `WaterMeshBuilder`, `WaterMeshData`, `MeshColliderBaker` | [11](11-Mesh-and-Collider.md) |
-| `World/Texturing/` | `SplatMapGenerator`, `SplatBlendData`, `TextureGenerator`, `Resources/SimpleMovementsTerrain.shader/.hlsl` | [12](12-Texturing-and-Shaders.md) |
+| `World/Terrain/` | `TerrainGenerator` (+`.Generation`, `.Properties`, `.Threading`), `EndlessTerrain` (+`.TerrainChunk`), `DataStructure`, `TerrainMonitor` | [02](02-World-Chunks-Streaming.md), [16](16-Performance-and-Threading.md) |
+| `World/Terrain/Threading/` | `TerrainWorkerPool`, `WorkToken` | [16](16-Performance-and-Threading.md) |
+| `World/Terrain/Heights/` | `HeightGenerator`, `TerrainHeightSampler`, `ErosionGenerator`, `ErosionTiles` | [04](04-Height-and-Landforms.md), [10](10-Erosion.md) |
+| `World/Terrain/LandForms/` | `LandformGenerator` (5 partials), `MountainMassifs`, `LandformSettings`, `Volcanoes/*` | [04](04-Height-and-Landforms.md), [05](05-Volcanoes.md) |
+| `World/Terrain/Biome/` | `Biome`, `BiomeInstance`, `BiomeObject`, `GroundCover`, `BiomeWater`, `Layout/VoronoiBiomeGenerator` (5 partials), `ClimateGenerator`, `TerrainClimate` | [06](06-Voronoi.md), [07](07-Climate.md), [08](08-Biomes.md) |
+| `World/Terrain/Water/` | `WaterGenerator`, `WaterSettings`, `ChunkWaterContext`, `WaterMapData`, `Oceans/*`, `Lakes/*`, `Rivers/*`, `WaterLooks`, `WaterLattice`, `GeneratedWater`, `WaterVolume` | [09](09-Water.md) |
+| `World/Terrain/Mesh/` | `MeshGenerator` (+`.Water`), `MeshData`, `WaterMeshBuilder`, `WaterMeshData`, `MeshColliderBaker` | [11](11-Mesh-and-Collider.md) |
+| `World/Terrain/Texturing/` | `SplatMapGenerator`, `SplatBlendData`, `TextureGenerator`, `Resources/SimpleMovementsTerrain.shader/.hlsl` | [12](12-Texturing-and-Shaders.md) |
 | `World/Weather/` | `WeatherSystem` (+`.Effects`, `.Storms`), `WeatherModel`, `WeatherTypes` | [13](13-Weather.md) |
-| `World/Placement/` | `ObjectPlacementEngine` (+`.Site`, `.Landmarks`, `.Bodies`, `.Cover`), `PlacementPlan`, `PlacementRules`, `VegetationPattern`, `PlacementRule` (your own rules), `PlacementInstantiator`, `FarObjectSwitcher`, `GeneratedTrees`, `GroundCoverPlanter`, `GroundCoverStreamer`, … | [14](14-Object-Placement.md) |
-| `World/Spawnable/` | `PortalSpawner`, `PortalSitePlanner`, `MobSpawner`, `ChunkSpawnerBase`, `SpawnGround`, `WorldSpawnRegistry` | [15](15-Portals-and-Mobs.md) |
-| `World/Queries/` | `LoadedTerrain`, `FlatSpots`, `WaterQuery`, `WorldAreas` | [14](14-Object-Placement.md), [15](15-Portals-and-Mobs.md) |
-| `World/Diagnostics/` | `GenerationStats` | [16](16-Performance-and-Threading.md), [17](17-Editor-Tools.md) |
-| `CustomEditor/TerrainGenerator/` | `TerrainGeneratorEditor` (≈25 partials, World Preview), `BiomeFiller` and `ObjectChooser` (what is dropped on a biome), the presets, `GenerationStatsWindow`, `WeatherSystemEditor`, `Tests/` | [17](17-Editor-Tools.md) |
-| `Grass/`, `Trees/` (outside `Procedural/`) | the Grass Painter's and Tree Painter's planting, drawing, wind and colliders; generated worlds use the same code | [Rendering](../Rendering/README.md) |
-| `PaintedTerrain/Water/` | the custom water system: shaders, waves, the view below the surface | [its README](../../PaintedTerrain/README.md) |
+| `World/Terrain/Placement/` | `ObjectPlacementEngine` (+`.Site`, `.Landmarks`, `.Bodies`, `.Cover`), `PlacementPlan`, `PlacementRules`, `VegetationPattern`, `PlacementRule` (your own rules), `PlacementInstantiator`, `FarObjectSwitcher`, `GeneratedTrees`, `GroundCoverPlanter`, `GroundCoverStreamer`, … | [14](14-Object-Placement.md) |
+| `World/Terrain/Spawnable/` | `PortalSpawner`, `PortalSitePlanner`, `MobSpawner`, `ChunkSpawnerBase`, `SpawnGround`, `WorldSpawnRegistry` | [15](15-Portals-and-Mobs.md) |
+| `World/Terrain/Queries/` | `LoadedTerrain`, `FlatSpots`, `WaterQuery`, `WorldAreas` | [14](14-Object-Placement.md), [15](15-Portals-and-Mobs.md) |
+| `World/Terrain/Diagnostics/` | `GenerationStats` | [16](16-Performance-and-Threading.md), [17](17-Editor-Tools.md) |
+| `EditorTools/World/Terrain/` | `TerrainGeneratorEditor` (≈25 partials, World Preview), `BiomeFiller` and `ObjectChooser` (what is dropped on a biome), the presets, `GenerationStatsWindow`; the weather's are in `EditorTools/World/Weather/`, the tests in `Tests/World/Terrain/` | [17](17-Editor-Tools.md) |
+| `Scenery/Grass/`, `Scenery/Trees/` (outside `World/`) | the Grass Painter's and Tree Painter's planting, drawing, wind and colliders; generated worlds use the same code | [Rendering](../Rendering/README.md) |
+| `Scenery/PaintedTerrain/Water/` | the custom water system: shaders, waves, the view below the surface | [its README](../../Scenery/PaintedTerrain/README.md) |
 
-**Legacy / unused code** (kept by the project, not part of the pipeline): `Procedural/LEGACY/**`,
+**Legacy / unused code** (kept by the project, not part of the pipeline): `Legacy/Terrain/**`,
 `LEGACY_VoronoiGeneratior.cs` (commented out), `Spawnable/ObjectSpawner.cs` (old per-cell placer, not called),
 `QuadTree.cs` (not referenced), the hidden `TerrainGenerator.splatMapShader` compute-shader field.
 

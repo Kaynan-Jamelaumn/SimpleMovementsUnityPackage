@@ -15,8 +15,8 @@ namespace GameNet
     /// the meditation screen, the debug panel) and sends its requests (meditate, absorb, release, give energy) to the
     /// server, which checks them again (after the shared gate, <see cref="NetRpcGuard"/>). What the server sends back is
     /// capped per connection too (<see cref="NetPayloadBudget"/>): a request that makes a big view change cannot be repeated into a flood.
-    /// <para>Put it on the player prefab root next to the NetworkObject (Network ▸ Make Networked adds it). Offline it does
-    /// nothing. Players that are not rune users send nothing.</para>
+    /// <para>Put it on the player prefab root next to the NetworkObject (Network ▸ Make Selected Networked ▸ Player adds it).
+    /// Offline it does nothing. Players that are not rune users send nothing.</para>
     /// </summary>
     [DisallowMultipleComponent]
     public class NetRuneMagic : NetworkBehaviour, IRuneMagicNet

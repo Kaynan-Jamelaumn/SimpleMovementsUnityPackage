@@ -1,11 +1,11 @@
 # 14 — Damage Forms & Injury Resistances
 
-**Scripts:** `Essentials/Ability/Core/DamageForms.cs` (`DamageForm`, `DamageFormMask`, `DamageFormChances`, `DamageForms`),
-`Essentials/Combat/Injuries/InjuryResistances.cs` (`InjuryResistance`, the `InjuryResistances` component),
-`Essentials/Combat/Injuries/InjuryResistanceEffects.cs` (trait behaviour, equipment effect, ability buff),
-`Player/RPGSystem/Trait/TraitStats.cs` (the injury character stats), `Player/RPGSystem/Trait/TraitPresets.cs` (Tough Skin,
-Strong Bones...), `Essentials/Combat/Injuries/InjuryDefaults.cs` (odds by form, new injuries, creature presets),
-tests in `CustomEditor/Combat/DamageFormTests.cs`.
+**Scripts:** `Combat/Core/DamageForms.cs` (`DamageForm`, `DamageFormMask`, `DamageFormChances`, `DamageForms`),
+`Combat/Injuries/InjuryResistances.cs` (`InjuryResistance`, the `InjuryResistances` component),
+`Combat/Injuries/InjuryResistanceEffects.cs` (trait behaviour, equipment effect, ability buff),
+`Characters/Player/Progression/Traits/TraitStats.cs` (the injury character stats), `Characters/Player/Progression/Traits/TraitPresets.cs` (Tough Skin,
+Strong Bones...), `Combat/Injuries/InjuryDefaults.cs` (odds by form, new injuries, creature presets),
+tests in `Tests/Combat/DamageFormTests.cs`.
 
 Every hit now says **what it is meant to do to a body**: a sword slashes, a spear pierces, a mace bludgeons, a wolf
 bites, a bear claws, a troll's stomp crushes. The injury system reads it: **a slash is far more likely to make a

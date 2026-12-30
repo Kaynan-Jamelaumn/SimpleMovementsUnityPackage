@@ -1,28 +1,28 @@
 # Alchemy 01 — Overview and Setup
 
-**Scripts:** `Alchemy/Runtime/AlchemyStation.cs`, `Alchemy/UI/AlchemyStationUI.cs`, `Alchemy/UI/AlchemyCirclePad.cs`, `AlchemyTrace.cs`,
-`Alchemy/Runtime/AlchemyStationVisuals.cs`, `AlchemyVesselParts.cs`, `AlchemyHandsOn.cs`, `Alchemy/Core/AlchemyLook.cs`,
-`Alchemy/Runtime/AlchemyKnowledge.cs`, `Alchemy/Items/AlchemyIngredientSO.cs`, `Alchemy/Items/BrewedPotionSO.cs`,
-`CustomEditor/Alchemy/AlchemyEditors.cs`.
+**Scripts:** `Professions/Alchemy/Runtime/AlchemyStation.cs`, `Professions/Alchemy/UI/AlchemyStationUI.cs`, `Professions/Alchemy/UI/AlchemyCirclePad.cs`, `AlchemyTrace.cs`,
+`Professions/Alchemy/Runtime/AlchemyStationVisuals.cs`, `AlchemyVesselParts.cs`, `AlchemyHandsOn.cs`, `Professions/Alchemy/Core/AlchemyLook.cs`,
+`Professions/Alchemy/Runtime/AlchemyKnowledge.cs`, `Professions/Alchemy/Items/AlchemyIngredientSO.cs`, `Professions/Alchemy/Items/BrewedPotionSO.cs`,
+`EditorTools/Professions/Alchemy/AlchemyEditors.cs`.
 
 ---
 
 ## 1. Setup (two minutes)
 
-1. *Tools ▸ SimpleMovements ▸ Alchemy ▸ Create Test Bench (free ingredients)*. It builds an open cauldron on three legs
+1. *Professions ▸ Alchemy ▸ Create Test Bench (free ingredients)*. It builds an open cauldron on three legs
    over a fire pit in the open scene (at the Scene view's centre) with an **Alchemy Station**, **Alchemy Surroundings**
    (weather and time of day) and **Alchemy Station Visuals** set to the cauldron's inside: in Play Mode the liquid,
    its layers, froth, sediment, floating chunks, bubbles, steam, smoke, the fuel on the fire, the wooden spoon, the
    bellows and the filter stand are built from the preparation's state (§5). On a test bench every built-in ingredient
    is a free supply and the window shows the numbers (quality, amounts, reactions), so you can brew and tune straight away.
 2. Press Play, walk to it and press **Interact** (*[E] Brew*). The station window opens.
-3. For a real game: *Create Alchemy Station* (no free supplies), then *Tools ▸ SimpleMovements ▸ Alchemy ▸ Create
+3. For a real game: *Create Alchemy Station* (no free supplies), then *Professions ▸ Alchemy ▸ Create
    Ingredient Items* and put the ingredients in loot tables, merchants' stock or starting items. Players then brew with
    what they carry.
 4. Optional, recommended:
-   * *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Alchemy Database (Resources)* — a copy of the built-in rules you
+   * *Setup ▸ Create Settings and Databases ▸ Alchemy Database* — a copy of the built-in rules you
      can edit (without it the built-in alchemy is used).
-   * *Tools ▸ SimpleMovements ▸ Alchemy ▸ Create Potion Items* — an item asset for every quality band of every result.
+   * *Professions ▸ Alchemy ▸ Create Potion Items* — an item asset for every quality band of every result.
      Without them, bottles are items made at runtime, whose ids say what they are (network sessions make the same item
      everywhere); assets are still the safer choice for saves (then rebuild the Item Database).
    * In a network session, put a NetworkObject and a `NetAlchemyStation` on each station (its inspector's *Make

@@ -1,19 +1,19 @@
 # Scene and Prefab Setup: what every scene and prefab needs
 
-**Scripts:** `CustomEditor/Setup/` — `SetupFramework.cs` (requirements, context, runner), `SceneProfiles.cs` (Bootstrap,
+**Scripts:** `EditorTools/Setup/` — `SetupFramework.cs` (requirements, context, runner), `SceneProfiles.cs` (Bootstrap,
 Hub City, World, Dungeon), `PrefabProfiles.cs` (Player, Mob, Item), `SetupReportView.cs` (the list with Fix buttons),
 `SceneAndPrefabSetupWindow.cs` (the window and its menus). The Player Setup Validator's inspector
-(`CustomEditor/Player/PlayerSetupValidatorEditor.cs`) shows the same Player check.
+(`EditorTools/Characters/Player/PlayerSetupValidatorEditor.cs`) shows the same Player check.
 
 ---
 
 ## 1. Opening it
 
-**Tools ▸ SimpleMovements ▸ Scene and Prefab Setup** (also *Window ▸ SimpleMovements ▸ Scene and Prefab Setup*):
+**Setup ▸ Scenes and Prefabs**:
 
 | Entry | Opens |
 |---|---|
-| Open Setup Window (overview)... | Every page and its state at once |
+| Overview... | Every page and its state at once |
 | Bootstrap Scene / Hub City Scene / World Scene / Dungeon Scene | That scene's page |
 | Player Prefab / Mob Prefab / Item Prefab | That prefab's page |
 | Check Selection Or Active Scene | The page that fits the selected prefab (player, mob or item) or the active scene (recognised from what is in it) |
@@ -185,7 +185,7 @@ The model of an item (Item ▸ Prefab): held in the hand and lying in the world.
 | Item | An Item asset uses this prefab | Recommended | – |
 | | Item Pickable (needed to place it in a scene) | Recommended | Add Item Pickable |
 | | Item Pickable ▸ Item assigned | Recommended | Assign The Item Using It |
-| | Those items are in the Item Database | Recommended | Build Item Database |
+| | Those items are in the Item Database | Recommended | Create Settings and Databases ▸ Item Database |
 | | Those items have icons | Optional | – |
 | Multiplayer | `Resources/NetWorldItem` carrier exists | Recommended | Create It |
 | | Networked prefab of its own (only for special loot) | Optional | Make Networked |

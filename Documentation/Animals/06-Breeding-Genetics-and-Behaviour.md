@@ -277,7 +277,7 @@ Range* (metres from the fence it notices people within). Its **Perks**: each an 
 *Breeding Enabled*.
 
 **Old species assets.** A species asset made before Phase 4 (*Data Version* below 4) takes its breeding, behaviour and
-perks from the built-in species of its id until it is updated (**Animals ▸ Update Species Assets To Phase 5**, which also
+perks from the built-in species of its id until it is updated (**Professions ▸ Animals ▸ Update Species Assets To Phase 5**, which also
 fills in what a Phase 1, 2 or 3 asset lacks).
 
 **Validation** checks: a gestation under an hour, Litter Max below Litter Min, a Conception of 0, a cost with no item or

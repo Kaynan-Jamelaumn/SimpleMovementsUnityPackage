@@ -15,7 +15,7 @@ namespace GameNet
 
     /// <summary>
     /// Accounts, login and the lasting characters of a network session: which database, how players log in, how often characters are
-    /// saved. Put the asset at <c>Resources/SimpleMovements/Settings/PersistenceSettings</c> (Tools ▸ SimpleMovements ▸ Network ▸ Persistence
+    /// saved. Put the asset at <c>Resources/SimpleMovements/Settings/PersistenceSettings</c> (Network ▸ Persistence
     /// creates it). <b>Without the asset nothing changes</b>: the network game works exactly as before, with no accounts. With it, a
     /// host or a dedicated server opens the database, players log in and pick a character the server holds, and everything they
     /// own is saved by the server (inventory, progression, money, vitals, where they are) and handed over safely between the city, the
@@ -42,7 +42,7 @@ namespace GameNet
         [Tooltip("PostgreSQL / SQLite connection string. Do NOT keep a password here (it ends up in builds): use the environment variable SM_DB_CONNECTION or the command line option -dbconn. Example: Host=127.0.0.1;Port=5432;Database=simplemovements;Username=sm;Password=...")]
         public string connectionString = "";
 
-        [Tooltip("Create the tables when they are missing (safe to leave on: they are only made once). Off: run the schema script yourself (Tools > SimpleMovements > Network > Persistence > Copy Schema Script).")]
+        [Tooltip("Create the tables when they are missing (safe to leave on: they are only made once). Off: run the schema script yourself (Network > Persistence > Copy Schema Script).")]
         public bool createSchema = true;
 
         [Tooltip("This server's name in the database. Leases are held under it, and a restart of the same name voids its earlier leases at once, so a crashed server's players can log in again immediately. Give every server process of one game its own (city-1, dungeons-1...). Empty = 'main'. Command line: -serverid.")]
@@ -52,7 +52,7 @@ namespace GameNet
         public bool flushToDisk = true;
 
         [Header("Accounts and login")]
-        [Tooltip("Anyone may make an account on the login screen. Off: the login screen has no account creation and you make the accounts yourself (Tools > SimpleMovements > Network > Persistence > Create Account).")]
+        [Tooltip("Anyone may make an account on the login screen. Off: the login screen has no account creation and you make the accounts yourself (Network > Accounts > Create Account).")]
         public bool allowRegistration = true;
 
         [Tooltip("Making an account needs an invitation code (for a launch, a closed beta, or while a flood of strangers is making accounts). The codes are NOT stored here: set the environment variable SM_INVITE_CODES on the server to a comma-separated list (or make codes with InviteCodeBook.NewCode). With this on and no code set, nobody can register; people who already have an account log in as usual.")]
@@ -88,7 +88,7 @@ namespace GameNet
         [Tooltip("The account the dev login uses (made on first use).")]
         public string devAccountName = "dev";
 
-        [Tooltip("Also let clients that are NOT the host use the dev login. Only for testing with several windows on one machine (Run > Server And Two Clients). NEVER on a server other people can reach: it lets anyone in as the dev account.")]
+        [Tooltip("Also let clients that are NOT the host use the dev login. Only for testing with several windows on one machine (Network > Run > Server And Two Clients). NEVER on a server other people can reach: it lets anyone in as the dev account.")]
         public bool devLoginForAllConnections;
 
         [Tooltip("After logging in, enter the character played last at once (no character list; an account with no character goes straight to making one). Turn it off to see the list at every login, to choose or make another character. A menu of your own can go back to the list with NetLogin.Instance.RequestLeave().")]

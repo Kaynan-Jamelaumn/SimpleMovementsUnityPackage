@@ -1,8 +1,8 @@
 # Alchemy 06 — Scripting and Extending
 
-**Scripts:** `Alchemy/Core/AlchemyBrew.cs`, `AlchemyMixture.cs`, `AlchemyRules.cs`, `AlchemyConditions.cs`, `AlchemyJournal.cs`,
-`AlchemyProcessing.cs`, `Alchemy/Runtime/AlchemyStation.cs`, `AlchemyConditionSources.cs`, `AlchemySurroundings.cs`, `AlchemyKnowledge.cs`,
-`Alchemy/UI/AlchemyCirclePad.cs`, `AlchemyTrace.cs`.
+**Scripts:** `Professions/Alchemy/Core/AlchemyBrew.cs`, `AlchemyMixture.cs`, `AlchemyRules.cs`, `AlchemyConditions.cs`, `AlchemyJournal.cs`,
+`AlchemyProcessing.cs`, `Professions/Alchemy/Runtime/AlchemyStation.cs`, `AlchemyConditionSources.cs`, `AlchemySurroundings.cs`, `AlchemyKnowledge.cs`,
+`Professions/Alchemy/UI/AlchemyCirclePad.cs`, `AlchemyTrace.cs`.
 
 ---
 
@@ -101,11 +101,11 @@ inventoryItem)`, and `ConsumableSO.EffectScale(instance)` (`BrewedPotionSO.Scale
 `EffectMultiplierAt(quality, potency)` over the tier's written multiplier) multiplies every effect's amount. Any
 consumable whose copies differ can override `EffectScale`.
 
-**The minigames** are presentation over these operations. `AlchemyMortar` (`Alchemy/Core`, pure C#) is the work in a
+**The minigames** are presentation over these operations. `AlchemyMortar` (`Professions/Alchemy/Core`, pure C#) is the work in a
 mortar: the ingredient as pieces (`Pieces`: position, size, share), `Pound(x, y, force)`, `Grind(x0, y0, x1, y1, force)`,
 `Settle(seconds)`, `Fineness`, `Evenness`, `Shares()` and `Result(out level, out evenness)` — the grind level and
 evenness the 3D mortar sends as one `AddItem` (use it for a VR pestle or a touch screen). `AlchemyCirclePad`
-(`Alchemy/UI/AlchemyCirclePad.cs`) is a round pad that follows the pointer and reports `TurnsPerSecond`, `Turns`, `Rhythm`
+(`Professions/Alchemy/UI/AlchemyCirclePad.cs`) is a round pad that follows the pointer and reports `TurnsPerSecond`, `Turns`, `Rhythm`
 (0 erratic … 1 steady) and a `Turned` event; the window turns the stir pad's speed into `SetStirring` a few times a
 second. `AlchemyTrace` draws the last minute of the temperature. Use them in your own UI, or
 drive the operations from anything else (a rhythm game, a VR pestle).

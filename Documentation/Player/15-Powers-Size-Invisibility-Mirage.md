@@ -6,7 +6,7 @@ them through **Special ▸ Power While Worn**.
 
 ## 1. The abilities
 
-*Tools ▸ SimpleMovements ▸ Player ▸ Generate Power Abilities* creates these assets in
+*Characters ▸ Abilities and Traits ▸ Generate Power Abilities* creates these assets in
 `Resources/SimpleMovements/Abilities/Powers`. They are also listed in *Create ▸ SimpleMovements ▸ Abilities ▸ Ability From
 Preset*.
 
@@ -163,7 +163,7 @@ New effects behind them, also available in your own abilities:
 
 ### Traits
 
-*Tools ▸ SimpleMovements ▸ Player ▸ Generate Power Traits* creates these in `Characters/Traits/Powers`. They are also in
+*Characters ▸ Abilities and Traits ▸ Generate Power Traits* creates these in `Characters/Traits/Powers`. They are also in
 *Trait From Preset ▸ Fate & Tricks*:
 
 | Trait | What it does |

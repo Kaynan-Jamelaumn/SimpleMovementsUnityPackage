@@ -1,14 +1,14 @@
 # Agriculture, Cultivation and Plant Development
 
-**Scripts:** `Agriculture/Core/*` (the rules, no MonoBehaviour: soil types and properties, soil layouts and their
+**Scripts:** `Professions/Agriculture/Core/*` (the rules, no MonoBehaviour: soil types and properties, soil layouts and their
 sections, the soil grid and its chemistry, water, weather, calendar and moon, plant species, growth, genes, pests and
 diseases, instruments, what a player is told, the actions, skills, the trial plot, the built-in content),
-`Agriculture/Items/*` (seeds, produce, soil materials, farming tools, instruments, water containers),
-`Agriculture/Runtime/*` (the Soil Field component, the Agriculture Database, Plant Species assets, the farm clock and
+`Professions/Agriculture/Items/*` (seeds, produce, soil materials, farming tools, instruments, water containers),
+`Professions/Agriculture/Runtime/*` (the Soil Field component, the Agriculture Database, Plant Species assets, the farm clock and
 director, the player's knowledge, items made at runtime and their models, water sources, growing structures, drawing,
-working fields in the world), `Agriculture/UI/*` (the field window, the hints of the world way), `Agriculture/FruitTrees/*` (fruit trees and berry bushes out in the world),
-`Networking/Runtime/Agriculture/NetSoilField.cs` and `NetFruitTrees.cs` (multiplayer), `CustomEditor/Agriculture/*` (the
-Soil Field inspector and Scene view tools, menus, inspectors, validation, Edit Mode tests).
+working fields in the world), `Professions/Agriculture/UI/*` (the field window, the hints of the world way),
+`Networking/Runtime/Agriculture/NetSoilField.cs` (multiplayer), `EditorTools/Professions/Agriculture/*` (the
+Soil Field inspector and Scene view tools, menus, inspectors, validation), `Tests/Professions/Agriculture/*` (Edit Mode tests).
 
 A piece of the city is **soil** — real soil, made of cells that each have their own type, pH, twelve nutrients, organic
 matter, salts, water, packing, stones, magic and soil diseases — and players grow plants in it **by hand**, one seed,
@@ -43,12 +43,6 @@ one hole, one watering at a time. Nothing tells them what a plant needs: they fi
   sharpen the eye and the hands; they never give the answer.
 * **It is cheap.** Soil cells are worked out only when touched; plants are data drawn in batches (no GameObject per
   plant), updated about once a game hour within a per-frame budget ([chapter 07](07-Scripting-Editor-Multiplayer.md)).
-* **Fruit trees and berry bushes grow out in the world too.** Apple, pear, cherry, plum, peach, orange and lemon trees,
-  coconut palms and four berry bushes, placed by the terrain or by hand, live their year in the weather and the climate
-  where they stand: blossom, bees, frost, drought and gales; fruit that ripens, falls and rots or shrivels on the bush;
-  players pick, pick up windfalls and shake ([chapter 08](08-Fruit-Trees-and-Berry-Bushes.md)). So do fantasy fruit
-  trees (moonfruit, emberfruit, starfruit, gemfruit) and a nature pack of wild herbs, flowers, mushrooms that come up
-  after rain, and vegetables.
 * **It joins the rest of the game:** produce is food, crafting material or an alchemy ingredient, with its own quality
   per copy; seeds, materials and tools are items (assets or made at runtime); experience feeds the character; the whole
   system runs server-authoritative in a network session.
@@ -62,7 +56,7 @@ one hole, one watering at a time. Nothing tells them what a plant needs: they fi
 | [05 — Knowledge, Instruments and Skills](05-Knowledge-Instruments-and-Skills.md) | What a player is told and what never, every instrument and its precision, the notebook, the skills |
 | [06 — Authoring Species and Materials](06-Authoring-Species-and-Materials.md) | The Agriculture Database, Plant Species assets field by field, the trial plot, the built-in species, soil materials, hybrids, items |
 | [07 — Scripting, Editor Tools, Multiplayer, Performance and Tests](07-Scripting-Editor-Multiplayer.md) | The API, the menus, the network component, how it stays light, the Edit Mode tests |
-| [08 — Fruit Trees and Berry Bushes in the World](08-Fruit-Trees-and-Berry-Bushes.md) | Setup, a tree's year, weather and climate, picking and shaking, the component, many trees and saving, multiplayer, the API, tests |
+| 08 — Fruit Trees and Berry Bushes in the World | Not in this project: its scripts (`FruitTrees/`, `NetFruitTrees.cs`) and its chapter were never added |
 | [09 — Working Fields in the World](09-Working-Fields-in-the-World.md) | The controls (window, world, both), aiming, what each item in hand and the hands do, what is shown, seeing the plants' stages and the soil up close, the items' models, multiplayer, troubleshooting |
 
 ```mermaid
@@ -71,7 +65,7 @@ flowchart LR
         SF["Soil Field<br/>outline · base soil · sections · paint"]
         DB["Agriculture Database<br/>rules · species · materials · items"]
     end
-    subgraph Core["Rules (Agriculture/Core, pure C#)"]
+    subgraph Core["Rules (Professions/Agriculture/Core, pure C#)"]
         GRID["SoilGrid<br/>cells · lazy catch-up · chemistry"]
         PLANT["PlantSim<br/>stages · needs · health · fruit"]
         ACT["FarmActions<br/>dig · sow · water · amend · harvest..."]

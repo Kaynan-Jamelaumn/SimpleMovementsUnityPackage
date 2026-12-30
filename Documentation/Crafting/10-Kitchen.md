@@ -1,14 +1,14 @@
 # 10 — The Kitchen
 
-**Scripts:** `Crafting/Core/CraftKitchen.cs` (the heat in a piece, the food profiles, the rates; pure C#),
-`Crafting/Core/CraftHearth.cs` (the fire and the vessel over it), `Crafting/Core/CraftDish.cs` (what a dish is, serving),
-`Crafting/Core/CraftFlavour.cs` (the seasonings, taste and the taster), `Crafting/Core/CraftSenses.cs` (what the cook hears,
-smells and sees), `Crafting/Core/CraftEggsAndMilk.cs` (eggs, milk and fresh cheese), `Crafting/Core/CraftMeal.cs` (courses, and
-what a dish does to whoever eats it), `Crafting/Core/CraftCookbook.cs` (the cookbook, feats and lessons),
-`Crafting/Core/CraftSausage.cs` (the butcher's bench), `Crafting/Core/CraftKitchenView.cs` (the cook's screen and the steps),
-`Crafting/Runtime/CraftStation.Kitchen.cs` (the station's kitchen), `Crafting/Runtime/CraftMealEffects.cs` (a meal's effects on
-the eater), `Crafting/Runtime/CraftDishItems.cs` and `Crafting/Items/CookedFoodSO.cs` (dishes as items),
-`Crafting/UI/CraftKitchenMode.cs` and `CraftSausageMode.cs` (the two work areas); the tests in `CustomEditor/Crafting/`
+**Scripts:** `Professions/Crafting/Core/CraftKitchen.cs` (the heat in a piece, the food profiles, the rates; pure C#),
+`Professions/Crafting/Core/CraftHearth.cs` (the fire and the vessel over it), `Professions/Crafting/Core/CraftDish.cs` (what a dish is, serving),
+`Professions/Crafting/Core/CraftFlavour.cs` (the seasonings, taste and the taster), `Professions/Crafting/Core/CraftSenses.cs` (what the cook hears,
+smells and sees), `Professions/Crafting/Core/CraftEggsAndMilk.cs` (eggs, milk and fresh cheese), `Professions/Crafting/Core/CraftMeal.cs` (courses, and
+what a dish does to whoever eats it), `Professions/Crafting/Core/CraftCookbook.cs` (the cookbook, feats and lessons),
+`Professions/Crafting/Core/CraftSausage.cs` (the butcher's bench), `Professions/Crafting/Core/CraftKitchenView.cs` (the cook's screen and the steps),
+`Professions/Crafting/Runtime/CraftStation.Kitchen.cs` (the station's kitchen), `Professions/Crafting/Runtime/CraftMealEffects.cs` (a meal's effects on
+the eater), `Professions/Crafting/Runtime/CraftDishItems.cs` and `Professions/Crafting/Items/CookedFoodSO.cs` (dishes as items),
+`Professions/Crafting/UI/CraftKitchenMode.cs` and `CraftSausageMode.cs` (the two work areas); the tests in `Tests/Professions/Crafting/`
 (`CraftKitchenTests`, `CraftFlavourTests`, `CraftSensesTests`, `CraftEggsAndMilkTests`, `CraftMealTests`, `CraftCookbookTests`,
 `CraftDishItemsTests`).
 
@@ -28,7 +28,7 @@ for whoever eats it, and every dish goes into the cook's cookbook, with feats to
 
 ## Setting one up
 
-* **Tools ▸ SimpleMovements ▸ Crafting ▸ Create Kitchen (hearth, butcher's bench, cold box)** puts a kitchen in the scene: a
+* **Professions ▸ Crafting ▸ Create Station ▸ Kitchen (hearth, butcher's bench, cold box)** puts a kitchen in the scene: a
   hearth with a crane and trammel, a butcher's bench with its grinder and stuffer, and a cold box (primitives - replace them
   with your own art). A **complete workshop** and the **test station** have a kitchen too.
 * Or tick **Kitchen** on any Craft Station (its *Kitchen* header):

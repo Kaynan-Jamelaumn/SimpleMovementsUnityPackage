@@ -4,14 +4,14 @@
 
 | Tool | Where | Shows |
 |---|---|---|
-| **Dungeon Studio › Overview** | Window › SimpleMovements › Dungeon Studio | what is wrong with a dungeon or missing, each with a button that puts it right |
-| **Dungeon Studio › Test** (or the **Dungeon Preview** window) | Window › SimpleMovements | the map of every floor (rooms, distance, ceilings, ground, width, walls, zones), the way, what is placed, any room from inside, report — no Play mode |
+| **Dungeon Studio › Overview** | World › Dungeon › Dungeon Studio | what is wrong with a dungeon or missing, each with a button that puts it right |
+| **Dungeon Studio › Test** (or the **Dungeon Preview** window) | World › Dungeon | the map of every floor (rooms, distance, ceilings, ground, width, walls, zones), the way, what is placed, any room from inside, report — no Play mode |
 | **Many Dungeons** | on the same page | success rate, retries, timings, areas, loops, dead ends over many seeds; the first failures with reasons |
 | **Build In Scene** | Dungeon Studio, Dungeon Preview | the real geometry in the editor |
-| **Dungeon Portals** | Tools › SimpleMovements › Validate | the terrain → portal → dungeon chain |
+| **Dungeon Portals** | Setup › Validate | the terrain → portal → dungeon chain |
 | **Portal / DungeonManager inspectors** | Inspector | what is missing; status, progress and test buttons in Play mode |
 | **Generation report** | Profile › Validation › Log Report, or `DungeonManager.LastReport` | per-stage ms, warnings, failed attempts |
-| **Generation Stats** | Window › SimpleMovements › Generation Stats | "Dungeon: <stage>" timings, "Dungeons generated" |
+| **Generation Stats** | World › Generation Stats | "Dungeon: <stage>" timings, "Dungeons generated" |
 | **Unity Profiler** | Window › Analysis | "Dungeon Worker" threads, the builder's main-thread frames |
 | **Edit Mode tests** | Test Runner | traversability, bosses, determinism, meshes |
 
@@ -20,7 +20,7 @@
 ```mermaid
 flowchart TD
     A["Something is wrong"] --> B{"Does the portal react at all?"}
-    B -- no --> P["Validate ▸ Dungeon Portals:<br/>trigger, PlayerStatusController (or Player tag), CharacterController/Rigidbody,<br/>profile or manager, cooldown"]
+    B -- no --> P["Setup ▸ Validate ▸ Dungeon Portals:<br/>trigger, PlayerStatusController (or Player tag), CharacterController/Rigidbody,<br/>profile or manager, cooldown"]
     B -- yes --> C{"Does generation succeed?<br/>(Failed event, console error)"}
     C -- no --> D["read the failed attempts in the report<br/>→ reproduce the seed in the Preview"]
     C -- yes --> E{"Visible in the Preview (layout)?"}
@@ -39,7 +39,7 @@ style override) and the profile. Read the seed from `DungeonInstance.Seed`, or t
 
 | Problem | Symptoms | Likely causes | What to inspect | Fix |
 |---|---|---|---|---|
-| **Portal does nothing** | walking in has no effect | no trigger collider; player not tagged; no CharacterController/Rigidbody; within 3 s of leaving; no profile | the Portal's inspector, Validate › Dungeon Portals | fix the reported item |
+| **Portal does nothing** | walking in has no effect | no trigger collider; player not tagged; no CharacterController/Rigidbody; within 3 s of leaving; no profile | the Portal's inspector, Setup › Validate › Dungeon Portals | fix the reported item |
 | **"no dungeon to build"** | console error on entering | neither a manager with a profile nor a portal profile | Portal fields | assign one |
 | **Generation fails** | player returned, `Failed` event, error with reasons | every attempt failed: tiny floors for the anchors, a required role with impossible limits, blocked landings | report › Failed Attempts | see §4 |
 | **Long wait before entering** | seconds of loading | Huge sizes, many floors, Playable Floors high, low Frame Budget | report timings, Generation Stats | smaller sizes, Playable Floors 1–2 |

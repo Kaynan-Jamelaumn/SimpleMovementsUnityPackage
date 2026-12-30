@@ -13,11 +13,11 @@ All numbers are data: *Rune Magic Database ▸ Data ▸ Balance*.
 
 ## Setup
 
-1. Select the player prefab (or the player in the scene), then *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Add Rune Magic to Selected Player*. This adds:
+1. Select the player prefab (or the player in the scene), then *Characters ▸ Rune Magic ▸ Add Rune Magic To Selected Player*. This adds:
    - **Rune Soul**, the soul and its rules;
    - **Soul Integrity Manager**, the status the HUD shows as the **Soul** gauge;
    - **Meditation Controller**, the Meditate input: the `Meditate` action of your Input Actions asset (see *Input* below);
-   - **NetRuneMagic**, in a FishNet project with a NetworkObject on the player. *Network ▸ Make Networked* adds it as well.
+   - **NetRuneMagic**, in a FishNet project with a NetworkObject on the player. *Network ▸ Make Selected Networked ▸ Player* adds it as well.
 2. All four are safe on every player. On a player who is not a rune user they stay inert: no gauge, no input, no saving. Abilities and essences work exactly as before.
 3. **Without step 1**, a rune user still gets a Rune Soul when the game starts, where the rules run, with a Console warning (*Settings ▸ Add Missing Soul Components*). The soul is then kept and its rules run, but the HUD gauge, the meditation input and network replication need the components on the prefab.
 
@@ -187,7 +187,7 @@ generated PlayerInput). **No key is fixed in code.**
 | `RuneMagicDebug` | Opens and closes the debug panel (editor and development builds) |
 
 - The names are data: *Rune Magic Database ▸ Settings ▸ Input actions*. A component can also be given an Input Action reference (Meditation Controller ▸ Meditate Action).
-- *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Add Rune Magic Input Actions* adds the missing actions to the Player map of your Input Actions asset **without a key**. Bind them in the Input Actions editor (double-click the asset); players rebind them in Key Bindings like every other action.
+- *Setup ▸ Input ▸ Add Rune Magic Input Actions* adds the missing actions to the Player map of your Input Actions asset **without a key**. Bind them in the Input Actions editor (double-click the asset); players rebind them in Key Bindings like every other action.
 - The Project Validator (Game Setup) reports Rune Magic actions that are missing (with an Add fix) or have no key.
 - An action that is missing simply does nothing (one Console warning says which).
 
@@ -208,7 +208,7 @@ Where the rules run (offline, the server), each rune user's soul is kept:
 - players who are not rune users get no record;
 - meditation, rituals in progress, timed item effects and temporary modifiers are not saved.
 
-The saved data is `RuneSoulState` (`RuneMagic/Core/State`), plain JSON. Later phases add the runes, concept knowledge and spells to it.
+The saved data is `RuneSoulState` (`Combat/RuneMagic/Core/State`), plain JSON. Later phases add the runes, concept knowledge and spells to it.
 
 ## Network (FishNet)
 
@@ -220,7 +220,7 @@ The saved data is `RuneSoulState` (`RuneMagic/Core/State`), plain JSON. Later ph
 
 ## Debug and inspection
 
-**Debug panel.** In development builds and the editor, the `RuneMagicDebug` input action (or *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Toggle Debug Panel (Play Mode)*) shows the local player's soul:
+**Debug panel.** In development builds and the editor, the `RuneMagicDebug` input action (or *Characters ▸ Rune Magic ▸ Play Mode ▸ Toggle Debug Panel*) shows the local player's soul:
 - integrity, deep damage and condition;
 - what synthesis and casting are allowed;
 - capacity and its next stage;

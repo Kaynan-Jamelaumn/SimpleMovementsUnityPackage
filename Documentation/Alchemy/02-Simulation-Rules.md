@@ -1,6 +1,6 @@
 # Alchemy 02 — Simulation Rules
 
-**Scripts:** `Alchemy/Core/AlchemyMixture.cs`, `AlchemySimulator.cs`, `AlchemyBrew.cs`, `AlchemyReaction.cs`,
+**Scripts:** `Professions/Alchemy/Core/AlchemyMixture.cs`, `AlchemySimulator.cs`, `AlchemyBrew.cs`, `AlchemyReaction.cs`,
 `AlchemyConditions.cs`, `AlchemyEvaluator.cs`, `AlchemyEquipment.cs`, `AlchemyProcessing.cs`, `AlchemyBrewState.cs`,
 `AlchemyDatabase.cs` (`AlchemySimulationSettings`).
 

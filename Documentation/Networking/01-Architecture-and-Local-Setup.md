@@ -77,24 +77,24 @@ client sends carries the tick of the last state it received; the server derives 
 1. Install **Fish-Net** (4.x). It adds the `FISHNET` define.
 2. Hub world set up as in [HubWorld/05-Setup-and-Configuration](../HubWorld/05-Setup-and-Configuration.md) (City and
    World scenes in the build).
-3. **Tools ▸ SimpleMovements ▸ Network ▸ Create Bootstrap Scene** - creates `Assets/Scenes/Bootstrap.unity` with the
+3. **Network ▸ Create Bootstrap Scene** - creates `Assets/Scenes/Bootstrap.unity` with the
    NetworkManager configured as above (and the "Network World" object with the global relays), puts it first in the
    build, and creates `Resources/SimpleMovements/Networking/NetWorldItem.prefab`, the networked carrier of dropped items and loot.
 4. **Create Dungeon Instance Scene** - the template every dungeon run stacks (with its NetworkObject and NetDungeonRun).
-5. **Build Item Database** and **Build Ability Database** - stable ids for every item and ability.
-6. Select your player prefab: **Make Selected Prefab Networked ▸ Player** (NetworkObject with prediction settings,
+5. **Setup ▸ Create Settings and Databases ▸ Item Database** and **Ability Database** - stable ids for every item and ability.
+6. Select your player prefab: **Network ▸ Make Selected Networked ▸ Player** (NetworkObject with prediction settings,
    NetPlayer, movement, combat, status, inventory, wallet, realm and interaction components). Assign it on the
    **Net Player Spawner** in the Bootstrap scene. Then **Make All Mob Prefabs Networked**, and use the other
-   **Make Selected Prefab Networked** entries for summons, ability pickups, world portals, pickups/loot drops and
+   **Make Selected Networked** entries for summons, ability pickups, world portals, pickups/loot drops and
    scene interactables (merchants, chests, doors, gates).
-7. **Validate Network Setup** lists anything missing.
+7. **Setup ▸ Validate ▸ Network Setup** lists anything missing.
 
 ## Running locally
 
-- **In the editor:** **Play In Editor As ▸ Host** (or press Play in the Bootstrap scene and pick from the menu).
-- **Several players on one machine:** **Build ▸ Server And Client**, then **Run ▸ Server And Two Clients** - a headless
-  dedicated server plus two client windows, all on `127.0.0.1`. Logs go to `Builds/*.log`. **Run ▸ Stop Launched
-  Processes** closes them. You can also join the built server from the editor with **Play In Editor As ▸ Client**.
+- **In the editor:** **Network ▸ Play In Editor As ▸ Host** (or press Play in the Bootstrap scene and pick from the menu).
+- **Several players on one machine:** **Network ▸ Build ▸ Server And Client**, then **Network ▸ Run ▸ Server And Two Clients** - a headless
+  dedicated server plus two client windows, all on `127.0.0.1`. Logs go to `Builds/*.log`. **Network ▸ Run ▸ Stop
+  Launched Processes** closes them. You can also join the built server from the editor with **Network ▸ Play In Editor As ▸ Client**.
   These local builds are **development builds**, and the Run menu starts them with `-allowinsecuredev`: that flag is what lets a
   local test server make its own key and run without a pepper or a declared encrypted transport, and lets a client trust the
   first server key it sees. A server you start yourself without the flag is held to the production rules (see page 16).

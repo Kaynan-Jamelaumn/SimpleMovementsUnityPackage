@@ -20,8 +20,8 @@ namespace GameNet
     /// </list>
     /// The owner's treatments (Health tab, medical items from the hotbar) are sent to the server as requests, checked
     /// there like local ones.
-    /// <para>Put it on the player prefab root next to the NetworkObject (Network ▸ Make Networked adds it). Offline, or
-    /// with the injury system off, it does nothing.</para>
+    /// <para>Put it on the player prefab root next to the NetworkObject (Network ▸ Make Selected Networked ▸ Player adds it).
+    /// Offline, or with the injury system off, it does nothing.</para>
     /// </summary>
     [DisallowMultipleComponent]
     public class NetInjuries : NetworkBehaviour

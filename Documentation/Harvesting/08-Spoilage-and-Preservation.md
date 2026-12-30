@@ -40,7 +40,7 @@ A cold cellar or a freezer (a Preserving Storage with a *Spoil Factor* below 1) 
 
 1. Nothing to place for spoiling: harvest something and look at its tooltip — *Freshness 100%: starts to turn in about 1 h
    14 at 20 °C.* Leave it in the bag and it ages.
-2. *Tools ▸ SimpleMovements ▸ Harvesting ▸ Create Preserving Storage ▸ Salting Barrel* (or *Smokehouse*, *Drying Rack*,
+2. *Professions ▸ Harvesting ▸ Create Preserving Storage ▸ Salting Barrel* (or *Smokehouse*, *Drying Rack*,
    *Brine Crock*, *Cooking Pot*, *Embalming Vat*, *Cold Cellar*, *Freezer*). It is a chest with a placeholder model at the
    Scene view's pivot, already set up: replace the model with your own art.
 3. Press Play, open it like any chest, put harvested pieces in and leave a free slot. Close it and come back later: the
@@ -135,7 +135,7 @@ food. Put pieces in, close it, come back later.
 | **Batch Size** | How many pieces one run treats. |
 | **Speed** | How fast it works against the treatment's *Process Minutes*: 2 = twice as fast. |
 
-*Tools ▸ SimpleMovements ▸ Harvesting ▸ Create Preserving Storage ▸ …* makes one from a preset (starting points to tune,
+*Professions ▸ Harvesting ▸ Create Preserving Storage ▸ …* makes one from a preset (starting points to tune,
 with a placeholder model that has no collider and a box to interact with):
 
 | Preset | Treatment | Spoil Factor | Batch | Slots |

@@ -11,8 +11,8 @@ using UnityEngine;
 namespace GameNet
 {
     /// <summary>
-    /// Housing in a network session, with the server deciding everything. Put it on the "Network World" object (Tools ▸
-    /// SimpleMovements ▸ Network adds the global relays).
+    /// Housing in a network session, with the server deciding everything. Put it on the "Network World" object (Network ▸
+    /// Add Missing Relays To Network World).
     /// <list type="bullet">
     /// <item><b>Requests</b>: a client's housing window sends each request (renting a room, an order, a renewal, a deposit,
     /// a claim, letting someone in) here. The server checks it - the player from the connection, a lasting key, not too

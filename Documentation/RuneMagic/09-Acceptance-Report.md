@@ -11,7 +11,7 @@ Phase 9 closes the build: the whole gameplay loop (design spec section 21) was w
 | Rune Magic tests | **450** — 420 pass offline, 30 need the engine (0 fail) |
 | Whole project, offline | 1,723 tests run, **0 regressions** against the recorded baseline (the tests that fail are the baseline's own, e.g. `AgricultureCoreTests.QuietStepsEndAsTheEveryStepLook`, a defect of git HEAD found in Phase 0) |
 | Compile, 6 configurations (Player, Editor, EditorTests, each with and without FishNet) | **0 new errors** (the baseline's known errors are the unrelated files of Phase 0 finding P1) |
-| Analyzers (Unity's own) | **none** in `RuneMagic/`; project total unchanged (922) |
+| Analyzers (Unity's own) | **none** in `Combat/RuneMagic/`; project total unchanged (922) |
 | Hard-coded keys | none: every input is a named Input Action or a key read from live bindings |
 | Acceptance checklist | **37 of 37 lines PASS (offline)**; 6 lines also need a visual check in Unity |
 
@@ -139,7 +139,7 @@ A review of the runtime flows (cast, spelling, assignment, network) found these 
 
 ## Balance pass
 
-The Balance Report (*Rune Magic ▸ Balance Report*) reads every table and prints the pace of the loop. The built-in numbers:
+The Balance Report (*Characters ▸ Rune Magic ▸ Reports ▸ Balance Report*) reads every table and prints the pace of the loop. The built-in numbers:
 
 | | Value | Reading |
 |---|---|---|
@@ -189,4 +189,4 @@ After the nine phases, the project's own commits (up to `aaac23a`) were merged u
 | **The grimoire** | [10 — The Grimoire](10-Grimoire.md): every Mage begins with a book; a rune of the soul is imprinted on a page for a cost in its energy (it must hold it), a print is absorbed once with no energy, a Mage who holds another Mage's book reads it. 27 tests without Unity, 4 with. |
 | **Validators** | The Player Setup Validator now lists the crafting, alchemy and harvesting journals and lets a system register its own scripts; Rune Magic registers `RuneSoul`, `MeditationController` and (networked prefabs) `NetRuneMagic`, with one Add that does the whole setup. |
 | **Optimisation** | When only the energy of runes changes (a cast, giving energy, an imprint) the server sends a few numbers instead of the whole rune list (review finding #12 of Phase 9). |
-| **Result** | 488 Rune Magic tests: 453 pass, 35 need the engine, 0 fail; 0 regressions against the baseline of `aaac23a`; 0 new compile errors in the six configurations; no analyzer diagnostics under `RuneMagic/`. |
+| **Result** | 488 Rune Magic tests: 453 pass, 35 need the engine, 0 fail; 0 regressions against the baseline of `aaac23a`; 0 new compile errors in the six configurations; no analyzer diagnostics under `Combat/RuneMagic/`. |

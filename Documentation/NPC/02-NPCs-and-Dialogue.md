@@ -1,7 +1,7 @@
 # 02 — NPCs & Dialogue
 
-**Scripts:** `NPC/Core/NPC.cs`, `NPCBehaviour.cs`, `NPCInteractionSession.cs`, `NPCDialogue.cs`,
-`NPC/UI/NPCWindow.cs`, `NPCDialogueWindow.cs`.
+**Scripts:** `Characters/NPC/Core/NPC.cs`, `NPCBehaviour.cs`, `NPCInteractionSession.cs`, `NPCDialogue.cs`,
+`Characters/NPC/UI/NPCWindow.cs`, `NPCDialogueWindow.cs`.
 
 An NPC is an object with an **`NPC`** component (identity, range, conversation) and one or more **behaviours** — the
 options it offers: `Merchant` (Trade), `NPCDialogue` (Talk), and any you write.

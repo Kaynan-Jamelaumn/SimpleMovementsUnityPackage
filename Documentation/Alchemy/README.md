@@ -1,8 +1,8 @@
 # Alchemy
 
-**Scripts:** `Alchemy/Core/*` (the rules: no MonoBehaviour), `Alchemy/Items/*` (ingredient and potion items),
-`Alchemy/Runtime/*` (the station, the player's journal, surroundings, the 3D vessel and its props, the hands-on tools,
-generated art), `Alchemy/UI/*` (the station window and its minigames), `CustomEditor/Alchemy/*` (menus, inspectors, the Alchemy Lab, Edit Mode tests).
+**Scripts:** `Professions/Alchemy/Core/*` (the rules: no MonoBehaviour), `Professions/Alchemy/Items/*` (ingredient and potion items),
+`Professions/Alchemy/Runtime/*` (the station, the player's journal, surroundings, the 3D vessel and its props, the hands-on tools,
+generated art), `Professions/Alchemy/UI/*` (the station window and its minigames), `EditorTools/Professions/Alchemy/*` (menus, inspectors, the Alchemy Lab), `Tests/Professions/Alchemy/*` (Edit Mode tests).
 
 An experimentation-based alchemy system. Players grind ingredients in a mortar, put them into a vessel, tend a real fire
 (fuel, working the bellows by hand, air vent, water and ice baths), stir with a wooden spoon in the cauldron, wait, add
@@ -25,7 +25,7 @@ bloodmoss, stormcall, starfrost, shadows, dragonheart, ginger, spiced mead, rose
 featherfall, vitriol, berserker, panacea, blessed, gillweed, fireward...), with reversible reactions, competing and dependent reactions, alternative
 pathways and branches,
 3 filters, 4 fuels, 6 vessels. With Animal Husbandry in the project, three veterinary outcomes join them at start (a
-vermifuge, an antiseptic wash and an electrolyte drench, from `Animals/Runtime/AnimalAlchemy.cs`): names for liquids the
+vermifuge, an antiseptic wash and an electrolyte drench, from `Professions/Animals/Runtime/AnimalAlchemy.cs`): names for liquids the
 existing ingredients already make, with no new substance or reaction, so no existing brew changes
 ([05 §7](05-Default-Chemistry.md#7-veterinary-medicines-animal-husbandry)).
 
@@ -46,14 +46,14 @@ flowchart LR
         EQ["Alchemy Equipment<br/>(cauldron, alembic, retort,<br/>basin, still, dish)"]
         ING["Ingredient items<br/>(what they release)"]
     end
-    subgraph Core["Rules (Alchemy/Core, pure C#)"]
+    subgraph Core["Rules (Professions/Alchemy/Core, pure C#)"]
         BREW["AlchemyBrew<br/>history · clock · events"] --> MIX["AlchemyMixture<br/>amounts · temperature · fire<br/>stirring · layers · pH<br/>vapour · distillate"]
         SIM["AlchemySimulator<br/>fixed steps"] --> MIX
         EVAL["AlchemyEvaluator<br/>state → outcome, quality"]
         JOURNAL["AlchemyJournal<br/>what the player knows"]
         LOOK["AlchemyLook<br/>state → what is seen"]
     end
-    subgraph Scene["Scene side (Alchemy/Runtime, UI)"]
+    subgraph Scene["Scene side (Professions/Alchemy/Runtime, UI)"]
         ST["AlchemyStation<br/>(interactable, inventory)"]
         UI["AlchemyStationUI<br/>(mortar, fire, stir pad)"]
         VIS["AlchemyStationVisuals<br/>(3D liquid, fire bed, props)"]

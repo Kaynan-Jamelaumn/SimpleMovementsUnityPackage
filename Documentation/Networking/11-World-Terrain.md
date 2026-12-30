@@ -178,9 +178,9 @@ machines, and so do thunder and particles. A tornado pushes only rigidbodies tha
 
 ## Testing locally
 
-1. Tools > SimpleMovements > Network > Create Bootstrap Scene (make sure "Network World" has `NetWorldChunks`), and
+1. Network > Create Bootstrap Scene (make sure "Network World" has `NetWorldChunks`), and
    network the world portal prefabs.
-2. Run > Server And Two Clients (or Play In Editor As > Host plus a built client joining 127.0.0.1).
+2. Network > Run > Server And Two Clients (or Network > Play In Editor As > Host plus a built client joining 127.0.0.1).
 3. Walk both players out of the City in different directions:
    - each client generates the same terrain and trees at the same places (compare screenshots at the same spot);
    - on the server (Scene view or the SpawnerManager overlay), chunks exist around **both** players, and mobs and portals
@@ -193,11 +193,11 @@ machines, and so do thunder and particles. A tornado pushes only rigidbodies tha
 6. Removed objects: on the host, call `EndlessTerrain.RemovePlacedObject` on a tree (for example from a debug script).
    It disappears on every client, stays gone when the chunk unloads and comes back, and is gone for a client that
    joins afterwards.
-7. Headless: Build > Local Dedicated Server (headless), connect two clients, and check that the server's memory stays
+7. Headless: Network > Build > Local Dedicated Server (headless), connect two clients, and check that the server's memory stays
    low (no terrain textures) while mobs still walk on NavMesh around both players.
 8. Single player (no session): the world behaves exactly as before.
 
-Edit Mode tests: `CustomEditor/Networking/Tests/TerrainNetTests.cs` (multi-viewer distances, the viewer API, the
+Edit Mode tests: `Tests/Networking/Gameplay/TerrainNetTests.cs` (multi-viewer distances, the viewer API, the
 offline viewer hook, removed-object ids and sync, weather state capture/apply).
 
 ## Limitations

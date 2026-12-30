@@ -21,7 +21,7 @@ thread or order the work runs in.
 
 ```mermaid
 flowchart TD
-    P["Player walks into a world Portal<br/>(Essentials/Portal.cs)"] --> Q{"Leads to a dungeon?<br/>(Should Instantiate Dungeon)"}
+    P["Player walks into a world Portal<br/>(World/Dungeon/Portals/Portal.cs)"] --> Q{"Leads to a dungeon?<br/>(Should Instantiate Dungeon)"}
     Q -- no --> SC["Load Scene To Load<br/>(scene mode)"]
     Q -- yes --> G{"DungeonSession.CanEnter?<br/>not already inside or entering,<br/>3 s re-entry cooldown over"}
     G -- no --> X0["ignore"]
@@ -265,7 +265,7 @@ flowchart LR
         DD["DungeonDefaults"]
         CPp["CompiledProfile"]
     end
-    subgraph Common["Procedural/Common"]
+    subgraph Common["World/Common"]
         BH["BinaryHeap"]
         DF["DistanceField"]
         GB["GraphBuilders (Gabriel)"]
@@ -273,7 +273,7 @@ flowchart LR
         SH["SpatialHash2D"]
         UF["UnionFind"]
     end
-    subgraph Terrain["Procedural/World (shared)"]
+    subgraph Terrain["World/Terrain (shared)"]
         TWP["TerrainWorkerPool, WorkToken"]
         PR["PlacementRandom (hashes)"]
         MCB["MeshColliderBaker"]
@@ -300,7 +300,7 @@ flowchart LR
     MCB --> Builder
     Builder --> Runtime["Runtime (Session, Instance, Portals)"]
     WSR --> Runtime
-    Portal["Essentials/Portal.cs"] --> Runtime
+    Portal["World/Dungeon/Portals/Portal.cs"] --> Runtime
 ```
 
 The dungeon **reuses** terrain infrastructure (`TerrainWorkerPool`, `PlacementRandom`, `MeshColliderBaker`,
@@ -327,9 +327,9 @@ portal's position. The dungeon is built far below the world (default origin y = 
 | `Build/` | `DungeonBuilder`, `DungeonMaterials`, `DungeonObjectPool`, `DungeonPrimitives` (the built-in models as objects that work) | scene objects (main thread) |
 | `Net/` | `DungeonElement`, `DungeonNet` | what a network session shares ([Networking 10](../Networking/10-Dungeons.md)) |
 | `Runtime/` | `DungeonManager` (+ DungeonWorkers), `DungeonSession` (+ DungeonWorldPause, DungeonAtmosphere), `DungeonInstance`, `DungeonPortal`, `DungeonFloorStreamer`, `DungeonRespawnDirector`, `DungeonHazard`, `DungeonSecretDoor`, `DungeonDoor` (+ `DungeonDoorLeaves`), `DungeonHinge` (lids, leaves and handles of any model), `DungeonBooks` (real books on the shelves), `DungeonFit`, `DungeonMotion`, `DungeonLampLimiter`, `DungeonFlicker`, `DungeonSpawned` | play-time behaviour |
-| `Scripts/CustomEditor/DungeonEditor/` | `DungeonStudioWindow`, `DungeonPreviewWindow`, `DungeonPropBrowser`, `RoomTemplateEditor`, `DungeonThemeEditor`, `BuiltInModelsWindow`, `DungeonObjectEditor`, `DungeonSetupMenu`, `PortalSetupMenu`, `Tests/`… | tools ([11](11-Editor-Tools-and-Testing.md)) |
-| `Procedural/Common/` | `BinaryHeap`, `DistanceField`, `GraphBuilders`, `GridPathfinder`, `SpatialHash2D`, `UnionFind` | shared algorithms |
-| `Essentials/Portal.cs` | world portal | entry point from the open world |
+| `EditorTools/World/Dungeon/` | `DungeonStudioWindow`, `DungeonPreviewWindow`, `DungeonPropBrowser`, `RoomTemplateEditor`, `DungeonThemeEditor`, `BuiltInModelsWindow`, `DungeonObjectEditor`, `DungeonSetupMenu`, `PortalSetupMenu`…; tests in `Tests/World/Dungeon/` | tools ([11](11-Editor-Tools-and-Testing.md)) |
+| `World/Common/` | `BinaryHeap`, `DistanceField`, `GraphBuilders`, `GridPathfinder`, `SpatialHash2D`, `UnionFind` | shared algorithms |
+| `World/Dungeon/Portals/Portal.cs` | world portal | entry point from the open world |
 | `RoomBehaviour.cs` | old room prefab script | kept for legacy room prefabs (used through a legacy `RoomTemplate`) |
 
 ## 10. Status legend

@@ -1,8 +1,8 @@
 # Dungeon 11 — Editor Tools and Testing
 
-**Scripts:** `CustomEditor/DungeonEditor/` (windows, inspectors, menus, `Tests/`), `CustomEditor/Common/` (what all of them
-draw with), `CustomEditor/InventoryManager/ItemDropEditors.cs` (drop tables), `CustomEditor/Books/` (shelves and books),
-`CustomEditor/Caves/` (caves).
+**Scripts:** `EditorTools/World/Dungeon/` (`Studio/` the windows, `Inspectors/`, `Models/` the built-in models; menus), `EditorTools/Common/` (what all of them
+draw with), `EditorTools/Items/Loot/ItemDropEditors.cs` (drop tables), `EditorTools/Items/Books/` (shelves and books),
+`EditorTools/World/Caves/` (caves).
 
 - [1. I want to…](#1-i-want-to)
 - [2. Dungeon Studio](#2-dungeon-studio)
@@ -25,7 +25,7 @@ draw with), `CustomEditor/InventoryManager/ItemDropEditors.cs` (drop tables), `C
 
 | I want to… | Where |
 |---|---|
-| make a dungeon | **Tools › SimpleMovements › Dungeon › Dungeon Studio…**: choose one of the 17 kinds |
+| make a dungeon | **World › Dungeon › Dungeon Studio…**: choose one of the 17 kinds |
 | see what my settings do | the map beside every page of the Studio; click a room to look into it |
 | know what is wrong | the Studio's *Overview*, or the profile's inspector: every problem with a button that puts it right |
 | have more libraries, no puzzles, two bosses | Studio › *Rooms* |
@@ -37,18 +37,18 @@ draw with), `CustomEditor/InventoryManager/ItemDropEditors.cs` (drop tables), `C
 | choose its theme song, the mood of floors and rooms, the sound of its doors | Studio › *Sound* ([Sound](../Audio/README.md)) |
 | say which books stand on the shelves | Studio › *Books* |
 | say what players can take along, and how much of it there is | Studio › *Things*; for one prop: *Props* › *What Players Can Take* |
-| say what a jar holds, what bread stills, which swords hang on the racks | **Tools › SimpleMovements › Inventory › Everyday Things** ([Inventory 14](../Inventory/14-Everyday-Things.md)) |
+| say what a jar holds, what bread stills, which swords hang on the racks | **Items › Everyday Things** ([Inventory 14](../Inventory/14-Everyday-Things.md)) |
 | have other plants grow in a cave | the cave's *Cave Mining Stage* › *What Grows There* |
 | have wider corridors, higher rooms, more floors | Studio › *Floors* |
 | have fewer locked doors, traps, ambushes | Studio › *Rules* |
-| use a built-in barrel, door or window in a scene of my own | **Tools › SimpleMovements › Dungeon › Built-In Models…** |
+| use a built-in barrel, door or window in a scene of my own | **World › Dungeon › Built-In Models…** |
 | make a chest, door, lever or shelf of a model I have | add its component; its inspector finds the lid, the leaf, the handle, the boards ([§8](#8-things-placed-by-hand)) |
 
 Everything works with Undo. Nothing has to be filled in: what you leave empty is built in.
 
 ## 2. Dungeon Studio
 
-**Window › SimpleMovements › Dungeon Studio** (or *Tools › SimpleMovements › Dungeon*, or *Open In The Dungeon Studio* on a profile, a manager or
+**World › Dungeon › Dungeon Studio** (or *World › Dungeon*, or *Open In The Dungeon Studio* on a profile, a manager or
 a portal). Everything about a dungeon in one window: pages at the left, the settings in the middle, and at the right a map of a
 real dungeon made from them, which follows every change. With no dungeon chosen it shows pictures of the 17 kinds to begin with.
 
@@ -147,7 +147,7 @@ the light of the game or bright.
 
 ## 7. The built-in models as prefabs
 
-**Tools › SimpleMovements › Dungeon › Built-In Models…** shows everything the dungeons bring along, about 300 kinds in several versions each, in
+**World › Dungeon › Built-In Models…** shows everything the dungeons bring along, about 300 kinds in several versions each, in
 the colours of any kind of dungeon (*Colours Of*) or of your theme.
 
 - **Drag** a picture into a scene, a theme or a table: it becomes a prefab.
@@ -169,8 +169,8 @@ wrong with it (*Players cannot aim at it: it has no collider* — *Add One*), it
   drop it there.
 - **In Generated Dungeons:** which dungeons use this prefab, and a button that puts it into one, at the right place (the door to the doors, the barrel to the props).
 
-Shelves and their books have a guide of their own: [ReadableBooks](../../ReadableBooks/README.md#shelves). Several shelves at once:
-**Tools › SimpleMovements › Books › Make Shelves Of The Selected Models**.
+Shelves and their books have a guide of their own: [ReadableBooks](../../Items/Books/README.md#shelves). Several shelves at once:
+**Items › Books › Make Shelves Of The Selected Models**.
 
 ## 9. Manager, portals, caves
 
@@ -185,7 +185,7 @@ The terrain's `EndlessTerrain` inspector also has *Add Portal Prefab* and recomm
 
 ## 10. Setup menus
 
-| Menu (**Tools › SimpleMovements › Dungeon**) | What it does |
+| Menu (**World › Dungeon**) | What it does |
 |---|---|
 | **Dungeon Studio…** | the window of [§2](#2-dungeon-studio) |
 | **Add Dungeon Manager To Scene** | a DungeonManager object in the open scene (for testing without portals) |
@@ -193,14 +193,14 @@ The terrain's `EndlessTerrain` inspector also has *Add Portal Prefab* and recomm
 | **Create Dungeon Type › …** (17 kinds) | the same complete setup, with the profile set to that type ([15 §2](15-Types-Special-Rooms-Mechanics.md#2-dungeon-types)) and the theme's colours and atmosphere to match; asset names start with the type |
 | **Built-In Models…** | the window of [§7](#7-the-built-in-models-as-prefabs) |
 | **Create World Portal Prefab…** | builds a ready portal prefab (stone frame, glowing surface, light, trigger box, `Portal` wired to a Dungeon Manager prefab) with its two materials, and offers to add it to the scene's `EndlessTerrain` portal list |
-| **Open Preview** | opens the Dungeon Preview window |
-| **Tools › SimpleMovements › Validate › Dungeon Portals** | checks the whole terrain → portal → dungeon chain of the open scene (below) |
+| **Dungeon Preview…** | the window of [§11](#11-dungeon-preview-window) |
+| **Setup › Validate › Dungeon Portals** | checks the whole terrain → portal → dungeon chain of the open scene (below) |
 
 ### Validate the dungeon portals
 
 ```mermaid
 flowchart TD
-    A["Validate ▸ Dungeon Portals"] --> B{"TerrainGenerator in scene?"}
+    A["Setup ▸ Validate ▸ Dungeon Portals"] --> B{"TerrainGenerator in scene?"}
     B -- no --> E1["error"]
     B -- yes --> C{"EndlessTerrain with a Viewer?"}
     C -- no --> E2["error"]
@@ -213,7 +213,7 @@ flowchart TD
 
 ## 11. Dungeon Preview window
 
-**Window › SimpleMovements › Dungeon Preview** (or *Open Preview*): the *Test* page of the Studio in a window of its own. It makes dungeons
+**World › Dungeon › Dungeon Preview…**: the *Test* page of the Studio in a window of its own. It makes dungeons
 **without entering Play mode**.
 
 ```mermaid
@@ -248,7 +248,7 @@ their reasons. Use it after changing a profile to see whether generation stays r
 
 ## 12. Automated tests
 
-In `CustomEditor/DungeonEditor/Tests` and `CustomEditor/Books/Tests` (Edit Mode, **Window › General › Test Runner**). They compile only when the Unity Test Framework is
+In `Tests/World/Dungeon` and `Tests/Items/Books` (Edit Mode, **Window › General › Test Runner**). They compile only when the Unity Test Framework is
 installed (`UNITY_INCLUDE_TESTS`).
 
 `DungeonGenerationTests`:
@@ -322,13 +322,13 @@ installed (`UNITY_INCLUDE_TESTS`).
 | `DungeonHingeTests` | lids, leaves, handles and blades of any model are found, and turn the right way |
 | `DungeonRoomTests` | painted rooms are used, rooms grow for them, what is switched off is left out |
 | `LooseThingsTests` | whatever lies loose on a model is one whole part of it, a real item with a picture of its own, and within reach; taking one takes nothing else and leaves nothing hanging in the air; the same seed finds the same; the switches count; the herbs of the deep grow in caves only; in the open world a place remembers what was gathered there |
-| `WrittenBookTests`, `BookShelfTests` | nothing is wrong in the files of the written books (yours too); the same number is the same book everywhere; shelves, boards, gaps ([ReadableBooks](../../ReadableBooks/README.md)) |
+| `WrittenBookTests`, `BookShelfTests` | nothing is wrong in the files of the written books (yours too); the same number is the same book everywhere; shelves, boards, gaps ([ReadableBooks](../../Items/Books/README.md)) |
 
 ## 13. What was verified, and how
 
 The dungeon system is developed outside Unity. Every file compiles against the Unity reference assemblies (editor and player). The generation, analysis,
 population and meshing code is run headless (a UnityEngine math shim under .NET 8), the tests above too; the windows and inspectors are opened,
-clicked through and looked at in a stand-in for the editor's IMGUI. The first version's figures (`Procedural/Dungeon/README.md`):
+clicked through and looked at in a stand-in for the editor's IMGUI. The first version's figures (the old `World/Dungeon/README.md`):
 
 | Check | Result |
 |---|---|
@@ -346,7 +346,7 @@ at least 1.2 m between the furniture everywhere.
 NavMeshLink behaviour on stairs with your agent settings; your CharacterController on the stair ramps; mob prefabs
 spawning on the NavMesh; frame-time spikes on your hardware (tune *Frame Budget Ms* and *Mesh Chunk Cells*).
 
-The package also ships two reference images in `Procedural/Dungeon/Docs~/` (`sample_floors.png`, `sample_3d.png`).
+The package also ships two reference images in `World/Dungeon/Docs~/` (`sample_floors.png`, `sample_3d.png`).
 The `~` suffix makes Unity ignore the folder.
 
 ## 14. Tuning workflow

@@ -42,7 +42,7 @@ material (*Use Theme Material*) or *Rock Color*.
 Cave mouths are **scenery**: every machine builds the same mouths from the same seed. Going in is decided where the
 rules run (06 §3). A mouth is a child of its chunk: it goes with the chunk and comes back identically with it.
 
-Hand-placed: a **Cave Entrance** component (*Tools ▸ … ▸ Caves ▸ Add Cave Entrance Here*) with a *Profile*. The same
+Hand-placed: a **Cave Entrance** component (*World ▸ Caves ▸ Add Cave Entrance Here*) with a *Profile*. The same
 mouth is built when play starts. *Build Mouth* off keeps only the way in, for a mouth modelled in the scene.
 
 ## 2. Going in: the transition

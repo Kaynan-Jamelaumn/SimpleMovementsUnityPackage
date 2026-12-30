@@ -8,9 +8,9 @@ Every client then **shows** what the server did. Hit queries the server runs for
 compensated**: the others are moved back to where that player saw them.
 
 Code: `Networking/Runtime/Combat/NetWeaponCombat.cs` (component), `NetWeaponMessages.cs` (message structs), the
-always-compiled hooks in `Inventory/Items/Weapon/WeaponController/WeaponNetSupport.cs` (bridge and presentation
+always-compiled hooks in `Items/Weapons/Controller/WeaponNetSupport.cs` (bridge and presentation
 interfaces, the attack catalog, validation helpers), the presentation half of `AttackExecutor`, `BlockController` and
-`WeaponProjectile`. Tests: `CustomEditor/Networking/Tests/WeaponNetTests.cs`.
+`WeaponProjectile`. Tests: `Tests/Networking/Gameplay/WeaponNetTests.cs`.
 
 ## How an attack travels
 
@@ -67,8 +67,8 @@ input released ------------------->  ReleaseAttackInput -> attack starts -------
 
 **Attack numbering.** Messages name an attack with `WeaponAttackCatalog`: the five actions (each followed by its
 variations), then every combo sequence's special action, then every combo tree branch's action. It depends only on the
-weapon asset, which every machine has. Weapons and ammo are named by their Item Database id (Tools ▸ SimpleMovements ▸
-Project Setup ▸ Build Item Database); an empty id means "the weapon in that hand".
+weapon asset, which every machine has. Weapons and ammo are named by their Item Database id (Setup ▸ Create Settings and Databases ▸ Item Database);
+an empty id means "the weapon in that hand".
 
 **Chance-based behaviours.** `AttackBehaviour.ShouldRun` now rolls `WeaponNetMath.Roll(seed, behaviour, moment, hit)`
 with a random seed per attack (offline: as random as before). The server sends the seed, so a client plays exactly the
@@ -135,7 +135,7 @@ block / parry feedback when the status layer reports a blocked or parried hit.
 ## Prefab setup
 
 - Player prefab root (next to the NetworkObject): `GameNet.NetWeaponCombat` (fields can stay empty: it finds the
-  `WeaponController` and `BlockController` in its children). The Network Setup menu adds it.
+  `WeaponController` and `BlockController` in its children). *Network ▸ Make Selected Networked ▸ Player* adds it.
 - Optional: mobs with a `BlockController` (shield item or innate defense) may also have one, so clients see their
   guard; it works without a Weapon Controller.
 - Every `WeaponSO` and `AmmoSO` must be in the Item Database (rebuild it after adding weapons).
@@ -143,7 +143,7 @@ block / parry feedback when the status layer reports a blocked or parried hit.
 
 ## Testing locally
 
-1. Build the Item Database, run Tools ▸ SimpleMovements ▸ Network setup, open the Bootstrap scene.
+1. Build the Item Database, run Network setup, open the Bootstrap scene.
 2. Start a host in the editor and a client in a build (or a second editor), both on 127.0.0.1.
 3. Swing a sword at a mob from the client: the swing, trail and hit particles show on both; health changes come from
    the server. Charge a bow: the draw shows on the host, the arrow flies on both, ammo drops on the client's counter.

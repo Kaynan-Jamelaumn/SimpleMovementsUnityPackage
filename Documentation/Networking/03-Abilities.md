@@ -6,8 +6,8 @@ cancel); the server runs the unchanged `AbilityCaster` pipeline and every client
 same way.
 
 Code: `Networking/Runtime/Combat/NetAbilityCaster.cs` (component), `NetAbilityMessages.cs` (message structs), the
-always-compiled hooks in `Essentials/Ability` (`AbilityNetSupport.cs`, the mirror API of `AbilityCaster`,
-`AbilityCastInstance.Cosmetic`). Tests: `CustomEditor/Networking/Tests/AbilityNetTests.cs`.
+always-compiled hooks in `Combat/Abilities` (`AbilityNetSupport.cs`, the mirror API of `AbilityCaster`,
+`AbilityCastInstance.Cosmetic`). Tests: `Tests/Networking/Gameplay/AbilityNetTests.cs`.
 
 ## How a cast travels
 
@@ -125,7 +125,7 @@ Barrier segments are built on every machine (they are colliders that movement an
 **Aim Send Rate**, **Slot Poll Rate**.
 
 **Ability ids.** Messages carry ability ids, never definitions. Every castable ability asset must be in the Ability
-Database (`Resources/SimpleMovements/Databases/AbilityDatabase`): Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Ability Database (Resources)
+Database (`Resources/SimpleMovements/Databases/AbilityDatabase`): Setup ▸ Create Settings and Databases ▸ Ability Database
 creates it or adds every `AbilityDefinition` asset to the existing one. Definitions created in code are found by id
 too: converted legacy abilities (`legacy:<name>:mob|player`), mob basic attacks (`basic:<key>`) and presets
 (`AbilityPresets.AsRuntime(def, id)`, or `unsaved:<name>` for an unnamed one) - as long as the client has created the
@@ -161,7 +161,7 @@ carry `visualOnly`, so observers (limited by the realm observer condition) play 
 
 ## Testing locally
 
-1. Build the Ability Database (see above) and set up the prefabs (Tools ▸ SimpleMovements ▸ Network ▸ setup tools add
+1. Build the Ability Database (see above) and set up the prefabs (*Network ▸ Make Selected Networked* adds
    the components by name).
 2. Start a host from the start menu, then a second instance (a build, or ParrelSync) joining `127.0.0.1`.
 3. On the client, cast every kind of ability: projectiles (spread / random / rain patterns look identical on both

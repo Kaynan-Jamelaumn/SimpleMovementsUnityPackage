@@ -1,7 +1,7 @@
 # Player 03 — Status, Classes, Traits & Experience
 
-**Scripts:** `Essentials/Status/*` (status managers, `BaseStatusController`), `Player/RPGSystem/PlayerStatusController.cs`,
-`PlayerStatusSetupHelper.cs`, `Classes/Class.cs` (`PlayerClass`), `Trait/*` (`Trait`, `TraitManager`, `TraitDatabase`,
+**Scripts:** `Characters/Status/*` (status managers, `BaseStatusController`), `Characters/Player/Progression/PlayerStatusController.cs`,
+`PlayerStatusSetupHelper.cs`, `Classes/PlayerClass.cs`, `Traits/*` (`Trait`, `TraitManager`, `TraitDatabase`,
 behaviours, presets), `ExperienceManager.cs`, `PlayerStartItemController.cs`.
 
 ---
@@ -61,7 +61,7 @@ manager and the **player class**. Other systems reach the player's stats through
 
 Inspector tools: **Complete Setup Wizard**, **Auto-Assign All Components**, **Create Missing Components**, the
 *Setup … Only* buttons, **Validate Setup**, **Validate Status Values**, **Apply Reasonable Defaults**,
-**Log Component Hierarchy**. *Tools ▸ SimpleMovements ▸ Validate ▸ Players* and *Tools ▸ SimpleMovements ▸ Auto-Assign ▸ Auto-Setup All Players In Scene* run them
+**Log Component Hierarchy**. *Setup ▸ Validate ▸ Players* and *Characters ▸ Player ▸ Auto-Setup All Players In Scene* run them
 on every player in the open scenes.
 
 ---
@@ -121,7 +121,7 @@ traits.RemoveTrait(myTrait);                      // refunds exactly what was pa
 ```
 
 The **Trait Database** (`Resources/SimpleMovements/Databases/TraitDatabase`) lists every trait of the game for the character creation screen
-and lookups. *Tools ▸ SimpleMovements ▸ Validate ▸ Traits* checks them all.
+and lookups. *Setup ▸ Validate ▸ Traits* checks them all.
 
 ### Disabilities (drawbacks that give points)
 
@@ -134,7 +134,7 @@ make the target slip under the crosshair, a sneeze is heard 14 m away. What they
 camera's picture** - the HUD, the inventory, containers, dialogue and menus stay readable (see
 [Sight and hearing](19-Sight-and-Hearing.md)).
 
-* *Tools ▸ SimpleMovements ▸ Player ▸ Create Disability Traits* creates them all in `Characters/Traits/Disabilities`
+* *Characters ▸ Abilities and Traits ▸ Create Disability Traits* creates them all in `Characters/Traits/Disabilities`
   (or the selected folder), adds them to the Trait Database and makes the degrees of one thing mutually exclusive.
   Run it again after an update: traits that exist are kept, new ones are added. Pick **Create missing + update
   senses** to also give the existing ones the latest sight, hearing and tics of their preset (blur, colour blindness,

@@ -1,9 +1,9 @@
 # 01 — LOD and Occlusion Culling
 
-The window is **Tools ▸ SimpleMovements ▸ Scene ▸ LOD and Occlusion Culling…** (title *LOD & Culling*). It has
+The window is **World ▸ LOD and Occlusion Culling…** (title *LOD & Culling*). It has
 two tabs, **LOD** and **Occlusion Culling**, and a **Last result** box at the bottom that lists what the last action
-did. The code is in `CustomEditor/Rendering/` (the window), `Essentials/Rendering/` (mesh simplification) and
-`Procedural/Dungeon/Runtime/DungeonOcclusionCuller.cs` (dungeons).
+did. The code is in `EditorTools/Scenery/Rendering/` (the window), `Shared/Rendering/` (mesh simplification) and
+`World/Dungeon/Runtime/DungeonOcclusionCuller.cs` (dungeons).
 
 ## 1. Which method to use
 
@@ -234,7 +234,7 @@ floors are left to the dungeon's floor streamer.
 
 - **Tested outside Unity (pure C#, passing):** the mesh simplifier (`MeshSimplifierTests`), the grid visibility of the
   dungeon culler (`GridVisibilityTests`), the LOD plan (`LodPlanTests`) and the settings maths (`SettingsMathTests`).
-  All are in `CustomEditor/Rendering/Tests/` and also run in Unity's Test Runner (Edit Mode).
+  All are in `Tests/Scenery/Rendering/` and also run in Unity's Test Runner (Edit Mode).
 - **Compiled, not run in Unity:** the window, `MeshLodBuilder`, the dungeon culler and the settings code compile
   cleanly against the Unity 7000 API (editor, player and cluster define sets). The author did not run them inside
   Unity. Try the tool on a copy of a prefab first.

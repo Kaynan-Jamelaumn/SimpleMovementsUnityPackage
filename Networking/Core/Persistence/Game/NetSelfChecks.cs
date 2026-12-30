@@ -8,7 +8,7 @@ namespace GameNet
 {
     /// <summary>
     /// The setup self-check: the first-run problems that otherwise show up as a login screen stuck on "Connecting" or a server that starts and refuses everybody, each answered with OK / WARN / FAIL and a one-line remedy.
-    /// Runs when a server starts (a FAIL in a batch-mode server exits with <see cref="SecurityProfile.ExitConfiguration"/>) and from Tools &gt; SimpleMovements &gt; Network &gt; Security &gt; Run Self Checks.
+    /// Runs when a server starts (a FAIL in a batch-mode server exits with <see cref="SecurityProfile.ExitConfiguration"/>) and from Network &gt; Security &gt; Run Self Checks.
     /// The checks that need only this runtime (cryptography) run on a client before it shows the login screen.
     /// </summary>
     public static class NetSelfChecks
@@ -60,7 +60,7 @@ namespace GameNet
         {
             SecuritySettings asset = SecuritySettings.Instance;
             if (asset == null)
-                return CheckResult.Warn("Security Settings", "no Security Settings asset: strict defaults apply (a build trusts no server it has not pinned)", "Tools > SimpleMovements > Network > Security > Create Security Settings, then Generate Server Identity.");
+                return CheckResult.Warn("Security Settings", "no Security Settings asset: strict defaults apply (a build trusts no server it has not pinned)", "Network > Security > Create Security Settings, then Generate Server Identity.");
             List<string> problems = asset.Problems();
             foreach (string p in problems)
                 if (p.Contains("PRIVATE"))
@@ -84,12 +84,12 @@ namespace GameNet
                 return CheckResult.Ok("Login relay", "not needed without accounts");
             Func<bool> present = PersistenceHooks.LoginRelayPresent;
             if (present == null || !present())
-                return CheckResult.Fail("Login relay", "the Bootstrap scene has no Net Login relay (on the \"Network Login\" object), so nobody could log in", "Tools > SimpleMovements > Network > Add Missing Relays To Network World (with the Bootstrap scene open), then save it.");
+                return CheckResult.Fail("Login relay", "the Bootstrap scene has no Net Login relay (on the \"Network Login\" object), so nobody could log in", "Network > Add Missing Relays To Network World (with the Bootstrap scene open), then save it.");
             // the relay is the one object a stranger observes: it must not share its NetworkObject with a game relay
             Func<string> placement = PersistenceHooks.LoginRelayPlacementProblem;
             string problem = placement != null ? placement() : null;
             return problem == null ? CheckResult.Ok("Login relay", "present, on an object of its own")
-                : CheckResult.Fail("Login relay", problem, "Tools > SimpleMovements > Network > Add Missing Relays To Network World (with the Bootstrap scene open) gives it an object of its own; save the scene.");
+                : CheckResult.Fail("Login relay", problem, "Network > Add Missing Relays To Network World (with the Bootstrap scene open) gives it an object of its own; save the scene.");
         }
 
         private static CheckResult IdentityCheck()
@@ -98,7 +98,7 @@ namespace GameNet
                 return CheckResult.Ok("Server identity", "not needed without accounts");
             ServerIdentity id = PersistenceService.Identity;
             return id != null ? CheckResult.Ok("Server identity", "fingerprint " + id.Fingerprint)
-                : CheckResult.Fail("Server identity", "this server has no identity key, so clients cannot verify it", "Tools > SimpleMovements > Network > Security > Generate Server Identity, then SM_SERVER_KEY_FILE.");
+                : CheckResult.Fail("Server identity", "this server has no identity key, so clients cannot verify it", "Network > Security > Generate Server Identity, then SM_SERVER_KEY_FILE.");
         }
 
 #if FISHNET

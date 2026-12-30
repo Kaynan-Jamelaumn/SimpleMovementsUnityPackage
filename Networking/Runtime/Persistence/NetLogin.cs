@@ -278,7 +278,7 @@ namespace GameNet
             console = ServerConsole.Start(this);
             string placement = PlacementProblem();
             if (placement != null)
-                Debug.LogError("[Security] " + placement + ". Open the Bootstrap scene and run Tools > SimpleMovements > Network > Add Missing Relays To Network World (it gives the login relay an object of its own), then save the scene.", this);
+                Debug.LogError("[Security] " + placement + ". Open the Bootstrap scene and run Network > Add Missing Relays To Network World (it gives the login relay an object of its own), then save the scene.", this);
         }
 
         public override void OnStopServer()

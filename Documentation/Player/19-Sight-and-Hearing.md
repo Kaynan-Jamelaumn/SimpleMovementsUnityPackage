@@ -10,7 +10,7 @@ The sight comes from disabilities ([Player 03](03-Status-Classes-Traits-XP.md#di
 ([Player 13](13-Injuries-and-Treatment.md), [Player 16 §6](16-Illnesses-Falls-Sight-and-Saves.md)). The hearing comes
 from disabilities (*Impaired Hearing* and episodes such as tinnitus).
 
-The code is in `Essentials/Senses/`:
+The code is in `Characters/Senses/`:
 
 - `SightScreen.cs`, the component that shows the sight;
 - `SightPost.cs`, what goes through URP post-processing;
@@ -20,9 +20,9 @@ The code is in `Essentials/Senses/`:
 - `HearingFilter.cs`, the sound;
 - `Core/SenseMath.cs`, the rules in plain C#.
 
-The layer order is in `Essentials/UI/Theme/ScreenOrder.cs`. Disabilities hand over their part through
-`Essentials/UI/HUD/DisabilityEffects.cs`, injuries through `InjuryScreenEffect`. The tests are in
-`CustomEditor/Senses/Tests/`.
+The layer order is in `UI/Theme/ScreenOrder.cs`. Disabilities hand over their part through
+`UI/HUD/DisabilityEffects.cs`, injuries through `InjuryScreenEffect`. The tests are in
+`Tests/Characters/Senses/`.
 
 ## 1. Setup
 
@@ -30,8 +30,8 @@ Nothing to do. A **Sight Screen** is created by itself on the machine of a playe
 created on a dedicated server. The **Hearing Filter** puts itself on the scene's Audio Listener when the character's
 ears need it, and switches itself off when they are fine again.
 
-- **Trait assets made by an earlier version** keep their old sight until you update them: **Tools ▸ SimpleMovements ▸
-  Player ▸ Create Disability Traits ▸ Create missing + update senses**. Only the sight, the hearing and the tics change;
+- **Trait assets made by an earlier version** keep their old sight until you update them: **Characters ▸ Abilities and Traits ▸ Create Disability Traits
+  ▸ Create missing + update senses**. Only the sight, the hearing and the tics change;
   costs, stats, messages, sounds and your other edits are kept ([Player 03](03-Status-Classes-Traits-XP.md#disabilities-drawbacks-that-give-points)).
 - **URP** draws the blur, the colours, the glare, the static and the bending (§3). The project's URP Renderer asset
   needs **Post-processing** ticked; it is ticked in new URP projects. The camera's own *Post Processing* box is ticked

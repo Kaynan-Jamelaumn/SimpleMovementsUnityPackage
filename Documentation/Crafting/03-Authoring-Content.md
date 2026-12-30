@@ -134,7 +134,7 @@ A **design** is an item that can be made:
   main part's mass range), ideal balance, tool damage, defence, magic defence, durability, price (a finished item is
   worth it × (0.3 + 1.4 × its quality), and its parts' worth on top), inventory grid size.
 
-*Validate Crafting Database* (chapter 07) checks each design against itself: a part's own profile (its pattern mould,
+*Setup ▸ Validate ▸ Crafting Database* (chapter 07) checks each design against itself: a part's own profile (its pattern mould,
 the anvil's target) outside its mass range in steel or in bronze, an eye leaving less than 1 mm of metal each side, a
 tang too short for the grip and pommel, a wooden part no blank or log of a tough-enough wood can give, a reference mass
 outside the main part's range, a leather seam no thread is strong enough for, an edge angle steeper than bevels are
@@ -158,7 +158,7 @@ catalogue).
 abrasion, smelting, process time, how quickly players learn, and the **timing bars**: the half-width of each zone -
 Perfect, Excellent, Good, Poor -, the score at each zone's edge, the score below which a hit does damage, the
 indicator's speed, how much harder material narrows the zones and how much practice widens them). Change them to make
-metal heat faster, tanning slower, learning quicker or the precision work more forgiving; the tests in `CustomEditor/Crafting` check the built-in values behave as described.
+metal heat faster, tanning slower, learning quicker or the precision work more forgiving; the tests in `Tests/Professions/Crafting` check the built-in values behave as described.
 
 **Mastery** (`settings.mastery`, chapter 04 *Practice*) sets how players get better at each craft:
 

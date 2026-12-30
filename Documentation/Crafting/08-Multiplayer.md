@@ -10,11 +10,11 @@ hands, worn, lying on the ground and in trades.
 
 | What | How |
 |---|---|
-| A crafting station | It needs a NetworkObject and a `NetCraftStation` on its root. *Create Smithy / Smeltery / … / Test Station* add both when Fish-Net is in the project; on an existing station press **Make Networked** in its inspector (or *Network ▸ Make Selected Prefab Networked ▸ Crafting Station* for a prefab). |
+| A crafting station | It needs a NetworkObject and a `NetCraftStation` on its root. The stations of *Professions ▸ Crafting ▸ Create Station* have both when Fish-Net is in the project; on an existing station press **Make Networked** in its inspector (or *Network ▸ Make Selected Networked ▸ Crafting Station* for a prefab). |
 | An alchemy station | The same with `NetAlchemyStation` (inspector **Make Networked**, *Create Alchemy Station*, or *… ▸ Alchemy Station* for a prefab). |
-| An ore seam | An `OreDeposit` needs a NetworkObject and a `NetInteractable` (*Make Selected Prefab Networked ▸ Interactable*, or both on it in its scene): the server breaks the lumps off and every player sees the seam worked out, its loose stones gathered and grown back. Without them the server still breaks the lumps off when a client gathers there, but the client keeps showing the seam as it was (the console says so once). |
-| Players | Nothing new: the player prefab's `NetInventory` and `NetInteractor` (from *Make Selected Prefab Networked ▸ Player*) carry everything. |
-| Items | Stock and potion assets go in the Item Database as usual (*Build Item Database*). Items made at runtime need nothing (below). |
+| An ore seam | An `OreDeposit` needs a NetworkObject and a `NetInteractable` (*Network ▸ Make Selected Networked ▸ Interactable*, or both on it in its scene): the server breaks the lumps off and every player sees the seam worked out, its loose stones gathered and grown back. Without them the server still breaks the lumps off when a client gathers there, but the client keeps showing the seam as it was (the console says so once). |
+| Players | Nothing new: the player prefab's `NetInventory` and `NetInteractor` (from *Network ▸ Make Selected Networked ▸ Player*) carry everything. |
+| Items | Stock and potion assets go in the Item Database as usual (*Setup ▸ Create Settings and Databases ▸ Item Database*). Items made at runtime need nothing (below). |
 
 A station **without** its network component still works for the host's own player, but a client's player is told the
 station is not set up for multiplayer; a client never runs a station on its own.

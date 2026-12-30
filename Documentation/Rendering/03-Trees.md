@@ -3,12 +3,12 @@
 Painted trees with the colliders of their prefabs, branches and leaves that move in the wind, and leaves that fall. They
 are drawn the way the package's [grass](02-Grass.md) is: only what the camera sees, and only as detailed as its size on the
 screen allows. You paint them, fill a Terrain with them, or convert the trees a scene already has. The window is
-**Tools ▸ SimpleMovements ▸ Scene ▸ Tree Painter…**
+**World ▸ Tree Painter…**
 
 **In the generated world** a biome's trees can be drawn this way, too: *Drawn As ▸ Painted Tree* on an object of the biome, or
 *Paint All Trees* ([Terrain 14 §8](../Terrain/14-Object-Placement.md)). They use the same Tree Kinds; what §1 and §5 to §9 say holds for them.
 
-The code is in `Trees/` (`Core/` the rules, `Runtime/` the drawing, `Resources/` the shaders) and `CustomEditor/Trees/` (the
+The code is in `Scenery/Trees/` (`Core/` the rules, `Runtime/` the drawing, `Resources/` the shaders) and `EditorTools/Scenery/Trees/` (the
 window). It needs the Universal Render Pipeline, Unity 6 or later, and the grass: both share the occlusion culling.
 
 ## 1. What is better than with the Terrain's tree painter
@@ -38,7 +38,7 @@ counts your own scene.
 ## 2. Convert the trees you have
 
 1. Open the scene, for example `City`, and save it.
-2. **Tools ▸ SimpleMovements ▸ Scene ▸ Tree Painter…**, tab **Convert**.
+2. **World ▸ Tree Painter…**, tab **Convert**.
 3. **Look for Trees in the Open Scenes**. The list shows every kind it found, how many there are and where.
 4. Untick what should stay as it is, and press **Convert**.
 
@@ -271,7 +271,7 @@ the numbers.
 ## 10. Verification and limits
 
 - **Tested outside Unity (pure C#, passing):** how a tree is split and simplified, levels and culling, the wind, falling
-  leaves, brushes. The tests are in `CustomEditor/Trees/Tests/` and also run in Unity's Test Runner (Edit Mode).
+  leaves, brushes. The tests are in `Tests/Scenery/Trees/` and also run in Unity's Test Runner (Edit Mode).
 - **Run outside Unity on a software graphics card (Vulkan), with the package's real shaders, runtime and editor code and
   stand-ins for Unity's own calls:**
   - occlusion on and off gave the same picture, pixel by pixel, while walking and in a storm;

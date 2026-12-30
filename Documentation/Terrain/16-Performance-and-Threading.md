@@ -165,7 +165,7 @@ GameObject churn.
 budgets the main thread spends at most ~4 ms applying chunk data plus ~2 ms creating objects per frame, whatever the
 generation load, so the frame rate is bounded by those budgets rather than by how many chunks are being generated.
 How long one chunk takes on the workers depends mostly on erosion and river settings — measure it in
-**Window > SimpleMovements > Generation Stats** (*Chunk total (worker thread)*).
+**World > Generation Stats** (*Chunk total (worker thread)*).
 
 ## 7. Threading issues to watch for
 

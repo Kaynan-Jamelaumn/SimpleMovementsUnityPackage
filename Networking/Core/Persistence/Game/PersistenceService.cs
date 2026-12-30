@@ -202,7 +202,7 @@ namespace GameNet
             if (!(PersistenceHooks.LoginRelayPresent != null && PersistenceHooks.LoginRelayPresent()))
             {
                 Debug.LogError("[Persistence] The Bootstrap scene has no Net Login relay (on its own 'Network Login' object), so nobody could log in. " +
-                               "Run Tools > SimpleMovements > Network > Add Missing Relays To Network World (open scenes) with the Bootstrap scene open, and save it.");
+                               "Run Network > Add Missing Relays To Network World (open scenes) with the Bootstrap scene open, and save it.");
 #if UNITY_EDITOR
                 Debug.LogWarning("[Persistence] In the editor this run goes on WITHOUT accounts, so you can still play.");
                 PersistenceHooks.ServerManaged = false;
@@ -295,7 +295,7 @@ namespace GameNet
 
             // 1. identity
             if (!ServerIdentity.TryLoad(Environment.GetEnvironmentVariable, ServerIdentity.DefaultEnvironmentName, keyFile, decision.MayCreateServerKey, out ServerIdentity loaded, out string identityProblem, out bool created, EnvironmentFlag("SM_ALLOW_INSECURE_KEY_FILE")))
-                throw new InvalidOperationException(identityProblem + " (Tools > SimpleMovements > Network > Security > Generate Server Identity makes one.)");
+                throw new InvalidOperationException(identityProblem + " (Network > Security > Generate Server Identity makes one.)");
             identity = loaded;
             Log((created ? "Made a new server identity (saved to " + keyFile + "). " : "Server identity loaded. ") + "Clients pin this PUBLIC key: " + identity.PublicKeyText + "  (fingerprint " + identity.Fingerprint + ")");
 

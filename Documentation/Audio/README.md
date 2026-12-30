@@ -10,15 +10,15 @@ license; replace them with recordings of yours wherever you like.
 
 | I want to… | Where |
 |---|---|
-| listen to everything there is | **Tools ▸ SimpleMovements ▸ Scene ▸ Sounds…** |
+| listen to everything there is | **World ▸ Sound ▸ Sounds…** |
 | switch a part off (no fight music, no echo, silent mobs) | the switches at the top of that window |
 | give a dungeon my own theme song | **Dungeon Studio ▸ Sound** ▸ *New* ▸ *Everywhere* ▸ **Own**, then drag your song into *Music* |
 | have a floor, or cave floors, sound different | the same page ▸ *Floors That Sound Different* ▸ **Add Floors**; caves: *In Caves* |
 | give a room a mood (boss, library, chapel…) | the same page ▸ *The Mood Of Rooms* ▸ **Own** beside the room |
 | change the music of fights and of the boss | the same page ▸ *Fights* |
 | have other doors, chests, traps in one dungeon | the same page ▸ *Doors, Chests, Traps* |
-| choose sounds for the biomes of my world | **Tools ▸ SimpleMovements ▸ Scene ▸ Add World Sounds** ▸ **Own** beside a biome |
-| choose music for the city, or per zone ring | **Realm Audio** (Tools ▸ SimpleMovements ▸ Scene ▸ Create Realm Music) |
+| choose sounds for the biomes of my world | **World ▸ Sound ▸ Add World Sounds** ▸ **Own** beside a biome |
+| choose music for the city, or per zone ring | **Realm Audio** (World ▸ Sound ▸ Create Realm Music) |
 | give a mob a voice | nothing to do when its name says what it is; else **Character Sounds** ▸ *Voice* on its prefab |
 | make a voice for a kind of creature | Create ▸ SimpleMovements ▸ Audio ▸ **Creature Voice** |
 | use my own steps for the player | **Player Movement Audio** on the player: a filled list is used, an empty one takes the package's |
@@ -96,14 +96,14 @@ SoundManager.Instance.PlayMusic(song);           // directly: until a soundscape
 
 Numbers for the importance: World 10, Realm 15, Dungeon 30, Floor 40, Room 50, Audio Areas 60, Fight 70, Boss 80, Script 100.
 
-| File (`AudioSystem/`) | What it does |
+| File (`Audio/Runtime/`) | What it does |
 |---|---|
 | `Soundscape`, `Soundscapes` | what a place sounds like, and which one is heard |
 | `FadingTrack` | goes over from one piece to the next with two sources |
 | `SoundLibrary`, `SoundSet`, `CreatureVoice` | the package's sounds and how they are found |
 | `SoundAround` | the open world, fights, voices for mobs: runs by itself |
 | `SoundGrounds` | what the ground is made of |
-| `Procedural/Dungeon/Config/DungeonSoundTable`, `Runtime/DungeonSounds` | the sounds of a dungeon |
+| `World/Dungeon/Config/DungeonSoundTable`, `World/Dungeon/Runtime/DungeonSounds` | the sounds of a dungeon |
 
 **Multiplayer:** every machine plays what its own player hears; nothing is sent. A dedicated server plays nothing.
 

@@ -1,8 +1,8 @@
 # Mobs 01 — Mob Setup
 
-**Scripts:** `Mob/Mob.cs`, `Mob/Controller/MobActionsController.cs`, `MobStatusController.cs`,
-`MobAbilityController.cs`, `Mob/Controller/MovementStateMachine/*`, `Mob/AI/*`,
-`CustomEditor/MobEditor/MobQuickSetup.cs` (`MobSetupUtility`), `Essentials/Ability/Core/CombatEntity.cs`.
+**Scripts:** `Characters/Mob/Mob.cs`, `Characters/Mob/Controller/MobActionsController.cs`, `MobStatusController.cs`,
+`MobAbilityController.cs`, `Characters/Mob/Controller/StateMachine/*`, `Characters/Mob/AI/*`,
+`EditorTools/Characters/Mob/MobQuickSetup.cs` (`MobSetupUtility`), `Combat/Core/CombatEntity.cs`.
 
 ---
 
@@ -10,7 +10,7 @@
 
 | Needed | Why |
 |---|---|
-| **Combat Settings** in `Resources` (*Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Combat Settings (Resources)*) | Character layers (abilities only hit colliders on them), AI budgets (how many mobs attack at once), telegraphs |
+| **Combat Settings** in `Resources` (*Setup ▸ Create Settings and Databases ▸ Combat Settings*) | Character layers (abilities only hit colliders on them), AI budgets (how many mobs attack at once), telegraphs |
 | A baked **NavMesh** (AI Navigation package: a `NavMeshSurface`, or the terrain / dungeon builds it) | Mobs walk on it |
 | The mob's model with an **Animator** | Optional, but mobs without animation look frozen |
 
@@ -18,7 +18,7 @@
 
 ## 2. Quick setup
 
-*Tools ▸ SimpleMovements ▸ Mobs ▸ Create New Mob* creates a new mob; right-click an existing object ▸
+*Characters ▸ Mobs ▸ Create New Mob* creates a new mob; right-click an existing object ▸
 *SimpleMovements ▸ Quick Setup Mob* turns it into one; the mob inspector's **Auto-Configure All Components** does the same.
 They add **only what is missing** and keep existing settings:
 
@@ -43,7 +43,7 @@ placeholder capsule is added), the capsule collider is fitted to the model's mes
 capsule's radius and height. Then it applies every safe fix of the Mob Setup Validator (below) and logs how many
 problems are left.
 
-*Tools ▸ SimpleMovements ▸ Mobs ▸ Add Missing Components* repairs the selected mob; *Tools ▸ SimpleMovements ▸ Mobs ▸ Help* summarises the steps.
+*Characters ▸ Mobs ▸ Add Missing Components* repairs the selected mob; *Help ▸ SimpleMovements ▸ Mobs* summarises the steps.
 
 ---
 
@@ -86,7 +86,7 @@ problems are left.
 
 ## 5. Mob Setup Validator
 
-**Tools ▸ SimpleMovements ▸ Mobs ▸ Mob Setup Validator** (also *Validate ▸ Mobs*, and the **Mobs** checks of the Project
+**Characters ▸ Mobs ▸ Mob Setup Validator** (also *Setup ▸ Validate ▸ Mobs*, and the **Mobs** checks of the Project
 Validator). It checks every mob of the **selection**, the **open scenes** or **every mob prefab of the project**, lists the
 problems per mob (errors first), and fixes them one by one (**Fix**), per mob (**Fix Safe**, **Configure**) or all at
 once (**Fix All Safe (all)**, **Auto-Configure (all)**). Prefabs are fixed in their prefab file, so every instance follows.

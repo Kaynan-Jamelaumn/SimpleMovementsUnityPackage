@@ -1,9 +1,9 @@
 # Player 04 — Camera, Animation, Interaction & Abilities
 
-**Scripts:** `Player/Model/PlayerCameraModel.cs`, `Player/Controller/PlayerCameraController.cs`,
-`Player/View/PlayerCameraView.cs`, `Player/Animation/*`, `Player/Player.cs`,
-`Player/Controller/AbilitiesStateMachine/*`, `Player/Controller/AbilityStateMachine/*`,
-`Essentials/Ability/Player Ability/PlayerAbilityController.cs`, `Essentials/Ability/Core/AbilityDefinition.cs`.
+**Scripts:** `Characters/Player/Model/PlayerCameraModel.cs`, `Characters/Player/Controller/PlayerCameraController.cs`,
+`Characters/Player/View/PlayerCameraView.cs`, `Characters/Player/Animation/*`, `Characters/Player/Player.cs`,
+`Characters/Player/Controller/StateMachines/Abilities/*`, `Characters/Player/Controller/StateMachines/Ability/*`,
+`Combat/Abilities/Player/PlayerAbilityController.cs`, `Combat/Abilities/Core/AbilityDefinition.cs`.
 
 ---
 
@@ -89,7 +89,7 @@ click-to-confirm previews, and lists every key in its inspector.
 4. In Play mode, **Cast Now** tests a key.
 
 Repair tools: **Repair Ability Keys**, **Add Keys For Unused**, **Remove Broken**, **Auto-assign References**.
-Old `AbilityEffectSO` abilities can be converted (*Tools ▸ SimpleMovements ▸ Legacy ▸ Convert Selected Legacy Abilities ▸ For Player*).
+Old `AbilityEffectSO` abilities can be converted (*Characters ▸ Abilities and Traits ▸ Convert Selected Legacy Abilities ▸ For Player*).
 
 ### Ability Definition, in short
 
@@ -120,6 +120,6 @@ stepped by the movement simulation and saved in its snapshots). A character with
 skips them with a warning. If you change `AbilitySlot.ability` directly instead of calling `SetSlot`, call
 `caster.RefreshWhileOwned()` afterwards.
 
-Mobs use the same ability assets ([Mobs 03](../Mobs/03-Combat-and-Abilities.md)). Who an ability can hit
+Mobs use the same ability assets ([Mobs 03](../Mob/03-Combat-and-Abilities.md)). Who an ability can hit
 (teams, factions, parties, friendly fire) is explained in
 [Inventory 09](../Inventory/09-Teams-Factions-and-Targeting.md).

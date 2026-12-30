@@ -1,8 +1,8 @@
 # Hub World 02 — The Dimensional Cycle
 
-**Scripts:** `HubWorld/Core/WorldCycleClock.cs`, `CycleSeeds.cs`, `CycleRules.cs`, `LootLossRule.cs`;
-`HubWorld/Runtime/HubWorldDirector.cs` (`PerformJump`, `TakePlayer`), `CyclePenalties.cs`, `CycleAtmosphere.cs`;
-`HubWorld/Config/HubWorldSettings.cs`, `DimensionalModifier.cs`.
+**Scripts:** `World/HubWorld/Core/WorldCycleClock.cs`, `CycleSeeds.cs`, `CycleRules.cs`, `LootLossRule.cs`;
+`World/HubWorld/Runtime/HubWorldDirector.cs` (`PerformJump`, `TakePlayer`), `CyclePenalties.cs`, `CycleAtmosphere.cs`;
+`World/HubWorld/Config/HubWorldSettings.cs`, `DimensionalModifier.cs`.
 
 ---
 

@@ -11,8 +11,8 @@ namespace GameNet
 {
     /// <summary>
     /// Makes a <see cref="HarvestableCreature"/> part of a network session, with the server deciding everything. Put it on
-    /// the mob prefab next to the creature (Tools ▸ SimpleMovements ▸ Harvesting ▸ Make Selected Mob Harvestable, and
-    /// Make Selected Prefab Networked ▸ Mob for a harvestable mob, add it).
+    /// the mob prefab next to the creature (Professions ▸ Harvesting ▸ Make Selected Mob Harvestable, and
+    /// Network ▸ Make Selected Networked ▸ Mob for a harvestable mob, add it).
     /// <list type="bullet">
     /// <item><b>The server keeps the body</b>: where the hits landed, the carcass, every harvest. Its carcass goes to every
     /// client watching the mob after each change (and now and then, to set their clocks right); the copies spoil on their

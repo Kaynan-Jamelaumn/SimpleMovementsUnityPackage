@@ -66,8 +66,8 @@ namespace GameNet
                 return NetSpawn.Spawn(mob);
             if (NetAuthority.IsNetworked && NetAuthority.IsServer && NetSpawn.Provider != null && warnedUnnetworked.Add(mob.name))
                 Debug.LogWarning($"[{mob.name}] This mob prefab is not networked (no NetworkObject on its root, or not in the " +
-                                 "spawnable prefabs): it exists on the server only, invisible to clients. Use Tools > " +
-                                 "SimpleMovements > Network to network the mob prefabs.", mob);
+                                 "spawnable prefabs): it exists on the server only, invisible to clients. Use Network > " +
+                                 "Make All Mob Prefabs Networked.", mob);
             return false;
         }
 

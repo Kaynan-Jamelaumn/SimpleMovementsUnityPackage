@@ -44,7 +44,7 @@ namespace GameNet
 
         [Tooltip("The player's PlayerInteractor (finds doors, chests, NPCs and merchants and uses them with the Interact key). " +
                  "Filled automatically from this player; when the player has none, one is added when the game starts. " +
-                 "Make Selected Prefab Networked ▸ Player adds it to the prefab and fills this field.")]
+                 "Network ▸ Make Selected Networked ▸ Player adds it to the prefab and fills this field.")]
         [SerializeField] private PlayerInteractor interactor;
         [Tooltip("Shortest time between two stock updates sent while a shop is open (a burst of changes is one message).")]
         [SerializeField, Range(0.02f, 1f)] private float stockSendInterval = 0.1f;
@@ -140,7 +140,7 @@ namespace GameNet
                 // Without one nothing could be interacted with in a session (this component only relays it).
                 interactor = gameObject.AddComponent<PlayerInteractor>();
                 Debug.LogWarning($"[NetInteractor] '{name}' had no PlayerInteractor: one was added. Add it to the player prefab " +
-                                 "(Tools ▸ SimpleMovements ▸ Network ▸ Make Selected Prefab Networked ▸ Player does it) to keep its settings.", this);
+                                 "(Network ▸ Make Selected Networked ▸ Player does it) to keep its settings.", this);
             }
         }
 
@@ -341,7 +341,7 @@ namespace GameNet
             if (!warnedUnreplicated.Add(anchor))
                 return;
             Debug.LogWarning($"[Net] '{anchor.name}' has no NetworkObject + NetInteractable: the server uses it, but its state " +
-                             "(open, closed) is not sent to the clients. Use Tools > SimpleMovements > Network > Make Selected Prefab " +
+                             "(open, closed) is not sent to the clients. Use Network > Make Selected " +
                              "Networked > Interactable (merchant, chest, door, gate), or put a NetworkObject and a NetInteractable " +
                              "on it in its scene.", anchor);
         }

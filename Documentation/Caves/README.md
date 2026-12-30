@@ -11,7 +11,7 @@ The cave system is built **on** the existing systems and does not replace them:
 
 | It uses | For |
 |---|---|
-| The dungeon generator (`Procedural/Dungeon/`) | Every cave *is* a dungeon: its natural cavern layouts, tunnels, floors and drops, connectivity guarantees, validation, population (creatures, loot, props), meshing, NavMesh, streaming, the session and its portals, networking |
+| The dungeon generator (`World/Dungeon/`) | Every cave *is* a dungeon: its natural cavern layouts, tunnels, floors and drops, connectivity guarantees, validation, population (creatures, loot, props), meshing, NavMesh, streaming, the session and its portals, networking |
 | `Portal`, `DungeonSession`, `DungeonPortal` | Going in and out: groups and parties, shared runs, player limits, the re-entry cooldown, dungeon scenes |
 | `OreDeposit` (Crafting) | Mining: pickaxe hits (`ToolType.PickAxe`, Tool Damage), loose stones by hand, lumps that keep their seam, gem by-products, regrowth |
 | The Crafting Database | What a deposit gives: the stock items of its ores, coal, stones, clays, salt and gemstones (`CraftItems.Stock`) |
@@ -21,7 +21,7 @@ The cave system is built **on** the existing systems and does not replace them:
 
 ## Quick start
 
-1. **Tools ▸ SimpleMovements ▸ Caves ▸ Create Cave Setup…** and pick a folder. This creates a cave Dungeon Profile, its
+1. **World ▸ Caves ▸ Create Cave Setup…** and pick a folder. This creates a cave Dungeon Profile, its
    Cave Mining Stage, a Resource Table filled from the Crafting Database, a theme, loot, props, an encounter table with
    the open scene's world mobs (if there is an `EndlessTerrain`) and a Cave Dungeon Manager prefab. It then offers to
    put cave entrances in the world.
@@ -30,10 +30,10 @@ The cave system is built **on** the existing systems and does not replace them:
 3. Mine with a pickaxe (or gather the loose stones by hand), fight, go deeper, walk back out through the passage of
    daylight. Then come back: the cave remembers.
 
-Or place a mouth by hand: **Tools ▸ SimpleMovements ▸ Caves ▸ Add Cave Entrance Here** puts one where the Scene view
+Or place a mouth by hand: **World ▸ Caves ▸ Add Cave Entrance Here** puts one where the Scene view
 looks, opening towards the camera.
 
-**Tools ▸ SimpleMovements ▸ Caves ▸ Validate Cave Setup** checks the profiles, the resource ids, the depth coverage, the
+**Setup ▸ Validate ▸ Cave Setup** checks the profiles, the resource ids, the depth coverage, the
 entrances in the open scenes and the terrain's settings.
 
 ## Chapters
@@ -70,10 +70,11 @@ entrances in the open scenes and the terrain's settings.
 
 | Folder | Contents |
 |---|---|
-| `Procedural/Caves/Config/` | `CaveMiningStage` (the stage asset), `CaveSettings` (depth, deposits, chambers, formations, creatures, persistence, passages), `CaveResourceTable`, `CaveDefaults` (built-in resources, the cave profile and theme, cave names) |
-| `Procedural/Caves/Generation/` | Plain data, worker threads: `CaveRules`, `CaveMiningPlanner`, `CaveFormationMesher`, `CaveRockMesh` (seeded rock shapes) |
-| `Procedural/Caves/Runtime/` | `CaveBuildSession` (builds a cave's part of the dungeon), `CaveInstance`, `CaveDeposit`, `CaveDepositArt`, `CaveDeepDweller`, `CaveStore`, `CaveEntrance`, `CavePassage`, `CaveTransition`, `CaveMouthBuilder`, `CaveMaterials` |
-| `Procedural/Caves/World/` | `CaveEntranceSettings`, `CaveSitePlanner`, `CaveEntranceSpawner` (one per terrain chunk) |
-| `Procedural/Dungeon/Build/DungeonBuildExtensions.cs` | The generic build-extension API custom stages use (`IDungeonBuildExtension`, `IDungeonBuildSession`, `DungeonBuildContext`) |
-| `Procedural/Dungeon/Runtime/DungeonGenerationCache.cs` | Kept generations: a dungeon entered again is not generated again |
-| `CustomEditor/Caves/` | Setup menu, inspectors, Edit Mode tests |
+| `World/Caves/Config/` | `CaveMiningStage` (the stage asset), `CaveSettings` (depth, deposits, chambers, formations, creatures, persistence, passages), `CaveResourceTable`, `CaveDefaults` (built-in resources, the cave profile and theme, cave names) |
+| `World/Caves/Generation/` | Plain data, worker threads: `CaveRules`, `CaveMiningPlanner`, `CaveFormationMesher`, `CaveRockMesh` (seeded rock shapes) |
+| `World/Caves/Runtime/` | `CaveBuildSession` (builds a cave's part of the dungeon), `CaveInstance`, `CaveDeposit`, `CaveDepositArt`, `CaveDeepDweller`, `CaveStore`, `CaveEntrance`, `CavePassage`, `CaveTransition`, `CaveMouthBuilder`, `CaveMaterials` |
+| `World/Caves/World/` | `CaveEntranceSettings`, `CaveSitePlanner`, `CaveEntranceSpawner` (one per terrain chunk) |
+| `World/Dungeon/Build/DungeonBuildExtensions.cs` | The generic build-extension API custom stages use (`IDungeonBuildExtension`, `IDungeonBuildSession`, `DungeonBuildContext`) |
+| `World/Dungeon/Runtime/DungeonGenerationCache.cs` | Kept generations: a dungeon entered again is not generated again |
+| `EditorTools/World/Caves/` | Setup menu, inspectors |
+| `Tests/World/Caves/` | Edit Mode tests |

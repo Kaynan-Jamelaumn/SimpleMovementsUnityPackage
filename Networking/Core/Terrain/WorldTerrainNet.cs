@@ -58,7 +58,7 @@ namespace GameNet
                 if (warnedUnnetworked.Add(go.name))
                     Debug.LogWarning($"[{go.name}] This {what} prefab is not networked (no NetworkObject on its root, or not in the " +
                                      "spawnable prefabs): it exists on the server only and clients cannot see it. Add a NetworkObject " +
-                                     "to the prefab root (Tools > SimpleMovements > Network).", go);
+                                     "to the prefab root (Network > Make Selected Networked).", go);
                 return false;
             }
             Transform t = go.transform;

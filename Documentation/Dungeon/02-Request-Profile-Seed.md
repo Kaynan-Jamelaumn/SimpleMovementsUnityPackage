@@ -1,7 +1,7 @@
 # Dungeon 02 — Request, Profile and Seeds
 
 **Scripts:** `Core/DungeonRequest.cs`, `Core/DungeonRandom.cs`, `Config/DungeonProfile.cs`, `Config/DungeonSettings.cs`,
-`Config/CompiledProfile.cs`, `Pipeline/DungeonPipeline.cs`, `Essentials/Portal.cs` (`BuildRequest`).
+`Config/CompiledProfile.cs`, `Pipeline/DungeonPipeline.cs`, `World/Dungeon/Portals/Portal.cs` (`BuildRequest`).
 
 ---
 

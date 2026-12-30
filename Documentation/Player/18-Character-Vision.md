@@ -5,15 +5,15 @@ your character's **eyes** reaches it with nothing solid in between: walls, rock,
 fog of war that follows your character's eyes, not the camera. An enemy round a corner stays hidden even when a
 third-person camera could see over the wall.
 
-The code is in `Essentials/Vision/CharacterVision.cs` (the component) and `Essentials/Vision/Core/VisionCore.cs` (its
-rules, in plain C#). The menu item is in `CustomEditor/Vision/`, the tests in `CustomEditor/Vision/Tests/`.
+The code is in `Characters/Vision/CharacterVision.cs` (the component) and `Characters/Vision/Core/VisionCore.cs` (its
+rules, in plain C#). The menu item is in `EditorTools/Characters/Vision/`, the tests in `Tests/Characters/Vision/`.
 
 ## 1. Setup
 
 Nothing to do. A **Character Vision** is created by itself when a game starts on a machine with graphics. It is not
 created on a dedicated server.
 
-- **To change the settings:** **Tools ▸ SimpleMovements ▸ Scene ▸ Create Character Vision (open scene)**, then select
+- **To change the settings:** **Characters ▸ Player ▸ Create Character Vision (open scene)**, then select
   it. Put it in a scene that stays loaded (the City, or the Bootstrap scene); it keeps itself across scene changes and
   replaces the automatic one.
 - **To go without it:** untick the component on the object you created. From code, set
@@ -165,7 +165,7 @@ during Play Mode to see, in the Scene view, a line from your character's eyes to
 - **Tested outside Unity (pure C#, passing):** `VisionCoreTests`, 18 tests. They cover who is hidden, the sense radius
   and sight range, the memory, the order in which points are tested, and how often characters are checked within the
   line budget with nobody left waiting. A walk past a wall on a flat map checks that a character is hidden only once
-  fully behind the wall and the memory has run out. They are in `CustomEditor/Vision/Tests/` and also run in Unity's
+  fully behind the wall and the memory has run out. They are in `Tests/Characters/Vision/` and also run in Unity's
   Test Runner (Edit Mode).
 - **Run outside Unity on stand-in Unity types:** the component itself, in 17 scenarios:
   - an enemy behind a wall, then the wall removed;

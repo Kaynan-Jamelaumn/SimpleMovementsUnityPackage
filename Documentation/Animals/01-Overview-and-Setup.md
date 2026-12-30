@@ -4,7 +4,7 @@
 
 ## Setup in a few minutes
 
-1. *(Optional)* Run **Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Animal Database (Resources)**. It makes the
+1. *(Optional)* Run **Setup ▸ Create Settings and Databases ▸ Animal Database**. It makes the
    project's rules and content at `Resources/SimpleMovements/Settings/AnimalDatabase`. Without it, the built-in rules
    are used, with eight species (chicken, duck, rabbit, sheep, goat, pig, cow, horse; three breeds each), 24 foods, nine
    illnesses, 17 medicines and seven care tools and supplies.
@@ -14,18 +14,18 @@
      gardens, the zones, the other pens and the doors, exactly as **+ Garden** places a garden.
    * Sizes are tried from largest to smallest: a pasture tries 8 × 6 m, then 6 × 6, 6 × 4, 4 × 4 and 3 × 3; a coop tries
      4 × 3 m, then 3 × 3, 3 × 2 and 2 × 2.
-   * The **Tools ▸ SimpleMovements ▸ Animals** menu does the same for the selected property.
+   * The **Professions ▸ Animals** menu does the same for the selected property.
 4. Shape it with its **Animal Pen** inspector:
    * **Edit Outline**: drag the points, Shift+click an edge to add a point, Ctrl/Cmd+click a point to remove it; the
      square moves the pen. The two small cubes are the feeder and the trough.
    * The **Property** inspector draws the pens in straw yellow next to the gardens (brown).
    * The property's checks warn when a pen reaches outside the land, lies under the house, or overlaps a zone, a
      garden or another pen.
-5. Still in the City scene, run **Animals ▸ Create Veterinarian In City**. It makes one NPC who is both the city's
+5. Still in the City scene, run **Professions ▸ Animals ▸ Create Veterinarian In City**. It makes one NPC who is both the city's
    **veterinarian** and a **merchant of the keeper's goods**: care tools, straw and soap, feed, young animals and
    medicine (see below). Replace its capsule with your model.
-6. Press Play. **Animals ▸ Give Me A Keeper's Starter Kit** (or **Starter kit** in the pen inspector) gives the local
-   player a crate of each species and five of every feed. **Animals ▸ Give Me A Care Kit** (or **Care kit**) gives the
+6. Press Play. **Professions ▸ Animals ▸ Give Me A Keeper's Starter Kit** (or **Starter kit** in the pen inspector) gives the local
+   player a crate of each species and five of every feed. **Professions ▸ Animals ▸ Give Me A Care Kit** (or **Care kit**) gives the
    care tools, straw, soap and some medicine.
 7. Rent the house (or test on a pen on public land), walk to the pen and **Interact**: the prompt says *Tend*.
 
@@ -33,11 +33,11 @@ For multiplayer:
 
 * run **Network ▸ Add Missing Relays To Network World** once, so the Network World gets a **NetAnimals**
   ([chapter 03](03-Scripting-Multiplayer-Saving-Tests.md));
-* run **Network ▸ Create Animal Carcass Prefab** once (also under **Animals ▸ Create Animal Carcass Prefab (Network)**,
+* run **Network ▸ Create Animal Carcass Prefab** once (also under **Network ▸ Create Animal Carcass Prefab**,
   and done by **Create Bootstrap Scene**). Without it, no animal can be butchered in a network session. Offline nothing
   is needed.
 
-A project that made **species assets** before Phase 5: run **Animals ▸ Update Species Assets To Phase 5** (below).
+A project that made **species assets** before Phase 5: run **Professions ▸ Animals ▸ Update Species Assets To Phase 5** (below).
 
 ## Pens
 
@@ -85,7 +85,7 @@ How shelter, bedding, dirt and water change how the animals live is in [chapter 
 
 ## The veterinarian and the keeper's goods
 
-**Animals ▸ Create Veterinarian In City** makes one NPC with two options:
+**Professions ▸ Animals ▸ Create Veterinarian In City** makes one NPC with two options:
 
 * **Veterinarian** (*Animal Veterinarian* component). Talking to the vet only tells you things: what the vet treats, the
   fee for each kind of animal, which illnesses grow past a keeper's medicine, the remedies that need no brewing, and a
@@ -108,7 +108,7 @@ How shelter, bedding, dirt and water change how the animals live is in [chapter 
   Each switch but *Products* is on by default; *Extra* lists more item ids. The goods are unlimited, or 20 of each with *Unlimited*
   off.
 
-**Animals ▸ Add Animal Goods To Selected Merchant** gives any merchant the same goods. Both NPCs belong in the City
+**Professions ▸ Animals ▸ Add Animal Goods To Selected Merchant** gives any merchant the same goods. Both NPCs belong in the City
 scene (the hub world's other scenes are made again every cycle).
 
 ## The pen's window
@@ -254,7 +254,7 @@ better, a neglected, starved or sick one's poorer. Carcasses are not saved: harv
 
 ## Menus and validation
 
-**Tools ▸ SimpleMovements ▸ Animals**:
+**Professions ▸ Animals**:
 
 | Menu | What it does |
 |---|---|
@@ -262,16 +262,16 @@ better, a neglected, starved or sick one's poorer. Carcasses are not saved: harv
 | Create Standalone Pen | A public pen (on no property) at the Scene view's pivot |
 | Create Veterinarian In City | The city's veterinarian, who also sells the keeper's goods (asks first when there is one already) |
 | Add Animal Goods To Selected Merchant | The keeper's goods for the selected merchant |
-| Create Animal Database | The project's rules and content (also under *Project Setup*) |
 | Create Species Assets / Create Food Assets | Editable copies of the built-in species and foods |
 | Update Species Assets To Phase 5 | Writes what species assets made before Phase 5 lack from the built-in species of their id (undoable): the care, susceptibility and anatomy of one made before Phase 2, the products (and the senior stage's *Production Enabled*) of one made before Phase 3, the breeding, behaviour and perks of one made before Phase 4, and the egg-tray products and breed yields of one made before Phase 5. An asset with no built-in species of its id must be given them by hand |
-| Create Animal Carcass Prefab (Network) | The network prefab a carcass is laid out with in a session (the same as *Network ▸ Create Animal Carcass Prefab*) |
 | Give Me A Keeper's Starter Kit (Play Mode) | A crate of each species and five of every feed |
 | Give Me A Care Kit (Play Mode) | One of each care tool (the shears and the milking pail too), straw, soap, and two bottles each of seven medicines and two of each plain remedy |
-| Validate Animals | Every check below, in the Console |
-| Help | This documentation |
 
-**Validation** (*Validate Animals*, or the Project Validator) checks, besides Phase 1's pens and database:
+In the other menus: *Setup ▸ Create Settings and Databases ▸ Animal Database* (the project's rules and content), *Setup ▸ Validate ▸
+Animals* (every check below, in the Console), *Network ▸ Create Animal Carcass Prefab* (the network prefab a carcass is laid out with
+in a session) and *Help ▸ SimpleMovements ▸ Animals* (this documentation).
+
+**Validation** (*Setup ▸ Validate ▸ Animals*, or the Project Validator) checks, besides Phase 1's pens and database:
 
 * **The content**:
   * each illness (stages from 0 and rising, a symptom for every visible stage);

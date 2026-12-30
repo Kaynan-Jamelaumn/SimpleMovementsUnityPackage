@@ -4,7 +4,7 @@ Everything needed to build a working player: the project-wide settings assets, t
 ones you add, which ones are added for you), body parts, the armor sets window, input, the scene (character creation
 screen, pause and settings menu), and a final checklist.
 
-> **Fastest check:** add **Player Setup Validator** to the player (*Tools ▸ SimpleMovements ▸ Player ▸ Add Setup Validator To
+> **Fastest check:** add **Player Setup Validator** to the player (*Characters ▸ Player ▸ Add Setup Validator To
 > Selection*). Its inspector lists every script below as present or missing with an **Add** button (and **Add All
 > Required / Recommended**), checks the hands, animator, layer and body-part hitboxes, and the project and scene setup
 > (Combat Settings, Trait Database, EventSystem, pause menu, character creation) with a button to fix each.
@@ -22,10 +22,10 @@ the game still runs with built-in defaults, but you cannot change those defaults
 
 | Asset | Create with | Needed when |
 |---|---|---|
-| **Combat Settings** | *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Combat Settings (Resources)* | Always (recommended): layers, PvP, body parts, threat |
-| **Trait Database** | *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Trait Database (Resources)* | The player has traits (character creation, trait UI) |
-| **Absorption Settings** | *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Absorption Settings (Resources)* | Players learn abilities by killing mobs |
-| **Ability Database** | *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Ability Database (Resources)* | You save absorbed abilities (it maps saved ids back to abilities) |
+| **Combat Settings** | *Setup ▸ Create Settings and Databases ▸ Combat Settings* | Always (recommended): layers, PvP, body parts, threat |
+| **Trait Database** | *Setup ▸ Create Settings and Databases ▸ Trait Database* | The player has traits (character creation, trait UI) |
+| **Absorption Settings** | *Setup ▸ Create Settings and Databases ▸ Absorption Settings* | Players learn abilities by killing mobs |
+| **Ability Database** | *Setup ▸ Create Settings and Databases ▸ Ability Database* | You save absorbed abilities (it maps saved ids back to abilities) |
 
 ### Combat Settings: what it is and why
 
@@ -145,7 +145,7 @@ Add them yourself only to change their settings in the inspector.
 | Availability State Machine (Play Mode) | Stun, Silence, Clear, Kill, Revive | Test states |
 | Combat Stats / Combat Entity (Play Mode) | — | Show stat totals and sources, threat, active buffs / debuffs |
 | Player Setup Validator | **Add**, **Add All Required / Recommended**, **Run Status Setup Wizard**, **Auto-assign References**, fix buttons | Checks and completes the whole player (see the note at the top) |
-| *Tools ▸ SimpleMovements* | *Validate ▸ Validate All Players*, *Player ▸ Auto-Setup All Players In Scene* | Every player in the open scenes |
+| The menu bar | *Setup ▸ Validate ▸ Players*, *Characters ▸ Player ▸ Auto-Setup All Players In Scene* | Every player in the open scenes |
 
 ---
 
@@ -241,7 +241,7 @@ Key prompts show only the device in use (keyboard and mouse, or gamepad).
 
 ### Character creation screen
 
-*Tools ▸ SimpleMovements ▸ Scene ▸ Build Character Creation Screen* builds a complete screen in the open scene, wired to
+*Setup ▸ Build Character Creation Screen* builds a complete screen in the open scene, wired to
 `CharacterCreationUI`:
 
 | Part | What the player does |
@@ -261,7 +261,7 @@ player is created). On the `CharacterCreationUI`: **Rebuild Screen** (keeps the 
 
 ### Pause and settings menu
 
-*Tools ▸ SimpleMovements ▸ Scene ▸ Build Pause & Settings Menu* (or **Build Menu UI** on a `PauseMenuManager`) builds the in-game menu:
+*Setup ▸ Build Pause & Settings Menu* (or **Build Menu UI** on a `PauseMenuManager`) builds the in-game menu:
 
 * **Escape** (or the gamepad **Start** button) opens it **only while a player is in the game** — not on the creation
   screen. It pauses time, frees the cursor and turns the player's input off, so clicks on the menu never attack.

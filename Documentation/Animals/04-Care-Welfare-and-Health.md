@@ -552,7 +552,7 @@ A light injury mends with rest. Dehydration and malnutrition are cured by water 
 
 ## The veterinarian
 
-The city's veterinarian is an NPC (**Tools ▸ SimpleMovements ▸ Animals ▸ Create Veterinarian In City**:
+The city's veterinarian is an NPC (**Professions ▸ Animals ▸ Create Veterinarian In City**:
 [chapter 01](01-Overview-and-Setup.md#the-veterinarian-and-the-keepers-goods)). Talking to the vet only tells you
 things:
 
@@ -672,7 +672,7 @@ infection (tested in `HarvestRearingTests`).
 | A shovel | the farm's merchants (the farm's tool) |
 | Brewed medicine | the Alchemy stations: the three veterinary recipes are in [Alchemy 05 — Veterinary medicines](../Alchemy/05-Default-Chemistry.md#7-veterinary-medicines-animal-husbandry); the other potions are Alchemy's own |
 | Manure | mucking out gives it (for Agriculture's soil) |
-| Everything at once, to test | **Animals ▸ Give Me A Care Kit (Play Mode)**, or **Care kit** in the pen inspector: one of each tool, 5 straw, 3 soap, 2 Standard bottles each of antidote, healing salve, vermifuge, antiseptic wash, electrolytes, ginger tonic and calming tonic, and 2 of each plain remedy |
+| Everything at once, to test | **Professions ▸ Animals ▸ Give Me A Care Kit (Play Mode)**, or **Care kit** in the pen inspector: one of each tool, 5 straw, 3 soap, 2 Standard bottles each of antidote, healing salve, vermifuge, antiseptic wash, electrolytes, ginger tonic and calming tonic, and 2 of each plain remedy |
 
 The Animal Goods component (*Animal Goods (Merchant)*, next to a Merchant) adds the goods as the scene wakes, the same
 on every machine. Its switches (*Tools*, *Supplies*, *Feed*, *Livestock*, *Medicine*, all on), *Extra* item ids,

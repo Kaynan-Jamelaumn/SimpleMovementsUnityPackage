@@ -56,9 +56,9 @@ Start at the **[documentation index](Documentation/README.md)**.
 
 1. Copy (or clone) this repository into your project as `Assets/Scripts/`.
 2. Install the packages listed above (*Window ▸ Package Manager*).
-3. Create the shared settings assets: *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Combat Settings (Resources)* and
-   *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Trait Database (Resources)*. Optional: *Create Injury Settings
-   (Resources)* turns on injuries, limb loss and the Health tab.
+3. Create the shared settings assets, in the menu bar (this package's menus begin with a ★): *Setup ▸ Create Settings and
+   Databases ▸ Combat Settings* and *▸ Trait Database*. Optional: *▸ Injury Settings* turns on injuries, limb loss and the
+   Health tab. What each scene and prefab needs, with buttons that add it: *Setup ▸ Scenes and Prefabs*.
 4. Follow the setup guides:
    * [Set up the player](Documentation/Player/01-Player-Setup.md)
    * [Set up a mob](Documentation/Mob/01-Mob-Setup.md)
@@ -69,18 +69,30 @@ Start at the **[documentation index](Documentation/README.md)**.
 
 | Folder | Contents |
 |---|---|
-| `Player/` | Player component, movement / ability / availability state machines, camera, animation, status controller, classes, traits, experience |
-| `Mob/` | Mob component, AI (brain, perception, motor, ability selector, combat coordinator, animation driver), mob state machine |
-| `Inventory/` | Inventory manager and its handlers, slots, items (consumables, armor, weapons), equipment, armor sets, weapon runtime |
-| `Alchemy/` | Alchemy rules (`Core/`: substances, reactions, simulation, outcomes, journal — no MonoBehaviour), ingredient and potion items (`Items/`), the station, knowledge and visuals (`Runtime/`), the station window and its minigames (`UI/`) |
-| `Harvesting/` | Harvesting rules (`Core/`: anatomies, how hits mark bodies, carcasses and spoiling, how harvested pieces spoil and are kept, the work planner and minigame models, the resolver, skills, tools, built-in creatures — no MonoBehaviour), harvested items and tools (`Items/`), the harvestable creature, database, anatomy assets, skills, item factory, freshness service and Preserving Storage (`Runtime/`), the carcass window (`UI/`) |
-| `Agriculture/` | Agriculture rules (`Core/`: soil types and properties, soil layouts and sections, the soil grid and its chemistry, water, weather, calendar and moon, species, growth, genes, pests and diseases, instruments, observation, actions, skills, the trial plot, built-in content — no MonoBehaviour), seeds, produce, soil materials, tools, instruments and containers (`Items/`), the Soil Field, database, species assets, clock, director, knowledge, water sources, growing structures, drawing (`Runtime/`), the field window (`UI/`) |
-| `Housing/` | Housing rules (`Core/`: the housing office's books — leases, stays, accounts, grants, held items — the market of houses, inn prices, area geometry, the save, the views; no MonoBehaviour), the Property, Inn, Inn Room and Lockable Door components, the Realtor and Innkeeper NPC options, the settings, the director and its clock, the access hooks, the service (`Runtime/`), the realtor's and innkeeper's windows and the player's housing page (`UI/`) |
-| `Crafting/` | Smithing, metallurgy, leather, wood, cloth, gem and jewellery rules (`Core/`: pieces, metallurgy, heat, forging, smelting, surface work, leather, woodwork, fibre and textiles, lapidary, jewellery, assembly, evaluation, values, journal, practice, the guide, observation, hand-skill models, requests, answers and the guard — no MonoBehaviour), stock, worked-piece and crafted items (`Items/`), the station, ore deposits, knowledge, visuals, item factory, the 3D work places (`Runtime/`), the station window and its work areas (`UI/`) |
-| `Essentials/` | Shared systems: status managers, ability and combat core, factions, AI hazards, UI, portals |
-| `Procedural/` | Terrain world generation and dungeons |
-| `Grass/` | Painted grass: the rules of culling, levels of detail, scattering and brushes (`Core/` — no MonoBehaviour), the Grass Field, Grass Type and the drawing (`Runtime/`), the link to URP (`Urp/`), the shaders (`Resources/`) |
-| `HubWorld/` | The city, the dimensional cycle, realms and travel, zones, duels (rules in `Core/`, settings in `Config/`, scene side in `Runtime/`) |
-| `AudioSystem/` | Sound: `GameAudio` (the one way to play a sound), `AudioCue`, `CharacterSounds`, `GameCues`, the Sound Manager (music, ambience, voice, areas, volume sliders) |
-| `CustomEditor/` | Inspectors, setup wizards, preview windows and validation tools (editor only) |
+| `Characters/` | `Player/` (player component, movement / ability / availability state machines, camera, animation, status controller, classes, traits, experience; its prefab), `Mob/` (mob component, AI (brain, perception, motor, ability selector, combat coordinator, animation driver), mob state machine), `NPC/` (NPCs, dialogue, merchants), `Appearance/`, `Creation/` (character creation), `Status/` (status managers, conditions, status effects), `Senses/`, `Vision/`, `Social/` (targeting, parties, guilds) |
+| `Combat/` | `Core/` (combat entity, damage, factions, targeting, AI hazards), `Abilities/`, `BodyParts/`, `Injuries/`, `Blocking/`, `Buffs/`, `Downed/`, `Noise/`, `Projectiles/`, `RuneMagic/` |
+| `Items/` | `Definitions/` (item assets), `Inventory/` (the inventory manager and its handlers, slots, UI, grid, quickslots), `Equipment/`, `Armor/` (pieces and sets), `Weapons/` (assets and runtime), `Containers/`, `Storage/`, `Pickups/`, `Loot/`, `Goods/`, `Currency/`, `Books/` (books that can be read) |
+| `Professions/Alchemy/` | Alchemy rules (`Core/`: substances, reactions, simulation, outcomes, journal — no MonoBehaviour), ingredient and potion items (`Items/`), the station, knowledge and visuals (`Runtime/`), the station window and its minigames (`UI/`) |
+| `Professions/Crafting/` | Smithing, metallurgy, leather, wood, cloth, gem and jewellery rules (`Core/`: pieces, metallurgy, heat, forging, smelting, surface work, leather, woodwork, fibre and textiles, lapidary, jewellery, assembly, evaluation, values, journal, practice, the guide, observation, hand-skill models, requests, answers and the guard — no MonoBehaviour), stock, worked-piece and crafted items (`Items/`), the station, ore deposits, knowledge, visuals, item factory, the 3D work places (`Runtime/`), the station window and its work areas (`UI/`) |
+| `Professions/Harvesting/` | Harvesting rules (`Core/`: anatomies, how hits mark bodies, carcasses and spoiling, how harvested pieces spoil and are kept, the work planner and minigame models, the resolver, skills, tools, built-in creatures — no MonoBehaviour), harvested items and tools (`Items/`), the harvestable creature, database, anatomy assets, skills, item factory, freshness service and Preserving Storage (`Runtime/`), the carcass window (`UI/`) |
+| `Professions/Agriculture/` | Agriculture rules (`Core/`: soil types and properties, soil layouts and sections, the soil grid and its chemistry, water, weather, calendar and moon, species, growth, genes, pests and diseases, instruments, observation, actions, skills, the trial plot, built-in content — no MonoBehaviour), seeds, produce, soil materials, tools, instruments and containers (`Items/`), the Soil Field, database, species assets, clock, director, knowledge, water sources, growing structures, drawing (`Runtime/`), the field window (`UI/`) |
+| `Professions/Animals/` | Animal husbandry rules (`Core/`), feed, products and tools (`Items/`), pens, the veterinarian, carcasses (`Runtime/`), the pen and vet windows (`UI/`) |
+| `World/Terrain/`, `World/Weather/` | The endless open world: noise, landforms, biomes, water, erosion, textures, object placement, spawning; weather, day and night |
+| `World/Dungeon/`, `World/Caves/`, `World/Common/` | Multi-floor dungeons and their portals, caves to explore and mine, shared algorithms |
+| `World/HubWorld/` | The city, the dimensional cycle, realms and travel, zones, duels (rules in `Core/`, settings in `Config/`, scene side in `Runtime/`) |
+| `World/Housing/` | Housing rules (`Core/`: the housing office's books — leases, stays, accounts, grants, held items — the market of houses, inn prices, area geometry, the save, the views; no MonoBehaviour), the Property, Inn, Inn Room and Lockable Door components, the Realtor and Innkeeper NPC options, the settings, the director and its clock, the access hooks, the service (`Runtime/`), the realtor's and innkeeper's windows and the player's housing page (`UI/`) |
+| `World/Minigames/` | Card tables: Truco, blackjack, poker, arm wrestling, drinking contests |
+| `Scenery/Grass/` | Painted grass: the rules of culling, levels of detail, scattering and brushes (`Core/` — no MonoBehaviour), the Grass Field, Grass Type and the drawing (`Runtime/`), the link to URP (`Urp/`), the shaders (`Resources/`) |
+| `Scenery/Trees/` | Painted trees: rules (`Core/`), the Tree Field and the drawing (`Runtime/`), the shaders (`Resources/`) |
+| `Scenery/PaintedTerrain/`, `Scenery/LowPolyTrees/`, `Scenery/MedievalHouses/` | Packs with their own art and tools: painted ground and water, low poly trees and plants, houses, stations and cemeteries |
+| `UI/` | What belongs to no single system: the HUD, the character sheet, the pause and settings menu, the theme, scaling to any screen |
+| `Audio/` | `Runtime/`: `GameAudio` (the one way to play a sound), `AudioCue`, `CharacterSounds`, `GameCues`, the Sound Manager (music, ambience, voice, areas, volume sliders), and the package's sounds, soundscapes and voices |
+| `Networking/` | Multiplayer: plain logic (`Core/`: accounts, persistence, security, anti-cheat, telemetry, cluster), Fish-Net components (`Runtime/`) |
+| `Shared/` | What every system uses: input, interaction, physics queries, project folders, rendering, settings, state machine, utilities, validation attributes |
+| `EditorTools/` | Inspectors, setup wizards, windows and menus (editor only), in the same folders as what they edit |
+| `Tests/` | Edit Mode tests, in the same folders as what they test |
+| `Legacy/` | Old code nothing in the game uses |
 | `Documentation/` | All guides (Markdown, with Mermaid diagrams that render on GitHub) |
+| `Tools~/` | Programs outside Unity (the hub server, code checks); Unity ignores this folder |
+
+Where each folder of the older layout went, and how to add to this one: [Project Organisation](Documentation/Project-Organisation.md#2-the-script-layout).

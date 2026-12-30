@@ -260,24 +260,24 @@ namespace GameNet
                 problem = $"its NetworkTickSmoother is on '{tickSmoother.name}', but what that object shows is moved by bones outside it (a skinned mesh is drawn " +
                           "where its skeleton is, not where its own object is), so it smoothed nothing you can see: the body walked in tick steps while the camera glided" +
                           (bodySmoothing
-                              ? $" - NetPlayerMovement smooths '{body.name}' (meshes and skeleton) instead for now. Remove the NetworkTickSmoother component from '{tickSmoother.name}' (or run Tools ▸ SimpleMovements ▸ Network ▸ Make Selected Prefab Networked ▸ Player again)"
+                              ? $" - NetPlayerMovement smooths '{body.name}' (meshes and skeleton) instead for now. Remove the NetworkTickSmoother component from '{tickSmoother.name}' (or run Network ▸ Make Selected Networked ▸ Player again)"
                               : $" - remove the NetworkTickSmoother component from '{tickSmoother.name}' and turn on Smooth Body, or put it on an object that holds both the meshes and their skeleton");
             else if (!bodySmoothing && gfx != null && model.PlayerTransform != null && (model.PlayerTransform == gfx || model.PlayerTransform.IsChildOf(gfx)))
                 problem = $"PlayerMovementModel ▸ Player Transform ('{model.PlayerTransform.name}') is inside the NetworkObject's Graphical Object ('{gfx.name}') - set Player Transform to the root, or the Graphical Object to a child that only holds the visuals";
             else if (gfx == null)
                 problem = "nothing smooths its model between network ticks (no NetworkTickSmoother on the model), so walking looks jerky - " +
-                          "run Tools ▸ SimpleMovements ▸ Network ▸ Make Selected Prefab Networked ▸ Player again on the prefab";
+                          "run Network ▸ Make Selected Networked ▸ Player again on the prefab";
             else if (gfx == transform)
-                problem = "the smoothed object is the root itself - it must be the child holding the model (run Make Selected Prefab Networked ▸ Player again)";
+                problem = "the smoothed object is the root itself - it must be the child holding the model (run Network ▸ Make Selected Networked ▸ Player again)";
             else if (gfx.GetComponentsInChildren<Renderer>(true).Length == 0)
                 problem = $"the smoothed object '{gfx.name}' contains no renderers, so the visible model is not smoothed and walking looks jerky - " +
-                          "the NetworkTickSmoother must be on the object that holds the model's meshes (run Make Selected Prefab Networked ▸ Player again, or move it by hand)";
+                          "the NetworkTickSmoother must be on the object that holds the model's meshes (run Network ▸ Make Selected Networked ▸ Player again, or move it by hand)";
             else if (tickSmoother != null && legacyGfx != null)
                 problem = "both the NetworkObject's (obsolete) Graphical Object and a NetworkTickSmoother smooth the model, and they fight (jitter) - " +
-                          "clear the NetworkObject's Graphical Object (Make Selected Prefab Networked ▸ Player does it)";
+                          "clear the NetworkObject's Graphical Object (Network ▸ Make Selected Networked ▸ Player does it)";
             else if (tickSmoother == null && !bodySmoothing)
                 problem = "its model is smoothed by the NetworkObject's Graphical Object, which Fish-Net made obsolete and which jitters for the host - " +
-                          "run Tools ▸ SimpleMovements ▸ Network ▸ Make Selected Prefab Networked ▸ Player again: it moves the model to a NetworkTickSmoother";
+                          "run Network ▸ Make Selected Networked ▸ Player again: it moves the model to a NetworkTickSmoother";
             else
             {
                 foreach (MonoBehaviour b in GetComponentsInChildren<MonoBehaviour>(true))

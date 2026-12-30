@@ -107,7 +107,7 @@ namespace GameNet.Security
                 if (f.AccountsConfigured && d.PepperRequired && !f.PepperPresent)
                     d.Violations.Add("A production server needs a password pepper (SM_PASSWORD_PEPPER): without it a stolen database lets an attacker test password guesses at full speed.");
                 if (f.AccountsConfigured && !f.ServerKeyProvided && !d.MayCreateServerKey)
-                    d.Violations.Add("A production server needs its identity key (SM_SERVER_KEY or SM_SERVER_KEY_FILE): clients refuse a server that cannot prove who it is. Make one with Tools > SimpleMovements > Network > Security > Generate Server Identity.");
+                    d.Violations.Add("A production server needs its identity key (SM_SERVER_KEY or SM_SERVER_KEY_FILE): clients refuse a server that cannot prove who it is. Make one with Network > Security > Generate Server Identity.");
                 if (!f.TransportEncryptedAsserted)
                 {
                     if (!f.UnencryptedTransportAcknowledged)

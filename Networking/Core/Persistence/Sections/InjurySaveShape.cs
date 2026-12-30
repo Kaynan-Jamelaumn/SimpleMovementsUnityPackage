@@ -13,7 +13,7 @@ namespace GameNet.Persistence
     ///                        float32 bandage, healMultiplier, impairmentReduction; string label; byte form }
     /// int32 immunities     { string id; float32 secondsLeft }
     /// </code>
-    /// KEEP IN STEP with <c>Essentials/Combat/Injuries/InjuryController.Snapshot.cs</c> (<c>CaptureSave</c>/<c>RestoreSave</c>): a change of that layout needs a new version byte there and here (the tests carry a writer of the layout; a state the game wrote must always pass).
+    /// KEEP IN STEP with <c>Combat/Injuries/InjuryController.Snapshot.cs</c> (<c>CaptureSave</c>/<c>RestoreSave</c>): a change of that layout needs a new version byte there and here (the tests carry a writer of the layout; a state the game wrote must always pass).
     /// </summary>
     public static class InjurySaveShape
     {

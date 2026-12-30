@@ -168,18 +168,18 @@ HarvestDatabase.Instance.anatomies.Add(asset);
 HarvestDatabase.Instance.MarkChanged();
 ```
 
-Run *Harvesting ▸ Validate Harvest Database* (or the Project Validator) after editing: it checks every creature, the
+Run *Setup ▸ Validate ▸ Harvest Database* (or the Project Validator) after editing: it checks every creature, the
 item bindings, that the tannery has every hide the creatures give and that alchemy knows every substance they release.
 
 ## The Harvest Database
 
-`Resources/SimpleMovements/Settings/HarvestDatabase.asset` (*Harvesting ▸ Create Harvest Database*). Without it the
+`Resources/SimpleMovements/Settings/HarvestDatabase.asset` (*Setup ▸ Create Settings and Databases ▸ Harvest Database*). Without it the
 built-in rules and creatures are used.
 
 | Section | Settings |
 |---|---|
 | **Creatures** | *Anatomies* (Creature Anatomy assets), *Include Built In* (the built-in creatures, the farm animals included, for the ids no asset gives). |
-| **Items** | *Items*: an item asset given for a material (by creature and material id) instead of the item made at runtime (*Harvesting ▸ Create Items* fills it). *Tools*: the harvesting tool assets (*Create Tools*). |
+| **Items** | *Items*: an item asset given for a material (by creature and material id) instead of the item made at runtime (*Professions ▸ Harvesting ▸ Create Items* fills it). *Tools*: the harvesting tool assets (*Create Tools*). |
 | **Combat damage** | *Severity Per Health* (2.5), *Critical Multiplier* (1.25), *Area Meat Multiplier* (1.6), *Area Spread* (0.4), *Periodic Scale* (0.5), *Count Overkill*, *Max Severity* (2), *Max Wounds* (32), and the *Forms* and *Elements* tables (what each does to each tissue, how it marks the hide, what marks it leaves). |
 | **Carcass and spoiling** | *Carcass Minutes* (30), *Keep After Work Minutes* (5), *Remove When Empty*, *Default Temperature* (18 °C), *Doubling Degrees* (10), *Freezing Point* (0 °C), *Gutted Spoil Factor* (0.6), *Bled Spoil Factor* (0.85), *Soiled Spoil Factor* (1.5), *Spoiling Below* (0.45). |
 | **Spoiling in the inventory** | *Spoil In Inventory* (on), *Inventory Shelf Life Scale* (3), *Aging Pass Seconds* (30), *Offline Spoil Share* (0.5), *Offline Spoil Max Hours* (72), and the *Treatments* (salted, smoked, dried, pickled, cooked, embalmed: what each works on, *Shelf Life*, *Quality*, *Value*, *Food*, *Weight*, *Min Freshness*, *Process Minutes*). See [08](08-Spoilage-and-Preservation.md#settings). |

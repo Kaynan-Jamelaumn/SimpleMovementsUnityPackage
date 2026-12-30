@@ -1,10 +1,10 @@
 # Terrain 21: Weather and players, day and night, time and weather spawn rules
 
-**Scripts:** `Procedural/World/Weather/PlayerWeatherEffects.cs` (+ `.Storms.cs`), `HeatSource.cs`, `DayNightCycle.cs`,
-`WorldTime.cs`, `Procedural/World/Spawnable/SpawnConditions.cs`; `WeatherSystem.cs` (`WeatherAt`, `Daylight`),
+**Scripts:** `World/Weather/PlayerWeatherEffects.cs` (+ `.Storms.cs`), `HeatSource.cs`, `DayNightCycle.cs`,
+`WorldTime.cs`, `World/Terrain/Spawnable/SpawnConditions.cs`; `WeatherSystem.cs` (`WeatherAt`, `Daylight`),
 `WeatherSystem.Effects.cs`, `WeatherSystem.Storms.cs` (`CallLightning`), `SpawnableMob.cs`, `SpawnablePortal.cs`,
-`WorldSpawnHooks.cs`, `MobSpawner.cs`, `PortalSpawner.cs`, `Inventory/ItemSpawner.cs`; editor
-`CustomEditor/TerrainGenerator/WeatherSetupMenu.cs`, tests `WeatherRuleTests.cs`.
+`WorldSpawnHooks.cs`, `MobSpawner.cs`, `PortalSpawner.cs`, `Items/Pickups/ItemSpawner.cs`; editor
+`EditorTools/World/Weather/WeatherSetupMenu.cs`, tests `WeatherRuleTests.cs`.
 
 ---
 
@@ -43,7 +43,7 @@
 component adds one with the defaults when the game starts.
 
 **Add it yourself to change it:** select the Weather System; its inspector has an **Add Player Weather Effects** button.
-You can also use **Tools ▸ SimpleMovements ▸ Weather ▸ Add Player Weather Effects**.
+You can also use **World ▸ Weather ▸ Add Player Weather Effects**.
 
 Every *Check Interval* (2 s) it looks at the weather **at each player's own position** and gives that player the
 matching statuses. They are normal timed buffs and debuffs (`TimedStatModifiers`), so they:
@@ -72,7 +72,7 @@ this off per rule with *Scale With Intensity*.
 The seven defaults above are only a starting point written in code. Everything about them, and any condition you add,
 is edited in the Unity Editor. Two ways:
 
-1. **Weather Condition assets (recommended).** Run **Tools ▸ SimpleMovements ▸ Weather ▸ Create Default Weather
+1. **Weather Condition assets (recommended).** Run **World ▸ Weather ▸ Create Default Weather
    Condition Assets**. It writes Soaked, Chilled, Frostbite, Heatstroke, Sandblasted, Windswept and Pelted by Hail as
    assets in `Assets/Resources/SimpleMovements/World/Weather`, and puts them in the Player Weather Effects' **Conditions**
    list. The component's own copies are removed so nothing applies twice. Select an asset and change it.
@@ -153,7 +153,7 @@ distance)`. `weather.CallLightning(place, seconds)` calls a strike from your own
 
 ## 3. Day Night Cycle
 
-**Add it:** **Tools ▸ SimpleMovements ▸ Weather ▸ Add Day Night Cycle**, in a scene that stays loaded: the City, or
+**Add it:** **World ▸ Weather ▸ Add Day Night Cycle**, in a scene that stays loaded: the City, or
 the Bootstrap scene in a network session. It keeps itself across scene changes (*Persistent*).
 
 | Setting | Default | Meaning |

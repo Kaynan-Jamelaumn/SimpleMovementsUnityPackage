@@ -255,7 +255,7 @@ any floor), *Types* to kinds of dungeon, *Layouts* to kinds of floors. *Prop ›
 | Fullness | float 0–1 | how full the shelves are | 1 (0.4 = plundered) | Impl. |
 | May Be Taken | bool | players may take the books along | on | Impl. |
 
-A shelf prefab with settings of its own keeps them. See [ReadableBooks](../../ReadableBooks/README.md#shelves).
+A shelf prefab with settings of its own keeps them. See [ReadableBooks](../../Items/Books/README.md#shelves).
 
 ## 8b. Mechanics (`RoomEventSettings`)
 
@@ -369,7 +369,7 @@ What lies about on tables, shelves and floors, and what grows there ([Inventory 
 | DungeonSecretDoor › Search Distance, Hold Time, Open Speed | 1.8 m, 1.5 s, 1.2 m/s | any player can find it | Impl. |
 | DungeonFlicker › Amount, Speed | 0.25, 7 | | Impl. |
 | LooseThings › Places, Seed, Can Be Taken, Range, Verb, Grows Back Seconds, Outline | —, 0, on, 2.4 m, Take, 0, on | things that can be taken one by one ([Inventory 14](../Inventory/14-Everyday-Things.md)) | Impl. |
-| BookShelf › About, Seed, Fill, Piles, Scrolls, Boards, Shows, Can Be Taken, Range | the room's, 0, 0.85, 0.16, 0.05, —, Books, on, 2.2 m | real books on a shelf ([ReadableBooks](../../ReadableBooks/README.md#shelves)) | Impl. |
+| BookShelf › About, Seed, Fill, Piles, Scrolls, Boards, Shows, Can Be Taken, Range | the room's, 0, 0.85, 0.16, 0.05, —, Books, on, 2.2 m | real books on a shelf ([ReadableBooks](../../Items/Books/README.md#shelves)) | Impl. |
 | DungeonDoor › Leaf Parts, Open Angle, Swing Time, Mobs Open, Mob Distance, Closes Behind Mobs, Close After, sounds | found by name ("Leaf…"), 95°, 0.65 s, on, 1.9 m, on, 0 | ordinary doors; levers and plates can call `Open`, `Close`, `Toggle` | Impl. |
 | DungeonFit › Mode, Height, Width, Stretch From / To, Body …, Longest | Stretch, 3 m, 1.5 m, 1 / 2 m, —, 0 | fits a model to its place: Stretch (a door), Hang (a chandelier, from any ceiling), Scale, Fill (as wide as the passage) | Impl. |
 | DungeonLampLimiter › Max Lit, Farthest, Fade Speed | from Build, 48 m, 2.5 | lamps near the camera only | Impl. |

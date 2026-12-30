@@ -245,7 +245,7 @@ def check_file(path):
     has_handlers = bool(ATTR.search(raw))
     # A table that wipes itself is dangerous wherever a network call can reach it: the handler files and the services under these folders.
     norm = path.replace('\\', '/')
-    reachable = has_handlers or (any(seg in norm for seg in ('/Networking/', '/Housing/', '/HubWorld/')) and '/CustomEditor/' not in norm and '/Tests/' not in norm)
+    reachable = has_handlers or (any(seg in norm for seg in ('/Networking/', '/Housing/', '/HubWorld/')) and '/EditorTools/' not in norm and '/Tests/' not in norm)
     if not reachable:
         return problems
     code = strip_comments_keep_lines(raw)

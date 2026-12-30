@@ -1,9 +1,9 @@
 # Smithing, Metallurgy, Leather, Wood, Cloth, Gems and Jewellery
 
-**Scripts:** `Crafting/Core/*` (the rules: no MonoBehaviour), `Crafting/Items/*` (stock, worked-piece and crafted item
-types), `Crafting/Runtime/*` (the station, ore deposits, the player's journal, visuals, generated art, the item factory,
-the 3D work places), `Crafting/UI/*` (the station window and its hands-on work areas), `CustomEditor/Crafting/*` (menus,
-inspectors, Edit Mode tests).
+**Scripts:** `Professions/Crafting/Core/*` (the rules: no MonoBehaviour), `Professions/Crafting/Items/*` (stock, worked-piece and crafted item
+types), `Professions/Crafting/Runtime/*` (the station, ore deposits, the player's journal, visuals, generated art, the item factory,
+the 3D work places), `Professions/Crafting/UI/*` (the station window and its hands-on work areas), `EditorTools/Professions/Crafting/*` (menus,
+inspectors), `Tests/Professions/Crafting/*` (Edit Mode tests).
 
 A physical, experimentation-based crafting system. There are no recipes, no progress bars and no "craft" button:
 players break ore out of a seam, crush, brush, wash and sieve it, smelt it in a bloomery under charcoal and bellows,
@@ -64,7 +64,7 @@ flowchart LR
         TPL["Design templates<br/>(weapon / armour assets)"]
         STK["Stock items<br/>(bars, ore, hides, cloth, blanks, logs, rough gems…)"]
     end
-    subgraph Core["Rules (Crafting/Core, pure C#)"]
+    subgraph Core["Rules (Professions/Crafting/Core, pure C#)"]
         WS["CraftWorkshop<br/>pieces · fires · tank · oven<br/>furnace · crucible · vats · steam box · stack<br/>history · events"]
         PIECE["CraftPiece<br/>segments × zones · ore · hide<br/>wood · fibre · yarn · gem · fasteners · assembly"]
         MET["CraftMetallurgy<br/>composition → class, properties<br/>phases → hardness, toughness"]

@@ -1,8 +1,8 @@
 # Mobs 03 — Combat & Abilities
 
-**Scripts:** `Mob/Controller/MobAbilityController.cs`, `Mob/AI/MobAbilitySelector.cs`, `MobCombatCoordinator.cs`,
-`Mob/Controller/MovementStateMachine/States/MobCombatState.cs`, `MobAttackingState.cs`, `MobDodgingState.cs`,
-`Essentials/Ability/Core/AbilityDefinition.cs`, `AbilityAbsorption.cs`.
+**Scripts:** `Characters/Mob/Controller/MobAbilityController.cs`, `Characters/Mob/AI/MobAbilitySelector.cs`, `MobCombatCoordinator.cs`,
+`Characters/Mob/Controller/StateMachine/States/MobCombatState.cs`, `MobAttackingState.cs`, `MobDodgingState.cs`,
+`Combat/Abilities/Core/AbilityDefinition.cs`, `AbilityAbsorption.cs`.
 
 ---
 
@@ -89,7 +89,7 @@ are never harmed unless friendly fire allows it. See
 | Absorb Chance Per Kill | % chance per kill (× the profile's *Absorb Chance Multiplier*) |
 | Shares | Which ability is granted when the roll succeeds; buttons: **Split Evenly**, **Fit to 100%**, **By AI Priority**, **All 0%** |
 
-Global rules are in *Absorption Settings* (*Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Absorption Settings (Resources)*).
+Global rules are in *Absorption Settings* (*Setup ▸ Create Settings and Databases ▸ Absorption Settings*).
 
 ## 7. Blocking, body parts and ranged weapons on mobs
 

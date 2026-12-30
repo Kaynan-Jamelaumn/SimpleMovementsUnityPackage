@@ -7,7 +7,7 @@ using System.Text;
 namespace GameNet.Persistence
 {
     /// <summary>
-    /// The pure parts of the operator's editor tools (Tools ▸ SimpleMovements ▸ Network ▸ Persistence): what an account looks like to the operator, invite codes, the length of a ban, the backup commands for PostgreSQL.
+    /// The pure parts of the operator's editor tools (Network ▸ Persistence): what an account looks like to the operator, invite codes, the length of a ban, the backup commands for PostgreSQL.
     /// Nothing here touches Unity, so the rules are tested in a container.
     /// </summary>
     public static class OperatorTools

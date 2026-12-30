@@ -1,8 +1,8 @@
 # Alchemy 03 — Authoring Content
 
-**Scripts:** `Alchemy/Core/AlchemyDatabase.cs`, `AlchemyTypes.cs`, `AlchemyReaction.cs`, `AlchemyOutcome.cs`,
-`AlchemyIngredient.cs`, `AlchemyEquipment.cs`, `AlchemyProcessing.cs`, `Alchemy/Items/AlchemyIngredientSO.cs`, `BrewedPotionSO.cs`,
-`Alchemy/Runtime/AlchemyConditionSources.cs`, `AlchemySurroundings.cs`, `AlchemyFixedConditions.cs`.
+**Scripts:** `Professions/Alchemy/Core/AlchemyDatabase.cs`, `AlchemyTypes.cs`, `AlchemyReaction.cs`, `AlchemyOutcome.cs`,
+`AlchemyIngredient.cs`, `AlchemyEquipment.cs`, `AlchemyProcessing.cs`, `Professions/Alchemy/Items/AlchemyIngredientSO.cs`, `BrewedPotionSO.cs`,
+`Professions/Alchemy/Runtime/AlchemyConditionSources.cs`, `AlchemySurroundings.cs`, `AlchemyFixedConditions.cs`.
 
 Everything is data. New ingredients, substances, reactions, potions, vessels, filters, fuels and conditions need no code — and a new
 ingredient joins every reaction its substances fit, so the possibilities grow without writing recipes.
@@ -11,7 +11,7 @@ ingredient joins every reaction its substances fit, so the possibilities grow wi
 
 ## 1. The Alchemy Database
 
-*Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Alchemy Database (Resources)* puts a copy of the built-in rules at
+*Setup ▸ Create Settings and Databases ▸ Alchemy Database* puts a copy of the built-in rules at
 `Resources/SimpleMovements/Settings/AlchemyDatabase`. Stations use it (or the one in their *Database* field). Its
 inspector counts the content, lists errors and warnings, and has *Open Alchemy Lab*, *Create Potion Items* and *Reset To
 Built-in*.
@@ -35,7 +35,7 @@ freely, not the ids.
 are item assets of their own (with an icon and a prefab), made by the editor tools — adding an outcome or a substance to
 the database makes no item by itself:
 
-* *Tools ▸ … ▸ Alchemy ▸ Create Potion Items*: a potion item per tier of every outcome, assigned to the tiers. Run it
+* *Professions ▸ Alchemy ▸ Create Potion Items*: a potion item per tier of every outcome, assigned to the tiers. Run it
   again after adding or renaming outcomes.
 * *Create Ingredient Items*: the built-in ingredients, and an icon and a pickable prefab for every ingredient item you
   made yourself (*Create ▸ SimpleMovements ▸ Alchemy ▸ Ingredient*) that has none.
@@ -155,7 +155,7 @@ water), so brews can be ingredients of further brews.
 
 ## 6. Ingredients
 
-* **Alchemy Ingredient** items (*Create ▸ SimpleMovements ▸ Alchemy ▸ Ingredient*, or *Tools ▸ … ▸ Alchemy ▸ Create
+* **Alchemy Ingredient** items (*Create ▸ SimpleMovements ▸ Alchemy ▸ Ingredient*, or *Professions ▸ Alchemy ▸ Create
   Ingredient Items* for the built-in ones): a material with an **Alchemy** profile:
 
   | Field | |

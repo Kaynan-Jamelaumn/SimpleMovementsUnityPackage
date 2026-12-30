@@ -4,7 +4,7 @@
 
 ## Scripting
 
-The rules are plain C# (`Agriculture/Core`) and run anywhere — a field component, a test, a tool.
+The rules are plain C# (`Professions/Agriculture/Core`) and run anywhere — a field component, a test, a tool.
 
 ```csharp
 // A field's state and work (where the rules run: offline or the server).
@@ -51,7 +51,7 @@ AgriTrial.Report report = AgriTrial.Grow(AgricultureDatabase.Instance.Species("t
 
 ## Editor tools
 
-**Tools ▸ SimpleMovements ▸ Agriculture**:
+**Professions ▸ Agriculture**:
 
 | Menu | |
 |---|---|
@@ -59,21 +59,21 @@ AgriTrial.Report report = AgriTrial.Grow(AgricultureDatabase.Instance.Species("t
 | Create Soil Field Over Selected Object | Fitted over the selected object's footprint (its meshes, else renderers or colliders), turned with it |
 | Create Water Source ▸ Well, Rain Barrel, River Bank, Lake Shore, Spring, Swamp Pool, Alchemical Font, Magical Pool | With a simple model (replace it with yours); next to the selected field |
 | Create Growing Structure ▸ Greenhouse, Shade Shelter, Cold Frame, Magical Chamber | Over the selected field, with a stand-in frame |
-| Create Agriculture Database | (also under Project Setup) |
 | Create Species Assets, Create Soil Material Assets, Create Items | Editable assets of the built-in content, listed or bound in the database ([chapter 06](06-Authoring-Species-and-Materials.md)) |
-| Make Selected Field Networked | A NetworkObject and a NetSoilField |
-| Validate Agriculture | The database and every open field, in the Console |
-| Help | This guide |
+
+In the other menus: **Setup ▸ Create Settings and Databases ▸ Agriculture Database**, **Setup ▸ Validate ▸ Agriculture** (the database
+and every open field, in the Console), **Network ▸ Make Selected Networked ▸ Soil Field** (a NetworkObject and a NetSoilField) and
+**Help ▸ SimpleMovements ▸ Agriculture** (this guide).
 
 The **Soil Field inspector** and its Scene view tools are [chapter 02](02-Defining-Soil-Areas.md); the **Plant Species
 inspector** checks the species and has the trial plot; the **Agriculture Database inspector** checks the database and
-makes assets. The **Project Validator** (Window ▸ SimpleMovements ▸ Project Validator) runs the same checks with its
+makes assets. The **Project Validator** (Setup ▸ Project Validator) runs the same checks with its
 others: the database, every field (layout, unique ids, scale, prefabs, a missing NetSoilField), with fixes.
 
 ## Multiplayer
 
-With Fish-Net in the project, a field with a **NetworkObject** and a **NetSoilField** (*Make Selected Field Networked*)
-is server-authoritative:
+With Fish-Net in the project, a field with a **NetworkObject** and a **NetSoilField** (*Network ▸ Make Selected
+Networked ▸ Soil Field*) is server-authoritative:
 
 * **The server keeps the field** — every hidden number of the soil, the plants, their genes, the weather history — and
   saves it. Clients get a **picture**: the soil as it looks (type, wetness, working, stones, mulch, packing, salt crust,
@@ -206,7 +206,7 @@ up.").
 
 ## Edit Mode tests
 
-`CustomEditor/Agriculture/AgricultureTests.cs` (Window ▸ General ▸ Test Runner ▸ Edit Mode):
+`Tests/Professions/Agriculture/AgricultureTests.cs` (Window ▸ General ▸ Test Runner ▸ Edit Mode):
 
 * **Layouts**: the base soil fills the field; a section changes only its part and only the properties it ticks; soft
   edges blend; later sections win; polygons follow their points; painted cells take their section; painting the base
@@ -236,7 +236,7 @@ up.").
   carry only the plants (or only the soil); a picture of another field is refused; a client copy is dropped when the
   session ends; a field accepts work only within reach — and a plant named by id must be within reach too.
 
-`CustomEditor/Agriculture/FieldWorkTests.cs` — working a field in the world ([chapter 09](09-Working-Fields-in-the-World.md)):
+`Tests/Professions/Agriculture/FieldWorkTests.cs` — working a field in the world ([chapter 09](09-Working-Fields-in-the-World.md)):
 what each thing in hand does to the spot (a hoe tills rows, a shovel lifts a plant but digs bare soil, shears cut the way
 the plant grows, a brush takes pollen then gives it, stakes run out, seeds are sown in rows, a can pours until empty,
 materials are spread, put around or used on plants); what the hands do (pick only what can be picked, cover seeds, fill

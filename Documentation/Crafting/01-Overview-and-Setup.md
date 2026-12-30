@@ -2,16 +2,16 @@
 
 ## Two-minute setup
 
-1. **Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Crafting Database (Resources)** — the project's rules, filled
+1. **Setup ▸ Create Settings and Databases ▸ Crafting Database** — the project's rules, filled
    with the built-in content (`Resources/SimpleMovements/Settings/CraftingDatabase`). Without it the built-in content is
    used as it is.
-2. **Tools ▸ SimpleMovements ▸ Crafting ▸ Create Design Templates** — a weapon or armour asset per design
+2. **Professions ▸ Crafting ▸ Create Design Templates** — a weapon or armour asset per design
    (`Items/Crafting/Templates`): the attacks, models and sounds a crafted dagger, axe or breastplate copies. Assign your
    own art to them later; crafted items keep copying them.
-3. **Tools ▸ SimpleMovements ▸ Crafting ▸ Create Test Station** — a station with every tool in the open scene. Walk up
+3. **Professions ▸ Crafting ▸ Create Station ▸ Test Station** — a station with every tool in the open scene. Walk up
    to it and press Interact: every material is free there and the window shows the numbers.
-4. For a real game: **Create Smithy / Smeltery / Tannery / Leatherworks / Woodshop / Tailor's / Armourer / Spinnery /
-   Lapidary / Jeweller's / Complete Workshop**, **Create Ore Deposit**, and **Create Stock Items** (bars, wire and strip,
+4. For a real game: **Create Station ▸ Smithy / Smeltery / Tannery / Leatherworks / Woodshop / Tailor's / Armourer / Spinnery /
+   Lapidary / Jeweller's / Kitchen / Complete Workshop**, **Create Ore Deposit**, and **Create Stock Items** (bars, wire and strip,
    ore, hides and cloth, wooden blanks and logs, rough gems, fuel, supplies, agents, quenchants, fasteners as item
    assets) to put in merchants, loot tables and starting inventories.
 

@@ -7,7 +7,7 @@ namespace GameNet
 {
     /// <summary>
     /// What a game trusts and how it defends itself: which server keys a client believes, how strict a server is with strangers. Put the asset at
-    /// <c>Resources/SimpleMovements/Settings/SecuritySettings</c> (Tools ▸ SimpleMovements ▸ Network ▸ Security ▸ Create Security Settings).
+    /// <c>Resources/SimpleMovements/Settings/SecuritySettings</c> (Network ▸ Security ▸ Create Security Settings).
     /// <para><b>Nothing here is a secret.</b> The asset is built into the game and read by anybody who has it: it holds PUBLIC keys only. A server's private key
     /// lives in the environment (<c>SM_SERVER_KEY</c>) or a protected file, never here; <c>Check Setup</c> and the build refuse an asset that contains one.</para>
     /// <para>Without the asset the defaults below apply (strict in a build, relaxed in the editor and in development builds so a quick local run needs no setup).</para>
@@ -18,7 +18,7 @@ namespace GameNet
         public const string AssetName = "SecuritySettings";
 
         [Header("Who a CLIENT trusts")]
-        [Tooltip("The PUBLIC keys of your server (smpub1:...). A client connects only to a server that proves it holds one of them (several: a key being replaced). Get yours from Security ▸ Generate Server Identity. Never a private key (smprv1:...).")]
+        [Tooltip("The PUBLIC keys of your server (smpub1:...). A client connects only to a server that proves it holds one of them (several: a key being replaced). Get yours from Network ▸ Security ▸ Generate Server Identity. Never a private key (smprv1:...).")]
         public List<string> pinnedServerKeys = new List<string>();
 
         [Tooltip("When no key is pinned, remember the first key a server shows and refuse a different one later ('trust on first use'). Convenient for development and a LAN, weaker than pinning because the very first connection could be intercepted. Leave it OFF in a game you ship.")]
@@ -178,7 +178,7 @@ namespace GameNet
             if (allowTrustOnFirstUse && pinnedServerKeys.Count > 0)
                 problems.Add("Trust On First Use is on but a key is pinned: the pinned key wins and first-use trust is never used. Turn it off.");
             if (allowTrustOnFirstUse)
-                problems.Add("Trust On First Use is on: fine for development, but a shipped game should pin its server's public key (Security ▸ Generate Server Identity).");
+                problems.Add("Trust On First Use is on: fine for development, but a shipped game should pin its server's public key (Network ▸ Security ▸ Generate Server Identity).");
             if (redirectAllowPrivateAddresses)
                 problems.Add("Redirects to private addresses are allowed: fine for a LAN or development, not for a public game.");
             if (!requireRetryCookie && !transportIsEncrypted)

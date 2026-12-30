@@ -5,7 +5,7 @@
 `Stages/Layout/SetPieces.cs`, `Stages/Roles/TemplateSpace.cs`, `Stages/Carve/CarveStage.cs` (`FitTemplates`),
 `Stages/Roles/RoomPurposes.cs`.
 
-**Editors:** the rooms list of a profile (`CustomEditor/DungeonEditor/DungeonRoomList.cs`) and the room painter
+**Editors:** the rooms list of a profile (`EditorTools/World/Dungeon/Studio/DungeonRoomList.cs`) and the room painter
 (`RoomTemplateEditor.cs`), see [11](11-Editor-Tools-and-Testing.md).
 
 ---

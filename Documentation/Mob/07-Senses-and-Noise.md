@@ -7,7 +7,7 @@ type, so one mob is blind and hunts by ear while another is deaf and has sharp e
 ## 1. What makes noise
 
 Every noise has a **radius**: how far it is heard in the open by a listener with normal hearing. The built-in ones are
-in *Combat Settings ▸ Noise* (Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Combat Settings):
+in *Combat Settings ▸ Noise* (Setup ▸ Create Settings and Databases ▸ Combat Settings):
 
 | Action | Radius | Notes |
 |---|---|---|
@@ -96,7 +96,7 @@ Sleeping dungeon mobs (barracks) wake to noise too: a sleeper hears half as far 
 
 ## 4. The examples
 
-*Tools ▸ SimpleMovements ▸ Mobs ▸ Create Example Mob* puts a ready mob in the scene (placeholder body, every
+*Characters ▸ Mobs ▸ Create Example Mob* puts a ready mob in the scene (placeholder body, every
 component wired, its profile created from the preset). The same behaviours are in every preset menu
 (*Apply Preset ▾*, *Mob Profile From Preset…*).
 

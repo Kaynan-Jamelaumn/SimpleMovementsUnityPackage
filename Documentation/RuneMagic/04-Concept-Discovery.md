@@ -59,11 +59,11 @@ A **source definition** is a kind of place: id, name, kind (inscription, artifac
 - five general ones: Ancient Inscription, Shrine of Principles, Forgotten Library, Magical Artifact, Sealed Chamber;
 - six themed inscriptions: Gale, Ember, Stone, Depth, Living, Mind.
 
-**Coverage.** Every rune is covered by at least two sources (the general ones plus its theme), because a wrong answer burns the **source definition** for that concept (decision D7). The database inspector reports concepts that nothing teaches or that only one source teaches; *Rune Magic ▸ Report Concept Coverage* prints a full report.
+**Coverage.** Every rune is covered by at least two sources (the general ones plus its theme), because a wrong answer burns the **source definition** for that concept (decision D7). The database inspector reports concepts that nothing teaches or that only one source teaches; *Characters ▸ Rune Magic ▸ Reports ▸ Concept Coverage* prints a full report.
 
 ### Putting sources in dungeons
 
-1. *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Create Concept Discovery Source Prefab*, or *Add Concept Discovery Source to Selected* on your own model. This gives it a collider and the **Concept Discovery Source** component.
+1. *Characters ▸ Rune Magic ▸ Create Concept Discovery Source Prefab*, or *Add Concept Discovery Source to Selected* on your own model. This gives it a collider and the **Concept Discovery Source** component.
 2. Pick its **Source Id** (a kind from the database) in the inspector. *Tier Override* is −1 to follow the dungeon; *Fixed Concept* forces one concept (for hand-placed content).
 3. Add the prefab to a **Dungeon Prop Table** entry (kind *Interactable*; areas such as Library, Shrine, Crypt, Secret). The dungeon spawns it and its band follows the dungeon's tier.
 4. Use several different source kinds in one dungeon, so a wrong answer never closes every door.

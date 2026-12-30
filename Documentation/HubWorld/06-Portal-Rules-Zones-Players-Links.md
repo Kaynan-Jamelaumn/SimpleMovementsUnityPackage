@@ -1,8 +1,8 @@
 # Hub World 06: Portal Rules, Zones, Player Limits and Linked Portals
 
-**Scripts:** `Essentials/Portal.cs`; `Procedural/World/Spawnable/SpawnablePortal.cs`, `SpawnableMob.cs`,
+**Scripts:** `World/Dungeon/Portals/Portal.cs`; `World/Terrain/Spawnable/SpawnablePortal.cs`, `SpawnableMob.cs`,
 `PortalSettings.cs`, `PortalSpawner.cs`, `PortalSitePlanner.cs`, `SpawnZones.cs`, `WorldSpawnHooks.cs`;
-`Procedural/Dungeon/Runtime/DungeonSession.cs`, `DungeonEntrances.cs`.
+`World/Dungeon/Runtime/DungeonSession.cs`, `DungeonEntrances.cs`.
 
 ---
 

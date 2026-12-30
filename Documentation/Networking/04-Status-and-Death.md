@@ -114,7 +114,7 @@ Clients never send amounts, max values, damage, durations or positions.
   on it.
 - **Networked mob prefab roots** (next to `NetworkObject` and `NetMob`): `GameNet.NetCombatStatus`. The respawn settings
   are ignored for mobs.
-- Tools ▸ SimpleMovements ▸ Network adds it automatically (`NetworkSetupMenu.PrefabComponents`).
+- Network adds it automatically (`NetworkSetupMenu.PrefabComponents`).
 - Traits must be findable by name on clients: in the player's `TraitManager` database, its starting traits, the
   class's starting traits, or `Resources/SimpleMovements/Databases/TraitDatabase`.
 

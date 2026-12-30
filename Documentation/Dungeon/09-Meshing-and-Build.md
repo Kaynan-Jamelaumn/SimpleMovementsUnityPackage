@@ -5,7 +5,7 @@
 `Presentation/WallKit.cs`, `Presentation/WallDetails.cs`, `Presentation/TileKitPlanner.cs`, `Build/DungeonBuilder.cs`,
 `Build/DungeonMaterials.cs`, `Build/DungeonObjectPool.cs`, `Build/DungeonPrimitives.cs` (+ `DungeonPrimitivesModels.cs`,
 `DungeonPrimitivesMore.cs`), `Props/` (the built-in models), `Config/DungeonTheme.cs`,
-(shared) `Procedural/World/.../MeshColliderBaker.cs`.
+(shared) `World/Terrain/.../MeshColliderBaker.cs`.
 
 ---
 
@@ -230,7 +230,7 @@ Build ▸ **Built In Walls** says when they are there:
 | *Never* | only the theme's pieces |
 
 Build ▸ *Architecture* off = plain walls, whatever the theme has. To change a built-in piece, make a prefab of it: *Make One*
-beside its place in the theme's inspector, or *Tools ▸ SimpleMovements ▸ Dungeon ▸ Built-In Models...* (group *Architecture*).
+beside its place in the theme's inspector, or *World ▸ Dungeon ▸ Built-In Models...* (group *Architecture*).
 The theme's inspector then switches the dungeon to *In Every Gap*, so that everything else stays as it was.
 
 **Pieces that fit any height:** put a **`DungeonFit`** on a prefab to say how it adapts: *Stretch* lengthens only a band of
@@ -278,7 +278,7 @@ Everything has a built-in model, so a dungeon is complete without a single prefa
 | Loot | entry prefab (pooled) or built-in model (chest, barrel…) |
 | (doorways without a lock or a secret) | theme's Door / Double Door, else the built-in door of the kind of dungeon (*Built In Doors*) + `DungeonDoor`, on *Door Chance* of them; kept out of the NavMesh, mobs open them |
 | Props (Interactable, POI, Hazard, Decoration, Light) | one of the entry's prefab versions, or one of the versions of the built-in model (torches and braziers get a `Light` + `DungeonFlicker`; the spike trap gets `DungeonHazard`), scaled |
-| Props with books on them (bookcases, lecterns, desks, tables…), prefabs too | + `BookShelf` (real books, chosen by the room, the kind of dungeon and the seed) + `DungeonBooks` (the same books for every player), see [ReadableBooks](../../ReadableBooks/README.md#shelves) |
+| Props with books on them (bookcases, lecterns, desks, tables…), prefabs too | + `BookShelf` (real books, chosen by the room, the kind of dungeon and the seed) + `DungeonBooks` (the same books for every player), see [ReadableBooks](../../Items/Books/README.md#shelves) |
 | Props with loose things on them (mugs, bread, candles, herbs…), and prefabs with a `LooseThings` | `LooseThings`: which parts of the mesh can be taken, with the colliders and lights that go with them + `DungeonThings` (the same finds for every player), see [Inventory 14](../Inventory/14-Everyday-Things.md) |
 | Mob / Boss | encounter prefab or placeholder (after the NavMesh); elites scaled by *Elite Scale* |
 | Key | theme's Key prefab or the built-in key + `DungeonKey` |
@@ -332,7 +332,7 @@ flowchart LR
   without that part.
 - **Colliders** are a few boxes; what players use can always be aimed at, some of it by a trigger only.
 - **The pivot** is at the base, facing +z (a lever's at its plate, a moving platform's at its deck top).
-- **As prefabs:** *Tools ▸ SimpleMovements ▸ Dungeon ▸ Built-In Models…* takes any of them out, to be used anywhere or changed ([11 §7](11-Editor-Tools-and-Testing.md#7-the-built-in-models-as-prefabs)).
+- **As prefabs:** *World ▸ Dungeon ▸ Built-In Models…* takes any of them out, to be used anywhere or changed ([11 §7](11-Editor-Tools-and-Testing.md#7-the-built-in-models-as-prefabs)).
 
 ## 8. Configuration (Build settings and theme)
 

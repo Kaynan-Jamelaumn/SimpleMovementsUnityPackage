@@ -1,9 +1,9 @@
 # Terrain 17 — World Preview and Editor Tools
 
-**Scripts:** `CustomEditor/TerrainGenerator/TerrainGeneratorEditor*.cs` (≈25 partial files),
+**Scripts:** `EditorTools/World/Terrain/TerrainGeneratorEditor*.cs` (≈25 partial files),
 `TerrainGeneratorEditor.Preview.cs` (World Preview), `GenerationStatsWindow.cs`, `WeatherSystemEditor.cs`,
 `WorldInScene.cs` (the world in the Scene view), `ObjectPresets.cs`, `CoverPresets.cs`, `ObjectChooser.cs`, `BiomeFiller.cs`, `WaterLookTools.cs`,
-`Procedural/World/Editor/EndlessTerrainEditor.cs`, runtime helper `TerrainMonitor.cs`.
+`EditorTools/World/Terrain/EndlessTerrainEditor.cs`, runtime helper `TerrainMonitor.cs`.
 
 ---
 
@@ -174,7 +174,7 @@ the running game's caches.
 
 ## 3. Generation Stats window
 
-**Window > SimpleMovements > Generation Stats**: while the game runs, how long each stage takes (average and worst) —
+**World > Generation Stats**: while the game runs, how long each stage takes (average and worst) —
 Voronoi points, lakes and ponds, river tracing, lake levels, height map, erosion, water carving, placement environment,
 chunk heights total, biome map, splat maps, terrain mesh, water mesh, chunk total (worker), waiting for a worker thread,
 distance-LOD mesh, object placement, apply (material, mesh, water, total), collider cooked, objects creating, NavMesh
@@ -189,12 +189,12 @@ rivers traced). **Copy** produces a report with PC specs, relevant project setti
 | Object presets | Biomes → object → *Presets ▾* | 25 rule sets (trees, plants, water, rocks, landmarks) |
 | Ground cover presets | Biomes → cover → *Presets ▾* | 10 (meadow, woodland, dry, alpine, banks, flowers, forest floor, reeds, shore, seagrass) |
 | Clearings & patches presets | Biomes → Clearings & Patches → *Start With ▾* | 7 (dense forest … barren, even) |
-| Grass Painter, Tree Painter | Tools > SimpleMovements > Scene | grass and trees painted by hand; the settings of a kind of grass or tree, which the generated ones use as well ([Rendering](../Rendering/README.md)) |
+| Grass Painter, Tree Painter | World > Grass Painter, World > Tree Painter | grass and trees painted by hand; the settings of a kind of grass or tree, which the generated ones use as well ([Rendering](../Rendering/README.md)) |
 | Copy Settings | inspector | text dump of all generator and biome settings (for sharing/diffing) |
 | Biome backups | Climate → a biome → *Save State / Load Saved State* | the numbers of the Biome asset (shape, climate, erosion, water with its looks; not textures and weather) as JSON under `Assets/Resources/SimpleMovements/World/Biome Backups/` (older ones in `Assets/BiomeBackups/` still load) |
 | Erosion Debug Visualization | TerrainGenerator | Scene-view cubes where erosion removed/deposited |
 | Weather System inspector | WeatherSystem | live weather, force buttons, 1-hour forecast, weather map |
 | EndlessTerrain inspector | EndlessTerrain | status box (viewer, portals, mobs, distances), Add Portal Prefab, recommended portal/mob settings, play-mode lists of chunks, mobs and planned portal sites |
-| Tools > SimpleMovements > Dungeon > … | menu | dungeon setup, portal prefab, portal validation (Dungeon docs) |
+| World > Dungeon > … | menu | dungeon setup, portal prefab, portal validation (Dungeon docs) |
 | `TerrainMonitor` | runtime component | on-screen stats, object alignment checks/fixes, biome boundary gizmos, FPS alerts |
 | `SpawnerManager` F3 overlay | runtime | spawner states and rejection reasons |

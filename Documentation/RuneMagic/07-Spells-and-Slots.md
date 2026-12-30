@@ -12,7 +12,7 @@ ability key pressed ─▶ PlayerAbilityController ─▶ AbilitySlot.Castable (
 
 ## The Spellbook
 
-Open it from the **Spellbook** button of the Rune Soul window, or with the Input Action named in *Rune Magic Database ▸ Settings ▸ Spellbook Action* (default `Spellbook`). **No key is fixed in code**: *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Add Rune Magic Input Actions* adds the action to your Input Actions asset without a key; bind it there (players rebind it in Key Bindings). Only rune users can open it. It is pointer UI.
+Open it from the **Spellbook** button of the Rune Soul window, or with the Input Action named in *Rune Magic Database ▸ Settings ▸ Spellbook Action* (default `Spellbook`). **No key is fixed in code**: *Setup ▸ Input ▸ Add Rune Magic Input Actions* adds the action to your Input Actions asset without a key; bind it there (players rebind it in Key Bindings). Only rune users can open it. It is pointer UI.
 
 It is drawn as an open book (the look: [chapter 12](12-The-Look.md)).
 
@@ -110,7 +110,7 @@ A cast misfires with probability `(1 − stability/100) × 0.5` plus the conditi
 | `RuneSpellAbilities` | `Runtime/` | Builds the ability of a spell from its form; installs the resolver. |
 | `RuneSoul.Spellcasting` | `Runtime/` | Assigning, keeping the slots in line with the soul, the cast moments, `CanCastSpell`, `DescribeSpell`, `GetSpellSlots`. |
 | `SpellbookWindow` | `UI/` | A thin renderer; it only sends requests. |
-| `ICastable` | `Essentials/Ability/Core/ICastable.cs` | **Generic**: knows nothing about runes. What a slot can hold besides an ordinary ability's own costs. |
+| `ICastable` | `Combat/Abilities/Core/ICastable.cs` | **Generic**: knows nothing about runes. What a slot can hold besides an ordinary ability's own costs. |
 | Requests | `Networking/Core/RuneMagic/` | `AssignSpell` (10: text = spell id, amount = key) and `UnassignSpell` (11: amount = key); the server checks everything again. |
 
 ### The existing files this phase touches (also read decision D16)
@@ -119,9 +119,9 @@ Small, additive and inert when no slot holds a castable (every ordinary ability 
 
 | File | Change |
 |---|---|
-| `Essentials/Ability/Core/AbilitySlot.cs` | `[NonSerialized] public ICastable Castable;` and `Set()` clears it. |
-| `Essentials/Ability/Player Ability/PlayerAbilityController.cs` | Overrides `HasResources`, `PayCost` and `OnCastReleased` (each calls `base` first, then the slot's castable if it has one) and forwards the existing `CastInterrupted` event. |
-| `Essentials/UI/HUD/HudAbilityBar.cs` | `KeySource.Describe()` appends the castable's tooltip lines. |
+| `Combat/Abilities/Core/AbilitySlot.cs` | `[NonSerialized] public ICastable Castable;` and `Set()` clears it. |
+| `Combat/Abilities/Player/PlayerAbilityController.cs` | Overrides `HasResources`, `PayCost` and `OnCastReleased` (each calls `base` first, then the slot's castable if it has one) and forwards the existing `CastInterrupted` event. |
+| `UI/HUD/HudAbilityBar.cs` | `KeySource.Describe()` appends the castable's tooltip lines. |
 
 `AbilityEnums.cs`, `AbilityAbsorption.cs`, `NetAbilityCaster.cs` and every file about essences are **not** touched: a rune spell travels as an ordinary ability id plus modifiers.
 

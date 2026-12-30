@@ -14,7 +14,7 @@ namespace GameNet
     /// countdown) and is tested in a container. Lines come from:
     /// <list type="bullet">
     /// <item>the terminal of a dedicated server: its standard input, read on a background thread and run on the main thread (<see cref="PersistenceSettings.serverConsole"/>, <c>-noconsole</c>);</item>
-    /// <item>the editor's Server Console window (Tools > SimpleMovements > Network > Persistence > Server Console);</item>
+    /// <item>the editor's Server Console window (Network > Accounts > Server Console);</item>
     /// <item>the host's own player, which counts as the console (that person runs the server process);</item>
     /// <item>players whose account is on a staff list (<see cref="PersistenceSettings.moderatorAccounts"/>, <see cref="PersistenceSettings.adminAccounts"/>, <c>SM_STAFF_ACCOUNTS</c>,
     /// <c>SM_ADMIN_ACCOUNTS</c>), through <see cref="NetLogin"/>; over the network only as <see cref="StaffCommandPolicy"/> allows.</item>

@@ -1,6 +1,6 @@
 # Alchemy 07 — Editor Tools and Testing
 
-**Scripts:** `CustomEditor/Alchemy/AlchemyEditors.cs`, `AlchemyLabWindow.cs`, `AlchemyTests.cs`.
+**Scripts:** `EditorTools/Professions/Alchemy/AlchemyEditors.cs`, `AlchemyLabWindow.cs`; tests `Tests/Professions/Alchemy/AlchemyTests.cs`.
 
 ---
 
@@ -8,14 +8,14 @@
 
 | Menu | |
 |---|---|
-| *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Alchemy Database (Resources)* | The project's rules, from the built-in alchemy |
-| *Tools ▸ SimpleMovements ▸ Alchemy ▸ Create Alchemy Station* | An open cauldron (mesh saved as `Items/Alchemy/Models/Cauldron Mesh.asset`) on a fire with the station, surroundings and visuals set to its inner size |
+| *Setup ▸ Create Settings and Databases ▸ Alchemy Database* | The project's rules, from the built-in alchemy |
+| *Professions ▸ Alchemy ▸ Create Alchemy Station* | An open cauldron (mesh saved as `Items/Alchemy/Models/Cauldron Mesh.asset`) on a fire with the station, surroundings and visuals set to its inner size |
 | *… ▸ Create Test Bench (free ingredients)* | The same with every built-in ingredient free and the window showing the numbers (*Test Bench*) |
 | *… ▸ Create Equipment Presets* | Iron Cauldron, Copper Alembic, Glass Retort, Frost Basin, Fractionating Still, Evaporating Dish (`Resources/SimpleMovements/Alchemy/Equipment`) |
 | *… ▸ Create Ingredient Items* | The built-in ingredients — and the supplies Firewood and Filter Paper — with generated icons and pickable prefabs (`Items/Alchemy/Ingredients`, `Items/Alchemy/Pickables`); also gives an icon and a pickable prefab to every ingredient you made yourself that has none; assigns harvest items (by name, or the ingredient a substance mainly comes from: brine → Rock Salt, alum → Alum Powder) |
 | *… ▸ Create Potion Items* | A potion item per tier of every outcome (`Items/Alchemy/Potions`) with a pickable prefab, assigned in the database — run it again after adding outcomes |
-| *… ▸ Open Alchemy Lab* | Below |
-| *… ▸ Validate Alchemy Database* | Errors and warnings in the Console (also in the **Project Validator**, with a *Create Potion Items* fix) |
+| *… ▸ Alchemy Lab…* | Below |
+| *Setup ▸ Validate ▸ Alchemy Database* | Errors and warnings in the Console (also in the **Project Validator**, with a *Create Potion Items* fix) |
 | *Assets ▸ Create ▸ SimpleMovements ▸ Alchemy* | Alchemy Database, Ingredient, Equipment, Brewed Potion |
 
 ## 2. Inspectors

@@ -31,7 +31,7 @@ Checked, with automatic fixes where possible:
 
 `InventoryValidator.Validate(manager)` can also be called from your own tools or tests.
 
-## 3. UI Builder — *Tools ▸ SimpleMovements ▸ Inventory ▸ UI Builder*
+## 3. UI Builder — *Items ▸ Inventory UI Builder*
 
 Generates and wires the full inventory UI:
 
@@ -91,7 +91,7 @@ It creates only what is missing, once per object and editor session, as one undo
   inspector shows it with a **Remove extras** button.
 * The inventory inspector has **Build / Repair UI Now** (the same, on demand) and **UI Builder…** (choose sizes,
   counts, equipment slots and colours). Turn the automatic part off with
-  *Tools ▸ SimpleMovements ▸ Inventory ▸ Auto-Build UI When Missing*.
+  *Items ▸ Auto-Build Inventory UI When Missing*.
 
 ### Armor Sets window (`ArmorSetUIManager`)
 
@@ -116,7 +116,7 @@ and by itself when a set is completed (closing again after *Auto Hide Delay*).
   Requirements), **Hit Area & Range** (what each attack reaches, **Set Max Range From Attacks**, the old Attack Cast),
   **Combos**, **Traits & While Wielded** (the difference spelled out; a warning when a trait is in both),
   **Animation & Sound**. Use Feedback is hidden (weapons do not use it). Every section explains its fields.
-* **Attack Preview** (▶, or *Tools ▸ SimpleMovements ▸ Inventory ▸ Attack Preview*): plays or scrubs an attack (any input, any
+* **Attack Preview** (▶, or *Items ▸ Attack Preview*): plays or scrubs an attack (any input, any
   chain hit, any charge) on the character in the scene - the selected object, the prefab being edited or the
   player. Outside Play Mode the clip is sampled (nothing changes); **in Play Mode** it plays on the live character -
   a spawned player, a generated appearance - through a temporary animation graph that overrides its Animator until
@@ -128,7 +128,7 @@ and by itself when a set is completed (closing again after *Auto Hide Delay*).
   the pose. In Play Mode the Weapon Controller's debug gizmo draws the active attack's real hit area or volumes.
   Editing the weapon's *In the hand* Position / Rotation / Scale moves the weapon in the preview at once (playing or
   paused; in Play Mode the held weapon too), so the grip can be tuned while watching the swing.
-* **Starter Item Library** (*Tools ▸ SimpleMovements ▸ Inventory ▸ Generate Starter Item Library*): creates, in
+* **Starter Item Library** (*Items ▸ Generate Starter Item Library*): creates, in
   `Resources/SimpleMovements/Items/.../Starter`:
   * **About 125 weapons**: swords, **rapiers**, katanas, scimitars, longswords, greatswords, axes, greataxes, maces
     and hammers, flails, mauls, spears, halberds and glaives, scythes, whips, daggers, knuckles and claws, battle and
@@ -141,7 +141,7 @@ and by itself when a set is completed (closing again after *Auto Hide Delay*).
     charged draw-cut, greatsword ground slams and a whirlwind, axe and halberd hooks that pull, mace armour breaks,
     unblockable flail swings, hammer quakes, spear leg sweeps that root, whip snares that silence, dagger backstabs
     and poison, mana-cost magic projectiles, and blowgun darts that poison. Ranged weapons get the right draw,
-    magazine or throw mechanic and ammo type. *Inventory ▸ Rebuild Starter Weapon Movesets* re-applies the movesets
+    magazine or throw mechanic and ammo type. *Items ▸ Rebuild Starter Weapon Movesets* re-applies the movesets
     to existing starter weapons.
   * **19 standard armour sets** of five pieces with 2- and 4-piece bonuses: the six material sets, plus Assassin's Shroud,
     Berserker's Hide, Paladin's Aegis, Shadow Weave, Dragonscale, Frostguard, Battlemage, Plague Doctor's,
@@ -231,7 +231,7 @@ Every field of the item assets has a tooltip (units and examples). The Armor Set
   set without being listed), a piece list with **Link** buttons, **Add pieces that reference this set**, **Link all
   pieces**, **Remove empty**, a drop area for armor assets, and a **Bonus Simulator**: a slider for the number of
   worn pieces showing exactly which tiers are active (upgrade groups included) and the next threshold.
-* **Armor Set Wizard** (*Tools ▸ SimpleMovements ▸ Inventory ▸ Armor Set Wizard*): name, colour, folder, which pieces, defense per
+* **Armor Set Wizard** (*Items ▸ Armor Set Wizard*): name, colour, folder, which pieces, defense per
   piece, and which 2 / 3 / 4-piece tiers; creates the set and all pieces already linked both ways.
 
 ## 6. Weapon templates
@@ -260,7 +260,7 @@ abilities are left for you. Applying a template can be undone.
 
 ## 7. Tests
 
-`CustomEditor/Items/Tests/InventoryEquipmentTests.cs` (Edit Mode, *Window ▸ General ▸ Test Runner*; compiled only
+`Tests/Items/Inventory/InventoryEquipmentTests.cs` (Edit Mode, *Window ▸ General ▸ Test Runner*; compiled only
 with the Unity Test Framework):
 
 | Test | Checks |
@@ -277,7 +277,7 @@ with the Unity Test Framework):
 | Combo sequences | Match the end of the input history |
 | Weapon templates | Every template produces a valid weapon |
 
-`CustomEditor/Items/Tests/CombatInventoryFeatureTests.cs`:
+`Tests/Items/Inventory/CombatInventoryFeatureTests.cs`:
 
 | Test | Checks |
 |---|---|

@@ -1,11 +1,11 @@
 # 12 — Survival, Death & Respawn
 
-**Scripts:** `Essentials/Status/*` (`StatusManager`, `NeedStatusManager`, `HungerManager`, `ThirstManager`,
-`SleepManager`, `SanityManager`, `BodyHeatManager`, `StatusDamage`), `Essentials/Status/Conditions/*`
+**Scripts:** `Characters/Status/*` (`StatusManager`, `NeedStatusManager`, `HungerManager`, `ThirstManager`,
+`SleepManager`, `SanityManager`, `BodyHeatManager`, `StatusDamage`), `Characters/Status/Conditions/*`
 (`StatusConsequence`, `NeedStages` - the conditions of hunger, thirst and rest -, `SleepSpot`, `SleepController`,
 `SanityAura`, `SanityOnHit`, `SanityScreenEffect`,
-`TemperatureProfile`, the Sanity / Revive / Body Heat ability effects), `Essentials/Combat/Downed/*`
-(`Unconsciousness`, `UnconsciousScreen`, `DeathPenalty`), `Essentials/Ability/Core/AbsorptionMilestones.cs`.
+`TemperatureProfile`, the Sanity / Revive / Body Heat ability effects), `Combat/Downed/*`
+(`Unconsciousness`, `UnconsciousScreen`, `DeathPenalty`), `Combat/Abilities/Absorption/AbsorptionMilestones.cs`.
 
 Every consequence below (tiredness, low sanity, cold, heat...) is a **Status Consequence**, edited the same way
 everywhere: a status icon name, combat stats and character stats while it lasts, health / stamina / sanity per
@@ -39,7 +39,7 @@ minute; a bar of 100 lasts 10 minutes. Decrement Factor 50 → 1.5 per tick = 15
 
 ### The player prefab's numbers
 
-What the values in `PlayerPrefab/Player.prefab` come to, measured by running the status code for simulated hours:
+What the values in `Characters/Player/Prefab/Player.prefab` come to, measured by running the status code for simulated hours:
 
 | Status | Values | What that gives |
 |---|---|---|

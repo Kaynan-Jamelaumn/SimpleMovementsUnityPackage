@@ -1,6 +1,6 @@
 # Animal Husbandry
 
-**Scripts:** `Animals/Core/*` holds the rules, as plain C# with no MonoBehaviour:
+**Scripts:** `Professions/Animals/Core/*` holds the rules, as plain C# with no MonoBehaviour:
 * species, breeds, diets and foods;
 * the animal's record and the world's save;
 * the simulation of life: growth, hunger, thirst, nutrition, toxins, health, mood and grazing;
@@ -20,11 +20,12 @@ The other folders hold:
 
 | Folder | What it holds |
 |---|---|
-| `Animals/Items/*` | Feed, livestock crates, care tools and products (food and material) |
-| `Animals/Runtime/*` | The Animal Database, species and food assets, the Animal Pen, the Animal Director, the items made at runtime, the inventory and Housing bridges, the veterinarian, the merchant's animal goods, the veterinary medicines in Alchemy, the carcass for Harvesting, the sounds, the bodies and the art |
-| `Animals/UI/*` | The pen's window and the veterinarian's window |
+| `Professions/Animals/Items/*` | Feed, livestock crates, care tools and products (food and material) |
+| `Professions/Animals/Runtime/*` | The Animal Database, species and food assets, the Animal Pen, the Animal Director, the items made at runtime, the inventory and Housing bridges, the veterinarian, the merchant's animal goods, the veterinary medicines in Alchemy, the carcass for Harvesting, the sounds, the bodies and the art |
+| `Professions/Animals/UI/*` | The pen's window and the veterinarian's window |
 | `Networking/Runtime/Animals/NetAnimals.cs` | Multiplayer |
-| `CustomEditor/Animals/*` | Menus, validation, the Animal Pen inspector, the Edit Mode tests |
+| `EditorTools/Professions/Animals/*` | Menus, validation, the Animal Pen inspector |
+| `Tests/Professions/Animals/*` | The Edit Mode tests |
 
 Every animal is a **persistent individual**. It has its own id, owner, species, breed, sex, genes, age and history, and
 it lives on the land of a rented house, in a **pen** placed next to the house's garden. The player's care decides how it
@@ -107,7 +108,7 @@ flowchart LR
         DB["Animal Database<br/>rules · species · foods<br/>illnesses · medicines · tools"]
         VETNPC["Veterinarian<br/>+ Animal Goods"]
     end
-    subgraph Core["Rules (Animals/Core, pure C#)"]
+    subgraph Core["Rules (Professions/Animals/Core, pure C#)"]
         BOOK["AnimalBook<br/>animals · pens · ids"]
         SIM["AnimalSim<br/>hour by hour, in lockstep per pen<br/>care · habitat · welfare · health"]
         CMD["AnimalCommands<br/>plan · take · commit"]

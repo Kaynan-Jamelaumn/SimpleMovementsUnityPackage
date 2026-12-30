@@ -19,7 +19,7 @@ flowchart LR
 
 ## 1. Setup (once)
 
-1. *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Character Catalog (Resources)*. It lists every **race** (Character
+1. *Setup ▸ Create Settings and Databases ▸ Character Catalog*. It lists every **race** (Character
    Archetype of kind Race) and **class** (Player Class) of the project. Builds read it from `Resources/SimpleMovements/Databases/CharacterCatalog`.
    Without it the editor assembles one from the project (with a warning in builds if nothing is found).
 2. Traits come from each class's trait list; a class without one offers the catalog's Traits list, else every trait of
@@ -195,7 +195,7 @@ choices on every machine:
 | Blend Shapes | blend shapes set on the model by name | Barbarian: "Muscular" 100 |
 | Attachments | prefabs on bones | elf ear meshes, horns, tusks |
 
-*Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Example Races (Human, Dwarf, Elf, Barbarian)* creates four races set
+*Setup ▸ Create Settings and Databases ▸ Example Races (Human, Dwarf, Elf, Barbarian)* creates four races set
 up like the table and adds them to the catalog.
 
 **What the player looks like:** the player's own model (the one in the player prefab) with these choices applied —
@@ -254,13 +254,13 @@ read (the new parts take their default).
 * **Inventory**: a **Character panel** beside the open inventory (InventoryManager ▸ *Show Character Panel*, *Character Panel
   Side*): name, class, race, level, height, resources, combat stats, traits and abilities **with their descriptions**
   under each row; hover a row for every source. It refreshes when stats, traits or equipment change. *Hide* folds it.
-* **Inventory UI Builder** (*Tools ▸ SimpleMovements ▸ Inventory ▸ UI Builder*, *Themed Look* on): rounded panels with
+* **Inventory UI Builder** (*Items ▸ Inventory UI Builder*, *Themed Look* on): rounded panels with
   accent titles, framed slots that light up under the pointer, the selected hotbar slot outlined, hotbar numbers,
   slot names in empty equipment slots. Running it again restyles an existing UI and slot prefab.
 * **Pause & settings menu**: rebuilt with the same look (sidebar tabs that highlight the open page, option cards, styled
   sliders, switches and dropdowns): Audio, Graphics, Controls, Key Bindings, Character. A game scene without a menu gets
   it at runtime; a Pause Menu Manager without UI builds it when the game starts (*Build Menu If Missing*);
-  *Tools ▸ SimpleMovements ▸ Scene ▸ Build Pause & Settings Menu* saves the same menu in the scene.
+  *Setup ▸ Build Pause & Settings Menu* saves the same menu in the scene.
 * The main menu's **Settings** opens the same settings window before playing.
 
 ## 7. Scripts

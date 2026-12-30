@@ -12,7 +12,7 @@ interface, audio, graphics, controls and key bindings. Nothing has to be set up.
 
 1. Press Play. Every screen-space canvas already follows the scaling rule; there is nothing to add.
 2. If a scene has a pause menu saved by an older version of the package, rebuild it once with
-   **Tools ▸ SimpleMovements ▸ Scene ▸ Build Pause & Settings Menu** ▸ **Rebuild It**. The rebuilt menu has the new
+   **Setup ▸ Build Pause & Settings Menu** ▸ **Rebuild It**. The rebuilt menu has the new
    **Interface** page (UI scale) and the new graphics options (render scale, shadows, level of detail, occlusion
    culling). The menu's sounds and main menu scene name are kept. A Pause Menu Manager with no menu of its own builds
    the new menu by itself when the game starts.

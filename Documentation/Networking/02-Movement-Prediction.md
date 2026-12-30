@@ -101,7 +101,7 @@ current state exactly like the local player.
 
 ## Prefab setup
 
-On the player prefab root (Tools ▸ SimpleMovements ▸ Network ▸ Make Selected Prefab Networked ▸ Player sets these up):
+On the player prefab root (Network ▸ Make Selected Networked ▸ Player sets these up):
 
 - `NetworkObject`: **Enable Prediction** on, **Prediction Type** Other, **Enable State Forwarding** on, **Graphical
   Object** = the child that holds the model, Animator and renderers (never the CharacterController root), **Enable
@@ -119,8 +119,8 @@ On the player prefab root (Tools ▸ SimpleMovements ▸ Network ▸ Make Select
 1. Single player: Play the start scene and choose Single player (or run without Fish-Net). Walk, sprint until
    stamina runs out, crouch, jump (also a running jump), dash, roll, and with the traits double jump / wall climb /
    glide. Everything must feel as before.
-2. Host + client on this PC: Tools ▸ SimpleMovements ▸ Network ▸ Build ▸ Client, start one instance as Host and
-   enter Play Mode with Play In Editor As ▸ Client (joins 127.0.0.1) - or use Run ▸ Server And Two Clients. Move both
+2. Host + client on this PC: Network ▸ Build ▸ Client, start one instance as Host and
+   enter Play Mode with Network ▸ Play In Editor As ▸ Client (joins 127.0.0.1) - or use Network ▸ Run ▸ Server And Two Clients. Move both
    players; each sees the other walk, run, jump and animate.
 3. Latency: add Fish-Net's `LatencySimulator` to the NetworkManager (e.g. 100 ms, 2% loss). The owner must still
    respond instantly; jumping, dashing and sprinting into stamina exhaustion must not rubber-band.
@@ -170,7 +170,7 @@ the NetworkObject has no Graphical Object (the model is then not smoothed at all
 
 Fish-Net 4.6+ smooths the model with a **NetworkTickSmoother** on the model's object (Target Transform = the player
 root, which moves every tick); the NetworkObject's own *Graphical Object* field is obsolete and jitters for the host.
-*Make Selected Prefab Networked ▸ Player* adds and configures the NetworkTickSmoother (owner smoothing over 1 tick,
+*Network ▸ Make Selected Networked ▸ Player* adds and configures the NetworkTickSmoother (owner smoothing over 1 tick,
 other players over 2, teleports over 5 m snap) and clears the old field, so running it again migrates an older prefab.
 Never use both: they fight. The Project Validator and a `[NetPlayerMovement]` warning report either problem.
 
@@ -180,5 +180,5 @@ When the model's meshes sit directly under the body the movement turns (PlayerMo
 PlayerShellObject - the package's usual layout), no child holds only the visuals, and moving meshes or bones would
 break the Animator's bindings. `NetPlayerMovement` (*Smooth Body*, on) then shows that body interpolated between the
 last two ticks every frame and puts its real pose back before every tick, so the simulation, the reconcile and the
-server never see the displayed pose. No NetworkTickSmoother is used in that case (*Make Selected Prefab Networked ▸
+server never see the displayed pose. No NetworkTickSmoother is used in that case (*Network ▸ Make Selected Networked ▸
 Player* removes it). The root never turns: cameras placed under it measure their rotation from it.

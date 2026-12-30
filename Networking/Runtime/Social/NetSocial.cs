@@ -14,7 +14,7 @@ namespace GameNet
     /// Parties, guilds and inspection over the network. The server's <see cref="PartySystem"/>, the server's copies of
     /// every <see cref="PlayerSocial"/> and the server's <see cref="PlayerInspection"/> are the authority; this global relay
     /// sends their state to every client and carries the clients' requests to them. Put it on the "Network World" object
-    /// of the Bootstrap scene, next to <see cref="NetDuels"/> (Tools ▸ SimpleMovements ▸ Network ▸ Add Missing Relays To
+    /// of the Bootstrap scene, next to <see cref="NetDuels"/> (Network ▸ Add Missing Relays To
     /// Network World).
     /// </summary>
     /// <remarks>

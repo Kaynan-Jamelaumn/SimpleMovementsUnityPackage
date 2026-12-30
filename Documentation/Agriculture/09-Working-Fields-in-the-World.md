@@ -2,13 +2,13 @@
 
 [← Agriculture](README.md)
 
-**Scripts:** `Agriculture/Runtime/FieldWork.cs` (what the thing in hand and the hands do to the spot aimed at, and why
+**Scripts:** `Professions/Agriculture/Runtime/FieldWork.cs` (what the thing in hand and the hands do to the spot aimed at, and why
 something cannot be done: pure C#), `FieldHands.cs` (aiming, input, requests, what is shown: one per game),
 `SoilFieldHands.cs` (the field's target for the Player Interactor), `FieldMarkers.cs` (the rings on the ground),
 `FieldEffects.cs` (soil, seeds, water, dust, leaves), `FieldSwing.cs` (the held item's swing), `FarmToolArt.cs` (the
-models of the tools, instruments, cans, seed pouches, sacks and produce), `Agriculture/UI/FieldHandsHud.cs` (the hints,
+models of the tools, instruments, cans, seed pouches, sacks and produce), `Professions/Agriculture/UI/FieldHandsHud.cs` (the hints,
 the look card, the messages, the label box), `SoilFieldView.cs` (the field up close); tests
-`CustomEditor/Agriculture/FieldWorkTests.cs`.
+`Tests/Professions/Agriculture/FieldWorkTests.cs`.
 
 A field can be worked in three ways, chosen for the whole game and, if you like, field by field:
 

@@ -1,7 +1,7 @@
 # Alchemy 04 — Discovery and the Journal
 
-**Scripts:** `Alchemy/Core/AlchemyJournal.cs` (the rules of learning), `Alchemy/Runtime/AlchemyKnowledge.cs` (the
-player's journal, saved), `Alchemy/UI/AlchemyStationUI.cs`.
+**Scripts:** `Professions/Alchemy/Core/AlchemyJournal.cs` (the rules of learning), `Professions/Alchemy/Runtime/AlchemyKnowledge.cs` (the
+player's journal, saved), `Professions/Alchemy/UI/AlchemyStationUI.cs`.
 
 No recipe is ever revealed. Players learn the way an alchemist does: by trying things, watching, and keeping notes.
 

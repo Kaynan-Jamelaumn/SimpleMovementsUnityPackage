@@ -4,15 +4,15 @@
 
 | Menu | What it does |
 |---|---|
-| *Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Crafting Database (Resources)* | the project's database (`Settings/CraftingDatabase`), filled with the built-in content |
-| *Tools ▸ SimpleMovements ▸ Crafting ▸ Create Smithy / Smeltery / Tannery / Leatherworks / Woodshop / Tailor's / Armourer / Spinnery / Lapidary / Jeweller's / Complete Workshop* | a station with those tools in the open scene: primitive work places in a row, a collider, the station, its visuals, its surroundings (and, with Fish-Net, a NetworkObject and a `NetCraftStation`); with a quench tank it keeps water, brine and quenching oil (`CraftThermal.PresetQuenchants`: oil hardens a blade of high-carbon steel that water would crack; a test station every quenchant) |
-| *… ▸ Create Test Station* | a station with every tool and instrument, free materials and the numbers shown |
-| *… ▸ Create Kitchen (hearth, butcher's bench, cold box)* | a station with a kitchen and no workshop tools: a hearth with a crane and trammel, a butcher's bench with its grinder and stuffer, a cold box, and no instruments (tick a Thermometer to show degrees). A complete workshop and the test station have a kitchen too - see [10 — The Kitchen](10-Kitchen.md) |
-| *… ▸ Create Ore Deposit* | a seam of hematite (change its ore in the inspector) |
+| *Setup ▸ Create Settings and Databases ▸ Crafting Database* | the project's database (`Settings/CraftingDatabase`), filled with the built-in content |
+| *Professions ▸ Crafting ▸ Create Station ▸ Smithy / Smeltery / Tannery / Leatherworks / Woodshop / Tailor's / Armourer / Spinnery / Lapidary / Jeweller's / Complete Workshop* | a station with those tools in the open scene: primitive work places in a row, a collider, the station, its visuals, its surroundings (and, with Fish-Net, a NetworkObject and a `NetCraftStation`); with a quench tank it keeps water, brine and quenching oil (`CraftThermal.PresetQuenchants`: oil hardens a blade of high-carbon steel that water would crack; a test station every quenchant) |
+| *… ▸ Create Station ▸ Test Station* | a station with every tool and instrument, free materials and the numbers shown |
+| *… ▸ Create Station ▸ Kitchen (hearth, butcher's bench, cold box)* | a station with a kitchen and no workshop tools: a hearth with a crane and trammel, a butcher's bench with its grinder and stuffer, a cold box, and no instruments (tick a Thermometer to show degrees). A complete workshop and the test station have a kitchen too - see [10 — The Kitchen](10-Kitchen.md) |
+| *Professions ▸ Crafting ▸ Create Ore Deposit* | a seam of hematite (change its ore in the inspector) |
 | *… ▸ Create Stock Items* | item assets (`Items/Crafting/Stock`, icons in `Items/Crafting/Icons`) for the stock metals (and the jeweller's wire and bezel strip), every ore, hide, wood (the species' blank, and a green log as long), rough gem, fuel, supply, agent and quenchant (rock salt, quenching oil...), and fasteners (ten rivets, ten studs, two buckles). A wooden blank still at the old bar's 200 × 30 × 6 mm (or none) and a log still at 90 × 24 cm take the species' size, and that size's price and weight (a 2.2 m log sold at a 90 cm log's price would be worth thirty times it on the bench); sizes an author chose stay. A supply item still at the 0.3 kg every supply once weighed takes what one item of it weighs (`ItemGrams`: a skein of thread a few grams, a batting 300 g) - what it weighs in the item it goes into; a weight an author chose stays. The other existing items keep their price, but those priced otherwise than the rules make them worth on the bench (an older built-in price, or one you set) are listed in a dialog that offers to bring them to the rules' prices (*Update prices* / *Keep their prices*; in batch mode they are only logged): an item sold under its worth is bought, put down, taken back and sold at a profit |
 | *… ▸ Create Design Templates* | a weapon (built-in moveset of its kind) or armour asset per design in `Items/Crafting/Templates`, assigned in the database |
-| *… ▸ Validate Crafting Database* | errors and warnings in the Console: besides what does not compile (an unknown element, flux or pattern, a design without parts, a joint to a part it lacks), where the content contradicts itself - a part's own profile outside its mass range in steel or in bronze, an eye leaving less than 1 mm of metal each side, a tang too short for its hilt, a wooden part no blank or log of a tough-enough wood can give, a weapon's reference mass outside its main part's range, a leather seam no thread is strong enough for, an edge angle over 70° or one its section is too narrow for along most of the edge, a stretch of edge too thick to hone (its bevels meeting steeper than 35° a side), an ore dearer than its poorest lump's metal or worth under a fifth of a usual lump's, classes of one base and one priority that overlap, a fibre spinning into what is not a thread or weaving into what is not a textile, a skein of thread priced over four times the fibre in it (spinning prints money) or a bolt worth less than the yarn woven into it (weaving throws value away), an ore's flux that is not a flux, a wood with no blank size, ranges that run backwards. The built-in content has none |
-| *… ▸ Help* | this guide |
+| *Setup ▸ Validate ▸ Crafting Database* | errors and warnings in the Console: besides what does not compile (an unknown element, flux or pattern, a design without parts, a joint to a part it lacks), where the content contradicts itself - a part's own profile outside its mass range in steel or in bronze, an eye leaving less than 1 mm of metal each side, a tang too short for its hilt, a wooden part no blank or log of a tough-enough wood can give, a weapon's reference mass outside its main part's range, a leather seam no thread is strong enough for, an edge angle over 70° or one its section is too narrow for along most of the edge, a stretch of edge too thick to hone (its bevels meeting steeper than 35° a side), an ore dearer than its poorest lump's metal or worth under a fifth of a usual lump's, classes of one base and one priority that overlap, a fibre spinning into what is not a thread or weaving into what is not a textile, a skein of thread priced over four times the fibre in it (spinning prints money) or a bolt worth less than the yarn woven into it (weaving throws value away), an ore's flux that is not a flux, a wood with no blank size, ranges that run backwards. The built-in content has none |
+| *Help ▸ SimpleMovements ▸ Crafting* | this guide |
 | *Assets ▸ Create ▸ SimpleMovements ▸ Crafting* | Crafting Database, Stock Material |
 
 ## Inspectors
@@ -31,7 +31,7 @@
 
 ## Edit Mode tests
 
-`CustomEditor/Crafting/CraftingTests.cs` (Window ▸ General ▸ Test Runner ▸ Edit Mode), on the built-in rules:
+`Tests/Professions/Crafting/CraftingTests.cs` (Window ▸ General ▸ Test Runner ▸ Edit Mode), on the built-in rules:
 
 | Area | Tests |
 |---|---|
@@ -48,7 +48,7 @@
 | Observation and knowledge | no numbers without instruments; the journal learns metals by working and assay, and from what happens |
 | Hand-skill models | the hammer is repeatable and rewards a full swing; the stroke measures what the hands did; the pour counts interruptions; the rhythm rewards timing |
 
-`CustomEditor/Crafting/CraftProcessChainTests.cs` covers the production chains:
+`Tests/Professions/Crafting/CraftProcessChainTests.cs` covers the production chains:
 
 | Area | Tests |
 |---|---|
@@ -59,7 +59,7 @@
 | Jewellery | a ring from rough to finished carries its stone's element; a wide seat leaves the stone loose; jewellery is made only at a jeweller's bench |
 | Bounds and knowledge | the guard holds faceting and carding to real hands; the journal learns gems and the new insights; the whole chain replays exactly |
 
-`CustomEditor/Crafting/CraftMinigameTests.cs` covers the shared timing bar and the lapidary's and the weaver's steps:
+`Tests/Professions/Crafting/CraftMinigameTests.cs` covers the shared timing bar and the lapidary's and the weaver's steps:
 
 | Area | Tests |
 |---|---|
@@ -68,7 +68,7 @@
 | Weaving | yarn becomes cloth as the rows were beaten |
 | The rest | the guard holds the new work to real hands; the whole chain replays exactly; accessories are made for every slot a gem suits |
 
-`CustomEditor/Crafting/CraftMasteryTests.cs` covers practice:
+`Tests/Professions/Crafting/CraftMasteryTests.cs` covers practice:
 
 | Area | Tests |
 |---|---|
@@ -78,7 +78,7 @@
 | Routines | done as well as practice does them: fibre picked and teased, a skein counted closer by a master and never long, the wearer and the finger measured, a stone brushed clean without a mark and searched to the last inclusion; the guard lets them through one at a time and only known ones; they replay |
 | Fibre | raw fibre spun from the bag never spins fine |
 
-`CustomEditor/Crafting/CraftFoundationTests.cs` covers the station window's foundation that runs without Unity, and the
+`Tests/Professions/Crafting/CraftFoundationTests.cs` covers the station window's foundation that runs without Unity, and the
 shared models the work areas rely on:
 
 | Area | Tests |
@@ -94,7 +94,7 @@ shared models the work areas rely on:
 | The guard | a weave or a tier is all or nothing and a refusal uses up nothing (30 rows a weave, a round brilliant tier after tier); a tier is charged the hits of the player's rank by the rules' settings; the needle's pierce and pull are half a stitch each and never free; joint counts are capped and a hammer's joint work is a blow; sanding counts in the window's strokes; brisk ore scrubbing counts whole; each kind checks its own list (an odd clay coat is fine, an odd stroke is not, whole looks, no weave without beats, a long stroke keeps its first part); every refusal of every kind says why; too many strokes too fast says so; the guard only clamps and trembles only a client that strips its tremble; a bobbin's grams and a hand's pressure are bounded (in the workshop too); the clock and the scrap heap answer only a test station; practice past the minute's allowance changes nothing to send; a weave needs its beats; work the station refused is given back (a weave on raw fibre, a tier, a blow's rise) so the retry is not held back, but never the pace of requests, and a refund after the guard's own refusal gives nothing; at a test station only the pace of requests is kept, and the shape is checked everywhere |
 | Settings | a setting dragged every frame goes ten times a second, never meets the guard and never holds the bellows back, and the last value turned stays; each setting (the forge's vent, the furnace's, each vat's fire, the oven; the drying stack's cover is one too, `CraftRequest.IsSetting`) keeps its own latest value, in the order first turned, and all go at once when the hands leave |
 
-`CustomEditor/Crafting/CraftSmithAreaTests.cs` covers the forge, the anvil and the quench:
+`Tests/Professions/Crafting/CraftSmithAreaTests.cs` covers the forge, the anvil and the quench:
 
 | Area | Tests |
 |---|---|
@@ -105,7 +105,7 @@ shared models the work areas rely on:
 | The quench | clay is the spine's coat (wiped bare, none is left; only on the bench) and leaves the edge hard, in oil too; side to side or flat warps it; the ashes are warmed only by hot metal; the tank is filled again with another quenchant (not with a piece in it) and a replay or a save keeps it |
 | The rest | wood chars at the same rate however finely it is cut and steam does not dry it; the forging window ends short of the burn; a double-edged blade ground on gets narrower, never weightless; a weld by hand is one at a time, the hammer at its window's pace never meets the guard, a flux coat is bounded |
 
-`CustomEditor/Crafting/CraftTextileAreaTests.cs` covers the textile area's rules (the fibre bench, the wheel, the loom,
+`Tests/Professions/Crafting/CraftTextileAreaTests.cs` covers the textile area's rules (the fibre bench, the wheel, the loom,
 the tailor's table):
 
 | Area | Tests |
@@ -116,7 +116,7 @@ the tailor's table):
 | Sewing | quilting goes through its batting only once it is laid in; a finished item takes no more stitches; a stitch pulled past the cut damages the seam |
 | The tailor's table | the chalk a cut goes through is told, but not its own; the patterns wanted are the cloth parts the items being made still lack; the fit of a measure is the evaluator's (worse than none below about 42%) |
 
-`CustomEditor/Crafting/CraftSurfaceAreaTests.cs` covers grinding, polishing and sharpening as the Grind and Sharpen areas
+`Tests/Professions/Crafting/CraftSurfaceAreaTests.cs` covers grinding, polishing and sharpening as the Grind and Sharpen areas
 show them:
 
 | Area | Tests |
@@ -130,14 +130,14 @@ show them:
 | The window's readings | the stroke's segments are the real ones (uneven segments); the strip judges as the evaluator does (a chisel grind not done, met at another angle off, 13 % narrower too far) |
 | Dips | a cold, hardened blade dipped in the tank is dipped, not quenched; dragon's blood lends its fire only to what hardens in it |
 
-`CustomEditor/Crafting/CraftGemsAreaTests.cs` covers the lapidary's and the jeweller's rules:
+`Tests/Professions/Crafting/CraftGemsAreaTests.cs` covers the lapidary's and the jeweller's rules:
 
 | Area | Tests |
 |---|---|
 | Lapidary | the hardness points bracket every stone's own hardness; naming raises no words that tell whether it was right; the loupe finds exactly what it shows sharp; only a cleavage worth following is cleaved, and the refusal names no stone; a ground preform keeps its outline when sawn (a line through rough the wheel took is refused), and its plan; the planned stone weighs the same ground or freehand, as the plan said; grinding heat comes touch by touch however the touches are sent; a table on the cleavage flakes pass by pass and a light lap polishes it safely; a cut stone carries no crust; `CanFacet` says what `FacetGem` would refuse and changes nothing |
 | Jewellery | forming uses only the length the part needs and puts the rest back; the seat is worded by its fit; a setting must suit its stone (collar and claws); the jeweller's hands count in the item; detaching unsolders and unsets; the solder's flow is the window's; the guard holds buffing to the time on the wheel; only a ring is sized to a finger; measurements wait for the item that takes them |
 
-`CustomEditor/Crafting/CraftLeatherAreaTests.cs` covers the tannery and the cutting table:
+`Tests/Professions/Crafting/CraftLeatherAreaTests.cs` covers the tannery and the cutting table:
 
 | Area | Tests |
 |---|---|
@@ -148,7 +148,7 @@ show them:
 | The hide and the part | a part already cut is not cut again; a hide keeps the scars it was born with, apart from the knife's work; an item says when a leather part is too thin for its place; the calipers read a hide's thickness and a part shows its cut and its edges |
 | The guard | a cut is no cleaner than the hands, the paddle within its range |
 
-`CustomEditor/Crafting/CraftSmeltAreaTests.cs` covers the ore bench, the furnace and the crucible:
+`Tests/Professions/Crafting/CraftSmeltAreaTests.cs` covers the ore bench, the furnace and the crucible:
 
 | Area | Tests |
 |---|---|
@@ -159,7 +159,7 @@ show them:
 | The ore bench | charged ore is not worked at the bench; throwing out the last stone empties the lump, and a stale aim is refused; a gentle flow keeps more ore for the same washing; hot ore cools on the bench and is not carried hot; the guard holds the swirl and the sieve to the hands |
 | Words | they follow the heat and the air |
 
-`CustomEditor/Crafting/CraftHandsOnRulesTests.cs` covers the rules the 3D work places share with the window:
+`Tests/Professions/Crafting/CraftHandsOnRulesTests.cs` covers the rules the 3D work places share with the window:
 
 | Area | Tests |
 |---|---|
@@ -169,13 +169,13 @@ show them:
 | The whetstone | passes are taken one by one, the same at every frame rate; a wiggle is no stroke |
 | The bore and the answers | the bore goes in from the nearer end a stretch deeper each turn, three quarters at most; the window and the hands number their requests apart |
 
-`CustomEditor/Crafting/CraftHandsOnShowTests.cs` covers the rules behind what the 3D work places show:
+`Tests/Professions/Crafting/CraftHandsOnShowTests.cs` covers the rules behind what the 3D work places show:
 
 | Area | Tests |
 |---|---|
 | Which way it bends | tilted blows forging a bevel curve a single-edged blade toward its spine (a positive bend, whichever face is up), as the quench curves a single edge: the sign every drawing, icon and model reads |
 
-`CustomEditor/Crafting/CraftWoodAreaTests.cs` covers the woodshop and the carving bench:
+`Tests/Professions/Crafting/CraftWoodAreaTests.cs` covers the woodshop and the carving bench:
 
 | Area | Tests |
 |---|---|
@@ -185,7 +185,7 @@ show them:
 | Seasoning and finishing | heat dries the same whatever the stretches, and the air gives it back; the stack's cover is the stack's, for every board in it; a skipped grit is judged by the surface every stroke; each finish follows its own rule |
 | Slots and the guard | a slot's and an eye's size come from the design or the piece it goes on; the guard bounds the wood's requests |
 
-`CustomEditor/Crafting/CraftAssemblyAreaTests.cs` covers the assembly bench and the finished item:
+`Tests/Professions/Crafting/CraftAssemblyAreaTests.cs` covers the assembly bench and the finished item:
 
 | Area | Tests |
 |---|---|
@@ -194,7 +194,7 @@ show them:
 | Joints | a rivet is set tight by a blow in its band (too hard crushes the leather, too light leaves it loose); stitches never pass their holes, and a joint taken apart starts over; a wedge driven past home splits the haft and is counted once; the rhythm takes one answer a beat, and half a beat off is a miss |
 | The item | names say the leather once and the cloth it is sewn of; the item is named as the player knows it and trying it tells every note; an overweight head swings slower and hits no harder; a wooden weapon is rated by its wood, not an edge or a temper; the guard tries items from the bag one at a time |
 
-`CustomEditor/Crafting/CraftFollowUpTests.cs` covers the rules several areas share:
+`Tests/Professions/Crafting/CraftFollowUpTests.cs` covers the rules several areas share:
 
 | Area | Tests |
 |---|---|
@@ -202,7 +202,7 @@ show them:
 | A cut in one go | the guard takes it one cut at a time and keeps its mark; a split of wood cuts at the mark itself |
 | Pots and the rasp | one open pot of each supply serves every bench; the rasp takes the bark off where it cuts and the papers start again |
 
-`CustomEditor/Crafting/CraftGuideTests.cs` covers the guide (*Next*, `CraftGuide.Next`):
+`Tests/Professions/Crafting/CraftGuideTests.cs` covers the guide (*Next*, `CraftGuide.Next`):
 
 | Area | Tests |
 |---|---|
@@ -210,7 +210,7 @@ show them:
 | Pieces | a stone named wrongly goes on to be planned and is sawn or ground by the model's thresholds; a hide follows the path over the tannery and is cut at a leather bench; a raw hide hung to dry is taken down for what it still needs; cloth is cut at the tailor's table, or at a leather bench without one; fibre is made ready, spun and woven; ore goes to the bench, the furnace or the crucible as its metal demands; with nothing picked the furnace says what it holds once its charge is spent; an open weld, a matte and silver in lead have their steps; wood is debarked, split or riven by its size, bent, seasoned, sanded and sealed |
 | Items | an item asks for its thread, and another set of fasteners, as the bench would |
 
-`CustomEditor/Crafting/CraftContentFixTests.cs` covers the built-in content:
+`Tests/Professions/Crafting/CraftContentFixTests.cs` covers the built-in content:
 
 | Area | Tests |
 |---|---|
@@ -219,7 +219,7 @@ show them:
 | Parts and stock | every part of every design can be had from the stock; every metal part made to its own profile is inside its mass range in steel and bronze; eyes leave metal round them and weapons are rated for their main part's mass; a wooden stock item is the species' blank and its log as long |
 | Values | a bar is never worth less than the ore it took; the class multiplier counts the same raw, worked and finished; wood is worth its share of a blank, so sawing makes no more of it; hides and cloth weigh as leather and cloth do and are worth their share; fasteners are worth their metal and their making |
 
-`CustomEditor/Crafting/CraftReviewShellTests.cs` covers what the station window shows from the model:
+`Tests/Professions/Crafting/CraftReviewShellTests.cs` covers what the station window shows from the model:
 
 | Area | Tests |
 |---|---|
@@ -229,7 +229,7 @@ show them:
 | The arm | its steps and its words change together; blows are named only where the hands strike |
 | What happened | the workshop's events are sentences; a piece's origin is words, never an id or a name the tests have yet to tell, and it is the first thing it came from (*rived from an ash log*) |
 
-`CustomEditor/Crafting/CraftReviewSmithTests.cs` covers the smith's review (the forge, the anvil, the quench, the oven):
+`Tests/Professions/Crafting/CraftReviewSmithTests.cs` covers the smith's review (the forge, the anvil, the quench, the oven):
 
 | Area | Tests |
 |---|---|
@@ -239,7 +239,7 @@ show them:
 | The anvil | wood is straightened as far as it gives - steamed hot like hot iron, cold it mostly springs back; cold copper still moves and is never told it is too cold, cold tool steel barely moves and is told so, spring steel tears, a soft metal worked cold is told to anneal it; the hot chisel's cut is the chisel's, from above, the hardy's from below, and both halves start uncut |
 | Clay | only clay that goes on is used: wiping it off, or the same coat again, uses none |
 
-`CustomEditor/Crafting/CraftReviewSurfaceTests.cs` covers the surface's review (the wheel, the file, the brush, the buff; the
+`Tests/Professions/Crafting/CraftReviewSurfaceTests.cs` covers the surface's review (the wheel, the file, the brush, the buff; the
 whetstone):
 
 | Area | Tests |
@@ -251,7 +251,7 @@ whetstone):
 | The stone | a full bar is full (no hidden symmetry past it); the strop is drawn spine first - edge leading it cuts the leather, hones nothing, takes no burr off and never chips; held well above the bevel the stone hones a steeper edge |
 | Requests | descaling takes only a brush or a scraper; a coat goes only on a piece in the hands or fitted |
 
-`CustomEditor/Crafting/CraftReviewSmeltTests.cs` covers the smelting review (the ore bench, the furnace, the crucible):
+`Tests/Professions/Crafting/CraftReviewSmeltTests.cs` covers the smelting review (the ore bench, the furnace, the crucible):
 
 | Area | Tests |
 |---|---|
@@ -261,7 +261,7 @@ whetstone):
 | The furnace | its pool holds no gas of its own and its slag is named as the furnace's (tap it, nothing to skim); fine ore in the charge chokes the draft, as slag left untapped does, and the furnace says so |
 | The ore bench | the wire brush takes only the lump's weathered rind, which its broken stones share, never the rock inside; the stones lie where they lie (inside the tray, apart, a stone thrown out leaving the others be, a blow's pieces by the stone they came from); a blow makes no more pieces than the bench has room for; a side brushed is not counted again and the station agrees with what the sides show; the hammer's bar shows the blow as it lands (held too long it sinks); a stone ringed for these hands falls through the sieve |
 
-`CustomEditor/Crafting/CraftReviewWoodTests.cs` covers the wood's review (the woodshop and the carving bench):
+`Tests/Professions/Crafting/CraftReviewWoodTests.cs` covers the wood's review (the woodshop and the carving bench):
 
 | Area | Tests |
 |---|---|
@@ -274,7 +274,7 @@ whetstone):
 | The knife | a straight stroke along a sloping line is steady, a wavering one strays as far as it wavers; the sloping stroke does not split the board |
 | The wedge's line and the bit | the line must run across the side the wedges part (a half's from its flat face out; a round log or a quarter either way); the bit goes on from the slot in the piece, reaches past turns on their way, never past three quarters of it |
 
-`CustomEditor/Crafting/CraftReviewLeatherTests.cs` covers the leather's review (the tannery and the cutting table):
+`Tests/Professions/Crafting/CraftReviewLeatherTests.cs` covers the leather's review (the tannery and the cutting table):
 
 | Area | Tests |
 |---|---|
@@ -286,7 +286,7 @@ whetstone):
 | The tools | a sloppy stir after a steady one leaves the liquor as mixed; the hair knife scuffs only where unloosened hair holds (a drake's bare grain not at all); a stroke eased over the thin belly is worked at each stretch's own pressure; one pass of the skiving knife at the gauge's line does not go through, well past it does |
 | The table and the vats | chalking leather is leatherwork, cloth tailoring; a cut along the chalk is cleaner and the part's look says so; a vat holding another liquor is refused before anything is poured (asking refuses nothing); a light knife score is marked as the knife's, a tear as the frame's, the rest as damage |
 
-`CustomEditor/Crafting/CraftReviewTextileTests.cs` covers the textile's review (the fibre bench, the wheel, the loom and
+`Tests/Professions/Crafting/CraftReviewTextileTests.cs` covers the textile's review (the fibre bench, the wheel, the loom and
 the tailor's table):
 
 | Area | Tests |
@@ -300,7 +300,7 @@ the tailor's table):
 | The wheel and the bench | the green TWIST band keeps nine-tenths of the quality, a twist in it reels the middle's thread, 0.32 a coarser one; a part already cut takes no chalk; a miss picks nothing; wet fibre opens 0.6 as far, as the bench draws it |
 | The scour | a soak is no longer than the real time since the hands came (a minute a second, a few minutes' room), never longer than the bath takes |
 
-`CustomEditor/Crafting/CraftReviewGemsTests.cs` covers the gems' review (the lapidary and the jeweller):
+`Tests/Professions/Crafting/CraftReviewGemsTests.cs` covers the gems' review (the lapidary and the jeweller):
 
 | Area | Tests |
 |---|---|
@@ -312,7 +312,7 @@ the tailor's table):
 | The loupe | a sparse sweep finds less and the SEARCHED meter says so; a look searches only the depths within its focus; rows close enough for the rings to meet fill the meter, and then every inclusion of five well included stones is found; a thick crust is not counted searched; a cut stone is searched over its own outline |
 | Setting | pushed one by one, a stone is loose (and not inspected as finished) until the joint is done, and then the inspection and the item agree it holds (`SetSecure`); the seat's words say to start a new setting exactly where no pushing could set it |
 
-`CustomEditor/Crafting/CraftReviewAssemblyTests.cs` covers the assembly's review (the assembly bench and the finished
+`Tests/Professions/Crafting/CraftReviewAssemblyTests.cs` covers the assembly's review (the assembly bench and the finished
 item):
 
 | Area | Tests |
@@ -325,7 +325,7 @@ item):
 | Holes, cloth and play | misaligned holes cost a riveted joint once, as a seam; a clasp sewn onto cloth is cloth work and its thread's advice speaks of cloth; a wedge takes up a loose eye's play (3 mm), not a far looser one, and a socket's play stays |
 | The item | the finisher is its maker (a replay keeps it); a blunt head's inspection rates its striking face, an edged one its edge |
 
-`CustomEditor/Crafting/CraftReviewHandsonTests.cs` covers the 3D work places' review (the rules they measure the hands by
+`Tests/Professions/Crafting/CraftReviewHandsonTests.cs` covers the 3D work places' review (the rules they measure the hands by
 and show):
 
 | Area | Tests |
@@ -337,7 +337,7 @@ and show):
 | The ore bench | the Clean meter is the station's dirt share: a stiff brush's going-over on a 20 % stone (5.9 %, still dirty), and several brushes in another order, give the station's stone (`CraftOres.BrushTo`) |
 | The blow | held long enough, the blow's meter fills at a full blow (`FullBlow`), and held on the arm wavers |
 
-`CustomEditor/Crafting/CraftReviewContentTests.cs` covers the content review (the default content, the economy, mastery
+`Tests/Professions/Crafting/CraftReviewContentTests.cs` covers the content review (the default content, the economy, mastery
 and the journal):
 
 | Area | Tests |
@@ -349,7 +349,7 @@ and the journal):
 | Practice | reading, measuring and planning teach nothing, nor a skein counted again or a stone named again; a gambeson teaches over three times a sash, a sword more, the sixteenth sash half the first, an older journal seeded alike; the Mastery tab words the rules' own widening |
 | The look | an unknown metal by its whole noun phrase ("Bar of soft, bright metal"); the glow in the middle or at the far end; the balance weighs an item with its parts; gold-bearing quartz is not heavy, a fallen star is; a linden log and a linden plank |
 
-`CustomEditor/Crafting/CraftReviewJourneysMetalTests.cs` covers the review of the metal journeys (raw stock to a finished
+`Tests/Professions/Crafting/CraftReviewJourneysMetalTests.cs` covers the review of the metal journeys (raw stock to a finished
 metal item):
 
 | Area | Tests |
@@ -361,7 +361,7 @@ metal item):
 | The crucible | copper and tin melted together: the tin run far over its liquidus takes up no gas while the copper lies solid in it (`ChargeUnmelted`), the look says so; all molten and held too hot, it does |
 | The quench | a preset smithy or armourer keeps water, brine and oil, a smeltery none, a test station every one (`CraftThermal.PresetQuenchants`); water and brine are harsh, oil is not (`CrackHarshness`, `HarshQuench`); the warning names the oil the station keeps (and only the clay where it keeps none), never for mild steel or over oil; water cracks a bare spring-steel blade, oil hardens it whole; the quench lesson names oil and clay |
 
-`CustomEditor/Crafting/CraftMetalJourneyTests.cs` follows whole journeys at real stations, the requests shaped as the
+`Tests/Professions/Crafting/CraftMetalJourneyTests.cs` follows whole journeys at real stations, the requests shaped as the
 windows send them (the guard on, a novice's hands, the window's pace) - a dagger from two stock bars (its purpose said at
 the anvil, the tank filled with oil, the edge ground all along: whole, Good or better), a bronze hatchet and spear cast at
 the smeltery, an iron bar from ore through the bloom (lighter than the bloom, no bloom), a mace head from ore through the
@@ -371,7 +371,7 @@ tin melted together cast as sound as bronze bars, a cracked blade makes a poor d
 double-edged part takes its two edges, the stone hones where the strip is green, the bellows leave the arm fresh, a scale
 pit is as bad as it is deep.
 
-`CustomEditor/Crafting/CraftReviewJourneysCraftTests.cs` covers the review of the journeys to a finished leather, cloth or
+`Tests/Professions/Crafting/CraftReviewJourneysCraftTests.cs` covers the review of the journeys to a finished leather, cloth or
 jewelled item:
 
 | Area | Tests |
@@ -382,7 +382,7 @@ jewelled item:
 | The plan | for every cut the Orient place's expected yield is what the stone ground to its outline keeps (`CutKeeps`), leaving the wheel out never gives a heavier stone and is worth less |
 | Dried stiff | a bark-tanned hide that dried stiff is told to be oiled supple at the beam (a tannery's or a leather bench's), and oiled so it is supple, its grain whole; staked dry, bark grain cracks (`CracksStakedDry`); an alum-tawed one is staked dry, harmlessly |
 
-`CustomEditor/Crafting/CraftCraftJourneyTests.cs` follows whole journeys at real stations, the requests shaped as the
+`Tests/Professions/Crafting/CraftCraftJourneyTests.cs` follows whole journeys at real stations, the requests shaped as the
 windows send them (the guard on, a novice's hands, the window's pace, supplies from the bag named as they go in) - a
 hunting bow from a yew blank and from a green log (debarked, split, rived, seasoned sound), a leather jerkin from a raw
 cow hide (tanned, framed, staked as it dried, oiled supple where the guide says it dried stiff), a kite shield of linden,
@@ -393,13 +393,13 @@ the Set place says, the best stack seasoning a green billet sound, a wooden part
 leather and cloth design made well (each about its design's Defense, its protection no worse than good, a Superior or
 better piece lasting most of its design's durability).
 
-`CustomEditor/Crafting/CraftReviewDocsTests.cs` covers the review of the documentation against the code:
+`Tests/Professions/Crafting/CraftReviewDocsTests.cs` covers the review of the documentation against the code:
 
 | Area | Tests |
 |---|---|
 | The pour | a mould's stretches add up to its whole length (`MoldSegments`); a full pour into every mould, stock or pattern, as the window and the 3D crucible pour it, is a full casting and its words say *A clean pour: ..., full and sound.* - doc 01's walkthrough among them: two stock Bronze bars (315 g each) covered, stirred and poured in a steady stream fill the hatchet's own head (616 g); a melt too small for the mould is still short and says why |
 
-`CustomEditor/Crafting/CraftReviewCriticTests.cs` covers what the final review found missing between the areas and between the machines:
+`Tests/Professions/Crafting/CraftReviewCriticTests.cs` covers what the final review found missing between the areas and between the machines:
 
 | Area | Tests |
 |---|---|
@@ -407,7 +407,7 @@ better piece lasting most of its design's durability).
 | The weld | a forge weld at welding heat is struck shut on the **Anvil**; cooled, it is fluxed and taken back to the fire (**Forge**) |
 | A casting everywhere | a casting is the same piece, flaw for flaw, on the server and on a copy that applies the server's operation (as a network client's does): a dirty pour broken twice from the crucible, and metal run out of the furnace under its slag - its flaws are seeded by the id the casting takes (`CraftWorkshop.NextId` before it is created), not by an id only the copies' operation carried |
 
-`CustomEditor/Networking/Tests/StationNetTests.cs` covers the network parts (no Fish-Net needed):
+`Tests/Networking/Gameplay/StationNetTests.cs` covers the network parts (no Fish-Net needed):
 
 | Area | Tests |
 |---|---|
@@ -415,7 +415,7 @@ better piece lasting most of its design's durability).
 | Following the server | a client's copy of a forge session is the server's, number for number, and raises its own events; a late joiner starts from a snapshot; a lost packet or a drifted copy asks for a snapshot; a replaced workshop is sent whole; an answer waits for its operations and knows the events they raised on the copy; an alchemy copy follows the server's brew exactly |
 | The guard's bounds | work takes real time; the hammer must be raised to strike hard; blows that never tremble are noticed; hands are never steadier than practice allows; malformed requests are refused; a network request carries every field, its number too |
 
-`CustomEditor/Crafting/CraftKitchenTests.cs` covers the kitchen's rules (pure C#; they also run outside Unity):
+`Tests/Professions/Crafting/CraftKitchenTests.cs` covers the kitchen's rules (pure C#; they also run outside Unity):
 
 | Area | Tests |
 |---|---|
@@ -427,7 +427,7 @@ better piece lasting most of its design's durability).
 | What goes on the fire | the built-in creatures' parts: food, bones for broth, intestines as casings only at the bench, the rest refused with the reason |
 | The screens | the hearth's and the bench's screens show only what can be seen (degrees with a thermometer) and round-trip exactly |
 
-`CustomEditor/Crafting/CraftDishItemsTests.cs` covers dishes as items: the same dish is the same item (its id the hash of its
+`Tests/Professions/Crafting/CraftDishItemsTests.cs` covers dishes as items: the same dish is the same item (its id the hash of its
 definition) that sates and keeps as its definition says; its definition is exported and imported only when it matches its id;
 a raw sausage goes back on the fire and a cooked dish does not; a crop's own value is read as the kitchen's (rotten as
 spoiled, overripe as turning); and the built-in creatures' parts through the station's own rule.

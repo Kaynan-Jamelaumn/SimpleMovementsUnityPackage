@@ -4,11 +4,11 @@
 
 ## Five-minute setup
 
-All menus are under **Tools ▸ SimpleMovements ▸ Housing** (and **GameObject ▸ SimpleMovements ▸ Housing** in the
+All menus are under **World ▸ Housing** (and **GameObject ▸ SimpleMovements ▸ Housing** in the
 Hierarchy's right-click menu). Every step is undoable.
 
-1. **Settings (optional).** *Create Housing Settings* makes `Resources/SimpleMovements/Settings/HousingSettings`
-   (also in *Project Setup*). Without it the built-in rules are used. Pick the **Currency** rents are paid in (empty:
+1. **Settings (optional).** *Setup ▸ Create Settings and Databases ▸ Housing Settings* makes
+   `Resources/SimpleMovements/Settings/HousingSettings`. Without it the built-in rules are used. Pick the **Currency** rents are paid in (empty:
    the project's default currency). In a network session it must be money that is **kept between sessions** (a
    number currency with *Keep Between Sessions*): the housing office refuses a currency that comes back every session,
    since it would buy houses for free.
@@ -26,13 +26,12 @@ Hierarchy's right-click menu). Every step is undoable.
    inspector) adds more — each a 4 × 4 m room with a bed, a chest and a door, on a free spot whose door opens onto a
    corridor reached from the entrance. *Create Innkeeper NPC* (with the inn selected) puts an innkeeper inside it, with
    the **Rent a room** option.
-5. **Check.** *Validate Housing* reports overlapping areas, objects standing on a plot, houses off their land, rooms
+5. **Check.** *Setup ▸ Validate ▸ Housing* reports overlapping areas, objects standing on a plot, houses off their land, rooms
    without a bed or a chest, chests that would lose what tenants keep in them, things two places claim, duplicated ids
    — in the Console; the **Project Validator** shows the same with a fix button where there is one.
-6. **Multiplayer.** The bootstrap scene's "Network World" object carries the global relays (*Tools ▸ SimpleMovements ▸
-   Network ▸ Create Bootstrap Scene*; for an existing scene *Add Missing Relays To Network World*), `NetHousing` among
-   them. Gardens on properties need a `NetworkObject` and a `NetSoilField`: select the properties (or their gardens) and
-   *Housing ▸ Make Selected Gardens Networked*.
+6. **Multiplayer.** The bootstrap scene's "Network World" object carries the global relays (*Network ▸ Create Bootstrap Scene*;
+   for an existing scene *Add Missing Relays To Network World*), `NetHousing` among them. Gardens on properties need a `NetworkObject` and a `NetSoilField`: select the properties (or their gardens) and
+   *Network ▸ Make Selected Networked ▸ Gardens Of Properties*.
 7. **Play.** Talk to the realtor or the innkeeper.
 
 The **Housing Director** makes itself (a `[Housing Director]` object) as soon as a property or an inn wakes up: it keeps

@@ -1,8 +1,8 @@
 # Hub World 04 — City Abilities and Duels
 
-**Scripts:** `Essentials/Ability/Core/CombatRules.cs`, `AbilityCaster.cs` (visual-only path);
-`HubWorld/Runtime/CityAbilityRelay.cs`, `DuelSystem.cs` (`DuelSystem`, `DuelChallengeTarget`, `DuelArena`),
-`HubWorld/Core/DuelBook.cs`.
+**Scripts:** `Combat/Core/CombatRules.cs`, `AbilityCaster.cs` (visual-only path);
+`World/HubWorld/Runtime/CityAbilityRelay.cs`, `DuelSystem.cs` (`DuelSystem`, `DuelChallengeTarget`, `DuelArena`),
+`World/HubWorld/Core/DuelBook.cs`.
 
 ---
 
@@ -22,7 +22,7 @@ sequenceDiagram
     AC->>AC: owned? ready? not stunned / silenced? (cooldown, charges, global cooldown)
     AC->>CR: IsVisualOnly(caster)?  → yes (HubCombatPolicy: in the city)
     Note over AC: no resource check or cost, no target / range / sight checks
-    AC->>AC: cast: animation, cast effect, sound, telegraph; the slot goes on cooldown
+    AC->>AC: cast: animation, cast effect, sound, telegraph, and the slot goes on cooldown
     AC->>AC: release: release effect + the ability's Visual Only Effect at the aim point
     AC->>CR: RaiseVisualCast(cast)   (no action runs: no damage, heal, summon, movement)
     CR->>R: VisualCast

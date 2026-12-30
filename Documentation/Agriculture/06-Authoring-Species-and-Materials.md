@@ -4,7 +4,7 @@
 
 ## The Agriculture Database
 
-`Resources/SimpleMovements/Settings/AgricultureDatabase` (**Agriculture ▸ Create Agriculture Database**). Its inspector
+`Resources/SimpleMovements/Settings/AgricultureDatabase` (**Setup ▸ Create Settings and Databases ▸ Agriculture Database**). Its inspector
 shows what it holds, its problems, and buttons to make **Species Assets**, **Soil Material Assets** and **Item Assets**.
 
 * **Settings** — the rules: time (*Growth Speed*, *Tick Hours*, *Max Step Hours*, *Plants Per Frame*, *Environment
@@ -27,7 +27,7 @@ shows what it holds, its problems, and buttons to make **Species Assets**, **Soi
 
 ## Plant Species assets
 
-**Agriculture ▸ Create Species Assets** makes an editable asset of every built-in species (in
+**Professions ▸ Agriculture ▸ Create Species Assets** makes an editable asset of every built-in species (in
 `Resources/SimpleMovements/Agriculture/Species`, listed in the database); copy one to make a new plant. The numbers are
 the plant's **true nature** — no window ever shows them to the player.
 
@@ -95,7 +95,7 @@ meant it to need. The Edit Mode tests run it for every built-in species.
 
 ## Soil materials
 
-**Agriculture ▸ Create Soil Material Assets** makes an item asset of every built-in material (in
+**Professions ▸ Agriculture ▸ Create Soil Material Assets** makes an item asset of every built-in material (in
 `Items/Agriculture/Soil Materials`, listed in the database). A material's **data**: id, name, kind (texture, organic,
 pH, fertilizer, mulch, treatment, beneficial), portion size, description, price, colour, its **effects** on soil
 properties per portion per m², its pH effect, whether it needs working in, is a liquid, mulch, what it does to pests and
@@ -109,7 +109,7 @@ The database warns when the parents share no Cross Group (they would never meet)
 
 ## Items
 
-**Agriculture ▸ Create Items** makes assets for every id the database does not bind yet — seeds and produce of every
+**Professions ▸ Agriculture ▸ Create Items** makes assets for every id the database does not bind yet — seeds and produce of every
 species, the tools, instruments and water containers — exactly like the runtime items (names, prices, per-copy codes),
 with their **icons saved as PNG sprites** (`Items/Agriculture/Icons`) and a **model** to lie on the ground
 (`Items/Agriculture/Models`), and binds them. Give them your own icons, models and prices; use them in recipes,

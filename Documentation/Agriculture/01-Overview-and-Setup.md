@@ -4,16 +4,16 @@
 
 ## Setup in two minutes
 
-1. *(Optional)* **Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Agriculture Database (Resources)** — the project's
+1. *(Optional)* **Setup ▸ Create Settings and Databases ▸ Agriculture Database** — the project's
    rules and content at `Resources/SimpleMovements/Settings/AgricultureDatabase`. Without one the built-in rules, the
    nineteen built-in species and the twenty-four soil materials are used.
 2. Open the **City** scene (the hub world's permanent scene: fields elsewhere are rebuilt with their scene every cycle).
-3. **Tools ▸ SimpleMovements ▸ Agriculture ▸ Create Soil Field** — an 8 × 6 m plot of organic-rich soil at the Scene
+3. **Professions ▸ Agriculture ▸ Create Soil Field** — an 8 × 6 m plot of organic-rich soil at the Scene
    view's pivot, on the ground. Or select a garden bed, a plot mesh or a patch of ground and use **Create Soil Field Over
    Selected Object**: the field takes its footprint and its turn.
 4. Shape it and say what its soil is in the **Soil Field** inspector ([chapter 02](02-Defining-Soil-Areas.md)).
-5. *(Optional)* **Agriculture ▸ Create Water Source ▸ Well** (or a rain barrel, a river bank, a spring, an alchemical
-   font...) next to it, and **Agriculture ▸ Create Growing Structure ▸ Greenhouse** with the field selected to cover it.
+5. *(Optional)* **Professions ▸ Agriculture ▸ Create Water Source ▸ Well** (or a rain barrel, a river bank, a spring, an alchemical
+   font...) next to it, and **Professions ▸ Agriculture ▸ Create Growing Structure ▸ Greenhouse** with the field selected to cover it.
 6. Press Play, walk up to the soil and work it: with a tool, seeds, a can or a material in hand, aim at the soil and
    **Use** it; **Interact** works with the hands, and **holding Interact** opens the field window (the default *Both*
    controls: [chapter 09](09-Working-Fields-in-the-World.md)). With the *Window* controls, Interact opens the window
@@ -21,7 +21,7 @@
    **Starter kit** (seeds, tools, instruments, a watering can and some materials for the local player) and buttons to
    skip six hours, a day or a week.
 
-For multiplayer select the field and use **Agriculture ▸ Make Selected Field Networked** (a NetworkObject and a
+For multiplayer select the field and use **Network ▸ Make Selected Networked ▸ Soil Field** (a NetworkObject and a
 NetSoilField; [chapter 07](07-Scripting-Editor-Multiplayer.md)).
 
 ## The field window

@@ -67,7 +67,7 @@ of its kind:
 | Helmets, leggings, boots, gloves, shoulders, cloaks, most shields | 2×2 (tower shields 2×3) |
 | Belts | 2×1 |
 
-**Tools ▸ SimpleMovements ▸ Inventory ▸ Grid Inventory ▸ Suggest Sizes For 1x1 Items** gives every item still at the default 1×1
+**Items ▸ Suggest Grid Sizes For 1x1 Items** gives every item still at the default 1×1
 its usual size, after showing the list (undoable). Weapon templates set it automatically.
 
 Stacks keep one footprint whatever their count (20 arrows take one 1×1 cell).
@@ -139,7 +139,7 @@ Nothing changes: `AddItem`, `HasEnoughSpace`, `RemoveItems`, `GetItemCount`, pic
 
 1. Inventory Manager ▸ Grid Inventory ▸ **Use Grid Inventory**; set columns, rows and cell size.
 2. **Rebuild UI For This Mode** (the validator offers it when the preview does not match).
-3. Give items their sizes (item inspector, or *Suggest Sizes For 1x1 Items*).
+3. Give items their sizes (item inspector, or *Items ▸ Suggest Grid Sizes For 1x1 Items*).
 4. Optional: add a `RotateItem` action to the player's input actions (R is used otherwise).
 5. The validator warns about items larger than the grid in both orientations.
 

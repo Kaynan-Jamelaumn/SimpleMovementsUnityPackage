@@ -6,15 +6,15 @@ Everything the Rune Magic System does is **data** (design directives 4 and 5): a
 
 | | |
 |---|---|
-| **The database asset** | `Assets/Resources/SimpleMovements/Settings/RuneMagicDatabase.asset` (*Tools ▸ SimpleMovements ▸ Project Setup ▸ Create Rune Magic Database (Resources)*). Without it, the built-in content (`RuneMagic/Core/Defaults/`) is used. In a network session **the server's database decides**. |
+| **The database asset** | `Assets/Resources/SimpleMovements/Settings/RuneMagicDatabase.asset` (*Setup ▸ Create Settings and Databases ▸ Rune Magic Database*). Without it, the built-in content (`Combat/RuneMagic/Core/Defaults/`) is used. In a network session **the server's database decides**. |
 | **A content pack** | Another Rune Magic Database (*Assets ▸ Create ▸ SimpleMovements ▸ Rune Magic ▸ Rune Magic Database*) listed in the main database's **Extensions**. Its entries are added to the main database's; an entry with the **same id** replaces the main one. Packs may list further packs. |
 | **The built-in content** | `RuneDefaults*.cs`: edit it only to change what a *new* database starts with. A database that already exists keeps its values (*Reset to Built-in Content* in the inspector restores every table; class lists and extensions are kept). |
 
 Three tools check what you did, none of them needs a scene:
 
 1. *Rune Magic ▸ **Validate** Rune Magic Database*: errors (broken ids, an effect no concept can produce, an effect with no spell form, an archetype naming an unknown rune…) and warnings.
-2. *Rune Magic ▸ **Balance Report***: the pace of the whole loop in numbers (energy of a kill, kills per drop, energy and Soul Damage of every archetype, casts per rune, strain per cast, recovery time, letters of a sequence, concepts nothing can teach).
-3. *Rune Magic ▸ **Synthesis Lab***: try a formula against the data (the score, the tier, the reasons).
+2. ***Characters ▸ Rune Magic ▸ Reports ▸ Balance Report***: the pace of the whole loop in numbers (energy of a kill, kills per drop, energy and Soul Damage of every archetype, casts per rune, strain per cast, recovery time, letters of a sequence, concepts nothing can teach).
+3. ***Characters ▸ Rune Magic ▸ Synthesis Lab***: try a formula against the data (the score, the tier, the reasons).
 
 **Ids** are lowercase letters, digits, `.`, `_`, `-`. Saves and network messages store ids; **never change the id of an entry players may already hold** (change its display name instead).
 
@@ -65,7 +65,7 @@ To give a form a real behaviour of your own, create an `AbilityDefinition` asset
 ## Add drops, sources, riddles
 
 - **Drop Profile**: which monsters (`matchWords`, `matchTags`, `priority`) carry which runes (`runes` with weights), `dropChance`, `maxDrops`, `baseRank`, `qualityRange`, `startingEnergy`, `energy` (the magical energy a kill of that monster gives). Global multipliers per rarity of monster and per dungeon tier are in *Acquisition*.
-- **Discovery Source**: a kind of thing in a dungeon that teaches (`kind`, `runes`/`concepts` it teaches, `minTier`/`maxTier`, `minigame`, `intro`). Put the prefab (*Rune Magic ▸ Create Concept Discovery Source Prefab*) in a Dungeon Prop Table.
+- **Discovery Source**: a kind of thing in a dungeon that teaches (`kind`, `runes`/`concepts` it teaches, `minTier`/`maxTier`, `minigame`, `intro`). Put the prefab (*Characters ▸ Rune Magic ▸ Create Concept Discovery Source Prefab*) in a Dungeon Prop Table.
 - **Riddle**: see *Add a Concept*.
 
 ## Add Spelling rules

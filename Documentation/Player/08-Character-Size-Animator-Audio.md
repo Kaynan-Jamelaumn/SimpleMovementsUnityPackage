@@ -1,8 +1,8 @@
 # Player 08: Character size, Animator controller, movement audio, interaction
 
-**Scripts:** `Essentials/Combat/CharacterBody.cs`, `Player/RPGSystem/Archetypes/CharacterIdentity.cs`,
-`Player/Animation/CharacterStateAnimationHandler.cs`, `CustomEditor/Player/AnimatorClipCheck.cs`,
-`Player/Audio/PlayerMovementAudio.cs`, `HubWorld/Runtime/RealmAudio.cs`, `Networking/Runtime/Economy/NetInteractor.cs`.
+**Scripts:** `Combat/Core/CharacterBody.cs`, `Characters/Player/Progression/Archetypes/CharacterIdentity.cs`,
+`Characters/Player/Animation/CharacterStateAnimationHandler.cs`, `EditorTools/Characters/Player/AnimatorClipCheck.cs`,
+`Characters/Player/Audio/PlayerMovementAudio.cs`, `World/HubWorld/Runtime/RealmAudio.cs`, `Networking/Runtime/Economy/NetInteractor.cs`.
 
 ---
 
@@ -46,7 +46,7 @@ Turn on **Log Changes** on the Character Body to see what was resized in the Con
 
 ## 2. Animator controller
 
-The player prefab uses `PlayerPrefab/Character/Player.controller`. Its **base layer** moves the whole body:
+The player prefab uses `Characters/Player/Prefab/Character/Player.controller`. Its **base layer** moves the whole body:
 
 | State | Runs while | Plays |
 |---|---|---|
@@ -90,7 +90,7 @@ The parameters the game sets (a parameter your controller does not have is skipp
 parameters on every machine that shows the character. With an airborne state on the base layer (named Fall, Falling,
 In Air, Air...) it leaves falling to it; without one it holds the jump clip in the air (`JumpHoldAt`).
 
-**The editor tool** that adds missing parameters and states (`CustomEditor/Player/PlayerAnimatorSetup-cs`) is switched off
+**The editor tool** that adds missing parameters and states (`EditorTools/Characters/Player/PlayerAnimatorSetup-cs`) is switched off
 in this project: its file does not end in `.cs`, so its two menus (*Player ▸ Check* and *Complete Player Animator
 Controller*) do not exist. The player's controller does not need it. To use it on another controller, rename it to
 `PlayerAnimatorSetup.cs`: it now gives each state it adds the standing clip instead of leaving it empty, and *Check* also
@@ -101,7 +101,7 @@ the frames where a foot touches the ground), and **OnLanding** to landing clips.
 
 ## 3. Movement audio and realm music
 
-**Player Movement Audio** (Tools ▸ SimpleMovements ▸ Player ▸ Add Movement Audio): drag clips into its lists. What you leave empty
+**Player Movement Audio** (Characters ▸ Player ▸ Add Movement Audio): drag clips into its lists. What you leave empty
 takes the package's sounds, with steps that follow the ground (*Built In For Empty Lists*; see [Sound](../Audio/README.md)).
 
 * **Footsteps:** walk, run (or the walk clips a little louder) and crouch (quiet). They follow the OnFootstep events
@@ -114,7 +114,7 @@ takes the package's sounds, with steps that follow the ground (*Built In For Emp
 In multiplayer, every machine plays the movement sounds of every player it shows, in 3D from that player. Replayed
 steps play nothing. A dedicated server is silent.
 
-**Realm Audio** (Tools ▸ SimpleMovements ▸ Scene ▸ Create Realm Music, in the City scene) plays music and ambience
+**Realm Audio** (World ▸ Sound ▸ Create Realm Music, in the City scene) plays music and ambience
 for where your own player is:
 * the City;
 * the World, optionally one piece of music per zone ring (calm in the Safe Zone, tense further out);
@@ -129,7 +129,7 @@ click. The **Net Interactor** only relays it to the server in a network session.
 because the player had no Player Interactor.
 
 Now:
-* **Make Selected Prefab Networked ▸ Player** adds a Player Interactor to the player root (when missing) and fills the
+* **Network ▸ Make Selected Networked ▸ Player** adds a Player Interactor to the player root (when missing) and fills the
   field.
 * The field fills itself in the inspector when the player has one.
 * If a player still has none when the game starts, one is added (with a warning), so interaction always works.

@@ -173,7 +173,7 @@ Before confirming, the player may know: whether it **can proceed**, the **least 
 
 ### The Synthesis Lab (editor)
 
-*Tools ▸ SimpleMovements ▸ Rune Magic ▸ Synthesis Lab* — no scene, no play mode. Choose a mode, intention, effect, and add runes (concept, rank, quality, energy as a multiple of the ideal); *Load formula* fills in an archetype. It shows the **exact** evaluation (score, tier, factors, why a formula is incoherent, each rune's relevance, stage, minimum / ideal / safe energy), what the player's **preview** would show, and *Execute on a copy of the sandbox* shows the whole result (spell or rune, flaws, energy lost, Soul Damage, destroyed runes). It runs on the database's current content: edit an effect or a rule and see what changes.
+*Characters ▸ Rune Magic ▸ Synthesis Lab* — no scene, no play mode. Choose a mode, intention, effect, and add runes (concept, rank, quality, energy as a multiple of the ideal); *Load formula* fills in an archetype. It shows the **exact** evaluation (score, tier, factors, why a formula is incoherent, each rune's relevance, stage, minimum / ideal / safe energy), what the player's **preview** would show, and *Execute on a copy of the sandbox* shows the whole result (spell or rune, flaws, energy lost, Soul Damage, destroyed runes). It runs on the database's current content: edit an effect or a rule and see what changes.
 
 ### The soul component (runtime)
 
@@ -189,7 +189,7 @@ On `RuneSoul` (where the rules run: offline, host, server):
 | `Spells`, `FindSpell(id)` | The spellbook (replicated to the owner with the rune list). |
 | events `SynthesisPerformed`, `SpellDismissed` | For other systems. |
 
-The pure engine is `SynthesisEngine.Preview / Execute / Evaluate` (`RuneMagic/Core/Synthesis/`): no Unity objects, so the server, tests and tools run it.
+The pure engine is `SynthesisEngine.Preview / Execute / Evaluate` (`Combat/RuneMagic/Core/Synthesis/`): no Unity objects, so the server, tests and tools run it.
 
 ### Debug panel (play mode)
 
@@ -199,7 +199,7 @@ Under the discovery rows (where the rules run): *Sample ▸* picks an archetype;
 
 - **Database** data version **5** (older databases get the archetypes, flaws and engine numbers on upgrade; nothing set is replaced).
 - **Soul save** version **4**: `spells`, `synthesisLog`, outcome counters and, per rune, an optional `composite` profile. Older saves load unchanged (the new fields default). A saved spell whose runes are gone (a damaged or hand-edited save) is dropped on load.
-- The validation (*Validate Rune Magic Database*) checks archetypes (ids, intention supports the effect, stage runes and concepts exist and belong together, no clash with a database rune), flaws (a flaw for every cause, as a warning) and the engine numbers.
+- The validation (*Setup ▸ Validate ▸ Rune Magic Database*) checks archetypes (ids, intention supports the effect, stage runes and concepts exist and belong together, no clash with a database rune), flaws (a flaw for every cause, as a warning) and the engine numbers.
 
 ### Network
 
@@ -222,4 +222,4 @@ These are proposals, all data or flags you can change:
 
 ## Tests
 
-`CustomEditor/RuneMagic/Tests/`: `SynthesisEngineTests` (scores, tiers, order, energy, insufficient energy against invalid formulas, outcomes, penalties, rank advancement, composites, anchoring, determinism, the original combinations), `SynthesisPreviewAndDataTests` (the preview and what it hides, Soul Damage, saving and upgrading, validation, a **fuzz run** of 600 random syntheses checking every invariant, perturbations of the original formulas) and `SynthesisRuntimeTests` (needs the Unity engine; the soul component's gating). Run them in *Window ▸ General ▸ Test Runner ▸ EditMode*.
+`Tests/Combat/RuneMagic/`: `SynthesisEngineTests` (scores, tiers, order, energy, insufficient energy against invalid formulas, outcomes, penalties, rank advancement, composites, anchoring, determinism, the original combinations), `SynthesisPreviewAndDataTests` (the preview and what it hides, Soul Damage, saving and upgrading, validation, a **fuzz run** of 600 random syntheses checking every invariant, perturbations of the original formulas) and `SynthesisRuntimeTests` (needs the Unity engine; the soul component's gating). Run them in *Window ▸ General ▸ Test Runner ▸ EditMode*.

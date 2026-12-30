@@ -1,8 +1,8 @@
 # 01 — Responsive UI and Settings
 
 How every canvas fits the screen, how players change the size of the UI, and what each option of the settings menu
-changes. The code is in `Essentials/UI/Responsive/` (scaling), `Essentials/Settings/` (graphics settings) and
-`Essentials/UI/PauseMenu/` (the menu).
+changes. The code is in `UI/Responsive/` (scaling), `Shared/Settings/` (graphics settings) and
+`UI/PauseMenu/` (the menu).
 
 ## 1. The scaling rule
 
@@ -119,7 +119,7 @@ level's own, or the one in Project Settings ▸ Graphics.
 | Render Distance | 100–3000 m | The main camera's far plane. Until the player moves this slider, the cameras keep the far plane they were made with. |
 | Occlusion Culling | On / Off (On) | **Off** turns off the main camera's baked occlusion culling and the generated dungeons' wall culling (see [Rendering](../Rendering/01-LOD-and-Occlusion-Culling.md#5-generated-dungeons)), and draws [grass](../Rendering/02-Grass.md#73-occlusion) and [trees](../Rendering/03-Trees.md) that are hidden behind something too. **On**: as made. GPU occlusion culling is a project setting of the URP asset, which this option does not change. |
 | Water Quality | Low, Medium, High (High) | The package's two water shaders. **Medium**: waves only as fine as the mesh, no refraction, one layer in the light net and the caustics, no wind streaks, crest foam less torn, no light beams under water. **Low**: also no large lighter and darker areas, no light net, caustics, reflection probe, sun shadows and lamps on the water, and one layer of ripples. |
-| Water Waves | Off, Simple, Medium, Full (Full) | How many [wave variations](../../PaintedTerrain/README.md#the-looks-of-the-water) are computed: none, two plain waves, the first three, all six. Swimming always uses the still level, so players of one game may differ. |
+| Water Waves | Off, Simple, Medium, Full (Full) | How many [wave variations](../../Scenery/PaintedTerrain/README.md#the-looks-of-the-water) are computed: none, two plain waves, the first three, all six. Swimming always uses the still level, so players of one game may differ. |
 | Grass | Low, Medium, High (High) | See [Grass](../Rendering/02-Grass.md#6-grass-field-the-players-options-and-the-numbers) |
 | Trees and Leaves | Low, Medium, High (High) | See [Trees](../Rendering/03-Trees.md) |
 | Weather Effects | Low, Medium, High (High) | How many drops, flakes, grains of sand and leaves are drawn (Medium about 60%, Low about 30%), and on Low plainer clouds and fewer splashes on the players. See [Weather](../Terrain/13-Weather.md#5-what-the-player-sees-and-hears) |
@@ -196,7 +196,7 @@ Windows you build with `UITheme.Window` get Window Fit automatically. For panels
 ## 8. Limits and verification
 
 - **Verification level.** The scaling rule's maths and the settings' maths (`SettingsMath`) are covered by pure C#
-  tests that pass (`CustomEditor/Rendering/Tests/SettingsMathTests.cs`). The Unity code (the Responsive Canvas, Window
+  tests that pass (`Tests/Scenery/Rendering/SettingsMathTests.cs`). The Unity code (the Responsive Canvas, Window
   Fit, `GameSettings`, the menu) compiles cleanly against the Unity 7000 API, with the editor, player and cluster
   define sets. It has **not** been run inside Unity by the author. Check it in your project.
 - A menu saved in a scene by an older version keeps its old pages until you rebuild it (README, Quick start).

@@ -1,9 +1,9 @@
 # 09 — Teams, Factions, Parties & Targeting
 
-**Scripts:** `Essentials/Ability/Core/CombatEntity.cs` (`CombatRelations`), `CombatFaction.cs`, `CombatTargeting.cs`
+**Scripts:** `Combat/Core/CombatEntity.cs` (`CombatRelations`), `CombatFaction.cs`, `CombatTargeting.cs`
 (`TargetRules`, `CombatTargeting`, `CombatParties`), `CombatSettings.cs`, `AbilityEnums.cs` (`TargetFilter`,
-`CombatRelation`), `AbilityCastInstance.cs`, `AbilityEffects.cs`, `Inventory/Items/Weapon/WeaponController/AttackExecutor.cs`,
-`Mob/AI/MobBrain.cs`.
+`CombatRelation`), `AbilityCastInstance.cs`, `AbilityEffects.cs`, `Items/Weapons/Controller/AttackExecutor.cs`,
+`Characters/Mob/AI/MobBrain.cs`.
 
 Who can hit whom is decided by **four separate layers**. Keeping them apart is what makes parties, friendly fire,
 factions and multiplayer possible without special cases.
@@ -63,7 +63,7 @@ flowchart TD
 | **Party** | `CombatEntity.SetParty(id)` / `CombatParties.Form(a, b, c)`; summons inherit their summoner's |
 | **Faction** | A `CombatFaction` asset on the `CombatEntity` or the `Mob`; summons inherit |
 | **PvP** | *Combat Settings ▸ Players Can Hurt Each Other*; overridden by `CombatRules` providers (zones, the city, duels) |
-| **AI** | The mob brain: preys, threats, taunts, aggression ([Mobs 02 §4](../Mobs/02-AI-Profiles-and-Behaviour.md)) |
+| **AI** | The mob brain: preys, threats, taunts, aggression ([Mobs 02 §4](../Mob/02-AI-Profiles-and-Behaviour.md)) |
 
 Characters **without** factions or parties behave exactly as before.
 

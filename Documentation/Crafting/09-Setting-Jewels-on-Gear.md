@@ -1,8 +1,8 @@
 # 09 — Setting Jewels on Gear
 
-**Scripts:** `Crafting/Core/CraftGearSetting.cs` (the rules, pure C#), `Crafting/Runtime/CraftStation.GearSetting.cs` (the
-bench's step), `Crafting/Runtime/CraftSetGearItems.cs` (the items), `Crafting/Items/SetGearParts.cs`, `SetWeaponSO.cs`,
-`SetArmorSO.cs`, `Crafting/UI/CraftGearSettingMode.cs` (the work area), `CustomEditor/Crafting/CraftGearSettingTests.cs` and
+**Scripts:** `Professions/Crafting/Core/CraftGearSetting.cs` (the rules, pure C#), `Professions/Crafting/Runtime/CraftStation.GearSetting.cs` (the
+bench's step), `Professions/Crafting/Runtime/CraftSetGearItems.cs` (the items), `Professions/Crafting/Items/SetGearParts.cs`, `SetWeaponSO.cs`,
+`SetArmorSO.cs`, `Professions/Crafting/UI/CraftGearSettingMode.cs` (the work area), `Tests/Professions/Crafting/CraftGearSettingTests.cs` and
 `CraftSetGearItemsTests.cs` (tests).
 
 A jewel made at the jeweller's bench - or any trinket - can be fixed onto a weapon or a piece of armour, by hand, at a

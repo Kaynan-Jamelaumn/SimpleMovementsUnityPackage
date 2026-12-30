@@ -1,12 +1,12 @@
 # Mob Looting, Butchering and Harvesting
 
-**Scripts:** `Harvesting/Core/*` (the rules: no MonoBehaviour — anatomies, how hits mark a body, the carcass and its
+**Scripts:** `Professions/Harvesting/Core/*` (the rules: no MonoBehaviour — anatomies, how hits mark a body, the carcass and its
 spoiling, the planner and the seven minigame models, the resolver, skills, tools, how pieces spoil and are kept, the
-built-in creatures), `Harvesting/Items/*` (harvested materials, food and harvesting tools), `Harvesting/Runtime/*` (the
+built-in creatures), `Professions/Harvesting/Items/*` (harvested materials, food and harvesting tools), `Professions/Harvesting/Runtime/*` (the
 Harvestable Creature component, the Harvest Database, Creature Anatomy assets, the player's skills, items made at runtime,
 hides for the tannery, body parts from anatomies, generated icons, the freshness service and the Preserving Storage),
-`Harvesting/UI/*` (the carcass window and its work surface), `Networking/Runtime/Mobs/NetCarcass.cs` (multiplayer),
-`CustomEditor/Harvesting/*` (menus, inspectors, Edit Mode tests).
+`Professions/Harvesting/UI/*` (the carcass window and its work surface), `Networking/Runtime/Mobs/NetCarcass.cs` (multiplayer),
+`EditorTools/Professions/Harvesting/*` (menus, inspectors), `Tests/Professions/Harvesting/*` (Edit Mode tests).
 
 A creature killed in a fight does not drop a bag of loot: its **body stays**, exactly as the fight left it, and what it
 gives is **harvested** — piece by piece, by hand, by players who choose what to take.
@@ -76,7 +76,7 @@ flowchart LR
         HIT["DamageInfo<br/>form · element · body part · point"]
         BP["Body parts<br/>weak points · armour"]
     end
-    subgraph Core["Rules (Harvesting/Core, pure C#)"]
+    subgraph Core["Rules (Professions/Harvesting/Core, pure C#)"]
         COND["HarvestCondition<br/>regions · pelt cells · pieces · wounds"]
         CAR["HarvestCarcass<br/>spoiling · taken · locks"]
         PLAN["HarvestPlanner<br/>stages · geometry · tools · margins"]

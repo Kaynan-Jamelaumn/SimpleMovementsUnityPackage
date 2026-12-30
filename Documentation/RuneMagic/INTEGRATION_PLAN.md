@@ -8,7 +8,7 @@
 
 ## 0. Summary
 
-The Rune Magic System can be added as a **self-contained module** (`RuneMagic/`, namespace `RuneMagic`) that follows the house patterns of Alchemy, Crafting and Harvesting:
+The Rune Magic System can be added as a **self-contained module** (`Combat/RuneMagic/`, namespace `RuneMagic`) that follows the house patterns of Alchemy, Crafting and Harvesting:
 - a pure rules core with no MonoBehaviours;
 - a database asset with built-in defaults and content-pack extensions;
 - a per-player state component;
@@ -71,9 +71,9 @@ Unity cannot run here: Editor downloads, the package registry and licensing are 
 
 | # | Issue | Evidence | Impact / suggestion |
 |---|---|---|---|
-| P1 | Commit `6400e9c` is **incomplete**: `PlantSurroundings` (used at `Agriculture/Core/PlantState.cs:152`), `PlantScratch.kept`/`.quiet` (`Agriculture/Core/FieldCatchUp.cs:68,84`) and `SleepSpot.AccessCheck` (`Housing/Runtime/HousingGate.cs:92-93`) are not defined anywhere in git. | Compile errors in every configuration. The test `AgricultureCoreTests.QuietStepsEndAsTheEveryStepLook` fails (expects >200 quiet steps, gets 0). | The project does not compile from git as it stands, so your local files are probably newer than HEAD. **Risk for this work:** see R1 and decision D16. |
+| P1 | Commit `6400e9c` is **incomplete**: `PlantSurroundings` (used at `Professions/Agriculture/Core/PlantState.cs:152`), `PlantScratch.kept`/`.quiet` (`Professions/Agriculture/Core/FieldCatchUp.cs:68,84`) and `SleepSpot.AccessCheck` (`World/Housing/Runtime/HousingGate.cs:92-93`) are not defined anywhere in git. | Compile errors in every configuration. The test `AgricultureCoreTests.QuietStepsEndAsTheEveryStepLook` fails (expects >200 quiet steps, gets 0). | The project does not compile from git as it stands, so your local files are probably newer than HEAD. **Risk for this work:** see R1 and decision D16. |
 | P2 | `Networking/Runtime/Economy/NetWallet.cs:124,163` calls `SceneManager.sceneLoaded` inside a `NetworkBehaviour`. FishNet's inherited `SceneManager` property shadows Unity's type. | Networked configurations only. Every other `NetworkBehaviour` fully qualifies it: `NetHousing` 11 times, `NetDungeonRun` once. | Likely a compile error in FishNet builds. Fix: `UnityEngine.SceneManagement.SceneManager.sceneLoaded`. Not touched by this plan; confirm in Unity. |
-| P3 | `Essentials/CharacterCreation/ClassSelectionManager.cs:242` and `CharacterCreationValidator.cs:246` are Windows-1252 encoded and use a `0x95` bullet. `Procedural/Dungeon/Old/OldOldDungeonGenerator.cs` is also cp1252. | Byte scan. | Unity reads sources as UTF-8, so the bullet is not "•" in-game and the validator's `StartsWith` check cannot match it. If Phase 1 touches these files, it will keep the encoding (or convert to UTF-8 if you approve). |
+| P3 | `Characters/Creation/Legacy/ClassSelectionManager.cs:242` and `CharacterCreationValidator.cs:246` are Windows-1252 encoded and use a `0x95` bullet. `Legacy/Dungeon/OldOldDungeonGenerator.cs` is also cp1252. | Byte scan. | Unity reads sources as UTF-8, so the bullet is not "•" in-game and the validator's `StartsWith` check cannot match it. If Phase 1 touches these files, it will keep the encoding (or convert to UTF-8 if you approve). |
 | P4 | (Informational) 922 Unity-analyzer diagnostics exist in the codebase, mostly `UNT0008`/`UNT0007` (`?.`/`??` on `UnityEngine.Object`) and `UNT0026`. | `analyze.sh`. | New Rune Magic code will be held to zero; existing code is left alone. |
 
 ---
@@ -82,7 +82,7 @@ Unity cannot run here: Editor downloads, the package registry and licensing are 
 
 ### 3.1 Ability system
 **Data**
-- `AbilityDefinition` (`Essentials/Ability/Core/AbilityDefinition.cs`) is the executable ability. It has `targeting`, an action list (`List<CastAction>`), casting rules (`castTime`, `movementWhileCasting` = `CasterMovementRule {Stop, Slowed, Free}`, `castMoveSpeedMultiplier`, `blocksOtherAbilities`, `interruptedByDamage`, `interruptedByControl`, `cooldownOnInterrupt`, `refundCostOnInterrupt` at :170-186), cost (`manaCost`, `staminaCost`, `healthCost` at :188-192) and absorption rules (`absorption`).
+- `AbilityDefinition` (`Combat/Abilities/Core/AbilityDefinition.cs`) is the executable ability. It has `targeting`, an action list (`List<CastAction>`), casting rules (`castTime`, `movementWhileCasting` = `CasterMovementRule {Stop, Slowed, Free}`, `castMoveSpeedMultiplier`, `blocksOtherAbilities`, `interruptedByDamage`, `interruptedByControl`, `cooldownOnInterrupt`, `refundCostOnInterrupt` at :170-186), cost (`manaCost`, `staminaCost`, `healthCost` at :188-192) and absorption rules (`absorption`).
 - Ids come from the asset GUID (`Id` :237-266) or are `runtime:<name>` for definitions created at runtime.
 - `AbilityModifierSet` (`AbilityModifiers.cs`) holds per-slot modifiers: damage, cooldown, area, control, cost and cast multipliers, plus projectile, volley, pierce, summon and charge deltas, and a label.
 - `AbilityDatabase` resolves ids, including runtime definitions via `RegisterRuntime` (:102) and `Resolve` (:67).
@@ -100,7 +100,7 @@ Unity cannot run here: Editor downloads, the package registry and licensing are 
 - `CastFailReason` (`AbilityEnums.cs:121`) is an append-safe enum.
 
 **Player abilities, hotkeys and HUD**
-- `PlayerAbilityController : AbilityCaster` (`Player Ability/PlayerAbilityController.cs`) does aiming, click-to-confirm previews and cancel.
+- `PlayerAbilityController : AbilityCaster` (`Combat/Abilities/Player/PlayerAbilityController.cs`) does aiming, click-to-confirm previews and cancel.
   - Each `AbilityStateMachine` (one per key) calls `RegisterStateMachine` (:180) and owns a key-bound slot.
   - `CanAddSlots => false` (:240) and `CanUseSlotForGrant(i) => machineBySlot.ContainsKey(i)` (:242), so absorbed abilities only enter key slots.
   - `TryCastFromInput(slot)` (:249) → `SubmitCast` → `TryCast`.
@@ -116,7 +116,7 @@ Unity cannot run here: Editor downloads, the package registry and licensing are 
 **Consequence for Rune spells:** a spell can be *executed* as an `AbilityDefinition` plus `AbilityModifierSet` in a key slot. Existing code then covers casting, cooldowns, HUD, input and replication, untouched. The rune layer only adds energy cost and Soul effects, through the virtual hooks and events above (§9.6).
 
 ### 3.2 Essence (ability) absorption — the mechanic rune users must not have
-- `AbilityAbsorption` (static, `Core/AbilityAbsorption.cs`) subscribes to `CombatEvents.Killed` (:171-179). It runs **only where rules run**: `if (GameNet.NetAuthority.IsClientOnly) return;` (:184).
+- `AbilityAbsorption` (static, `Combat/Abilities/Absorption/AbilityAbsorption.cs`) subscribes to `CombatEvents.Killed` (:171-179). It runs **only where rules run**: `if (GameNet.NetAuthority.IsClientOnly) return;` (:184).
 - Grants are rolled through an `IAbsorptionTable` (the mob's `MobAbilityController`) or per-ability chances, then `Deliver(...)` (:365):
   - `AbsorbDelivery.Instant` → `TryGrant` (:379);
   - `AbsorbDelivery.Pickup` → `AbilityPickup.Spawn` (`AbilityPickup.cs:45`).
@@ -133,26 +133,26 @@ Unity cannot run here: Editor downloads, the package registry and licensing are 
   - (b) `AbilityPickup.NearestPlayer` (:239-261) targets the nearest living player even if they cannot accept. A Mage standing closest would block a teammate and cause the 3-second "cannot take" log spam (:222-226).
 
 ### 3.3 Class system and character creation
-- **`PlayerClass` (ScriptableObject, `Player/RPGSystem/Classes/PlayerClass.cs:95`)** holds base stats, combat stats, leveling, traits, starting items, a free-form `startingSkills` string list "for your own systems" (:196-197), and an optional `CharacterArchetype archetype` (:214).
+- **`PlayerClass` (ScriptableObject, `Characters/Player/Progression/Classes/PlayerClass.cs:95`)** holds base stats, combat stats, leveling, traits, starting items, a free-form `startingSkills` string list "for your own systems" (:196-197), and an optional `CharacterArchetype archetype` (:214).
 - **`CharacterArchetype` (`Archetypes/CharacterArchetype.cs:41`)** has `kind` (Race, Class, Background, Other), stats, growth, `[SerializeReference] effects` (an equipment-effect list: the no-edit way to give a class a passive), traits and `absorptionMilestones` (:107).
 - **"Mage" is data, not code:**
   - The repo ships no class assets.
-  - `CustomEditor/Player/CharacterArchetypeEditor.cs:183,268` creates a "Mage" archetype preset ("magic penetration, cheaper skills").
+  - `EditorTools/Characters/Creation/CharacterArchetypeEditor.cs:183,268` creates a "Mage" archetype preset ("magic penetration, cheaper skills").
 - **At runtime:** `PlayerStatusController.CurrentPlayerClass`, `SetPlayerClass` (:200) and the event `OnPlayerClassChanged` (:58). That event does not fire for the prefab's initial class, so read it once at start. `CharacterIdentity` applies class and race archetypes.
 - **Creation and network:**
-  - `CharacterSave` (`Essentials/Character/CharacterSave.cs:13`) stores **race/class by asset name**.
+  - `CharacterSave` (`Characters/Appearance/CharacterSave.cs:13`) stores **race/class by asset name**.
   - The owner sends it with `[ServerRpc] ServerSetCharacter` (`Networking/Runtime/NetPlayer.Character.cs:45-73`).
   - The server sanitizes it in `CharacterBuild.Sanitize` (`CharacterCatalog.cs:327-377`), then `CharacterProfileApplier.Apply` → `SetPlayerClass`.
 
 ### 3.4 Mobs, death, loot, XP and difficulty
-- **Mob data** (`Mob/Mob.cs`): `type` (species key, :71), `profile` (`MobProfile`, AI/animation asset), `Faction`, `Strength` (:241), and `IsElite` (:244, only set on clients by `NetMob`).
-- **Dungeon tags:** `DungeonSpawned` (`Procedural/Dungeon/Runtime/DungeonSpawned.cs`) carries `kind` (incl. `Boss`), `floor`, `area`, `tier`, `elite` and `order` (Champion/Roam).
+- **Mob data** (`Characters/Mob/Mob.cs`): `type` (species key, :71), `profile` (`MobProfile`, AI/animation asset), `Faction`, `Strength` (:241), and `IsElite` (:244, only set on clients by `NetMob`).
+- **Dungeon tags:** `DungeonSpawned` (`World/Dungeon/Runtime/Encounters/DungeonSpawned.cs`) carries `kind` (incl. `Boss`), `floor`, `area`, `tier`, `elite` and `order` (Champion/Roam).
 - **Resistances:** `CombatStats.GetResistance(ElementType)`. `ElementType {None, Fire, Ice, Lightning, Poison, Holy, Dark, Wind, Earth, Water}` is in `DamageTypes.cs:5-17`.
 - **Species data:** Harvesting's `HarvestAnatomyData` (mob types, mass, resistances, rarity of parts) with `HarvestableCreature.FindFor(e)`.
 - **Missing today:** mob level/rank, a boss flag outside dungeons, rarity on the mob, a magical-alignment field, a tag list, kill XP values.
 - **Death** (server or offline only): `CombatEntity.HandleDeath` (`CombatEntity.cs:895-909`) → `Died` → `CombatEvents.RaiseKilled(victim, killer)` (`CombatEvents.cs:122,136`). The mob is still whole when `Killed` fires. Summons resolve to their player via `AbilityAbsorption.PlayerSide(killer)` (:292). There is one killer and no assists.
 - **Loot:**
-  - `ItemDropTable` / `ItemDropManager` (ScriptableObject singletons, `Inventory/Loot/`), `ItemDropOnDeath`, `ItemSpawner`.
+  - `ItemDropTable` / `ItemDropManager` (ScriptableObject singletons, `Items/Loot/`), `ItemDropOnDeath`, `ItemSpawner`.
   - `ItemDropOnDeath.Describe(e, out tier, out elite, out boss)` (:75-86) is a ready-made context helper.
   - World items are networked through `WorldItems.Publish`.
 - **XP:** nothing grants XP on kills. `ExperienceManager.AddExperience` is server-only (`RunsRules`) and replicated by an owner-only SyncVar.
@@ -161,7 +161,7 @@ Unity cannot run here: Editor downloads, the package registry and licensing are 
   - Hub world: `HubWorldDirector.Instance.Zones.At(pos)` (`ZoneInfo`: `dungeonDifficulty`, `mobStrength`, `rewardMultiplier`, currently unread) and `Mob.Strength`. Check the realm first, because the City and the World share coordinates.
 
 ### 3.5 Player stats, status managers and persistence
-- **Resources** derive from `abstract StatusManager` (`Essentials/Status/StatusManager.cs`). It has current/max, rates, `SetRateMultiplier(key, m)`, `AddCurrentValue`, timed effects, and network `SetReplica`/`ApplyReplicated`. It has **no change events**; consumers poll.
+- **Resources** derive from `abstract StatusManager` (`Characters/Status/StatusManager.cs`). It has current/max, rates, `SetRateMultiplier(key, m)`, `AddCurrentValue`, timed effects, and network `SetReplica`/`ApplyReplicated`. It has **no change events**; consumers poll.
 - **Sanity** shows the tier pattern: `SanityStage` + `StatusConsequence`/`ConsequenceRunner`, with stage labels shown as status icons.
 - **HUD:** `HudStatusFrame` collects every `StatusManager` on the player (`addMissingGauges`, :36). A new `SoulIntegrityManager` therefore gets a ring gauge automatically (key "SoulIntegrity" from `HudStyle.StatusKey`, :63).
 - **Replication:** `NetCombatStatus` replicates a **hard-coded** set of managers through `PlayerStatusController` properties (:446-450). A new manager needs its own replication; `NetCombatStatus` is not edited.
@@ -169,11 +169,11 @@ Unity cannot run here: Editor downloads, the package registry and licensing are 
 - **Sleep:** `SleepManager` has `FellAsleep(SleepQuality, SleepSpot)`/`WokeUp` and `IsSleeping`. Beds are `SleepSpot`. Meditation does not exist.
 - **Persistence — two house patterns:**
   1. Per-player *knowledge* components (`AlchemyKnowledge`, `CraftKnowledge`, `HarvestKnowledge`, `AgriKnowledge`). They are auto-added to the player, keep JSON data, save to `persistentDataPath/<System>/<character name>.json` (debounced 3 s and on quit), and clients **follow the server** (`FollowsServer`, `ReceiveFromServer(json)`).
-  2. `WorldStore` (`Essentials/Project/WorldStore.cs`): **one atomic file per world** (offline / online) with named sections, a backup, a lock and a worker-thread write. It is keyed per player by `PlayerKeys.Of(player)` (a hashed strong character id), as `WalletSaves` and Housing use.
+  2. `WorldStore` (`Shared/Project/WorldStore.cs`): **one atomic file per world** (offline / online) with named sections, a backup, a lock and a worker-thread write. It is keyed per player by `PlayerKeys.Of(player)` (a hashed strong character id), as `WalletSaves` and Housing use.
 - **Not persisted today:** XP, absorbed abilities (`GetAbsorbedAbilities`/`RestoreAbsorbedAbilities` have no runtime caller), inventory progression. `CharacterSave` is creation data only.
 
 ### 3.6 Input and keybindings
-- **`InputBindingStore`** (`Essentials/Input/InputBindingStore.cs`) is the hub:
+- **`InputBindingStore`** (`Shared/Input/InputBindingStore.cs`) is the hub:
   - every input-action copy registers there;
   - overrides live in PlayerPrefs `"InputBindingOverrides"` (:17, :151, :166);
   - gating: `SetGameplayInputEnabled` (pause), `BlockGameplayInput(owner)`/`UnblockGameplayInput(owner)` (counted), and the `Changed` event.
@@ -202,7 +202,7 @@ Unity cannot run here: Editor downloads, the package registry and licensing are 
   - the server validates: player from `conn`, alive, in reach, plus a **guard** (`CraftRequestGuard`/`AlchemyRequestGuard` token buckets);
   - answers go back with `[TargetRpc] TargetAnswer`;
   - state snapshots go as `[TargetRpc] TargetData` chunks (`NetPayload.Pack/Split`, 48 KB parts) → `XKnowledge.ReceiveFromServer(json)`.
-- **Player-prefab modules** are listed in `CustomEditor/Networking/NetworkSetupMenu.cs` `PrefabComponents["Player"]`: NetPlayer, NetPlayerMovement, NetAbilityCaster, NetWeaponCombat, NetCombatStatus, NetInventory, NetWallet, NetPlayerRealm, NetInteractor, NetInjuries. The validator uses the same list.
+- **Player-prefab modules** are listed in `EditorTools/Networking/NetworkSetupMenu.cs` `PrefabComponents["Player"]`: NetPlayer, NetPlayerMovement, NetAbilityCaster, NetWeaponCombat, NetCombatStatus, NetInventory, NetWallet, NetPlayerRealm, NetInteractor, NetInjuries. The validator uses the same list.
 - **Owner-only state:** `SyncVar(..., ReadPermission.OwnerOnly)` or `TargetRpc` to `NetSession.OwnerOf(entity)`.
 
 ### 3.8 Dungeons, interactables, minigames
@@ -239,7 +239,7 @@ Unity cannot run here: Editor downloads, the package registry and licensing are 
 
 ### 4.1 Principles
 1. **Additive.** New behaviour lives in new files. Edits to existing files are limited to generic, system-agnostic hooks (§7), each a few lines, each with no behaviour change when the Rune system is absent or disabled.
-2. **Pure rules core.** `RuneMagic/Core` holds plain C# with no MonoBehaviours and no engine-native calls (no `Time`, `UnityEngine.Random`, `ScriptableObject.CreateInstance`). It covers: definitions, catalog compilation, state, energy, capacity and soul rules, synthesis engine, spelling evaluation, discovery evaluation and drop rolls. It is deterministic given inputs and an explicit seed, so it runs on the server and in .NET unit tests.
+2. **Pure rules core.** `Combat/RuneMagic/Core` holds plain C# with no MonoBehaviours and no engine-native calls (no `Time`, `UnityEngine.Random`, `ScriptableObject.CreateInstance`). It covers: definitions, catalog compilation, state, energy, capacity and soul rules, synthesis engine, spelling evaluation, discovery evaluation and drop rolls. It is deterministic given inputs and an explicit seed, so it runs on the server and in .NET unit tests.
 3. **Server-authoritative.** Offline, the local machine is the server. Clients send requests and receive state snapshots and answers; they never decide outcomes.
 4. **Data-driven** (§5): every number in the spec marked "illustrative" or "proposed" lives in tables.
 5. **Independent attributes:** Rank, Quality, Energy and concept knowledge are separate fields and separate rules (§5.2). A coupling exists only if a data table declares it (e.g. an optional `minimumRankToUse` on a concept, default none).
@@ -247,10 +247,10 @@ Unity cannot run here: Editor downloads, the package registry and licensing are 
   - database + built-in defaults + extensions;
   - per-player state component;
   - `Networking/Core` (always compiled) + `Networking/Runtime` (`#if FISHNET`);
-  - `CustomEditor` (`#if UNITY_EDITOR`);
+  - `EditorTools` (`#if UNITY_EDITOR`);
   - tests `#if UNITY_INCLUDE_TESTS && UNITY_EDITOR`;
   - docs in `Documentation/RuneMagic/`;
-  - menus under `Tools ▸ SimpleMovements ▸ Rune Magic` (priority after Agriculture; `SMMenu.cs` itself unchanged);
+  - menus under `Characters ▸ Rune Magic` (`EditorTools/Menus/SMMenu.cs`);
   - settings from `Resources/SimpleMovements/Settings` via `SMAssets.Load`.
 7. **Namespace `RuneMagic`.** Generic names like `Rune`, `Concept`, `Spell` and `Rank` stay out of the global namespace, as HubWorld does. The network module is in `GameNet`, tests in `RuneMagic.Tests`.
 
@@ -262,12 +262,12 @@ flowchart TB
     DB[RuneMagicDatabase<br/>content + extensions]
     DEF[RuneDefaults<br/>built-in seed content]
   end
-  subgraph Core["RuneMagic/Core (pure C#, testable on .NET)"]
+  subgraph Core["Combat/RuneMagic/Core (pure C#, testable on .NET)"]
     CAT[RuneCatalog / RuneRules<br/>compiled lookups]
     ST[RuneSoulState<br/>runes, knowledge, soul, spells, pending energy]
     EN[Engines<br/>energy, capacity, soul, drops,<br/>synthesis, discovery, spelling]
   end
-  subgraph Runtime["RuneMagic/Runtime (Unity glue)"]
+  subgraph Runtime["Combat/RuneMagic/Runtime (Unity glue)"]
     GATE[RuneMagicGate<br/>class gating + AbsorptionGate rule]
     SOUL[RuneSoul component<br/>state holder, persistence, events]
     SIM[SoulIntegrityManager<br/>StatusManager -> HUD gauge]
@@ -279,7 +279,7 @@ flowchart TB
     NI[Networking/Core/RuneMagic<br/>IRuneMagicNet, messages, guard]
     NR[Networking/Runtime/RuneMagic<br/>NetRuneMagic : NetworkBehaviour]
   end
-  subgraph UI["RuneMagic/UI (code-built uGUI)"]
+  subgraph UI["Combat/RuneMagic/UI (code-built uGUI)"]
     W1[Rune Soul window]
     W2[Energy distribution]
     W3[Synthesis wizard]
@@ -311,7 +311,7 @@ flowchart TB
 ## 5. Data model (definitions)
 
 ### 5.1 Catalog database
-`RuneMagicDatabase : ScriptableObject` is optional, at `Resources/SimpleMovements/Settings/RuneMagicDatabase`, created by *Tools ▸ SimpleMovements ▸ Rune Magic ▸ Create Rune Magic Database (Resources)*. It follows `AlchemyDatabase` (`Alchemy/Core/AlchemyDatabase.cs:158`):
+`RuneMagicDatabase : ScriptableObject` is optional, at `Resources/SimpleMovements/Settings/RuneMagicDatabase`, created by *Setup ▸ Create Settings and Databases ▸ Rune Magic Database*. It follows `AlchemyDatabase` (`Professions/Alchemy/Core/AlchemyDatabase.cs:158`):
 - Without the asset, the built-in content (`RuneDefaults`) is used.
 - `extensions` adds content packs; the same id replaces the base entry.
 - The asset holds a **plain** `RuneMagicData` container, so the core and the tests never need `ScriptableObject` instances.
@@ -404,18 +404,18 @@ All edits are additive, small and system-agnostic. Each MODIFIED file in a phase
 
 | Phase | Existing file | Change | Behaviour without rune users |
 |---|---|---|---|
-| 1 | *(new)* `Essentials/Ability/Core/AbsorptionGate.cs` | Generic static gate: `Blocks(CombatEntity receiver, AbilityGrant grant)` and `SuppressesRolls(CombatEntity killer)`, with registered rules. No rune knowledge. | No rules registered → nothing blocked. |
-| 1 | `Essentials/Ability/Player Ability/PlayerAbilityController.cs` | `CanReceive`: refuse when `AbsorptionGate.Blocks(Entity, grant)`. `RestoreAbsorbedAbilities`: skip blocked grants. | Unchanged. |
-| 1 | `Essentials/Ability/Core/AbilityPickup.cs` | `NearestPlayer`: skip players the gate blocks (both branches), so a Mage never "hogs" an essence orb a teammate could take. | Unchanged. |
-| 1 | `Essentials/Ability/Core/AbilityAbsorption.cs` | `OnKilled`: optional early return when `AbsorptionGate.SuppressesRolls(player)` (only if decision D2 = suppress). | Unchanged. |
-| 2/3 | `CustomEditor/Networking/NetworkSetupMenu.cs` | Add `"NetRuneMagic"` to `PrefabComponents["Player"]`, so *Network Setup* adds it and the validator expects it (editor only). | Editor list only. |
-| 7 | `Essentials/Ability/Core/AbilitySlot.cs` | `[NonSerialized] public ICastable Castable;` next to `Grant`. | Null → unchanged. |
-| 7 | *(new)* `Essentials/Ability/Core/ICastable.cs` | `ICastable` (display, icon, describe, executable `AbilityDefinition` + modifiers). Optional `ICastableCosts` (check, pay, refund, released, interrupted) and `ICastableInfo` (HUD badges). | — |
-| 7 | `Essentials/Ability/Core/AbilityAbsorption.cs` | `AbilityGrant : ICastable` (explicit implementation; essences become castables too). | Unchanged. |
-| 7 | `Essentials/Ability/Player Ability/PlayerAbilityController.cs` | `CheckExtra` / `PayCost` / `Refund` overrides call `base`, then `slot.Castable as ICastableCosts`. Server-authoritative assignment API on key slots: `Assign(slot, castable)`, `Unassign`, `Swap`. | Null castable → identical to today. |
-| 7 | `Essentials/UI/HUD/HudAbilityBar.cs` | `KeySource`: append `ICastableInfo` badges and tooltip lines (Rune Energy cost, Soul Strain, ⌨ spelled). | No castable info → unchanged. |
-| 7 (opt.) | `Essentials/Ability/Core/AbilityEnums.cs` | Append `CastFailReason.NotEnoughRuneEnergy`, `SoulTooWeak` (append-only). Otherwise `NotEnoughResource` is reused. | Unchanged values. |
-| 8 | `Essentials/Ability/Player Ability/PlayerAbilityController.cs` | `TryCastFromInput`: a pre-cast hook, `if (PreCast != null && PreCast(this, slot)) return true;`. The Spelling System runs its sequence first, then submits the normal cast. | Null hook → unchanged. |
+| 1 | *(new)* `Combat/Abilities/Absorption/AbsorptionGate.cs` | Generic static gate: `Blocks(CombatEntity receiver, AbilityGrant grant)` and `SuppressesRolls(CombatEntity killer)`, with registered rules. No rune knowledge. | No rules registered → nothing blocked. |
+| 1 | `Combat/Abilities/Player/PlayerAbilityController.cs` | `CanReceive`: refuse when `AbsorptionGate.Blocks(Entity, grant)`. `RestoreAbsorbedAbilities`: skip blocked grants. | Unchanged. |
+| 1 | `Combat/Abilities/Core/AbilityPickup.cs` | `NearestPlayer`: skip players the gate blocks (both branches), so a Mage never "hogs" an essence orb a teammate could take. | Unchanged. |
+| 1 | `Combat/Abilities/Absorption/AbilityAbsorption.cs` | `OnKilled`: optional early return when `AbsorptionGate.SuppressesRolls(player)` (only if decision D2 = suppress). | Unchanged. |
+| 2/3 | `EditorTools/Networking/NetworkSetupMenu.cs` | Add `"NetRuneMagic"` to `PrefabComponents["Player"]`, so *Network Setup* adds it and the validator expects it (editor only). | Editor list only. |
+| 7 | `Combat/Abilities/Core/AbilitySlot.cs` | `[NonSerialized] public ICastable Castable;` next to `Grant`. | Null → unchanged. |
+| 7 | *(new)* `Combat/Abilities/Core/ICastable.cs` | `ICastable` (display, icon, describe, executable `AbilityDefinition` + modifiers). Optional `ICastableCosts` (check, pay, refund, released, interrupted) and `ICastableInfo` (HUD badges). | — |
+| 7 | `Combat/Abilities/Absorption/AbilityAbsorption.cs` | `AbilityGrant : ICastable` (explicit implementation; essences become castables too). | Unchanged. |
+| 7 | `Combat/Abilities/Player/PlayerAbilityController.cs` | `CheckExtra` / `PayCost` / `Refund` overrides call `base`, then `slot.Castable as ICastableCosts`. Server-authoritative assignment API on key slots: `Assign(slot, castable)`, `Unassign`, `Swap`. | Null castable → identical to today. |
+| 7 | `UI/HUD/HudAbilityBar.cs` | `KeySource`: append `ICastableInfo` badges and tooltip lines (Rune Energy cost, Soul Strain, ⌨ spelled). | No castable info → unchanged. |
+| 7 (opt.) | `Combat/Abilities/Core/AbilityEnums.cs` | Append `CastFailReason.NotEnoughRuneEnergy`, `SoulTooWeak` (append-only). Otherwise `NotEnoughResource` is reused. | Unchanged values. |
+| 8 | `Combat/Abilities/Player/PlayerAbilityController.cs` | `TryCastFromInput`: a pre-cast hook, `if (PreCast != null && PreCast(this, slot)) return true;`. The Spelling System runs its sequence first, then submits the normal cast. | Null hook → unchanged. |
 
 **Not touched:**
 - `Mob`, `MobProfile`, `MobAbilityController`, `ItemDropManager`, `ExperienceManager`;
@@ -696,11 +696,11 @@ RuneMagic/                                  namespace RuneMagic
   Items/          RuneItemSO, SoulRestorativeSO
   UI/             RuneSoulWindow, EnergyDistributionPanel, SynthesisWindow, DiscoveryWindow, SpellingOverlay,
                   RuneHudElements, RuneMagicDebugPanel
-Essentials/Ability/Core/   AbsorptionGate.cs (Phase 1), ICastable.cs (Phase 7)        <- generic, no rune knowledge
+Combat/Abilities/Core/   AbsorptionGate.cs (Phase 1), ICastable.cs (Phase 7)        <- generic, no rune knowledge
 Networking/Core/RuneMagic/      IRuneMagicNet, RuneNetMessages, RuneRequestGuard          (always compiled)
 Networking/Runtime/RuneMagic/   NetRuneMagic (NetworkBehaviour on the player prefab)      (#if FISHNET)
-CustomEditor/RuneMagic/         database editor, menus, validators, inspectors           (#if UNITY_EDITOR)
-CustomEditor/RuneMagic/Tests/   Edit Mode tests                                           (#if UNITY_INCLUDE_TESTS && UNITY_EDITOR)
+EditorTools/Combat/RuneMagic/         database editor, menus, validators, inspectors           (#if UNITY_EDITOR)
+Tests/Combat/RuneMagic/   Edit Mode tests                                           (#if UNITY_INCLUDE_TESTS && UNITY_EDITOR)
 Documentation/RuneMagic/        README + chapters (data formats, how to add content), this plan
 ```
 Every new file and folder ships with a `.meta` file (fresh GUIDs), as the repository does.
@@ -711,13 +711,13 @@ Every new file and folder ships with a `.meta` file (fresh GUIDs), as the reposi
 
 | Phase | Adds (main files) | Modifies | Tests and verification |
 |---|---|---|---|
-| **1 Data & gating** | `Core/Data/*`, `Core/Defaults/*` (all seed content), `Core/Catalog/*`, `Runtime/RuneMagicDatabase`, `Runtime/RuneMagicGate`, `Essentials/Ability/Core/AbsorptionGate.cs`, editor database inspector + "Create Database" menu + validator, docs chapter "Data" | `PlayerAbilityController.cs`, `AbilityPickup.cs`, (`AbilityAbsorption.cs` if D2 = suppress) | Catalog compiles; seed counts (39 + 2 runes, 31 intentions, 101 effects); ids unique; every concept has aspects; gate blocks rune users only; non-Mage absorption unchanged |
+| **1 Data & gating** | `Core/Data/*`, `Core/Defaults/*` (all seed content), `Core/Catalog/*`, `Runtime/RuneMagicDatabase`, `Runtime/RuneMagicGate`, `Combat/Abilities/Absorption/AbsorptionGate.cs`, editor database inspector + "Create Database" menu + validator, docs chapter "Data" | `PlayerAbilityController.cs`, `AbilityPickup.cs`, (`AbilityAbsorption.cs` if D2 = suppress) | Catalog compiles; seed counts (39 + 2 runes, 31 intentions, 101 effects); ids unique; every concept has aspects; gate blocks rune users only; non-Mage absorption unchanged |
 | **2 Soul resources** | `Core/State`, `Core/Rules` (capacity, soul, recovery), `Runtime/RuneSoul`, `SoulIntegrityManager`, `MeditationController`, `SoulSanctuary`, `SoulRitualSite`, `Items/SoulRestorativeSO`, `Networking/Core/RuneMagic/*`, `Networking/Runtime/RuneMagic/NetRuneMagic`, persistence (`WorldStore` section), debug panel | `NetworkSetupMenu.cs` (Player list) | Tier boundaries, recovery rates, deep damage, persistence round-trip, independence from health and mana |
 | **3 Acquisition & energy** | `Core/Rules/DropRules`, `EnergyRules`, absorption rules, `Runtime/RuneKillListener`, `RuneSource`, `RuneItemSource`, `Items/RuneItemSO`, Rune Soul window (runes), energy panel, net requests | — | Drop context (dungeon, zone), killer-only energy, full rune refuses, partial transfer, no auto rank-up, capacity refusal, release rules; loot, XP, absorption, harvesting unchanged |
 | **4 Concept discovery** | `Core/Discovery/*`, `Runtime/ConceptDiscoverySource`, `ConceptDiscoveryStage`, minigame model + view, riddle window, sample content (Pressure riddle), net RPCs | — | Tier mapping, concept choice, burn on wrong answer, no retry on a burned source, unlock is permanent, secrecy (no answer in client data) |
 | **5 Synthesis engine** | `Core/Synthesis/*`, archetypes (Pyroclastic Resonance + §19), extensive unit tests | — | Score tiers; insufficient vs invalid; order and ratio effects; interference; rank advancement (7 rule); penalties by severity; determinism |
 | **6 Synthesis UI** | `UI/SynthesisWindow` (9 steps, previews, risk warning), net synthesis request/answer | — | Preview equals server result for deterministic parts; warnings shown for destruction risk |
-| **7 Spells & slots** | `Essentials/Ability/Core/ICastable.cs`, `Runtime/RuneSpell`, `RuneCastingHooks`, spell forms + compiler, spellbook UI, assignment net requests | `AbilitySlot.cs`, `AbilityAbsorption.cs` (`AbilityGrant : ICastable`), `PlayerAbilityController.cs`, `HudAbilityBar.cs`, (`AbilityEnums.cs`) | Energy cost/refund, strain on success/failure (configurable, may be none), debuffs by condition, slot assign/swap, non-Mage casting unchanged |
+| **7 Spells & slots** | `Combat/Abilities/Core/ICastable.cs`, `Runtime/RuneSpell`, `RuneCastingHooks`, spell forms + compiler, spellbook UI, assignment net requests | `AbilitySlot.cs`, `AbilityAbsorption.cs` (`AbilityGrant : ICastable`), `PlayerAbilityController.cs`, `HudAbilityBar.cs`, (`AbilityEnums.cs`) | Energy cost/refund, strain on success/failure (configurable, may be none), debuffs by condition, slot assign/swap, non-Mage casting unchanged |
 | **8 Spelling System** | `Core/Spelling/*`, `Runtime/SpellingController`, `UI/SpellingOverlay`, challenge RPCs | `PlayerAbilityController.cs` (pre-cast hook) | Pool never contains movement keys (default or rebound), per-key windows, strict vs lenient, speed bonus, soul damage on mistakes only when configured, server validation bounds, interruption |
 | **9 Integration & QA** | Docs (data formats, how to add content), balance pass, master zip + master manifest | As needed | Full loop (§21), every §22 checklist item pass/fail, regression run |
 

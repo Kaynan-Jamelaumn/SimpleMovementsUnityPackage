@@ -1,7 +1,7 @@
 # 05 — Money, Categories & Transactions
 
-**Scripts:** `Essentials/Currency/*`, `Inventory/Items/Categories/*`, `Inventory/Items/MaterialSO.cs`,
-`MiscItemSO.cs`, `NPC/Merchant/MerchantTransactions.cs`.
+**Scripts:** `Items/Currency/*`, `Items/Definitions/Categories/*`, `Items/Definitions/MaterialSO.cs`,
+`MiscItemSO.cs`, `Characters/NPC/Merchant/MerchantTransactions.cs`.
 
 ---
 
@@ -10,8 +10,8 @@
 **`CurrencyDefinition`** (*Assets ▸ Create ▸ SimpleMovements ▸ Economy ▸ Currency*): display name, symbol ("g"), icon,
 colour, thousands separator, **Starting Amount**, **Max Amount**, and optionally a **Backing Item**.
 
-The project's **default currency** is `Resources/DefaultCurrency` (*Tools ▸ SimpleMovements ▸ Project Setup ▸ Create
-Default Currency (Resources)*), else a built-in "Gold" starting at 100. A merchant prices in its own *Currency*, else
+The project's **default currency** is `Resources/SimpleMovements/Economy/DefaultCurrency` (*Setup ▸ Create Settings and Databases ▸
+Default Currency*), else a built-in "Gold" starting at 100. A merchant prices in its own *Currency*, else
 in the player's default.
 
 **`CurrencyWallet`** holds the player's money: one balance per currency. It is added to the player automatically the
@@ -53,8 +53,8 @@ Ammo, Material, Miscellaneous), **Item Types**, **Equipment Slots** (the slot th
 slot, others by type), **Weapon Categories**, **Material Kinds**, **Consumable Effects** (instant / timed — buffs),
 **Name Contains**.
 
-The standard tree (used when the project has no database, and created by *Tools ▸ SimpleMovements ▸ Project Setup ▸
-Create Item Category Database (Resources)*):
+The standard tree (used when the project has no database, and created by *Setup ▸ Create Settings and Databases ▸
+Item Category Database*):
 
 | Category | Subcategories |
 |---|---|
@@ -73,7 +73,7 @@ differently (*Category Price Modifier*).
 
 ## 3. New item kinds and trading fields
 
-| Asset | Create menu | Use |
+| Asset | *Assets ▸ Create ▸ SimpleMovements ▸ …* | Use |
 |---|---|---|
 | `MaterialSO` | *Items ▸ Material* | Crafting resources: Material Kind (Ore, Ingot, Wood, Stone, Herb, Cloth, Leather, Gem, Monster Part, Essence), Tier. Stacks to 64. |
 | `MiscItemSO` | *Items ▸ Miscellaneous* | Keys, junk, valuables, trophies; **Quest Item** turns off *Can Be Sold*. |

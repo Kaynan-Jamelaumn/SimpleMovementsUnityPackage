@@ -26,14 +26,14 @@ four clicks and no installation (see [Quick local run](#quick-local-run-in-the-e
 
 Everything below happens on your machine. The default database is **a folder of files** (no installation, no server).
 
-1. **Tools ▸ SimpleMovements ▸ Network ▸ Persistence ▸ Create Settings (quick local run)**.
+1. **Network ▸ Persistence ▸ Create Settings (quick local run)**.
    This makes `Assets/Resources/SimpleMovements/Settings/PersistenceSettings.asset`. (Delete the asset, or untick
    *Use Database* in it, and the game is as it was before.)
-2. Open the **Bootstrap** scene and run **Tools ▸ SimpleMovements ▸ Network ▸ Add Missing Relays To Network World
+2. Open the **Bootstrap** scene and run **Network ▸ Add Missing Relays To Network World
    (open scenes)**. This gives the **Net Login** relay an object of its own, **Network Login** (and, in a scene made before,
    takes it off the *Network World* object). Save the scene, then run **Fix Scene Network Ids (open scenes)** once.
-   (**Persistence ▸ Check Setup** lists anything else that is missing: the Item Database, the Character Catalog.)
-3. **Tools ▸ SimpleMovements ▸ Network ▸ Play In Editor As ▸ Host**.
+   (**Network ▸ Persistence ▸ Check Setup** lists anything else that is missing: the Item Database, the Character Catalog.)
+3. **Network ▸ Play In Editor As ▸ Host**.
 4. The host's own player logs in by itself as the account `dev` (no password: the *dev login*, only for the host's own
    window). A brand-new account goes straight to the **character creation** screen - the same one the offline start
    screens use. Make a character and you are in the city. Next time, the character you played last is entered at once.
@@ -47,10 +47,10 @@ Look for these lines in the Console:
 ```
 
 Stop the game and play again: the character is back with its inventory, money, level, health and place. To see what is in
-the database: **Persistence ▸ Show Local Database Contents**. To open the folder: **Open Local Database Folder**. To start
+the database: **Network ▸ Persistence ▸ Show Local Database Contents**. To open the folder: **Open Local Database Folder**. To start
 over: **Reset Local Database** (deletes every account and character).
 
-Several windows on one machine (**Run ▸ Server And Two Clients**; the editor builds them as development builds and starts them
+Several windows on one machine (**Network ▸ Run ▸ Server And Two Clients**; the editor builds them as development builds and starts them
 with `-allowinsecuredev`, which is what lets the local server run without a pepper or a key of its own): the two clients are *not*
 the host, so they show the login screen. Make two accounts there. (To let every window enter as `dev` while testing on your own machine, tick *Dev Login For
 All Connections* - never on a server other people can reach.)
@@ -303,7 +303,7 @@ acknowledged; off is faster, and a power cut (not a crash of the game) may lose 
    Check Setup** says whether the driver is found; a server start says why it could not connect). If the version you chose does not
    load, try another one; the local-file database needs no driver at all, so the game stays runnable meanwhile.
 2. Create an empty database and a user that owns it.
-3. **Persistence ▸ Create Settings (PostgreSQL server)**. It turns the dev login and the auto-enter off.
+3. **Network ▸ Persistence ▸ Create Settings (PostgreSQL server)**. It turns the dev login and the auto-enter off.
 4. Give the server its connection string **outside the build**:
    ```bash
    export SM_DB_CONNECTION="Host=db.example;Port=5432;Database=simplemovements;Username=sm;Password=...;SSL Mode=VerifyFull"
@@ -337,7 +337,7 @@ acknowledged; off is faster, and a power cut (not a crash of the game) may lose 
 
 ## Editor tools
 
-**Tools ▸ SimpleMovements ▸ Network ▸ Persistence**
+**Network ▸ Persistence**
 
 | Entry | Does |
 |---|---|
@@ -357,9 +357,9 @@ acknowledged; off is faster, and a power cut (not a crash of the game) may lose 
 | Copy Schema Script (PostgreSQL / SQLite) | The SQL on the clipboard. |
 | Check Setup | Lists what is missing: the asset, the driver, the Item Database, the Character Catalog, the Net Login relay, a password in the connection string, an open dev login. |
 
-**Tools ▸ SimpleMovements ▸ Network ▸ Build** also has **Live Dedicated Server (release)...** and **Live Client (release)...**: release builds for real players into `Builds/Live/`, after a check of the settings (a client with no pinned server key, or one that trusts the first key it sees, and a server with no accounts or with an open dev login are refused; a transport that is not declared encrypted, a guard that is not on Enforce and the local-file database are warnings). The *Local ...* builds of the same menu are development builds for the Run menu only.
+**Network ▸ Build** also has **Live Dedicated Server (release)...** and **Live Client (release)...**: release builds for real players into `Builds/Live/`, after a check of the settings (a client with no pinned server key, or one that trusts the first key it sees, and a server with no accounts or with an open dev login are refused; a transport that is not declared encrypted, a guard that is not on Enforce and the local-file database are warnings). The *Local ...* builds of the same menu are development builds for the Run menu only.
 
-**Tools ▸ SimpleMovements ▸ Validate ▸ Network Setup** (and the Project Validator window) also warns when Persistence is on but the open scene's Network World has no Net Login relay.
+**Setup ▸ Validate ▸ Network Setup** (and the Project Validator window) also warns when Persistence is on but the open scene's Network World has no Net Login relay.
 
 ---
 
@@ -426,7 +426,7 @@ The same commands work in three places:
 
 - **The terminal of a dedicated server.** Type into the server's standard input; the replies go to the server's log (`[Console] ...`). On for a batch-mode build
   (*Server Console* in the settings; `-noconsole` turns it off). A server started by a service manager usually has no terminal: the reader then simply ends.
-- **The editor.** **Tools ▸ SimpleMovements ▸ Network ▸ Persistence ▸ Server Console (Play Mode)...** while a host or a server is playing.
+- **The editor.** **Network ▸ Accounts ▸ Server Console (Play Mode)...** while a host or a server is playing.
 - **In the game, for staff.** The accounts in *Moderator Accounts* and *Admin Accounts* (and in `SM_STAFF_ACCOUNTS` / `SM_ADMIN_ACCOUNTS`) are told their role after
   the login and get a console on **F8**; the game's own controls pause while it is open. The host's own player counts as the server's console. A player without a
   role sees nothing, and a staff command typed by one is answered "Unknown command." (the staff verbs are not revealed).
@@ -671,7 +671,7 @@ and a real PostgreSQL 16):**
   written and **type-checked against the repository's real declarations with stand-ins for Unity and Fish-Net, but never compiled or run in
   Unity**. Expect to read a Console message or two on the first run.
 - Fish-Net serialization of `LoginInfo` / `CharacterEntry`, `JsonUtility` round trips of every section, and the login screen on your resolution.
-- The Edit Mode tests in `CustomEditor/Networking/Tests/Persistence*Tests.cs` (run them in **Window ▸ General ▸ Test Runner ▸ EditMode**);
+- The Edit Mode tests in `Tests/Networking/Persistence/Persistence*Tests.cs` (run them in **Window ▸ General ▸ Test Runner ▸ EditMode**);
   the PostgreSQL ones run when `SM_TEST_POSTGRES` holds the connection string of an **empty test database** and Npgsql is installed (else they are skipped).
 
 ## Known limits
@@ -711,8 +711,8 @@ local-file database the operating-system lock on the folder refuses a second pro
 
 | Database | How | Backup it takes first |
 |---|---|---|
-| Local file (the folder) | Tools > SimpleMovements > Network > Persistence > *Migrate Local Database To Schema 2*, or `DatabaseMigrator.MigrateLocalFile(folder)` | the whole folder to `<folder>.bak-v1-<utc>`, verified byte for byte |
-| SQLite, PostgreSQL | the menu entry *Migrate SQLite / PostgreSQL Database To Schema 2*, or `DatabaseMigrator.MigrateSql(options, new MigrateOptions { Backup = ... })` | `SqliteFileBackup(directory)` (a `VACUUM INTO` copy), `PgDumpBackup(directory)` (`pg_dump -Fc`, needs the tool and has a time limit), or a `DeclaredBackup` for one you made yourself |
+| Local file (the folder) | *Network > Persistence > Migrate Local Database To Schema 2*, or `DatabaseMigrator.MigrateLocalFile(folder)` | the whole folder to `<folder>.bak-v1-<utc>`, verified byte for byte |
+| SQLite, PostgreSQL | the menu entry *Migrate SQLite or PostgreSQL Database To Schema 2*, or `DatabaseMigrator.MigrateSql(options, new MigrateOptions { Backup = ... })` | `SqliteFileBackup(directory)` (a `VACUUM INTO` copy), `PgDumpBackup(directory)` (`pg_dump -Fc`, needs the tool and has a time limit), or a `DeclaredBackup` for one you made yourself |
 
 * The change is made in one transaction (SQL) or one swap of the snapshot (local file): killed at any step, the old data is untouched and the next run finishes it. A migration without a backup is refused.
 * `MigrationReport.Committed` says the database IS schema 2 now. It can be true while `Success` is false: the integrity check of the result found problems in the *data* (an orphan character, for example).
@@ -767,7 +767,7 @@ What Stage 1 put in place for it:
 - **Servers are named** (`-serverid`), have generations, and the database tells a restarted server's leases apart from live ones.
 - **PostgreSQL** is the shared store several processes can use; every operation is a transaction that locks only the rows it touches.
 - `TokenSigner` can sign the "you may continue on host X" proof a client carries between processes.
-- Every change of authority goes to an **audit trail** (`Persistence ▸ Show Local Database Contents`, or the `sm_audit` table), and
+- Every change of authority goes to an **audit trail** (`Network ▸ Persistence ▸ Show Local Database Contents`, or the `sm_audit` table), and
   `HeadlessServer`'s status line already prints saves, failures, fenced writes, trades and hand-offs (the beginning of monitoring).
 
 Still to do for Stage 2 is listed, item by item, on page 17 (Stage 2: what exists, what does not, and what to do next).
@@ -796,10 +796,10 @@ Still to do for Stage 2 is listed, item by item, on page 17 (Stage 2: what exist
 | `StaffConsoleScreen` | same | The staff console in the game (F8). |
 | `PlayerPersistence` | same | Added to each player by `NetLogin`: loads, saves, hand-offs, trades, leaving. |
 | `ServerLoginScreen` | same | The login, character list and creation screens (shown again after leaving the world). |
-| `InventoryManager.Persistence` | `Inventory/InventoryManager` | The restore entry points of the inventory. |
-| `PersistenceMenu` | `CustomEditor/Networking` | The menu above and the database window. |
+| `InventoryManager.Persistence` | `Items/Inventory` | The restore entry points of the inventory. |
+| `PersistenceMenu` | `EditorTools/Networking` | The menu above and the database window. |
 | `ServerConsoleWindow` | same | The editor's Server Console window. |
-| `Persistence*Tests` | `CustomEditor/Networking/Tests` | The test suites described above. |
+| `Persistence*Tests` | `Tests/Networking` | The test suites described above. |
 
 Small hooks in existing scripts: `NetPlayerSpawner` (a spawn gate), `NetPlayer` / `NetPlayer.Character` (the client's character is ignored when the server
 keeps it; the player stores itself when it stops), `NetTrading` (the trade guard and the atomic store), `NetBootstrap`, `HeadlessServer`,

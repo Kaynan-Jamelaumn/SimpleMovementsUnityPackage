@@ -1,6 +1,6 @@
 # 06 — Scripting and Extending
 
-## The workshop (`Crafting/Core`)
+## The workshop (`Professions/Crafting/Core`)
 
 ```csharp
 CraftRules rules = CraftDatabase.Instance.Rules;
@@ -327,7 +327,7 @@ map's (`StationControls`: `Pressed`, `Held`, `Released`, `Key`/`K` for the key b
 ahead)` is the stretch the next turn of the bit bores, read from the piece, so the window and the hands go on from each
 other's slot (`ahead`: turns sent and not yet answered, which the next reaches past).
 
-## The station (`Crafting/Runtime`)
+## The station (`Professions/Crafting/Runtime`)
 
 Everything a player does at a station is a `CraftRequest` sent with `station.Request(player, request, out reason)` (or
 `RequestAndTell`, which tells the player why not - the same words again only after `CraftStation.RepeatInterval`), so
@@ -399,7 +399,7 @@ for a part split or rived while each half still holds the part); after it, a sea
 shape is carved to it (`CraftEvaluator.ProfileError(piece, shape, overOnly: true, out widthMore)` - the evaluator's own
 measure of a profile, `ProfileFit` below `ProfileNoted` - counting only what a knife can still take off: *Width* or
 *Thickness*, the more off), a grip bored for its tang (`TangSlot`, *Bore*), and the part sanded and sealed (optional:
-the Woodshop's *Finish*, until `lastGrit` reaches `CraftWoodwork.FineGrit` and `Sealed`). The window asks through `CraftGuide.Next(station, piece, journal)` (`Crafting/UI/CraftGuideStation.cs`) for its
+the Woodshop's *Finish*, until `lastGrit` reaches `CraftWoodwork.FineGrit` and `Sealed`). The window asks through `CraftGuide.Next(station, piece, journal)` (`Professions/Crafting/UI/CraftGuideStation.cs`) for its
 guide line and its **Go** button, which shows only where the area is `Available` and `HasPlace(place)`;
 `CraftGuide.KeysMatch(areas)` warns once a session if an area was renamed without its key. An area of your own that the
 guide should send pieces to needs a key there and `HasPlace` + `GoTo`, and `PlaceTitle(place)` when its buttons name a
