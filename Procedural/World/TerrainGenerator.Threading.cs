@@ -357,7 +357,7 @@ public partial class TerrainGenerator : MonoBehaviour
             long start = GenerationStats.Start();
             MeshData meshData = MeshGenerator.GenerateTerrainMesh(
                 this,
-                heightMap,
+                MeshGenerator.OpenForWater(heightMap, waterData, levelOfDetail > 0 ? levelOfDetail * 2 : 1, lod > 0 ? lod * 2 : 1),
                 lod,
                 false,
                 enableTextureVariations ? globalOffset : Vector2.zero,
@@ -492,6 +492,17 @@ public partial class TerrainGenerator : MonoBehaviour
     /// <summary>Stops the worker threads and frees what every chunk shared.</summary>
     private void OnDestroy()
     {
+        StopWorking();
+        waterLooks?.Release();
+        waterLooks = null;
+        objectInstantiator?.Clear();
+        objectInstantiator?.ClearPool();
+        TextureGenerator.ReleaseSharedTextures();
+    }
+
+    /// <summary>Stops the worker threads (they give up what they are at as soon as they can) and forgets what they have made and nobody has taken yet.</summary>
+    private void StopWorking()
+    {
         lock (poolLock)
         {
             workerPool?.Dispose();
@@ -502,11 +513,6 @@ public partial class TerrainGenerator : MonoBehaviour
             mainThreadQueue?.Clear();
             mainThreadNext?.Clear();
         }
-        waterLooks?.Release();
-        waterLooks = null;
-        objectInstantiator?.Clear();
-        objectInstantiator?.ClearPool();
-        TextureGenerator.ReleaseSharedTextures();
     }
 
     #if UNITY_EDITOR
@@ -526,16 +532,26 @@ public partial class TerrainGenerator : MonoBehaviour
     }
 
     /// <summary>
-    /// The opposite of <see cref="BeginInEditor"/>. It waits (a few seconds at most) for what the worker threads have begun, so
-    /// that nothing made with these settings is remembered for the next ones.
+    /// Nothing more is generated, until <see cref="BeginInEditor"/>: once a setting is changed, new chunks would not fit to those that are there.
+    /// What was made with the settings before is forgotten. (And what a thread has given up in the middle is remembered as given up: whoever asked for that
+    /// lake or river next, a tool of the inspector for example, would only get the OperationCanceledException.)
+    /// </summary>
+    internal void HoldInEditor()
+    {
+        StopWorking();
+        VoronoiBiomeGenerator.ClearCache();
+        WaterGenerator.ClearCaches();
+    }
+
+    /// <summary>
+    /// The opposite of <see cref="BeginInEditor"/>. It waits until the worker threads have given up what they were at, so that nothing made with
+    /// these settings is remembered for the next ones.
     /// </summary>
     internal void EndInEditor()
     {
-        TerrainWorkerPool pool;
-        lock (poolLock)
-            pool = workerPool;
         OnDestroy();
-        pool?.Join(5000);
+        VoronoiBiomeGenerator.ClearCache();
+        WaterGenerator.ClearCaches();
         objectInstantiator = null;
         farObjectSwitcher = null;
         // (It notes the lowest and the highest point it made there, which are saved with the scene.)

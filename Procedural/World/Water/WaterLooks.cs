@@ -53,7 +53,7 @@ public sealed class WaterLooks : IWaterView
     // A pond is small, and has no surf: with the foam of a lake it would be all foam.
     private const float PondShore = 2f;
     // A chunk never looks further around itself than so many cells.
-    private const int WidestMargin = 36;
+    internal const int WidestMargin = 36;
     // Places in the wave table that are always left for water made by hand.
     private const int LeftForBasins = 2;
     // A mesh notes the look of each of its squares in a byte (see DrawnWater).

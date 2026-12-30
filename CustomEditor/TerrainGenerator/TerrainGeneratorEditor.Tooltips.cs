@@ -113,7 +113,7 @@ public partial class TerrainGeneratorEditor
         { "lakeSpacing", "Grid size (world units) for lake placement, at most one lake per cell. Doubling it means about a quarter as many lakes. Must be comfortably bigger than 2 x Max Radius." },
         { "pondSpacing", "Grid size (world units) for pond placement, at most one pond per cell. Must be comfortably bigger than 2 x Max Radius." },
         { "riverSpacing", "Grid size (world units) for river springs, at most one spring per cell. Smaller = more rivers (and more tracing work the first time an area is visited)." },
-        { "riverMaxLength", "Longest a river can be traced (world units). Also how far each chunk searches for rivers that might pass through it, so very large values cost more on first visit." },
+        { "riverMaxLength", "Longest a river can be traced (world units). Also how far each chunk searches for rivers that might pass through it, so very large values cost more on first visit. A river is at its full width after half of this." },
         { "riverSourceWidth", "River width at its source (world units); the spring itself is a narrower brook. At high Level Of Detail rivers are made wide enough for the terrain's mesh to show them without gaps: about 1.6 of its squares." },
 
         // --- Volcanoes
@@ -193,8 +193,8 @@ public partial class TerrainGeneratorEditor
         { "riverChance", "Base chance a grid cell has a spring, then scaled by the biome's River Spring Likelihood and by how high the spring is. Many springs are discarded because their river would be too short." },
         { "riverMinSpringElevation", "Springs only appear at least this high above sea level, so rivers start in the uplands rather than on the coast." },
         { "riverMinLength", "Rivers shorter than this are discarded. Higher = fewer but longer rivers." },
-        { "riverMouthWidth", "River width (world units) where it reaches the sea or a lake. Width grows from Source Width to this along the river; right at the sea it widens further, into an estuary." },
-        { "riverWidthVariation", "How much the width wobbles along the river (0 = a smooth taper)." },
+        { "riverMouthWidth", "How wide a big river gets (world units). Width grows from Source Width to this over half of River Max Length: a shorter river stays narrower, unless others flow into it. On steep ground it is only half as wide; right at the sea it widens further, into an estuary." },
+        { "riverWidthVariation", "How much the width wobbles along the river: 0 = a smooth taper; 0.35 = up to 1.35 times as wide in one place, and 1.35 times as narrow in another." },
         { "riverMeander", "How strongly rivers wind away from the straight downhill line. 0 = direct paths; 1 = strongly meandering. On steep ground they always run straight down." },
         { "riverMeanderWavelength", "Typical length (world units) of one meander bend. Larger = long, lazy bends." },
         { "riverDepth", "Water depth at the mouth (shallower toward the source, and where the river is only a few squares of the terrain's mesh wide). Deeper rivers can't be waded." },
@@ -207,7 +207,7 @@ public partial class TerrainGeneratorEditor
             "Happens naturally at cliffs, plateau and Highlands edges, mountain flanks, glacial valley walls and sea cliffs.\n\n" +
             "OFF = steep rapids instead. Steep water of the custom water system turns white by itself; with a material in the Waterfall slot, the steepest sheets get that one." },
         { "waterfallMinDrop", "Smallest total drop (world units) that becomes a waterfall. Lower = more, smaller falls; higher = only big ones." },
-        { "waterfallTierHeight", "About how tall a single fall is. A taller drop is split into several falls with pools between them, if the steep stretch is long enough for that. Smaller = more, lower steps." },
+        { "waterfallTierHeight", "How high the ledges are, on average, over which water runs down a long steep slope. They are uneven, and there are none where it is too steep for pools; off the edge of a cliff the water falls in one drop. Smaller = more, lower ledges." },
         { "waterfallMinSlope", "How steep (degrees) a river's water must drop for the stretch to become a waterfall. Lower = more falls: steep hillsides become cascades of falls. Higher (40-60) = falls only at steep cliffs; rivers run as rapids elsewhere." },
 
         // --- Water materials & gameplay
@@ -215,7 +215,7 @@ public partial class TerrainGeneratorEditor
 
         // --- Erosion
         { "enableErosion", "Master switch for thermal (slope collapse) and hydraulic (water droplet) erosion. Erosion is the most expensive part of generation; turning it off is the quickest speed-up." },
-        { "erosionPadding", "Extra cells generated around each chunk so erosion near the edge has neighbors to work with, then thrown away. Too small = visible seams between chunks; larger = slower (the padded area grows with its square). Should exceed Droplet Lifetime." },
+        { "erosionPadding", "Extra cells generated around each chunk so erosion near the edge has neighbors to work with, then thrown away. Too small = visible seams between chunks; larger = slower (the padded area grows with its square). Should exceed Droplet Lifetime. With water it is at least 36, whatever is set here: that far around a chunk its waves and foam look." },
         { "thermalIterations", "Number of slope-collapse passes. More = smoother, more settled slopes, at a cost per pass." },
         { "talusAngle", "Slope angle (degrees) above which material slides downhill. Lower = flatter, gentler terrain overall; higher = steep cliffs survive. Each biome's Erosion Resistance raises or lowers this locally." },
         { "thermalErosionRate", "Fraction of the excess slope moved per pass. Higher = faster smoothing per pass (fewer passes needed), but can look blocky." },

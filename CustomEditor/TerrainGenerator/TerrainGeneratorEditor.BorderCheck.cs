@@ -76,8 +76,7 @@ public partial class TerrainGeneratorEditor
     private static BorderMeasurement MeasureBorders(TerrainGenerator generator, Vector2 center)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        if (!Application.isPlaying)
-            VoronoiBiomeGenerator.ClearCache();
+        WorldInScene.MakeRoomFor(generator);
         var sampler = new TerrainHeightSampler(generator, null);
         float region = generator.VoronoiScale / Mathf.Sqrt(Mathf.Max(1, generator.NumVoronoiPoints));
         float size = Mathf.Clamp(region * 8f, 800f, 3000f);

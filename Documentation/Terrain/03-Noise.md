@@ -121,6 +121,10 @@ own wavelength folds space over itself and tears borders into self-crossing shap
 | `WeatherModel.Gradient / Fbm01` | gradient noise **drifting over time** along the wind | 0…1 | `Seed × 7919 + layer × 104729` | weather systems |
 | `TerrainValueNoise` (HLSL) | value noise on the GPU | 0…1 | `_NoiseSeedOffset = seed × 0.618` | texture UV offsets, snow edges |
 
+> **Note on large seeds.** `Mathf.PerlinNoise` repeats every 256 units, and a float has about seven digits. An offset of `seed × 0.0001` with a seed of a billion leaves none for the
+> place itself: the noise comes out in steps. Whatever adds a seed's offset to a place takes it through `NoiseOffset.Of`, which folds it into 256 … 512 (and leaves offsets up to 256
+> as they are, so worlds with seeds below 2.5 million are what they were).
+
 > **Note on `string.GetHashCode`.** From Unity 7 on (.NET 10) it is another number at every start, so nothing of the world may
 > come from it. Classic terrain, landforms and placement all use the FNV-1a `StableHash`, which is the same everywhere.
 

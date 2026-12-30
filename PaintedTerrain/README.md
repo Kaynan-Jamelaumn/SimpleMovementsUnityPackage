@@ -5,7 +5,8 @@ Hand-painted ground and anime water for your terrain (1 unit = 1 m):
 - **Ground**: grass, dirt floor, road, pebbles and brick-style stone, to paint a terrain with or to put on your own floors
   and meshes.
 - **Water** that moves: real 3D waves, ripples, a net of light, foam that rolls to the shore and around everything that stands in
-  it, moving light on the ground, and its own view from below. Four looks, from cartoon to realistic.
+  it, moving light on the ground, and its own view from below. Eight looks, from cartoon to natural. Water you make by hand and
+  the oceans, lakes, ponds and rivers of the generated world use the same ones.
 - **A tool** that turns a hole you dug in the terrain into water with one click. Players and mobs swim in it.
 
 ## Put it in your project
@@ -99,10 +100,14 @@ The depth and all other swimming settings are in the **Player Movement Model ▸
 
 | Look | |
 | --- | --- |
-| `Water_Anime` | Clear turquoise to blue, crisp cartoon shapes, a net of light on the surface. The tool starts with it. |
+| `Water_NaturalLake` | Calm colours, soft light, only a hint of the painted net. The tool starts with it. |
+| `Water_NaturalOcean` | Deep blue, high and long waves with foam on their crests, for seas and very big lakes. |
+| `Water_NaturalRiver` | Greener and shallower, its patterns run with the current. |
+| `Water_Anime` | Clear turquoise to blue with a net of light on the surface. |
+| `Water_AnimeSoft` | The same colours with the crispest cartoon shapes, and more change from place to place. |
 | `Water_Realistic` | Softer and more like real water, with only a little of the painted net. |
-| `Water_Ocean` | High, long waves with foam on their crests, for seas and very big lakes. |
-| `Water_River` | Its patterns run with the current. For the rivers of the generated world. |
+| `Water_Ocean` | The anime sea: high, long waves with foam on their crests. |
+| `Water_River` | The anime river: its patterns run with the current. |
 
 For your own look, duplicate one of them in `Water/Materials` (Ctrl+D), change it, and drag it onto **Look**. The settings that
 change most:
@@ -129,8 +134,11 @@ want to leave them off.
 
 ## More you can do with it
 
-**The generated world.** Drag the materials into the slots of the **TerrainGenerator** under **Water ▸ Materials**: `Water_Ocean` into
-Ocean, `Water_Anime` into Lake and Pond, `Water_River` into River and Waterfall. Swimming works there already.
+**The generated world.** Its oceans, lakes, ponds, rivers and waterfalls are drawn with these looks: waves, foam at the real shore,
+the view from below, everything. Choose them in the **Terrain Generator ▸ Water ▸ Looks**: *Start With* sets all of them at once
+(Natural or Anime), or pick a look and a wave size for each kind of water. A biome can have lakes and ponds of its own
+(**Biomes ▸ a biome ▸ Water Here**), such as a green, still pond in a swamp. New generators start with the natural looks. All about
+it: `Documentation/Terrain/09-Water.md`, §7.3 and §4.3.
 
 **A hole that is not in a terrain**, such as a basin in a cave mesh: the ground needs a collider. Use the same menu and click in the
 hole: the collider you click becomes the **Ground** of the water. Add more colliders there if the hole is made of several meshes.
@@ -151,6 +159,13 @@ private void Update()
 }
 ```
 
+For something that floats on **any** water, the generated world's included, ask `WaterQuery` instead of one basin:
+
+```csharp
+if (WaterQuery.TryGetMovingSurface(transform.position, gameObject, out float surface)) // false = no water here
+    transform.position = new Vector3(transform.position.x, surface, transform.position.z);
+```
+
 **Water that rises or sinks while the game runs:** move the object and call `Refill()` on its `WaterBasin`, but not in every frame: it
 works out the shape again. In multiplayer do it on the server and on every client.
 
@@ -161,8 +176,8 @@ works out the shape again. In multiplayer do it on the server and on every clien
 | `Ground/Textures` | Every ground has a colour picture (2048), a normal map and a mask (1024: ambient occlusion, height, smoothness). All of them tile without seams. |
 | `Ground/Layers` | The five grounds as terrain layers |
 | `Ground/Materials` | The five grounds as materials for meshes, and the terrain's own material |
-| `Water/Materials` | The four looks |
+| `Water/Materials` | The eight looks |
 | `Water/Textures` | Ripples, light net, foam and caustics |
 | `Water/Shaders` | `SimpleMovements/Anime Water`, and the view below the surface |
-| `Water/Scripts` | `WaterBasin` (the component on the water) and what it uses |
+| `Water/Scripts` | `WaterBasin` (the component on the water) and what it uses. The generated world uses the same waves and the same view from below. |
 | `Editor` | The menu, the tool and the Inspector. `Tests` has Edit Mode tests: **Window ▸ General ▸ Test Runner**, `WaterTests`. |

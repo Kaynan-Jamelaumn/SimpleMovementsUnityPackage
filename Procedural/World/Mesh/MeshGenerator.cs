@@ -130,15 +130,16 @@ public static partial class MeshGenerator
                     }
                     else
                     {
+                        bool otherWay = CutOtherWay(heightMap, heightMapX, heightMapY, lodFactor);
                         // First Triangle : vertexes(topLeft, bottomLeft, topRight)
                         meshData.triangles[triangleIndex++] = topLeft;
                         meshData.triangles[triangleIndex++] = bottomLeft;
-                        meshData.triangles[triangleIndex++] = topRight;
+                        meshData.triangles[triangleIndex++] = otherWay ? bottomRight : topRight;
 
                         // Second Triangle: vertexes(topRight, bottomLeft, bottomRight)
-                        meshData.triangles[triangleIndex++] = topRight;
-                        meshData.triangles[triangleIndex++] = bottomLeft;
-                        meshData.triangles[triangleIndex++] = bottomRight;
+                        meshData.triangles[triangleIndex++] = otherWay ? topLeft : topRight;
+                        meshData.triangles[triangleIndex++] = otherWay ? bottomRight : bottomLeft;
+                        meshData.triangles[triangleIndex++] = otherWay ? topRight : bottomRight;
                     }
                 }
 
@@ -266,6 +267,40 @@ public static partial class MeshGenerator
     }
 
     /// <summary>
+    /// The heights that a coarser mesh of a chunk is made of (see <see cref="TerrainGenerator.LodForDistance"/>). The water of a chunk is always drawn as
+    /// finely as up close; coarse squares of land would close over brooks, and their banks cut into the water like teeth. So the corners of the
+    /// squares are lowered as far as it takes for the ground to be below the water wherever there is some.
+    /// </summary>
+    public static float[,] OpenForWater(float[,] heightMap, WaterMapData water, int fine, int coarse)
+    {
+        if (water == null || coarse <= fine || (water.HasSummary && water.WetCells == 0))
+            return heightMap;
+        float[,] heights = null;
+        int span = Mathf.Min(water.Size, heightMap.GetLength(0)) - 2, last = span / coarse - 1;
+        for (int y = 0; y <= span; y += fine)
+            for (int x = 0; x <= span; x += fine)
+            {
+                if (!water.IsWet(x, y))
+                    continue;
+                if (heights == null)
+                    heights = (float[,])heightMap.Clone();
+                int x0 = Mathf.Min(x / coarse, last) * coarse, y0 = Mathf.Min(y / coarse, last) * coarse;
+                float u = (x - x0) / (float)coarse, v = (y - y0) / (float)coarse;
+                float h00 = heights[x0, y0], h10 = heights[x0 + coarse, y0], h01 = heights[x0, y0 + coarse], h11 = heights[x0 + coarse, y0 + coarse];
+                float level = water.Surface[x, y], bed = Mathf.Max(heightMap[x, y], level - 0.1f);
+                // (Whichever way the square is cut.)
+                float over = Mathf.Max(OnQuad(u, v, h00, h10, h01, h11, false), OnQuad(u, v, h00, h10, h01, h11, true)) - bed;
+                if (over <= 0f)
+                    continue;
+                heights[x0, y0] = h00 - over;
+                heights[x0 + coarse, y0] = h10 - over;
+                heights[x0, y0 + coarse] = h01 - over;
+                heights[x0 + coarse, y0 + coarse] = h11 - over;
+            }
+        return heights ?? heightMap;
+    }
+
+    /// <summary>
     /// How deep a chunk's edge skirts must hang so no crack shows next to a neighbor at any other level of
     /// detail: twice the furthest the terrain near the chunk's edges strays from its coarsest possible mesh
     /// surface (the widest gap two neighbors' edges can have), plus <see cref="TerrainGenerator.LodSkirtDepth"/>.
@@ -310,9 +345,7 @@ public static partial class MeshGenerator
         float u = (x - x0) / (float)factor, v = (y - y0) / (float)factor;
         float h00 = heightMap[x0, y0], h10 = heightMap[x0 + factor, y0];
         float h01 = heightMap[x0, y0 + factor], h11 = heightMap[x0 + factor, y0 + factor];
-        if (u + v <= 1f)
-            return h00 + u * (h10 - h00) + v * (h01 - h00);
-        return h11 + (1f - u) * (h01 - h11) + (1f - v) * (h10 - h11);
+        return OnQuad(u, v, h00, h10, h01, h11, CutOtherWay(heightMap, x0, y0, factor));
     }
 
     /// <summary>

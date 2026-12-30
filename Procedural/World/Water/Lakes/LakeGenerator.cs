@@ -31,6 +31,15 @@ public static class LakeGenerator
     // The most promising places of a cell that are looked at closely, and how small the lake may get by following the land.
     private const int PlacesToTry = 3;
     private const float SmallestShare = 0.55f;
+    // This far outside the outline the land may lie so much lower than the water, at most: otherwise it would stand on the shoulder of a hill.
+    private const float UsualFreeboard = 0.6f;
+    private const float LandAround = 14f, LowestAroundPond = 1.8f, LowestAroundLake = 3f;
+    // ... and so much higher, at most: its shore would be a niche cut out of the foot of a cliff.
+    private const float HighestAroundPond = 8f, HighestAroundLake = 14f;
+    // The lake that gathers in a basin has no bank higher than this between itself and lower land, if any level of the water allows that.
+    private const float HighestDam = 1.5f;
+    /// <summary>The lake a river ends in never has a bank higher than this between itself and lower land: it would stand behind a dam.</summary>
+    internal const float WorstDam = 4f;
 
     private static readonly ConcurrentDictionary<long, Lazy<LakeFeature>> Lakes = new ConcurrentDictionary<long, Lazy<LakeFeature>>();
     private static readonly ConcurrentDictionary<long, Lazy<LakeFeature>> Ponds = new ConcurrentDictionary<long, Lazy<LakeFeature>>();
@@ -102,7 +111,7 @@ public static class LakeGenerator
         LakeFeature lake = GetLake(WaterGenerator.CellOf(position, EffectiveSpacing(s, false)), s, sampler);
         if (lake == null || lake == exclude)
             return null;
-        return lake.TryGetLocal(position.x, position.y, out _, out float beyond) && beyond < reach ? lake : null;
+        return lake.DistanceFrom(position) < reach ? lake : null;
     }
 
     /// <summary>
@@ -130,6 +139,111 @@ public static class LakeGenerator
             }
             if (last)
                 return null;
+        }
+    }
+
+    /// <summary>How far the water of a lake stands above the lowest land right behind its shore, all around it in small steps: so high a bank is raised there.</summary>
+    internal static float HighestBank(LakeFeature lake, TerrainHeightSampler sampler)
+    {
+        float lowestLand = float.PositiveInfinity;
+        int around = Mathf.CeilToInt(Mathf.PI * 2f * (lake.BoundRadius - lake.RimWidth - lake.DamFadeLength) / 3f);
+        for (int k = 0; k < around; k++)
+        {
+            float angle = k * (Mathf.PI * 2f / around), r = lake.ShapeRadius(angle) * LakeFeature.InnerFraction + 2f;
+            lowestLand = Mathf.Min(lowestLand, sampler.SampleBaseHeight(lake.Center.x + Mathf.Cos(angle) * r, lake.Center.y + Mathf.Sin(angle) * r));
+        }
+        return lake.Level - lowestLand;
+    }
+
+    /// <summary>
+    /// The lake that gathers in the basin around <paramref name="bottom"/>: the water stands as high as the land closes around it (between the two
+    /// levels given), and its shore is where the land rises out of it - nothing is dug, and there is no dam. Null when there is no such basin
+    /// within <paramref name="widest"/> units, when the lake is smaller than <paramref name="smallest"/> on average, or when nothing <paramref name="suits"/>.
+    /// </summary>
+    internal static LakeFeature FillBasin(Vector2 bottom, float highest, float lowest, float widest, float smallest, WaterSettings s, TerrainHeightSampler sampler, Func<LakeFeature, bool> suits)
+    {
+        const int Directions = 40;
+        const float Step = 3f, LevelStep = 0.75f;
+        int steps = Mathf.CeilToInt(widest / Step) + 1;
+        float above = s.ShoreFreeboard + 0.2f, narrowest = Mathf.Max(5f, 2f * s.LodCells);
+        // The land in every direction, up to where it is higher than any water could be. (All around soon: one direction in which it doesn't rise is enough
+        // to know that there is no basin.)
+        var ground = new float[Directions][];
+        for (int n = 0; n < Directions; n++)
+        {
+            int k = n * 11 % Directions;
+            float angle = k * (Mathf.PI * 2f / Directions), rises = float.NegativeInfinity;
+            var there = new List<float>(steps);
+            for (int i = 0; i < steps; i++)
+            {
+                there.Add(RiverGenerator.RoughHeight(bottom.x + Mathf.Cos(angle) * i * Step, bottom.y + Mathf.Sin(angle) * i * Step, sampler));
+                if (i > 0)
+                    rises = Mathf.Max(rises, there[i]);
+                if (there[i] > highest + above)
+                    break;
+            }
+            if (rises < lowest + above)
+                return null;
+            ground[k] = there.ToArray();
+        }
+
+        LakeFeature best = null;
+        float leastDam = WorstDam;
+        for (float level = highest; level >= lowest; level -= LevelStep)
+        {
+            float[] radii = ShoreAt(level + above);
+            if (radii == null)
+                continue;
+            float mean = 0f;
+            foreach (float r in radii)
+                mean += r / Directions;
+            if (mean < smallest)
+                break;   // (lower water makes it even smaller)
+            LakeFeature lake = CreateShape(WaterBodyType.Lake, mean, new System.Random(WaterGenerator.Hash(Mathf.RoundToInt(bottom.x), Mathf.RoundToInt(bottom.y), s.Seed, TerminalSalt)), s);
+            lake.Center = bottom;
+            lake.Biome = sampler.SampleBiome(bottom.x, bottom.y);
+            lake.Level = level;
+            lake.BowlDepth = Mathf.Clamp(0.8f * (level - ground[0][0]), 1.5f, Mathf.Max(1.5f, s.LakeMaxDepth));
+            lake.SetOutline(radii);
+            // A narrow valley can run off between two of the directions, and the outline is rounder than the land: the lake would end in such an arm on a
+            // dam. Lower water has fewer of them.
+            float dam = HighestBank(lake, sampler);
+            if (dam >= leastDam || !HasRoom(lake, s, sampler) || !suits(lake))
+                continue;
+            best = lake;
+            leastDam = dam;
+            if (dam <= HighestDam)
+                break;
+        }
+        // (Asked once more: whoever asks for the lake remembers where the river comes into the last one it was shown.)
+        if (best == null || !suits(best))
+            return null;
+        HookUpWaterLevel(best, s, sampler);
+        return best;
+
+        // Where the land has risen this high, all around; null when it doesn't everywhere.
+        float[] ShoreAt(float height)
+        {
+            var radii = new float[Directions];
+            for (int k = 0; k < Directions; k++)
+            {
+                float[] land = ground[k];
+                int i = 1;
+                while (i < land.Length && land[i] < height)
+                    i++;
+                if (i >= land.Length)
+                    return null;
+                float r = (i - 1 + Mathf.Clamp01((height - land[i - 1]) / Mathf.Max(1e-3f, land[i] - land[i - 1]))) * Step;
+                radii[k] = Mathf.Max(narrowest, r) / LakeFeature.InnerFraction;
+            }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var smooth = new float[Directions];
+                for (int k = 0; k < Directions; k++)
+                    smooth[k] = 0.25f * radii[(k + Directions - 1) % Directions] + 0.5f * radii[k] + 0.25f * radii[(k + 1) % Directions];
+                radii = smooth;
+            }
+            return radii;
         }
     }
 
@@ -188,7 +302,12 @@ public static class LakeGenerator
     {
         try
         {
+            TerrainWorkerPool.GiveUpIfStopped();
             return Evaluate(cell, pond, s, sampler);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -470,12 +589,23 @@ public static class LakeGenerator
             lake.Level += Mathf.Min(0.35f * (ringMax - ringMin), 1f);
         lake.Level = Mathf.Min(lake.Level, centerHeight + (pond ? 1.6f : 1.3f) * depth);
         lake.BowlDepth = depth;
-        if (centerHeight - lake.Level > (pond ? 0.6f + 0.4f * depth : 1f + 0.5f * depth))
+        // (Who wants higher shores than usual gets the lakes and ponds a little deeper in the land, and not fewer of them.)
+        float lower = Mathf.Max(0f, s.ShoreFreeboard - UsualFreeboard);
+        if (centerHeight - lake.Level > lower + (pond ? 0.6f + 0.4f * depth : 1f + 0.5f * depth))
             return false;   // on a hill
 
         float easyCut = pond ? 0.9f + 0.03f * lake.Radius : 1.6f + 0.015f * lake.Radius;
-        if (!FollowLand(lake, sampler, 1.25f * s.LodCells, easyCut, 1.5f * easyCut + 0.03f * lake.Radius))
+        if (!FollowLand(lake, sampler, 1.25f * s.LodCells, easyCut + lower, 1.5f * easyCut + 0.03f * lake.Radius + lower))
             return false;
+
+        if (onGrid)
+            for (int k = 0; k < 16; k++)
+            {
+                float angle = k * (Mathf.PI / 8f), r = lake.ShapeRadius(angle) + LandAround;
+                float above = sampler.SampleBaseHeight(lake.Center.x + Mathf.Cos(angle) * r, lake.Center.y + Mathf.Sin(angle) * r) - lake.Level;
+                if (above < (pond ? -LowestAroundPond : -LowestAroundLake) || above > lower + (pond ? HighestAroundPond : HighestAroundLake))
+                    return false;
+            }
 
         float concavity = ringSum / RingSamples - centerHeight;
         depressionScore = Mathf.Clamp01(0.5f + concavity / (0.06f * lake.Radius + 1f));

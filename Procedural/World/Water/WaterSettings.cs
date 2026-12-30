@@ -60,6 +60,11 @@ public sealed class WaterSettings
     public float RiverMinSpringElevation;
     public float RiverMinLength;
     public float RiverMaxLength;
+    /// <summary>
+    /// So far from its source a river is followed: River Max Length, but no more than eight times River Spacing. Where there are that many it has met
+    /// another one long before, and all of them have to be followed before the first chunk of a world can be made.
+    /// </summary>
+    public float RiverFollowed;
     public float RiverSourceWidth;
     public float RiverMouthWidth;
     public float RiverWidthVariation;
@@ -71,8 +76,6 @@ public sealed class WaterSettings
     public float RiverBankFreeboard;
 
     public bool WaterfallsEnabled;
-    public bool RiverJunctions;
-    public bool RiverMeanderCutoffs;
     public float WetnessDistance;
     public float WetnessHeight;
     public float SnowLineHeight;
@@ -144,6 +147,7 @@ public sealed class WaterSettings
             RiverMinSpringElevation = Mathf.Max(0f, tg.RiverMinSpringElevation),
             RiverMinLength = Mathf.Max(0f, tg.RiverMinLength),
             RiverMaxLength = Mathf.Max(50f, tg.RiverMaxLength),
+            RiverFollowed = Mathf.Min(Mathf.Max(50f, tg.RiverMaxLength), Mathf.Max(8f * Mathf.Max(50f, tg.RiverSpacing), 2f * tg.RiverMinLength)),
             RiverSourceWidth = Mathf.Max(0.5f, tg.RiverSourceWidth),
             RiverMouthWidth = Mathf.Max(0.5f, tg.RiverMouthWidth),
             RiverWidthVariation = Mathf.Clamp(tg.RiverWidthVariation, 0f, 0.9f),
@@ -155,8 +159,6 @@ public sealed class WaterSettings
             RiverBankFreeboard = Mathf.Max(0.1f, tg.RiverBankFreeboard),
 
             WaterfallsEnabled = tg.EnableWaterfalls,
-            RiverJunctions = tg.EnableRiverJunctions,
-            RiverMeanderCutoffs = tg.EnableMeanderCutoffs,
             WetnessDistance = Mathf.Max(1f, tg.WetnessDistance),
             WetnessHeight = Mathf.Max(0.1f, tg.WetnessHeight),
             SnowLineHeight = tg.SnowLineHeight,

@@ -39,6 +39,8 @@ public static partial class RiverGenerator
     private const float CoastBiasEpsilon = 150f;
     private const float CarveFadeLift = 1000f;
     private const float MaxTerminalLakeRadius = 70f;
+    // A spring on a crest is moved down from it by at most so many steps.
+    private const int StepsOffCrest = 4;
     private const int SpringSalt = 0x5A11;
     private const int OutletSalt = 0x0B7E;
 
@@ -49,7 +51,7 @@ public static partial class RiverGenerator
     {
         Springs.Clear();
         Outlets.Clear();
-        ClearSpillHeights();
+        ClearGround();
     }
 
     /// <summary>How far from the bank the land is kept above the water, so that the water mesh ends inside it.</summary>
@@ -59,8 +61,12 @@ public static partial class RiverGenerator
     /// How far a river can reach past the box of its traced points: its valley, the lake it ends in, the bend with which it flows
     /// into another one.
     /// </summary>
-    private static float WidestReach(WaterSettings s) =>
-        Mathf.Max(s.RiverMaxValleyHalfWidth + ValleyFade + JoinLength, MaxTerminalLakeRadius * 1.4f + LakeGenerator.RimWidth(s) + LakeGenerator.DamFadeLength(s));
+    private static float WidestReach(WaterSettings s)
+    {
+        float mouth = 0.5f * Mathf.Max(s.RiverMouthWidth, s.RiverSourceWidth) * (1f + s.RiverWidthVariation) * (1f + EstuaryWidening);
+        float valley = Mathf.Max(s.RiverMaxValleyHalfWidth, NarrowestValley(WidestHalf(s))) + JoinLength;
+        return Mathf.Max(Mathf.Max(valley, NarrowestValley(mouth)) + ValleyFade, MaxTerminalLakeRadius * 1.4f + LakeGenerator.RimWidth(s) + LakeGenerator.DamFadeLength(s));
+    }
 
     /// <summary>Adds every river that passes within influence of the given world rectangle.</summary>
     public static void Gather(Vector2 rectMin, Vector2 rectMax, WaterSettings s, TerrainHeightSampler sampler, List<RiverPath> into)
@@ -69,6 +75,9 @@ public static partial class RiverGenerator
         GatherCourses(rectMin, rectMax, WidestReach(s), s, sampler, courses);
         foreach (RiverCourse course in courses)
         {
+            // Its box can be near while the river itself is far away: then nobody needs to know where it ends.
+            if (!course.ComesNear(rectMin, rectMax, WidestReach(s)))
+                continue;
             RiverPath river = PathOf(course, s, sampler);
             if (river != null && river.Intersects(rectMin, rectMax))
                 into.Add(river);
@@ -92,7 +101,7 @@ public static partial class RiverGenerator
 
     /// <summary>
     /// Every river as it was traced whose points come within <paramref name="room"/> of the rectangle. A river can be at
-    /// most <see cref="WaterSettings.RiverMaxLength"/> long, so only sources within that distance can reach it.
+    /// most <see cref="WaterSettings.RiverFollowed"/> away from its source, so only sources within that distance can reach it.
     /// </summary>
     private static void GatherCourses(Vector2 rectMin, Vector2 rectMax, float room, WaterSettings s, TerrainHeightSampler sampler, List<RiverCourse> into)
     {
@@ -131,7 +140,7 @@ public static partial class RiverGenerator
     /// <summary>The cells of the spring grid (or of the lake grid, for outlets) from which a river can get this close to the rectangle.</summary>
     private static void SourceCells(Vector2 rectMin, Vector2 rectMax, float room, WaterSettings s, bool outlets, out Vector2Int min, out Vector2Int max)
     {
-        float reach = s.RiverMaxLength + TraceStep * 4f + room, spacing = outlets ? LakeGenerator.EffectiveSpacing(s, false) : s.RiverSpacing;
+        float reach = s.RiverFollowed + TraceStep * (4f + StepsOffCrest) + room, spacing = outlets ? LakeGenerator.EffectiveSpacing(s, false) : s.RiverSpacing;
         Vector2 around = new Vector2(reach, reach);
         min = WaterGenerator.CellOf(rectMin - around, spacing);
         max = WaterGenerator.CellOf(rectMax + around, spacing);
@@ -207,10 +216,15 @@ public static partial class RiverGenerator
     {
         try
         {
+            TerrainWorkerPool.GiveUpIfStopped();
             RiverCourse river = outlet ? EvaluateOutlet(cell, s, sampler) : EvaluateSpring(cell, s, sampler);
             if (river != null)
                 river.Rank = WaterGenerator.Hash(cell.x, cell.y, s.Seed, outlet ? OutletSalt + 1 : SpringSalt + 1);
             return river;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -232,6 +246,7 @@ public static partial class RiverGenerator
             (cell.x + 0.15f + 0.7f * (float)rng.NextDouble()) * s.RiverSpacing,
             (cell.y + 0.15f + 0.7f * (float)rng.NextDouble()) * s.RiverSpacing);
         float phase = (float)rng.NextDouble() * 100f;
+        spring = OffCrest(spring, sampler);
 
         if (s.OceansEnabled && OceanGenerator.LandSide(s, spring.x, spring.y) < s.CoastBlendWidth * s.ContinentGradient)
             return null;
@@ -255,6 +270,32 @@ public static partial class RiverGenerator
             return null;
 
         return Trace(spring, Vector2.zero, float.PositiveInfinity, null, phase, true, s, sampler);
+    }
+
+    /// <summary>
+    /// Water doesn't well up on top of a crest or a saddle, where nothing higher could feed it: from there a spring is moved down the slope, until the land
+    /// rises behind it, but only a few steps.
+    /// </summary>
+    private static Vector2 OffCrest(Vector2 spring, TerrainHeightSampler sampler)
+    {
+        const float Near = 12f, Far = 28f, Aside = 0.8f; // (units, and to both sides: radians)
+        for (int step = 0; step < StepsOffCrest; step++)
+        {
+            var uphill = new Vector2(
+                sampler.SampleBaseHeight(spring.x + GradientEpsilon, spring.y) - sampler.SampleBaseHeight(spring.x - GradientEpsilon, spring.y),
+                sampler.SampleBaseHeight(spring.x, spring.y + GradientEpsilon) - sampler.SampleBaseHeight(spring.x, spring.y - GradientEpsilon));
+            if (uphill.sqrMagnitude < 1e-6f)
+                break;
+            uphill.Normalize();
+            float here = sampler.SampleBaseHeight(spring.x, spring.y);
+            if (Rises(uphill) && Rises(Rotate(uphill, Aside)) && Rises(Rotate(uphill, -Aside)))
+                break;
+            spring -= uphill * TraceStep;
+
+            bool Rises(Vector2 way) => sampler.SampleBaseHeight(spring.x + way.x * Near, spring.y + way.y * Near) >= here
+                && sampler.SampleBaseHeight(spring.x + way.x * Far, spring.y + way.y * Far) >= here;
+        }
+        return spring;
     }
 
     private static RiverCourse EvaluateOutlet(Vector2Int lakeCell, WaterSettings s, TerrainHeightSampler sampler)

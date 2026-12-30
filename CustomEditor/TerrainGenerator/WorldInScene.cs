@@ -1,5 +1,7 @@
 #if UNITY_EDITOR
 using System;
+using System.Text;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -18,7 +20,7 @@ public static class WorldInScene
     private const string Prefs = "SimpleMovements.WorldInScene.";
     /// <summary>Milliseconds of each editor update that go into applying what the worker threads have generated.</summary>
     private const float WorkMs = 18f, ObjectsMs = 12f;
-    private const double WorkEvery = 0.012, TellEvery = 0.25, RebuildAfter = 1.0;
+    private const double WorkEvery = 0.012, TellEvery = 0.25, RebuildAfter = 1.0, CheckEvery = 0.4;
 
     private static TerrainGenerator generator;
     private static EndlessTerrain world;
@@ -26,7 +28,10 @@ public static class WorldInScene
     private static readonly Transform[] viewers = new Transform[2];
     private static Vector2 start;
     private static bool lookThere, hooked, looked;
-    private static double nextWork, nextTell, rebuildAt = -1.0;
+    private static double nextWork, nextTell, nextCheck, rebuildAt = -1.0;
+    // The settings the world is made with, and how often they had been touched when that was looked at last.
+    private static string madeWith;
+    private static long touched;
     private static SceneView moving;
 
     /// <summary>Raised a few times a second while something changes, for windows that show it.</summary>
@@ -157,7 +162,9 @@ public static class WorldInScene
 
         IsOutdated = false;
         IsBuilding = true;
-        nextWork = nextTell = 0.0;
+        touched = CountTouches(from);
+        madeWith = SettingsOf(from);
+        nextWork = nextTell = nextCheck = 0.0;
         rebuildAt = -1.0;
         if (!hooked)
         {
@@ -199,6 +206,7 @@ public static class WorldInScene
                 Object.DestroyImmediate(root);
             world = null;
             generator = null;
+            madeWith = null;
             root = null;
             IsBuilding = IsOutdated = false;
             rebuildAt = -1.0;
@@ -208,16 +216,71 @@ public static class WorldInScene
         Changed?.Invoke();
     }
 
-    /// <summary>The inspector says that a setting of a generator was changed.</summary>
+    /// <summary>
+    /// The inspector says that a setting of a generator was changed. Nothing more is generated then until the world is made again: new chunks would
+    /// be made with the new settings, right beside those made with the old ones, and rivers would end at their borders.
+    /// </summary>
     internal static void SettingsChanged(TerrainGenerator of)
     {
         if (Generator != of || of == null)
             return;
         IsOutdated = true;
+        IsBuilding = false;
+        of.HoldInEditor();
         if (RebuildsItself)
             rebuildAt = EditorApplication.timeSinceStartup + RebuildAfter;
         Changed?.Invoke();
     }
+
+    /// <summary>
+    /// For tools that generate something outside Play mode with the settings as they are now, like the map: they start without anything that was made
+    /// with other settings. A world shown with other ones can't go on then. One with the same settings keeps what it has: it is what they need too.
+    /// </summary>
+    internal static void MakeRoomFor(TerrainGenerator by)
+    {
+        if (Application.isPlaying)
+            return;
+        if (IsShown && !IsOutdated)
+        {
+            if (generator == by && !HasChanged())
+                return;
+            SettingsChanged(generator);
+        }
+        VoronoiBiomeGenerator.ClearCache();
+        WaterGenerator.ClearCaches();
+    }
+
+    /// <summary>Have the settings changed since the world was made? Whoever changed them: another inspector, Undo, pasted values.</summary>
+    private static bool HasChanged()
+    {
+        long now = CountTouches(generator);
+        if (now == touched)
+            return false;
+        touched = now;
+        return SettingsOf(generator) != madeWith;
+    }
+
+    private static long CountTouches(TerrainGenerator of)
+    {
+        long count = EditorUtility.GetDirtyCount(of);
+        if (of.BiomeDefinitions != null)
+            foreach (BiomeInstance instance in of.BiomeDefinitions)
+                count = unchecked(count * 31 + (instance != null && instance.BiomePrefab != null ? EditorUtility.GetDirtyCount(instance.BiomePrefab) : 0));
+        return count;
+    }
+
+    private static string SettingsOf(TerrainGenerator of)
+    {
+        // (The lowest and the highest point are noted while it generates.)
+        var text = new StringBuilder(Heights.Replace(EditorJsonUtility.ToJson(of), "", 2));
+        if (of.BiomeDefinitions != null)
+            foreach (BiomeInstance instance in of.BiomeDefinitions)
+                if (instance != null && instance.BiomePrefab != null)
+                    text.Append(EditorJsonUtility.ToJson(instance.BiomePrefab));
+        return text.ToString();
+    }
+
+    private static readonly Regex Heights = new Regex("\"m(in|ax)Height\":[^,}]*");
 
     /// <summary>Looks down on the middle of what is generated.</summary>
     public static void LookFromAbove()
@@ -270,6 +333,17 @@ public static class WorldInScene
         {
             Rebuild();
             return;
+        }
+        if (IsOutdated)
+            return;
+        if (now >= nextCheck)
+        {
+            nextCheck = now + CheckEvery;
+            if (HasChanged())
+            {
+                SettingsChanged(generator);
+                return;
+            }
         }
 
         bool worked;
@@ -368,7 +442,10 @@ public static class WorldInScene
         // (Above the strip of tools that Unity shows along the lower edge.)
         GUILayout.BeginArea(new Rect(10f, view.cameraViewport.height - 122f, 330f, 78f), EditorStyles.helpBox);
         GUILayout.Label("Generated world - only shown, not saved", EditorStyles.miniBoldLabel);
-        GUILayout.Label(IsOutdated ? "Settings changed since it was made. " + Status : Status, EditorStyles.wordWrappedMiniLabel);
+        if (IsOutdated)
+            GUILayout.Label("Settings changed: press Rebuild to see them.", EditorStyles.miniBoldLabel);
+        else
+            GUILayout.Label(Status, EditorStyles.wordWrappedMiniLabel);
         GUILayout.BeginHorizontal();
         // (Not from in here: the Scene view is being drawn.)
         if (GUILayout.Button(new GUIContent("Rebuild", "Generates it again with the settings as they are now."), EditorStyles.miniButton))

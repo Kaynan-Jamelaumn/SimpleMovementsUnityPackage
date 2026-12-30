@@ -49,7 +49,7 @@ public static class ClimateGenerator
     private static float FractalNoise(Vector2 worldPosition, int seed, float seedOffset, float noiseScale, int octaves, float persistence, float lacunarity)
     {
         noiseScale = Mathf.Max(0.0001f, noiseScale);
-        float seedShift = (seed * 0.0001f) + seedOffset;
+        float seedShift = NoiseOffset.Of(seed * 0.0001f + seedOffset);
 
         float amplitude = 1f;
         float frequency = 1f;

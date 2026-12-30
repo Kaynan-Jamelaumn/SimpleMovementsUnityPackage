@@ -6,13 +6,19 @@ using UnityEngine;
 /// that lies in the world, with an Item Pickable and a <see cref="ReadableBook"/>.
 /// </summary>
 [CreateAssetMenu(fileName = "New Book Item", menuName = "SimpleMovements/Items/Book", order = 42)]
-public class BookItemSO : ItemSO
+public class BookItemSO : ItemSO, IRuntimeItem
 {
     [Header("Book")]
     [Tooltip("What is read when the item is used.")]
-    [SerializeField] private BookSO book;
+    [SerializeField] protected BookSO book;
 
-    public BookSO Book => book;
+    public virtual BookSO Book => book;
+
+    /// <summary>
+    /// What a book is saved and sent by while it is not in the Item Database (a book of a <see cref="BookCollectionSO"/> can be taken
+    /// from a shelf all the same).
+    /// </summary>
+    public virtual string RuntimeId => book != null ? WrittenBooks.OwnPrefix + book.Id : null;
 
     public BookItemSO()
     {
@@ -35,21 +41,22 @@ public class BookItemSO : ItemSO
     {
         base.UseItem(player, statusController);
         if (player == null && statusController != null) player = statusController.gameObject;
-        BookReading.Begin(player, book);
+        BookReading.Begin(player, Book);
     }
 
     public override void AppendTooltip(List<string> lines)
     {
         base.AppendTooltip(lines);
-        if (lines == null || book == null) return;
-        if (book.Author.Length > 0) lines.Add(book.IsLetter ? $"From {book.Author}" : $"By {book.Author}");
+        BookSO what = Book;
+        if (lines == null || what == null) return;
+        if (what.Author.Length > 0) lines.Add(what.Byline);
         lines.Add("Use it to read it.");
     }
 
     public override void ValidateItem(List<string> errors, List<string> warnings)
     {
         base.ValidateItem(errors, warnings);
-        if (book == null) errors?.Add("No Book is assigned: there is nothing to read.");
+        if (Book == null) errors?.Add("No Book is assigned: there is nothing to read.");
     }
 
 #if UNITY_EDITOR

@@ -18,6 +18,8 @@ public sealed class VolcanoFeature
     public bool IsCaldera;
     /// <summary>Average height of the land the volcano stands on, measured before it was added.</summary>
     public float BaseLevel;
+    /// <summary>It stands out at sea: it is an island, and leaves the mainland alone. Otherwise it leaves the sea alone.</summary>
+    public bool AtSea;
 
     // Shape variation.
     public float Harmonic1, Harmonic2, Phase1, Phase2;

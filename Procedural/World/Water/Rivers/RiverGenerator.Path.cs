@@ -7,8 +7,10 @@ public static partial class RiverGenerator
 {
     // The mouth of a river widens over so many units before the coast, up to so many times its width.
     private const float EstuaryLength = 80f, EstuaryWidening = 0.7f;
-    // A spring is a narrow brook at first.
-    private const float SpringLength = 40f;
+    // ... and gets as shallow as this.
+    private const float MouthDepth = 1.2f;
+    // A spring is a narrow brook at first, and so shallow that it comes out of the grass bit by bit.
+    private const float SpringLength = 40f, SpringShallow = 14f;
 
     /// <summary>
     /// The narrowest channel (half its width) that the mesh can show without gaps: some vertex of the terrain has to lie in the water
@@ -38,16 +40,12 @@ public static partial class RiverGenerator
         for (int r = 0; r < rivers.Count; r++)
         {
             RiverPath river = rivers[r];
-            if (river.TerminalLake == lake || river.SourceLake == lake)
+            if (river.TerminalLake == lake || river.SourceLake == lake || river.Course.MouthLake == lake)
                 continue;
 
             for (int i = 0; i < river.Points.Length; i++)
             {
-                Vector2 point = river.Points[i];
-                if (!lake.TryGetLocal(point.x, point.y, out _, out float beyond))
-                    continue;
-
-                if (beyond - river.HalfWidth[i] <= tooClose && river.Surface[i] < level)
+                if (lake.DistanceFrom(river.Points[i]) - river.HalfWidth[i] <= tooClose && river.Surface[i] < level)
                     level = river.Surface[i];
             }
         }
@@ -71,10 +69,9 @@ public static partial class RiverGenerator
                 return true;
             for (int i = 0; i < river.Points.Length; i++)
             {
-                Vector2 point = river.Points[i];
-                if (!pond.TryGetLocal(point.x, point.y, out _, out float beyond))
+                float between = pond.DistanceFrom(river.Points[i]) - river.HalfWidth[i];
+                if (between > pond.RimWidth + pond.DamFadeLength)
                     continue;
-                float between = beyond - river.HalfWidth[i];
                 if (between < room || river.Surface[i] + ValleyRise(between - pond.RimWidth, s) < pond.Level)
                     return true;
             }
@@ -147,6 +144,34 @@ public static partial class RiverGenerator
         }
     }
 
+    /// <summary>
+    /// A point right where a river comes into the lake it flows into. From there on it has the lake's level: between a point in front of a small lake
+    /// and the next one in its middle, the level would only come down in the lake, and at its shore the river would stand above it.
+    /// </summary>
+    private static void AddShorePoint(List<Vector2> points, List<bool> insideSource, LakeFeature lake)
+    {
+        for (int i = 0; i + 1 < points.Count; i++)
+        {
+            if (lake.DistanceFrom(points[i]) < 0f || lake.DistanceFrom(points[i + 1]) >= 0f)
+                continue;
+            float before = 0f, behind = 1f;
+            for (int k = 0; k < 8; k++)
+            {
+                float t = 0.5f * (before + behind);
+                if (lake.DistanceFrom(Vector2.Lerp(points[i], points[i + 1], t)) < 0f)
+                    behind = t;
+                else
+                    before = t;
+            }
+            if ((1f - behind) * Vector2.Distance(points[i], points[i + 1]) > 1f)
+            {
+                points.Insert(i + 1, Vector2.Lerp(points[i], points[i + 1], behind));
+                insideSource.Insert(i + 1, insideSource[i] && insideSource[i + 1]);
+            }
+            return;
+        }
+    }
+
     private static void TruncateAfter(List<Vector2> points, List<float> natural, List<bool> insideSource, int lastIndex)
     {
         int keep = lastIndex + 1;
@@ -165,11 +190,22 @@ public static partial class RiverGenerator
         insideSource.Add(false);
     }
 
+    /// <summary>
+    /// How far a river has come on its way to be as big as rivers get (0-1). A short one stays a brook: only one that is half of River Max Length long gets
+    /// as wide as a mouth can be (or one that takes in others, see FindWater).
+    /// </summary>
+    private static float Progress(float arc, float length, WaterSettings s) => Mathf.Clamp01(arc / Mathf.Max(TraceStep, Mathf.Max(length, 0.5f * s.RiverMaxLength)));
+
+    private static float WidthAfter(float arc, float length, float sourceWidth, float mouthWidth, WaterSettings s) =>
+        Mathf.Lerp(sourceWidth, mouthWidth, Mathf.Pow(Progress(arc, length, s), 0.6f));
+
     /// <summary>The course of a river from its traced points. <paramref name="length"/>: without the stretch inside the water it flows into.</summary>
     private static RiverCourse BuildCourse(List<Vector2> points, List<bool> insideSource, float length, float surfaceCap,
-        WaterBodyType mouth, LakeFeature receivingLake, float phase, WaterSettings s, TerrainHeightSampler sampler)
+        WaterBodyType mouth, LakeFeature receivingLake, float phase, float sourceWidth, float mouthWidth, WaterSettings s, TerrainHeightSampler sampler, LakeFeature sourceLake = null)
     {
         SmoothCourse(points, insideSource, s);
+        if (mouth != WaterBodyType.Ocean)
+            AddShorePoint(points, insideSource, receivingLake);
         // Where the land drops sharply between two points, add points first (see RefineDrops).
         var natural = new List<float>(points.Count);
         for (int i = 0; i < points.Count; i++)
@@ -183,12 +219,13 @@ public static partial class RiverGenerator
             Arc = new float[n],
             HalfWidth = new float[n],
             Depth = new float[n],
-            HighGround = new float[n],
-            SideSlope = new float[n],
-            Highest = new float[n],
+            Natural = natural.ToArray(),
+            InSource = insideSource.ToArray(),
+            SurfaceCap = surfaceCap,
             Held = new bool[n],
             MouthType = mouth,
             MouthLevel = mouth == WaterBodyType.Ocean ? s.SeaLevel : receivingLake.Level,
+            MouthLake = mouth == WaterBodyType.Ocean ? null : receivingLake,
             Length = length,
             Min = points[0],
             Max = points[0],
@@ -210,13 +247,23 @@ public static partial class RiverGenerator
                 course.MouthArc = course.Arc[i];
         }
 
+        // It is as low as the lake a little before it gets there: a step right at the shore would come out as a zigzag.
+        for (int i = n - 1; i > 0; i--)
+            if (mouth == WaterBodyType.Lake && !course.Held[i] && course.MouthArc - course.Arc[i] < 0.8f * TraceStep)
+                course.Held[i] = true;
+
         // Widths and depths: from the spring to the mouth.
         bool spring = !insideSource[0];
+        int down = 0;
+        while (down < n - 1 && course.Arc[down] < SpringShallow)
+            down++;
+        // (On a slope so thin a film of water would have ragged edges.)
+        float slopes = WaterGenerator.SmoothStep01(((natural[0] - natural[down]) / Mathf.Max(1f, course.Arc[down]) - 0.04f) / 0.16f);
         for (int i = 0; i < n; i++)
         {
-            float progress = Mathf.Clamp01(course.Arc[i] / Mathf.Max(TraceStep, length));
             float widthNoise = Mathf.PerlinNoise(course.Arc[i] / 110f + phase * 2.3f, 7.7f) * 2f - 1f;
-            float width = Mathf.Lerp(s.RiverSourceWidth, s.RiverMouthWidth, Mathf.Pow(progress, 0.6f)) * (1f + s.RiverWidthVariation * widthNoise);
+            // (As many times narrower in one place as it is wider in another: with 1 - variation a wide river would shrink to a thread and swell again.)
+            float width = WidthAfter(course.Arc[i], length, sourceWidth, mouthWidth, s) * (widthNoise >= 0f ? 1f + s.RiverWidthVariation * widthNoise : 1f / (1f - s.RiverWidthVariation * widthNoise));
             if (spring)
                 width *= Mathf.Lerp(0.45f, 1f, WaterGenerator.SmoothStep01(course.Arc[i] / SpringLength));
             if (mouth == WaterBodyType.Ocean)
@@ -225,28 +272,64 @@ public static partial class RiverGenerator
                 width *= 1f + EstuaryWidening * near * near;
             }
             course.HalfWidth[i] = Mathf.Max(NarrowestHalf(s), width * 0.5f);
-            course.Depth[i] = s.RiverDepth * Mathf.Lerp(0.4f, 1f, progress);
+            course.Depth[i] = s.RiverDepth * Mathf.Lerp(0.4f, 1f, Progress(course.Arc[i], length, s));
+            if (spring && course.Arc[i] < SpringShallow)
+                course.Depth[i] = Mathf.Lerp(Mathf.Min(0.15f, course.Depth[i]), course.Depth[i], Mathf.Max(slopes, WaterGenerator.SmoothStep01(course.Arc[i] / SpringShallow)));
+            // A river drops its sand where it reaches the sea. (Deep river water is dark, shallow sea bright: over a shallow bar the one goes over into the other.)
+            if (mouth == WaterBodyType.Ocean)
+                course.Depth[i] = Mathf.Lerp(course.Depth[i], Mathf.Min(course.Depth[i], MouthDepth), WaterGenerator.SmoothStep01(1f - (course.MouthArc - course.Arc[i]) / EstuaryLength));
         }
 
-        // How high the water may stand: the running minimum of the terrain beside the river (minus freeboard), so it only
-        // ever goes downhill and always sits below both banks - right beside the water, and where the bank ends.
-        float surface = surfaceCap;
+        // Beside the lake it comes out of, an outlet stays level with it as long as the land is high enough: only the lake's shore lies in between,
+        // and between two waters of different heights that is too thin for the mesh.
+        for (int i = 0; i < n && sourceLake != null; i++)
+        {
+            if (insideSource[i])
+                continue;
+            Vector2 outward = points[i] + (points[i] - sourceLake.Center).normalized * (course.HalfWidth[i] + 2f);
+            if (sourceLake.DistanceFrom(points[i]) >= InletReach(s)
+                || Mathf.Min(natural[i], sampler.SampleBaseHeight(outward.x, outward.y)) < surfaceCap + Mathf.Min(0.2f, s.RiverBankFreeboard))
+                break;
+            course.InSource[i] = course.Held[i] = true;
+        }
+
+        return course;
+    }
+
+    /// <summary>
+    /// How high a river's water may stand: the running minimum of the terrain beside it (minus freeboard), so it only ever goes downhill and
+    /// always sits below both banks - right beside the water, and where the bank ends.
+    /// </summary>
+    private static RiverBanks FindBanks(RiverCourse river, WaterSettings s, TerrainHeightSampler sampler)
+    {
+        int n = river.Points.Length;
+        var banks = new RiverBanks { HighGround = new float[n], SideSlope = new float[n], Highest = new float[n] };
+        float surface = river.SurfaceCap;
         for (int i = 0; i < n; i++)
         {
-            float high = natural[i];
-            if (!insideSource[i] && !(course.Held[i] && i > 0))
+            float high = river.Natural[i];
+            if (!river.InSource[i] && !(river.Held[i] && i > 0))
             {
-                Vector2 along = points[Mathf.Min(i + 1, n - 1)] - points[Mathf.Max(i - 1, 0)];
-                surface = Mathf.Min(surface, BetweenBanks(points[i], along, natural[i], course.HalfWidth[i], s, sampler, out high, out course.SideSlope[i]));
+                Vector2 along = river.Points[Mathf.Min(i + 1, n - 1)] - river.Points[Mathf.Max(i - 1, 0)];
+                surface = Mathf.Min(surface, BetweenBanks(river.Points[i], along, high, river.HalfWidth[i], s, sampler, out high, out banks.SideSlope[i]));
+                // Behind a spring the land rises as it does beside a river: its valley ends there in a side as steep, not in a flat place cut out of the mountain.
+                if (i == 0 && along.sqrMagnitude > 1e-8f)
+                {
+                    float far = river.HalfWidth[i] + BankWidth(s) + 4f;
+                    Vector2 behind = river.Points[i] - along.normalized * far;
+                    float rise = sampler.SampleBaseHeight(behind.x, behind.y) - river.Natural[i];
+                    high = Mathf.Max(high, river.Natural[i] + rise);
+                    banks.SideSlope[i] = Mathf.Max(banks.SideSlope[i], rise / far);
+                }
             }
-            else if (!insideSource[i])
+            else if (!river.InSource[i])
             {
-                surface = Mathf.Min(surface, course.MouthLevel);
+                surface = Mathf.Min(surface, river.MouthLevel);
             }
-            course.HighGround[i] = high;
-            course.Highest[i] = Mathf.Max(surface, course.MouthLevel);
+            banks.HighGround[i] = high;
+            banks.Highest[i] = Mathf.Max(surface, river.MouthLevel);
         }
-        return course;
+        return banks;
     }
 
     /// <summary>How high a river's water may stand at a point: below the ground on both sides, right beside the water and where the bank ends.</summary>

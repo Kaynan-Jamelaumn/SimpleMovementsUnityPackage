@@ -31,12 +31,18 @@ flowchart TD
     D --> E["center = random point keeping the whole volcano<br/>+ apron inside its own cell"]
     E --> F{"within radius·1.9·1.15 + 150 of the world origin?"}
     F -- yes --> N2["rejected (never bury the spawn area)"]
-    F -- no --> G["height = lerp(110, 230)<br/>IsCaldera = rng < Caldera Chance (0.4)<br/>outline harmonics, crater, rim, floor, inner cone (50%)"]
+    F -- no --> R{"does a coast run through its main cone?"}
+    R -- "yes: up to 23 other places in the cell,<br/>smaller and smaller (down to 0.7 × Min Radius)" --> R
+    R -- "no room anywhere" --> N3["no volcano in this cell"]
+    R -- no --> G["height = lerp(110, 230)<br/>IsCaldera = rng < Caldera Chance (0.4)<br/>outline harmonics, crater, rim, floor, inner cone (50%)"]
     G --> H["BaseLevel = average pre-volcano height<br/>at the center + 8 points at r/2"]
     H --> I["cached globally (Lazy, per cell)"]
 ```
 
 - **At most one volcano per 5 km × 5 km cell**, with a 35 % chance → roughly one every 8 km on average.
+- A volcano stands on land or out at sea, never across a coast. The coastline is decided by the continent field, not by the ground's height: on
+  one side the flank would bury the beach, on the other the land behind the beach would be dragged down to the seafloor. The lava plain of one on
+  land ends at the coast, and that of one at sea before the mainland.
 - Each volcano is a pure function of `(cell, seed, settings)`, cached in a `ConcurrentDictionary<long, Lazy<…>>`, so
   every chunk sees the identical volcano no matter which one asks first.
 - Lookups only check the 3 × 3 neighbouring cells, skipping any cell whose area is farther than the largest possible
@@ -104,7 +110,7 @@ Weather: the volcanic biome's own `BiomeWeather` and climate values apply where 
 | Erosion | Volcanoes are part of the base terrain, so thermal/hydraulic erosion weathers their flanks like any slope. |
 | Rivers | Springs above `River Min Spring Elevation` on flanks trace downhill; steep flanks become waterfalls. |
 | Lakes | Caldera floors are natural depressions — lake sites score high there (depression bonus). |
-| Oceans | Volcanoes are applied **after** coast shaping; a volcano in the sea raises an island. |
+| Oceans | Volcanoes are applied **after** coast shaping; one far enough out at sea raises an island, and none stands across a coast (§2). |
 | Objects | Normal placement rules; a Volcanic biome can list its own objects. |
 | Climate | No direct effect (no heat field). |
 
@@ -114,7 +120,7 @@ Weather: the volcanic biome's own `BiomeWeather` and climate values apply where 
 |---|---|---|---|---|---|
 | Enable Volcanoes | on | — | — | off = no cost | a cache lookup per cell |
 | Volcano Spacing | 5000 (min 500) | 3000–10000 | rarer, farther apart | more frequent | — |
-| Volcano Chance | 0.35 | 0.1–0.6 | more cells have one | rarer | — |
+| Volcano Chance | 0.35 | 0.1–0.6 | more cells have one (near a coast there may be no room for it) | rarer | — |
 | Min / Max Radius | 450 / 1000 | 300–1500 | bigger (apron ≈ 1.9 × radius) | smaller | larger influence area |
 | Min / Max Height | 110 / 230 | 60–400 | taller summits/rims | lower | — |
 | Caldera Chance | 0.4 | 0–1 | more calderas | more cones | — |

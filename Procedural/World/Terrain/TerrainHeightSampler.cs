@@ -173,8 +173,11 @@ public sealed class TerrainHeightSampler
     public float ShapeLand(float x, float y, float land, float relief, out float landSide)
     {
         float height = ShapeCoast(x, y, land, relief, out landSide);
-        return VolcanoGenerator.Apply(landforms, this, x, y, height);
+        return VolcanoGenerator.Apply(landforms, this, x, y, height, landSide < float.MaxValue ? landSide / CoastStrip : 1f);
     }
+
+    /// <summary>How far (in units of the continent field) the land takes to go over from the beach into its own shape; 0 = no oceans.</summary>
+    internal float CoastStrip => water != null && water.OceansEnabled ? water.CoastBlendWidth * water.ContinentGradient : 0f;
 
     private float ShapeCoast(float x, float y, float land, float relief, out float landSide)
     {

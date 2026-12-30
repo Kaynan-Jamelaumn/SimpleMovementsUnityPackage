@@ -26,6 +26,8 @@ public static class BookTools
         public BookSO.BookKind kind = BookSO.BookKind.Book;
         public Color cover = new Color(0.42f, 0.13f, 0.11f), trim = new Color(0.86f, 0.68f, 0.32f);
         public Look look = Look.Automatic;
+        /// <summary>What it is about: shelves in fitting rooms have it more often.</summary>
+        public BookSubject about = BookSubject.Anything;
         public float price = 5f;
         public int experience, skillPoints, attributePoints;
     }
@@ -127,6 +129,7 @@ public static class BookTools
         so.FindProperty("textFile").objectReferenceValue = file;
         so.FindProperty("coverColor").colorValue = o.cover;
         so.FindProperty("coverTrimColor").colorValue = o.trim;
+        so.FindProperty("subjects").intValue = (int)o.about;
         so.FindProperty("experience").intValue = Mathf.Max(0, o.experience);
         so.FindProperty("skillPoints").intValue = Mathf.Max(0, o.skillPoints);
         so.FindProperty("attributePoints").intValue = Mathf.Max(0, o.attributePoints);

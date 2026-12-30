@@ -47,7 +47,9 @@ public sealed class TerrainWorkerPool : IDisposable
     private readonly List<Job> queue = new List<Job>();
     private readonly object gate = new object();
     private readonly Thread[] threads;
-    private bool stopping;
+    private volatile bool stopping;
+    // Stopped pools whose threads may still finish what they are at.
+    private static readonly List<TerrainWorkerPool> Ending = new List<TerrainWorkerPool>();
     private long order;
 
     /// <param name="threadCount">Worker threads (at least 1).</param>
@@ -147,6 +149,7 @@ public sealed class TerrainWorkerPool : IDisposable
                 return;
             try
             {
+                GiveUpIfStopped();
                 body(index);
             }
             catch (Exception e)
@@ -245,6 +248,9 @@ public sealed class TerrainWorkerPool : IDisposable
             {
                 job.Work();
             }
+            catch (OperationCanceledException) when (stopping)
+            {
+            }
             catch (Exception e)
             {
                 Debug.LogException(e);
@@ -324,9 +330,40 @@ public sealed class TerrainWorkerPool : IDisposable
         queue.RemoveAt(last);
     }
 
-    /// <summary>Stops the threads once their current job ends; queued jobs are discarded.</summary>
+    /// <summary>
+    /// For work that takes long: gives up (with an <see cref="OperationCanceledException"/>) when the pool this thread belongs to was stopped.
+    /// Nobody wants the result any more, and the next world may be waiting (see <see cref="AwaitEnded"/>).
+    /// </summary>
+    public static void GiveUpIfStopped()
+    {
+        if (current != null && current.stopping)
+            throw new OperationCanceledException();
+    }
+
+    /// <summary>
+    /// Waits until no thread of a stopped pool works any more. Before the caches of a world are cleared for the next one: what such a thread
+    /// still works out belongs to the world before, and would be taken for a part of the new one.
+    /// </summary>
+    public static void AwaitEnded()
+    {
+        TerrainWorkerPool[] ending;
+        lock (Ending)
+        {
+            ending = Ending.ToArray();
+            Ending.Clear();
+        }
+        foreach (TerrainWorkerPool pool in ending)
+            foreach (Thread thread in pool.threads)
+                if (thread != Thread.CurrentThread)
+                    thread.Join();
+    }
+
+    /// <summary>Stops the threads once their current job ends (it gives up as soon as it can); queued jobs are discarded.</summary>
     public void Dispose()
     {
+        lock (Ending)
+            if (!Ending.Contains(this))
+                Ending.Add(this);
         lock (gate)
         {
             stopping = true;

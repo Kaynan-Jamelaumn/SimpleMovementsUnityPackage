@@ -8,6 +8,8 @@ public static partial class RiverGenerator
     // a river wears small steps down to an even slope, and only cuts a notch into the edge of a cliff.
     private const float GradeReach = 34f, GradeCut = 2.5f;
     private const int GradePasses = 3;
+    // Over so many units at most a river runs out level into the water it flows into.
+    private const float RunOut = 80f;
     // The ground beside the bank starts level and gets steeper over about so many units, up to the valley's slope.
     private const float ValleyFoot = 5f;
 
@@ -46,6 +48,29 @@ public static partial class RiverGenerator
             }
             next.CopyTo(level, 0);
         }
+        // Into other water it runs out level, in the curve that lies closest below: a step there would lie across the mouth like a ruler.
+        for (int end = 1; end < n; end++)
+        {
+            if (!line.Held[end] || line.Held[end - 1])
+                continue;
+            // (The ground may have brought it down to that level before.)
+            int foot = end;
+            while (foot > 0 && !line.Held[foot - 1] && level[foot - 1] < level[end] + 0.05f)
+                foot--;
+            float curve = float.PositiveInfinity, least = 0f;
+            int first = foot;
+            while (first > 0 && !line.Held[first - 1] && arc[foot] - arc[first - 1] < RunOut)
+            {
+                float away = arc[foot] - arc[--first], above = level[first] - level[end];
+                if (away < 4f)
+                    continue;
+                curve = Mathf.Min(curve, above / (away * away));
+                least = Mathf.Max(least, (above - GradeCut) / (away * away));
+            }
+            curve = Mathf.Max(curve, least);
+            for (int i = first; i < foot; i++)
+                level[i] = Mathf.Min(level[i], level[end] + curve * (arc[foot] - arc[i]) * (arc[foot] - arc[i]));
+        }
         for (int i = 0; i < n; i++)
             line.Level[i] = i > 0 && !line.Held[i] ? Mathf.Min(level[i], line.Level[i - 1]) : level[i];
         // (Not lower than the water it is led to: that has its level.)
@@ -68,12 +93,63 @@ public static partial class RiverGenerator
         }
     }
 
-    /// <summary>Puts points into the bends, so that they are drawn as curves and not as corners.</summary>
+    /// <summary>
+    /// Water that runs fast needs less room: on steep ground a river is only about half as wide. (Otherwise brooks would come down a mountain as wide as a street.)
+    /// </summary>
+    private static void Narrow(RiverLine line, WaterSettings s)
+    {
+        const float Around = 12f, From = 0.12f, Fully = 0.57f, Gradually = 0.2f;
+        int n = line.Count;
+        line.Measure();
+        float[] arc = line.Arc;
+        for (int i = 0, a = 0, b = 0; i < n; i++)
+        {
+            while (a < i && arc[i] - arc[a] > Around)
+                a++;
+            while (b < n - 1 && arc[b] - arc[i] < Around)
+                b++;
+            float grade = (line.Level[a] - line.Level[b]) / Mathf.Max(1f, arc[b] - arc[a]);
+            if (!line.Held[i])
+                line.HalfWidth[i] = Mathf.Max(Mathf.Min(line.HalfWidth[i], NarrowestHalf(s)), line.HalfWidth[i] * Mathf.Lerp(1f, 0.5f, WaterGenerator.SmoothStep01((grade - From) / (Fully - From))));
+        }
+        // The banks come together and part again gradually.
+        for (int i = 1; i < n; i++)
+            if (!line.Held[i])
+                line.HalfWidth[i] = Mathf.Min(line.HalfWidth[i], line.HalfWidth[i - 1] + Gradually * (arc[i] - arc[i - 1]));
+        for (int i = n - 2; i >= 0; i--)
+            if (!line.Held[i])
+                line.HalfWidth[i] = Mathf.Min(line.HalfWidth[i], line.HalfWidth[i + 1] + Gradually * (arc[i + 1] - arc[i]));
+    }
+
+    /// <summary>
+    /// Puts points into the bends, so that they are drawn as curves and not as corners. (At a corner the nearest place on the river, which decides the
+    /// level of the water beside it, would jump: on steep stretches that was a row of steps along the inner bank.)
+    /// </summary>
     private static void RoundBends(RiverLine line)
     {
-        const float LongEnough = 5f;
+        const float LongEnough = 5f, Straight = 0.01f, TurnPerPiece = 0.06f;
         int n = line.Count;
-        var given = line.Points.ToArray();
+        line.Measure();
+        Vector2[] given = line.Points.ToArray();
+
+        // Steep stretches have points in between already, in a straight row from corner to corner: they belong on the curve, too.
+        var corners = new List<int> { 0 };
+        for (int i = 1; i < n - 1; i++)
+            if (Turn(given[i] - given[i - 1], given[i + 1] - given[i]) > Straight)
+                corners.Add(i);
+        corners.Add(n - 1);
+        for (int c = 0; c + 1 < corners.Count; c++)
+        {
+            int first = corners[c], last = corners[c + 1];
+            if (last - first < 2)
+                continue;
+            Vector2 a = given[first], b = given[last], along = b - a;
+            Vector2 before = c > 0 ? given[corners[c - 1]] : a - along, after = c + 2 < corners.Count ? given[corners[c + 2]] : b + along;
+            for (int i = first + 1; i < last; i++)
+                line.Points[i] = OnCurve(before, a, b, after, (line.Arc[i] - line.Arc[first]) / Mathf.Max(0.01f, line.Arc[last] - line.Arc[first]));
+        }
+
+        given = line.Points.ToArray();
         for (int i = n - 2; i >= 0; i--)
         {
             Vector2 a = given[i], b = given[i + 1], along = b - a;
@@ -82,14 +158,17 @@ public static partial class RiverGenerator
                 continue;
             Vector2 before = i > 0 ? given[i - 1] : a - along, after = i + 2 < n ? given[i + 2] : b + along;
             float turn = Mathf.Max(Turn(a - before, along), Turn(along, after - b));
-            int pieces = turn > 0.35f ? 3 : turn > 0.12f ? 2 : 1;
-            // The curve through all points (Catmull-Rom); the neighbours count as if they were as far away as these two.
-            Vector2 inA = Along(a - before, along) * length, outB = Along(along, after - b) * length;
+            int pieces = Mathf.Clamp(Mathf.CeilToInt(turn / TurnPerPiece), 1, Mathf.Min(10, Mathf.CeilToInt(length)));
             for (int k = pieces - 1; k >= 1; k--)
-            {
-                float t = k / (float)pieces, t2 = t * t, t3 = t2 * t;
-                line.Insert(i, t, a * (2f * t3 - 3f * t2 + 1f) + inA * (t3 - 2f * t2 + t) + b * (-2f * t3 + 3f * t2) + outB * (t3 - t2));
-            }
+                line.Insert(i, k / (float)(k + 1), OnCurve(before, a, b, after, k / (float)pieces));
+        }
+
+        // The curve through all points (Catmull-Rom), between a and b; the points next to them count as if they were as far away as these two.
+        Vector2 OnCurve(Vector2 before, Vector2 a, Vector2 b, Vector2 after, float t)
+        {
+            Vector2 along = b - a;
+            float length = along.magnitude, t2 = t * t, t3 = t2 * t;
+            return a * (2f * t3 - 3f * t2 + 1f) + Along(a - before, along) * (length * (t3 - 2f * t2 + t)) + b * (-2f * t3 + 3f * t2) + Along(along, after - b) * (length * (t3 - t2));
         }
 
         float Turn(Vector2 from, Vector2 to)
@@ -154,6 +233,9 @@ public static partial class RiverGenerator
         return slopes;
     }
 
+    /// <summary>A valley is at least this wide (half of it), for a river that is <paramref name="halfWidth"/> wide.</summary>
+    private static float NarrowestValley(float halfWidth) => halfWidth * 2.2f + 6f;
+
     /// <summary>The finished river: its bed, and a valley as wide as it is cut into the land.</summary>
     private static RiverPath Finish(RiverLine line, RiverFall[] falls, RiverCourse course, WaterSettings s)
     {
@@ -183,7 +265,7 @@ public static partial class RiverGenerator
             // How far below the untouched terrain the river runs decides the valley: a shallow cut makes
             // a wide gentle valley, a deep one (cutting through a rise) a gorge, capped at the max width. Where the land beside the river
             // rises, the valley's side takes longer to come out of it.
-            float narrow = river.HalfWidth[i] * 2.2f + 6f, cut = CutAt(line, i, s);
+            float narrow = NarrowestValley(river.HalfWidth[i]), cut = CutAt(line, i, s);
             float side = Mathf.Min(LongestSide, cut / Mathf.Max(0.1f, river.ValleySlope[i] - sideSlopes[i]));
             river.ValleyHalfWidth[i] = Mathf.Min(narrow + Mathf.Min(1f, cut) * ValleyFoot + side, Mathf.Max(narrow, s.RiverMaxValleyHalfWidth));
 

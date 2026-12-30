@@ -19,6 +19,8 @@ public sealed class LakeFeature
     public const float InnerFraction = 0.9f;
     private const float MinRimClearance = 0.15f;
     private const float DamSlope = 0.58f; // ~30 degrees: outer face of a rim that had to be raised
+    // From so far past the outline on, that rim gets this steep over about so many units.
+    private const float BankWidth = 3f, BankSlope = 0.4f, BankFoot = 12f;
     // The shore, where it had to be cut into rising ground: gentle at the water, then up to this steep over about so many units.
     private const float ShoreSlope = 0.6f, ShoreFoot = 5f;
     // How much of the ground's own shape is left where it had to be lowered (of so many units at most), but nothing right at the waterline.
@@ -84,8 +86,23 @@ public sealed class LakeFeature
         int before = Mathf.FloorToInt(place);
         float t = place - before;
         before = ((before % n) + n) % n;
-        float from = outline[before], to = outline[(before + 1) % n];
-        return from + (to - from) * t;
+        // A round line along them (a cubic B-spline: it never leaves the range of the values around it), not a polygon.
+        float a = outline[(before + n - 1) % n], b = outline[before], c = outline[(before + 1) % n], d = outline[(before + 2) % n], u = 1f - t;
+        return (u * u * u * a + (3f * t * t * t - 6f * t * t + 4f) * b + (3f * u * u * u - 6f * u * u + 4f) * c + t * t * t * d) / 6f;
+    }
+
+    /// <summary>The radius of its outline, all around on average.</summary>
+    internal float MeanRadius
+    {
+        get
+        {
+            if (outline == null)
+                return Radius;
+            float sum = 0f;
+            foreach (float r in outline)
+                sum += r;
+            return sum / outline.Length;
+        }
     }
 
     /// <summary>The radius of the irregular shape a lake has where the land doesn't give it another one.</summary>
@@ -98,6 +115,20 @@ public sealed class LakeFeature
     }
 
     public bool TryGetLocal(float x, float y, out float rho, out float beyond) => TryGetLocal(x, y, out rho, out beyond, out _);
+
+    /// <summary>How far a place is from the outline (negative inside), however far away it is: <see cref="TryGetLocal(float, float, out float, out float)"/> only knows what the lake shapes.</summary>
+    internal float DistanceFrom(Vector2 place)
+    {
+        Vector2 from = place - Center;
+        return from.magnitude - (from.sqrMagnitude > 1e-6f ? ShapeRadius(Mathf.Atan2(from.y, from.x)) : Radius);
+    }
+
+    /// <summary>How far a place is from its waterline (negative in the water).</summary>
+    internal float DistanceFromWater(Vector2 place)
+    {
+        Vector2 from = place - Center;
+        return from.magnitude - InnerFraction * (from.sqrMagnitude > 1e-6f ? ShapeRadius(Mathf.Atan2(from.y, from.x)) : Radius);
+    }
 
     /// <param name="shape">The outline's radius in this direction.</param>
     private bool TryGetLocal(float x, float y, out float rho, out float beyond, out float shape)
@@ -132,12 +163,16 @@ public sealed class LakeFeature
         float fromWater = beyond + (1f - InnerFraction) * shape, target = Level + (fromWater < 0f ? -DepthAt(-fromWater, shape) : ShoreAt(fromWater));
         if (height > target)
         {
-            float lowered = target + ReliefAt(fromWater) * Mathf.Min(height - target, MostRelief);
+            float relief = ReliefAt(fromWater) * Mathf.Min(height - target, MostRelief);
+            // (Of a shallow lake it would leave a moat around dry land.)
+            if (fromWater < 0f)
+                relief = Mathf.Min(relief, 0.5f * (Level - target));
+            float lowered = target + relief;
             // Out at the edge of what belongs to the lake, the land is what it was.
             float fade = beyond <= RimWidth ? 1f : 1f - WaterGenerator.SmoothStep01((beyond - RimWidth) / DamFadeLength);
             height += (Mathf.Min(lowered, height) - height) * fade;
         }
-        return ApplyRim(rho, beyond, shape, height);
+        return ApplyRim(rho, beyond, shape, height, float.PositiveInfinity);
     }
 
     // How steeply the ground goes through the waterline: up on the one side and down on the other. The mesh only knows the ground at its corners:
@@ -168,8 +203,9 @@ public sealed class LakeFeature
     /// Past that, the raised rim falls away as a dam slope that fades back into the untouched terrain. Terrain already higher than
     /// required is never touched - but close to the water the ground goes evenly down through the waterline.
     /// </summary>
+    /// <param name="valley">How high the side of a river's valley is here (+infinity: none). The rim doesn't fill it, except right at the shore.</param>
     /// <param name="inWater">The place lies where the lake's water can be.</param>
-    public float KeepRim(float x, float y, float height, out bool inWater)
+    public float KeepRim(float x, float y, float height, float valley, out bool inWater)
     {
         if (!TryGetLocal(x, y, out float rho, out float beyond, out float shape))
         {
@@ -187,10 +223,10 @@ public sealed class LakeFeature
         }
         if (fromWater < 2f * ShoreWidth)
             height = Mathf.Min(height, Level + ShoreAt(fromWater) + ReliefAt(fromWater) * MostRelief);
-        return ApplyRim(rho, beyond, shape, height);
+        return ApplyRim(rho, beyond, shape, height, valley);
     }
 
-    private float ApplyRim(float rho, float beyond, float shape, float height)
+    private float ApplyRim(float rho, float beyond, float shape, float height, float valley)
     {
         if (rho < InnerFraction)
             return height;
@@ -211,6 +247,14 @@ public sealed class LakeFeature
             required = crest - d * DamSlope;
             weight = 1f - WaterGenerator.SmoothStep01(d / DamFadeLength);
         }
+
+        // Land that was too low becomes a bank that falls away softly a little behind the shore, not a plate with an edge around it. Where the side
+        // of a river's valley lies lower, it begins right behind the shore.
+        float behind = beyond + (1f - InnerFraction) * shape - 1.5f * ShoreWidth, past = Mathf.Min(behind, beyond - BankWidth);
+        if (past > 0f)
+            required = Mathf.Min(required, crest - BankSlope * past * past / (past + BankFoot));
+        if (behind > 0f && valley < required)
+            required = Mathf.Max(valley, Mathf.Min(required, crest - DamSlope * behind));
 
         if (weight <= 0f || height >= required)
             return height;

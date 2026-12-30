@@ -78,7 +78,7 @@ struct Varyings
     float3 positionWS : TEXCOORD0;
     float4 rest : TEXCOORD1;    // x and z of the still water, depth (m), distance to the shore (m)
     float4 extra : TEXCOORD2;   // current (x, z), wave size, 1 where the mesh knows its depth (2 + its place in the wave table: also where it is deep)
-    float4 more : TEXCOORD3;    // fog, how much it falls (0-1), wave length (m), 0 calm ... 1 lively place
+    float4 more : TEXCOORD3;    // fog, how much it falls (0-1; below 0: no river of the generated terrain), wave length (m), 0 calm ... 1 lively place
     float4 shape : TEXCOORD4;   // slope of the waves (see SM_WaveOffset), and their height
     float2 cover : TEXCOORD5;   // 1 = this water covers all below it, less where it goes over into another water; height of the still water
     UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -98,6 +98,9 @@ float TypeWaveSize(float type)
     return 0.0;                // waterfall
 }
 
+// How much the generated terrain's water falls. -1: it is no river.
+float FallOf(float type) { return type > 0.99 ? saturate((type - 1.0) * 4.0) : -1.0; }
+
 // What a mesh knows about the water at one of its points.
 struct WaterPoint
 {
@@ -114,6 +117,7 @@ WaterPoint ReadPoint(Attributes input, float3 positionWS)
     p.depth = p.shore = 1000.0;
     p.size = p.share = p.cover = 1.0;
     p.waveLength = _WaveLength;
+    p.fall = -1.0;
     p.cell = 0.01 * distance(positionWS, _WorldSpaceCameraPos); // the generated terrain's water has bigger squares far away
     if (input.basin.z > 0.0)
     {
@@ -125,8 +129,12 @@ WaterPoint ReadPoint(Attributes input, float3 positionWS)
         p.cell = max(p.cell, input.basin.w - p.slot * 64.0);
         p.waveLength = SM_WaveLengthIn(_WaveLength, p.size);
         p.known = 2.0 + p.slot;
-        p.fall = saturate((input.color.g - 1.0) * 4.0);
-        p.cover = input.color.b > 0.995 ? 1.0 : saturate(1.0 - input.color.b / 0.99);
+        p.cover = 1.0;
+        if (input.color.b < 0.995) // not made by hand
+        {
+            p.cover = saturate(1.0 - input.color.b / 0.99);
+            p.fall = FallOf(input.color.g);
+        }
     }
     else if (input.color.b < 0.5)
     {
@@ -135,7 +143,7 @@ WaterPoint ReadPoint(Attributes input, float3 positionWS)
         p.size = TypeWaveSize(input.color.g);
         p.cell = max(p.cell, 1.0);
         p.known = 1.0;
-        p.fall = saturate((input.color.g - 1.0) * 4.0);
+        p.fall = FallOf(input.color.g);
     }
     else
         p.cell = max(p.cell, length(float3(UNITY_MATRIX_M._m00, UNITY_MATRIX_M._m10, UNITY_MATRIX_M._m20))); // a Unity Plane: squares of 1 m x its scale
@@ -299,7 +307,7 @@ half FoamStreaks(float2 p, float2 along)
     return a;
 }
 
-// White water: the bubbles of the foam map, large and small ones, drawn out along the current into long torn streaks. across and down:
+// White water on water made by hand: the bubbles of the foam map, large and small ones, drawn out along the current into long torn streaks. across and down:
 // how p changes from pixel to pixel (it is only drawn where there is white water, and there the graphics card can't tell by itself).
 half TornStreaks(float2 p, float2 along, float reach, float2 across, float2 down)
 {
@@ -332,6 +340,41 @@ half NetStreaks(float2 p, float2 along)
     return net;
 }
 #endif
+
+// The streaks of falling and fast water, on the sheet of water itself: x = metres across the current, y = seconds the water has been on its
+// way (2.4 m forward in a second), and the way down counts too. So nothing is squeezed or smeared where it is steep, and the streaks run over the
+// edge, down and on in one piece: long and fast on a fall, short and slower on level water. They are the slopes of the ripple map, drawn out.
+// at: the still water. atX, atY: how that changes from pixel to pixel. dir: a fixed direction, a pattern that turns with the current would tear.
+// close: 1 in front of the camera ... 0 far away. Returns large streaks (x), smaller and faster ones (y), the light on them (z), and where the
+// water is rough and where it is calm (w, that drifts along a little slower).
+half4 SheetStreaks(float3 at, float3 atX, float3 atY, float2 dir, float time, half close)
+{
+    float3 side = float3(-dir.y, 0.0, dir.x), way = float3(dir.x * 0.42, -0.05, dir.y * 0.42);
+    float2 p = float2(dot(at, side), dot(at, way)), px = float2(dot(atX, side), dot(atX, way)), py = float2(dot(atY, side), dot(atY, way));
+    half4 sheet = 0.0;
+    float2 size = rcp(float2(_FoamSize * 2.1, 5.5));
+    sheet.x = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_RippleMap, sampler_RippleMap, p * size - float2(0.0, frac(time * size.y * 1.2)), px * size, py * size)).x;
+    size = rcp(float2(_FoamSize * 9.0, 18.0));
+    sheet.w = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_RippleMap, sampler_RippleMap, p * size + float2(0.4, 0.2 - frac(time * size.y)), px * size, py * size)).x;
+    [branch] if (!Low())
+    {
+        size = rcp(float2(_FoamSize * 0.9, 2.9));
+        sheet.y = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_RippleMap, sampler_RippleMap, p * size + float2(0.37, 0.61 - frac(time * size.y * 1.5)), px * size, py * size)).x;
+    }
+    [branch] if (High())
+    {
+        size = rcp(float2(_FoamSize * 0.42, 1.7));
+        half2 fine = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_RippleMap, sampler_RippleMap, p * size + float2(0.71, 0.13 - frac(time * size.y * 1.8)), px * size, py * size)).xy;
+        sheet.z = fine.x + fine.y * 0.35;
+        [branch] if (close > 0.6) // bubbles (drawn out: short ones would go on by half their own length from one frame to the next, which flickers)
+        {
+            size = rcp(float2(_FoamSize * 0.27, 1.4));
+            half bubbles = SAMPLE_TEXTURE2D_GRAD(_FoamMap, sampler_FoamMap, p * size + float2(0.23, 0.53 - frac(time * size.y * 1.2)), px * size, py * size).r;
+            sheet.z += (bubbles - 0.54) * saturate(close * 2.5 - 1.5) * 0.4;
+        }
+    }
+    return sheet;
+}
 
 // A net of light lines that swims slowly and keeps changing its shape.
 half LightNet(float2 p, float2 drift, half2 wobble)
@@ -436,6 +479,7 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
     half net = lerp(NetStreaks(rest - drift0 + wobble * 0.5, lines), NetStreaks(rest - drift1 + wobble * 0.5, lines), mixed);
     #else
     float speed = 0.0;
+    float2 along = input.extra.xy / max(0.2, length(input.extra.xy)); // (for falls)
     half2 ripple = RippleSlope(uneven, wind, float2(-wind.y, wind.x) * 0.6 - wind * 0.25, far);
     half2 wobble = ripple;
     half pattern = FoamPattern(rest + sway * 0.6 - wind * 0.35 + wobble * 0.12);
@@ -453,7 +497,8 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
         float2 q = rest - wind * 0.35;
         q = float2(dot(q, windDir), dot(q, float2(-windDir.y, windDir.x))) + bent0 * (_VarietySize * 0.10);
         float4 s = AreaNoise(q / (_VarietySize * float2(1.3, 0.11)));
-        slick = (half)(smoothstep(0.52, 0.80, s.x) * smoothstep(0.35, 0.65, areas.w) * _WindStreaks);
+        float4 finer = AreaNoise(q / (_VarietySize * float2(0.31, 0.045)) + 17.3); // (torn edges: one smooth step alone looks like a sheet of glass)
+        slick = (half)(smoothstep(0.50, 1.0, s.x * 0.72 + finer.x * 0.36) * smoothstep(0.35, 0.65, areas.w) * _WindStreaks);
     }
 
     half netStrength = (half)(_NetStrength * saturate(eyeDepth * 0.7 - 0.1)); // not right in front of the lens
@@ -478,10 +523,16 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
     plane = plane.y < 0.0 ? -plane : plane;
     bool level = !(dot(plane.xz, plane.xz) > 4e-6 * plane.y * plane.y); // less than 0.2 %: a lake or the sea
     plane = level ? float3(0, 1, 0) : normalize(plane);
+    float3 lean = plane;
+    [branch] if (falls > 0.0) // over the edge of a fall it bends in a curve, and not in a fold like the mesh
+    {
+        lean = normalize(plane / max(0.05, plane.y) * (1.0 - 0.6 * falls) + float3(along.x * 0.9 * falls, 0.6, along.y * 0.9 * falls) * falls);
+        level = false;
+    }
     [branch] if (!level)
     {
-        normal = normalize(plane + (normal - float3(0, 1, 0)));
-        smoothNormal = normalize(plane + (smoothNormal - float3(0, 1, 0)));
+        normal = normalize(lean + (normal - float3(0, 1, 0)));
+        smoothNormal = normalize(lean + (smoothNormal - float3(0, 1, 0)));
     }
 
     // ---- light
@@ -541,7 +592,7 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
     {
         float2 onSurface = behind.xz + sun.direction.xz * (under / max(0.3, sun.direction.y));
         onGround = Caustics(onSurface, wind, saturate(under * 0.12) * 2.0);
-        onGround = lerp(onGround, Crisp(onGround, 0.42, 0.35) * 0.9, 0.55 * (half)_Anime);
+        onGround = lerp(onGround, Crisp(onGround, 0.42, 0.35) * 0.9, 0.55 * (half)_Anime) * (1.0 - falls);
     }
 
     half fresnel = (half)pow(1.0 - saturate(abs(dot(smoothNormal, viewDir))), 5.0);
@@ -567,7 +618,8 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
         half banded = (floor(step5) + smoothstep(0.30, 0.70, frac(step5))) / bands;
         deep = lerp(deep, banded, 0.55 * (half)_Anime);
         half3 body = lerp(_ShallowColor.rgb, _DeepColor.rgb, deep);
-        half lift = (half)(waveHeight / max(0.02, _WaveHeight));
+        // (Less and less from far away: seen from high above, the crests of two trains of waves are the pattern of a woven cloth.)
+        half lift = (half)(waveHeight / max(0.02, _WaveHeight) * (0.15 + 0.85 * rcp(1.0 + eyeDepth * eyeDepth * 0.0004)));
         body = lerp(body, _ShallowColor.rgb, saturate(lift * 1.2) * (everywhere ? 0.12 + 0.26 * quiet : lerp(0.10, 0.30, (half)_Anime))) * (1.0 + 0.30 * min(lift, 0.0));
         // Wide water is never one colour: lighter and darker areas, and a paler shine on the calm ones.
         body *= (half)(1.0 + clouds * 0.8 * (areas.x - 0.5));
@@ -594,11 +646,13 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
 
         // ---- the painted net of light
         half web = Crisp(net, netEdge, 0.28) * (everywhere ? 1.0h : (half)lerp(1.0, exp(-depthHere / _DeepAt), _NetDeep));
+        netStrength *= 1.0 - falls; // not on falling water
         half webFade = (half)((everywhere ? lerp(0.45, 1.0, quiet) : rcp(1.0 + eyeDepth * 0.010)) * smoothstep(0.0, 0.5, under));
         color += _NetColor.rgb * light * (web * webFade * netStrength * (0.45 + 0.55 * saturate(0.5 + lift)));
     }
 
     // ---- foam
+    half dull = 0.0; // white water does not glitter
     {
         float shore = known > 0.5 ? input.rest.w : straightUnder * 2.0;
         half foam = 0.0;
@@ -616,7 +670,7 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
         }
         if (hasDepth && _ObjectFoam > 0.001 && !below)
         {
-            half around = (half)saturate(1.0 - straightUnder / _ObjectFoam);
+            half around = (half)saturate(1.0 - straightUnder / _ObjectFoam) * (1.0 - falls);
             around *= known > 0.5 ? (half)smoothstep(0.05, 0.35, meshDepth - straightUnder) : 1.0h; // not the shore itself: that has its own foam
             foam = max(foam, Crisp(around + grain * 0.5, 0.45, 0.25));
         }
@@ -636,21 +690,67 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
         // Slower water carries a few flakes along.
         half wild = max(crest, (half)(_RapidsFoam * _Variety * 0.42 * saturate(speed * 1.5 - 0.3) * smoothstep(0.50, 0.85, areas.y)));
         half shade = 0.86 + 0.16 * pattern;
+        half value = 0.5, edge = 1.0, soft = 0.20, much = 0.0; // white water is where the value is over the edge
         #if defined(_FLOW)
-        // Rapids foam more here and less there, and falling water nearly everywhere - in streaks, with dark water between them.
-        half white = max((half)saturate((speed - 0.9) * 0.40) * (half)(_RapidsFoam * lerp(1.0, 0.55 + 0.75 * areas.z, _Variety)), falls);
-        half torn = 0.5;
+        // Water made by hand is level. If it is fast it foams, more here and less there - in streaks, with dark water between them.
         float2 across = ddx(rest), down = ddy(rest);
-        [branch] if (white > 0.01)
+        [branch] if (input.more.y < -0.5)
         {
-            float reach = lerp(2.0, 8.0, saturate(speed * 0.3));
-            torn = lerp(TornStreaks(rest - drift0 + wobble * 0.10, along, reach, across, down), TornStreaks(rest - drift1 + wobble * 0.10, along, reach, across, down), mixed);
+            half white = (half)saturate((speed - 0.9) * 0.40) * (half)(_RapidsFoam * lerp(1.0, 0.55 + 0.75 * areas.z, _Variety));
+            [branch] if (white > 0.01)
+            {
+                float reach = lerp(2.0, 8.0, saturate(speed * 0.3));
+                value = lerp(TornStreaks(rest - drift0 + wobble * 0.10, along, reach, across, down), TornStreaks(rest - drift1 + wobble * 0.10, along, reach, across, down), mixed);
+            }
+            edge = lerp(0.98, 0.43, white);
+            much = saturate(white * 5.0);
+            shade = lerp(shade, 0.52 + 0.50 * value, saturate(white * 1.5)); // thin where the streaks end, bright in the middle
         }
-        foam = max(foam, Crisp(torn, lerp(0.98, 0.43, white), 0.20) * saturate(white * 5.0));
-        shade = lerp(shade, 0.52 + 0.50 * torn, saturate(white * 1.5)); // thin where the streaks end, bright in the middle
+        float pace = speed;
         #else
-        wild = max(wild, falls);
+        float pace = length(input.extra.xy);
         #endif
+        float3 sheetAt = still + float3(bent0.x, 0.0, bent0.y) * (_FoamSize * 1.1 * _Variety), sheetX = ddx(sheetAt), sheetY = ddy(sheetAt); // (the streaks bend a little here and there: in straight rows one sees that the pattern repeats)
+        [branch] if (input.more.y > -0.5)
+        {
+            // The generated terrain's rivers: the faster, the more white water. That is rapids on a slope, and what churns below a fall, where the
+            // current takes a while to calm down. Falling water is white nearly everywhere, and so stands out from the rapids, also from far away.
+            half fast = (half)saturate((pace - 0.9) * 0.32), white = min(1.0, max((fast * (1.5 - 0.5 * fast) + 0.22 * smoothstep(0.7, 1.0, fast)) * (half)_RapidsFoam * 1.05, falls * 0.97));
+            [branch] if (white > 0.01)
+            {
+                half close = (half)rcp(1.0 + eyeDepth * eyeDepth * 0.0004);
+                half4 sheet = 0.0;
+                // Sixteen directions: an even one goes over into an odd one, and that into the next even one. So each is only exchanged for
+                // another where nothing of it shows.
+                float2 to = along + plane.xz * saturate(1.0 - 2.0 * pace);
+                float turn = atan2(to.y, to.x + 1e-5) * 2.5464791, even = 2.0 * round(turn * 0.5), odd = 2.0 * floor(turn * 0.5) + 1.0;
+                half ofOdd = (half)smoothstep(0.3, 0.7, abs(turn - even));
+                float2 dir;
+                [branch] if (ofOdd < 1.0)
+                {
+                    sincos(even * 0.39269908, dir.y, dir.x);
+                    sheet = SheetStreaks(sheetAt, sheetX, sheetY, dir, time * _FlowSpeed, close) * (1.0 - ofOdd);
+                }
+                [branch] if (ofOdd > 0.0)
+                {
+                    sincos(odd * 0.39269908, dir.y, dir.x);
+                    sheet += SheetStreaks(sheetAt, sheetX, sheetY, dir, time * _FlowSpeed, close) * ofOdd;
+                }
+                // From far away only the large shapes are left: small ones would be a pattern of dashes there.
+                value = sheet.x * lerp(0.9, 1.3, close) + sheet.w * lerp(2.4, 2.6, close) * (1.0 - 0.25 * falls) + (sheet.y + sheet.z * 0.5) * close;
+                edge = lerp(1.9, -0.5, white);
+                soft = 0.45 + 0.004 * (half)min(eyeDepth, 250.0);
+                much = smoothstep(0.05, 0.42, white); // a small riffle has a few thin streaks, not a few white strokes in calm water
+                dull = saturate(white * 1.5);
+                // Beside the streaks the water is milky, on a fall everywhere, and what lies below it hardly shows.
+                half milk = max(smoothstep(edge - 1.4, edge + 0.2, value) * saturate(white * 3.0) * lerp(0.8, 0.55, close), max(falls * falls * 0.5, white * white * 0.35));
+                color = lerp(color, (_ShallowColor.rgb * 0.65 + _FoamColor.rgb * saturate(0.18 + 0.2 * sheet.x + 0.16 * sheet.y + 0.1 * sheet.z)) * light, milk);
+                seen *= 1.0 - max(milk, falls * 0.8);
+                shade = lerp(shade, 0.80 + 0.12 * sheet.x + 0.20 * sheet.y + 0.45 * sheet.z, saturate(white * 4.0));
+                wild *= 1.0 - saturate(white * 2.4); // no flakes between the streaks
+            }
+        }
+        foam = max(foam, Crisp(value, edge, soft) * much);
         foam = max(foam, Crisp(wild + grain * 0.9, 0.55, 0.25) * saturate(wild * 3.0));
         foam *= _FoamColor.a * (below ? 0.45 : 1.0);
         color = lerp(color, _FoamColor.rgb * light * shade, foam);
@@ -662,7 +762,7 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
     {
         half power = exp2(4.0 + 7.0 * (half)_Smoothness);
         half glint = pow(saturate((half)dot(half3(normal), halfDir)), power);
-        glint = lerp(glint, smoothstep(0.30, 0.42, glint), (half)_Anime);
+        glint = lerp(glint, smoothstep(0.30, 0.42, glint), (half)_Anime) * (1.0 - dull);
         color += sunLight * (glint * (half)_Glints * step(0.0, sun.direction.y));
 
         #if defined(_ADDITIONAL_LIGHTS)

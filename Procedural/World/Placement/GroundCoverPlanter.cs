@@ -253,9 +253,10 @@ public sealed class GroundCoverPlanter
         int x0 = Mathf.FloorToInt(x / step) * step, z0 = Mathf.FloorToInt(z / step) * step;
         float h00 = chunk.CellHeight(x0, z0), h10 = chunk.CellHeight(x0 + step, z0), h01 = chunk.CellHeight(x0, z0 + step), h11 = chunk.CellHeight(x0 + step, z0 + step);
         float u = (x - x0) / step, v = (z - z0) / step;
-        y = MeshGenerator.OnQuad(u, v, h00, h10, h01, h11);
-        bool near = u + v <= 1f;
-        float slopeAlongX = (near ? h10 - h00 : h11 - h01) / step, slopeAlongZ = (near ? h01 - h00 : h11 - h10) / step;
+        bool otherWay = MeshGenerator.CutOtherWay(h00, h10, h01, h11, step > 1 ? chunk.CellHeight(x0 + step / 2, z0 + step / 2) : float.NaN);
+        y = MeshGenerator.OnQuad(u, v, h00, h10, h01, h11, otherWay);
+        bool nearX = otherWay ? u >= v : u + v <= 1f, nearZ = otherWay ? !nearX : nearX;
+        float slopeAlongX = (nearX ? h10 - h00 : h11 - h01) / step, slopeAlongZ = (nearZ ? h01 - h00 : h11 - h10) / step;
         if (slopeAlongX * slopeAlongX + slopeAlongZ * slopeAlongZ > steepest * steepest)
             return false;
 

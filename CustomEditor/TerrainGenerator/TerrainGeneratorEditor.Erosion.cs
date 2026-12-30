@@ -161,7 +161,7 @@ public partial class TerrainGeneratorEditor : Editor
             return;
         }
         int chunk = generator.ChunkSize;
-        int padding = erosionPaddingProp.intValue;
+        int padding = generator.ErosionPadding;
         int padded = chunk + 2 * padding;
         float density = hydraulicDropletDensityProp.floatValue;
         long droplets = (long)(padded * (long)padded * density);

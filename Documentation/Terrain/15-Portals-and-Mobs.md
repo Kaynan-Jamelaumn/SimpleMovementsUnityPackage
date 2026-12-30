@@ -13,8 +13,8 @@ This chapter covers the terrain side. What happens after the player enters a por
 
 Every terrain chunk carries a `PortalSpawner` and a `MobSpawner` (added by `TerrainChunk`, settings shared from
 `EndlessTerrain > Portal Settings / Mob Settings`). They are **started only when the chunk is ready**: its data is
-applied, its objects exist (portals avoid trees and rocks) and its NavMesh is built (mobs walk on it; portals can
-require it). They are **ended first** when the chunk unloads.
+applied, its objects exist (portals avoid trees and rocks, painted trees included) and its NavMesh is built (mobs walk on
+it, around the trunks of painted trees, too; portals can require it). They are **ended first** when the chunk unloads.
 
 ```mermaid
 flowchart LR

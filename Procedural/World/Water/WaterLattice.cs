@@ -21,6 +21,8 @@ public sealed class WaterLattice
     public readonly float[] Depth;
     /// <summary>The kind of water at every corner.</summary>
     public readonly WaterBodyType[] Type;
+    /// <summary>Is the square beyond this corner cut in two the other way (see <see cref="MeshGenerator.CutOtherWay(float, float, float, float, float)"/>)?</summary>
+    public readonly bool[] OtherWay;
     /// <summary>Lakes and ponds that reach into it.</summary>
     public LakeFeature[] Lakes = Array.Empty<LakeFeature>();
 
@@ -33,6 +35,15 @@ public sealed class WaterLattice
         Water = new float[Side * Side];
         Depth = new float[Side * Side];
         Type = new WaterBodyType[Side * Side];
+        OtherWay = new bool[Side * Side];
+    }
+
+    /// <summary>Notes how the terrain's squares are cut, those of the strip too. <paramref name="padding"/>: cells of <paramref name="heights"/> before the chunk's first one.</summary>
+    internal void NoteCuts(float[,] heights, int padding)
+    {
+        for (int y = -Ring; y < Squares + Ring; y++)
+            for (int x = -Ring; x < Squares + Ring; x++)
+                OtherWay[Index(x, y)] = MeshGenerator.CutOtherWay(heights, x * Step + padding, y * Step + padding, Step);
     }
 
     /// <summary>Number of a corner in the arrays.</summary>
@@ -49,12 +60,41 @@ public sealed class WaterLattice
         Type[i] = type;
     }
 
+    /// <summary>
+    /// The dry corners of the strip that touch water get the level of that water, as those of the chunks have it in their maps. (The outermost
+    /// ones don't know all they touch.)
+    /// </summary>
+    internal void LevelShores()
+    {
+        for (int y = 1; y < Side - 1; y++)
+            for (int x = 1; x < Side - 1; x++)
+            {
+                int i = y * Side + x;
+                if (Type[i] != WaterBodyType.None)
+                    continue;
+                float highest = float.NegativeInfinity;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int k = i + dy * Side + dx;
+                        if (Type[k] != WaterBodyType.None)
+                            highest = Mathf.Max(highest, Water[k]);
+                    }
+                if (highest == float.NegativeInfinity || Water[i] <= highest)
+                    continue;
+                // (Water is the lower one of the nearby water's level and the ground.)
+                Depth[i] = Mathf.Min(0f, Depth[i] + highest - Water[i]);
+                Water[i] = highest;
+            }
+    }
+
     /// <summary>The corners of a chunk alone, without what lies around it.</summary>
     public static WaterLattice Of(float[,] heights, WaterMapData map, int step)
     {
         step = Mathf.Max(1, step);
         var lattice = new WaterLattice(step, (map.Size - 2) / step, 0);
         lattice.Fill(heights, 0, map);
+        lattice.NoteCuts(heights, 0);
         return lattice;
     }
 

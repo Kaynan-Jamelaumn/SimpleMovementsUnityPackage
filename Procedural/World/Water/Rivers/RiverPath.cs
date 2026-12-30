@@ -32,6 +32,9 @@ public sealed class RiverPath
     internal float[] ValleySlope;
     // The river it ends in, or in whose lake it ends: without that one, it would end on dry land.
     internal RiverPath EndsIn;
+    // It begins where another river flows into it: that one is its upper course.
+    internal bool GoesOn;
+    internal RiverCourse Upper;
 
     public bool Intersects(Vector2 min, Vector2 max)
     {

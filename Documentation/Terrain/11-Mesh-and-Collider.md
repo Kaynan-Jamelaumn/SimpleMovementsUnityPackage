@@ -32,7 +32,7 @@ flowchart TD
     V --> U["UV0 = world position × uvScale<br/>(+ per-chunk rotation/scale/noise if Texture Variations)"]
     V --> U2["UV1 (splat UV) = 0…1 across the chunk"]
     V --> COL["Vertex colour R = wetness"]
-    V --> T["Triangles: per quad<br/>(TL, BL, TR) and (TR, BL, BR)"]
+    V --> T["Triangles: per quad<br/>(TL, BL, TR) and (TR, BL, BR), or<br/>(TL, BL, BR) and (TL, BR, TR)"]
     T --> SK{"Distance LOD on?"}
     SK -- yes --> SKIRT["AddSkirt: 2 vertices per edge vertex,<br/>quads hanging down by SkirtDepth"]
     SK -- no --> P
@@ -65,17 +65,24 @@ topRight    = topLeft + 1
 bottomLeft  = (z + 1) × (meshWidth + 1) + x
 bottomRight = bottomLeft + 1
 
-triangles += (topLeft, bottomLeft, topRight)
-triangles += (topRight, bottomLeft, bottomRight)
+usually:                                        the other way:
+triangles += (topLeft, bottomLeft, topRight)    (topLeft, bottomLeft, bottomRight)
+triangles += (topRight, bottomLeft, bottomRight) (topLeft, bottomRight, topRight)
 ```
 
 ```
- TL ────── TR
-  │ \       │     every quad is split along the TR–BL diagonal
-  │   \  2  │     (the same diagonal is used by LoadedTerrain.TryGetHeight,
-  │ 1   \   │      PlacementEnvironment and MeshGenerator.CoarseSurface,
- BL ────── BR      so queries match the rendered/collided surface exactly)
+ TL ────── TR     TL ────── TR
+  │      /  │      │  \      │
+  │ 1  /    │      │    \  2 │
+  │  /    2 │      │ 1    \  │
+ BL ────── BR     BL ────── BR
 ```
+
+**Which way** a quad is cut is decided by the ground (`MeshGenerator.CutOtherWay`): along the diagonal that passes closer to the ground in the
+middle of the quad — or, when a quad is a single cell, along the one whose ends differ less. With the same cut everywhere, whatever runs along the other
+diagonal (a brook, a shore, the edge of a cliff) comes out as a row of teeth. `LoadedTerrain.TryGetHeight`, `PlacementEnvironment`, `GroundCoverPlanter`,
+`MeshGenerator.CoarseSurface` and the water's mesh ask the same method, so queries, objects, grass and shores match the rendered and
+collided surface exactly.
 
 Index format is always **UInt32** (a LOD-0 chunk has 58 564 grid vertices plus skirt vertices — close to the 65 535
 limit of 16-bit indices).

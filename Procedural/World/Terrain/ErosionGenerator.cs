@@ -206,6 +206,7 @@ public static class ErosionGenerator
 
         for (int worldX = worldStartX; worldX < worldEndX; worldX += spacingInt)
         {
+            TerrainWorkerPool.GiveUpIfStopped();
             for (int worldY = worldStartY; worldY < worldEndY; worldY += spacingInt)
             {
                 int hash = HashCoord(worldX, worldY, seed);

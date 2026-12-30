@@ -508,11 +508,11 @@ public partial class TerrainGenerator : MonoBehaviour
     [SerializeField] private float riverMinSpringElevation = 10f;
     [Tooltip("Rivers from springs shorter than this are discarded.")]
     [SerializeField] private float riverMinLength = 350f;
-    [Tooltip("Longest a river can be traced. Also how far away a chunk has to look for rivers that might reach it.")]
+    [Tooltip("Longest a river can be traced (no further than eight times River Spacing: where rivers are that close, it has met another one before). Also how far away a chunk has to look for rivers that might reach it. A river is at its full width after half of this.")]
     [SerializeField] private float riverMaxLength = 2600f;
     [Tooltip("River width (world units) at its source; a spring starts as a narrower brook. Never narrower than the terrain's mesh can show without gaps (about 1.6 of its squares).")]
     [SerializeField] private float riverSourceWidth = 5f;
-    [Tooltip("River width (world units) at its mouth. Right at the sea it widens further, into an estuary.")]
+    [Tooltip("How wide a big river gets (world units): one that is half as long as River Max Length, or that others flow into. Right at the sea it widens further, into an estuary.")]
     [SerializeField] private float riverMouthWidth = 26f;
     [Tooltip("How much river width wobbles along its course (0 = smooth taper from source to mouth).")]
     [SerializeField][Range(0f, 0.9f)] private float riverWidthVariation = 0.35f;
@@ -530,12 +530,8 @@ public partial class TerrainGenerator : MonoBehaviour
     [SerializeField] private float riverBankFreeboard = 0.8f;
 
     [Header("Water - Waterfalls")]
-    [Tooltip("Where a river drops steeply (over a cliff, off a volcano or plateau, down into a valley), turn the drop into a real waterfall: one or more tiers of falling water with calmer pools between them and a plunge pool at the foot, instead of steep rapids.")]
+    [Tooltip("Where a river drops steeply (over a cliff, off a volcano or plateau, down into a valley), turn the drop into a real waterfall: one drop over an edge, a cascade over uneven ledges down a long slope, and a plunge pool at the foot, instead of steep rapids.")]
     [SerializeField] private bool enableWaterfalls = true;
-    [Tooltip("Where a smaller river comes near a bigger one, it flows into it: it turns into the bigger one in a bend, and from there on they are one river with one water level. Off = rivers are independent and run alongside and through each other at their own levels.")]
-    [SerializeField] private bool enableRiverJunctions = true;
-    [Tooltip("Tidies tight river bends: where a river bends back so tightly that it would run right beside (or over) its own earlier stretch, it cuts through the neck of the bend instead, like real rivers do. Stops water standing against ground a lower stretch carved away.")]
-    [SerializeField] private bool enableMeanderCutoffs = true;
 
     [Header("Water - Wetness & Snowmelt")]
     [Tooltip("How far (world units) from rivers, lakes and the sea the ground counts as wet, fading out. Wetness goes to the terrain mesh's vertex color (red) and a per-chunk _WetnessMap texture, for darker, glossier ground near water in your terrain shader.")]
@@ -548,7 +544,7 @@ public partial class TerrainGenerator : MonoBehaviour
     [SerializeField][Range(0f, 3f)] private float snowmeltSprings = 1f;
     [Tooltip("Smallest drop (world units) that becomes a waterfall.")]
     [SerializeField] private float waterfallMinDrop = 4f;
-    [Tooltip("About how tall a single fall is; bigger drops become several falls with pools between them (a multi-tier waterfall).")]
+    [Tooltip("How high the ledges are, on average, over which water runs down a long steep slope (a cascade). Off the edge of a cliff it falls in one drop.")]
     [SerializeField] private float waterfallTierHeight = 12f;
     [Tooltip("How steep (degrees) a river's water must drop for the stretch to become a waterfall. Lower = more falls: steep hillsides become cascades of falls. Higher = falls only at steep cliffs; rivers run as rapids elsewhere.")]
     [SerializeField][Range(10f, 85f)] private float waterfallMinSlope = 17f;

@@ -72,6 +72,9 @@ flowchart TB
   Idle workers and workers between items join the **most urgent** open `For` — the chunk under the player gets every
   thread as soon as they can help. With nothing more urgent, each chunk runs on one thread as before.
 - **Exceptions** in a job are logged; the worker continues.
+- **The end of a world:** when a generator goes (a scene is left, the world in the Scene view is made again), its threads give up what they are at as soon as
+  they can (`GiveUpIfStopped`, asked between rows, rivers and lakes). The caches of the features are shared by all worlds, so clearing them for the next one waits for
+  that (`AwaitEnded`, a few milliseconds): whatever an old thread still put there would be a piece of the old world in the new one.
 
 ## 3. The main-thread queue and budgets (how frame spikes are avoided)
 

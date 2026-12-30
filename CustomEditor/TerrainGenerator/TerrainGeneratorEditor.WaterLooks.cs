@@ -290,11 +290,7 @@ public partial class TerrainGeneratorEditor
         }
         EditorGUI.indentLevel--;
         if (so.ApplyModifiedProperties())
-        {
             settingsChangedByButton = true;
-            if (!Application.isPlaying) // the lakes of a running world stay as they are
-                WaterGenerator.ClearCaches();
-        }
     }
 
     private void DrawBiomeWaterBody(TerrainGenerator generator, SerializedObject so, Biome biome, string likelihood, string label, string body, string worldLook)

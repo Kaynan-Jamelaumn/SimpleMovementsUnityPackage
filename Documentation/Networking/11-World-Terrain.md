@@ -32,7 +32,8 @@ What was checked:
   cleared in `TerrainGenerator.Awake`. Cached chunk data (*Chunk Data Cache Size*) gives back exactly what was
   generated before.
 - **Ids.** A placed object is identified by `PlacedObjectId` = chunk coordinate + placement index. Because placement
-  is deterministic, the same id names the same tree on every machine.
+  is deterministic, the same id names the same tree on every machine. Painted trees ([Terrain 14 §8](../Terrain/14-Object-Placement.md))
+  are placed objects like the others and have such an id, too.
 
 ### Streaming around several viewers
 
@@ -73,6 +74,7 @@ only serves rendering:
 - no terrain material, splat-map textures or wetness map;
 - no coarser LOD meshes: the full-detail mesh stays, because it is also the collider's and the NavMesh's source;
 - no water mesh or water renderer. The water object and its swim trigger (`WaterVolume`) are kept;
+- no grass, and no work on where it would grow. Painted trees are not drawn, but their colliders are there near players;
 - `WeatherSystem` runs its state and clock but makes no particles, fog, lighting, sounds, lightning or tornadoes (this
   applies to every dedicated server, headless or not, and to a host while its weather viewer is another player - for
   example its own player is in the City).
@@ -121,6 +123,8 @@ and the replication of "this object is gone", so harvesting or destroying scener
 - `NetWorldChunks` adds the id to its `Removed` SyncList, tagged with the world seed (`RemovedSeed`). Every client then
   makes its own terrain's removed set equal to the server's (`EndlessTerrain.SyncRemovedObjects`). Loaded objects are
   destroyed at once, and chunks generated later never create them. Clients that join later receive the whole list.
+- A painted tree has an object with its colliders near players (`TreeStandIn`); `RemovePlacedObject` with that object fells it for
+  everyone. On a host, `TreeField.SetStanding(tree, false)` does the same (a dedicated server has no Tree Field).
 - On a client, `RemovePlacedObject` and `RemovePlacedObjectById` refuse and return false: only the server decides.
 - `SetRemovedObjects` (restoring a save) on the server replaces the whole list for everyone.
 - The list follows the server's World terrain. A new terrain (next cycle, or the World unloaded and loaded again)
@@ -151,7 +155,8 @@ machines, and so do thunder and particles. A tornado pushes only rigidbodies tha
 | Thing | Decided by | How clients get it |
 |---|---|---|
 | Terrain, water, biomes, colliders, NavMesh | generated on every machine | world seed (hub world relay) + deterministic generation |
-| Placed objects (trees, rocks, props) | generated on every machine | same; ids are chunk + placement index |
+| Placed objects (trees, painted trees, rocks, props) | generated on every machine | same; ids are chunk + placement index |
+| Grass, waves of the water | each machine with a picture, around its own player | nothing is sent: grass is planted from the seed; it has no colliders, and swimming uses the still level |
 | Removal of a placed object | server | `NetWorldChunks.Removed` (+ `RemovedSeed`) |
 | World portals (where, when, difficulty, closing) | server | network-spawned portal objects |
 | World mobs | server (mobs module) | network-spawned mobs |

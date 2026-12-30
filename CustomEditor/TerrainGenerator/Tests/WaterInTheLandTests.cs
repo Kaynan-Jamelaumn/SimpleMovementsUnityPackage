@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
@@ -64,11 +65,14 @@ public class WaterInTheLandTests
 
     // ------------------------------------------------------------------ rivers that meet
 
-    [TestCase(14)]
-    [TestCase(34)]
-    public void RiversThatMeetGoOnAsOne(int seed)
+    [TestCase(14, 350f, 26f)]
+    [TestCase(34, 260f, 26f)]
+    [TestCase(5, 190f, 26f)]   // as many as there is hardly room for
+    [TestCase(8, 230f, 60f)]   // and wide ones
+    public void RiversThatMeetGoOnAsOne(int seed, float spacing, float mouthWidth)
     {
         Hills(seed);
+        world.Set("riverSpacing", spacing).Set("riverMouthWidth", mouthWidth);
         List<RiverPath> rivers = Rivers();
         int meetings = 0;
         foreach (RiverPath river in rivers)
@@ -85,8 +89,26 @@ public class WaterInTheLandTests
             Assert.That(river.MouthType, Is.EqualTo(WaterBodyType.River));
         }
         Assert.That(meetings, Is.GreaterThan(2));
+        NoneRunsThroughAnother(rivers);
+    }
 
-        // Nowhere a river runs through another one whose water has another height. (Beyond the end of one there is only the other.)
+    /// <summary>Whatever is switched off: there is no setting with which rivers cross at different heights, with walls of water between them.</summary>
+    [TestCase("enableOceans")]
+    [TestCase("enableLakes")]
+    [TestCase("enablePonds")]
+    [TestCase("enableWaterfalls")]
+    public void NoSwitchLetsRiversRunThroughEachOther(string field)
+    {
+        Hills(14);
+        world.Set("riverSpacing", 230f).Set(field, false);
+        List<RiverPath> rivers = Rivers();
+        Assert.That(rivers.Count(r => r.JoinsRiver != null), Is.GreaterThan(2));
+        NoneRunsThroughAnother(rivers);
+    }
+
+    /// <summary>Nowhere a river runs through another one whose water has another height. (Beyond the end of one there is only the other.)</summary>
+    private static void NoneRunsThroughAnother(List<RiverPath> rivers)
+    {
         foreach (RiverPath one in rivers)
             foreach (RiverPath other in rivers)
             {
@@ -94,8 +116,284 @@ public class WaterInTheLandTests
                     continue;
                 for (int i = 0; i < one.Points.Length; i++)
                     if (Distance(other, one.Points[i], out float level, out float halfWidth, out bool isEnd) < halfWidth && !isEnd)
-                        Assert.That(one.Surface[i], Is.EqualTo(level).Within(1f), $"two rivers at {one.Points[i]}");
+                        Assert.That(one.Surface[i], Is.EqualTo(level).Within(1f + 0.03f * halfWidth), $"two rivers at {one.Points[i]}");   // (they have a slope)
             }
+    }
+
+    /// <summary>Two rivers are one from where they meet, with the water of both: the squares of their widths add up, as far as rivers get that wide.</summary>
+    [TestCase(14, 350f)]
+    [TestCase(5, 190f)]
+    public void ARiverHasTheWaterOfThoseThatFlowIntoIt(int seed, float spacing)
+    {
+        Hills(seed);
+        world.Set("riverSpacing", spacing).Set("riverMouthWidth", 26f).Set("riverWidthVariation", 0f);
+        int meetings = 0;
+        var narrow = new List<string>();
+        foreach (RiverPath river in Rivers())
+        {
+            RiverPath into = river.JoinsRiver;
+            if (into == null)
+                continue;
+            // How wide (half of it) both are a little further up, and how wide the one is a little further down.
+            Vector2 mouth = river.Points[river.Points.Length - 1];
+            int at = Enumerable.Range(0, into.Points.Length).OrderBy(k => (into.Points[k] - mouth).sqrMagnitude).First();
+            float its = Widest(river, 0, river.Points.Length - 1, 60f, 120f), above = Widest(into, 0, at, 40f, 90f), below = Widest(into, at + 1, into.Points.Length, 0f, 60f);
+            if (below <= 0f)
+                continue;   // (right at the end of the other one)
+            meetings++;
+            if (below < Mathf.Min(13f, Mathf.Sqrt(its * its + above * above)) - 0.6f)
+                narrow.Add($"{above:0.0} and {its:0.0} make {below:0.0} at {mouth}");
+
+            float Widest(RiverPath of, int from, int to, float nearest, float farthest)
+            {
+                float widest = 0f;
+                for (int i = from; i < to; i++)
+                    if (Vector2.Distance(of.Points[i], mouth) is float away && away >= nearest && away <= farthest)
+                        widest = Mathf.Max(widest, of.HalfWidth[i]);
+                return widest;
+            }
+        }
+        Assert.That(meetings, Is.GreaterThan(2));
+        Assert.That(narrow.Count, Is.LessThanOrEqualTo(meetings / 5), $"of {meetings} meetings: {string.Join(", ", narrow)}");   // (in a tight bend there is no room)
+    }
+
+    /// <summary>A river that comes along beside the other one, or even runs past the place where it flows in, turns there in a bend and not in a corner.</summary>
+    [TestCase(8100)]
+    [TestCase(17100)]
+    public void ATributaryTurnsInABend(int seed)
+    {
+        Hills(seed);
+        world.Set("riverSpacing", 250f);
+        int tributaries = 0;
+        foreach (RiverPath river in Rivers().Where(r => r.JoinsRiver != null))
+        {
+            tributaries++;
+            int n = river.Points.Length;
+            for (int i = 1; i < n - 1; i++)
+            {
+                Vector2 here = river.Points[i];
+                if (Distance(river.JoinsRiver, here, out _, out float half, out _) < half + river.HalfWidth[i] || (river.SourceLake != null && river.SourceLake.DistanceFrom(here) < 0f))
+                    continue;   // (in other water, where nobody sees it)
+                int from = i, to = i;
+                while (from > 0 && Vector2.Distance(river.Points[from], here) < 4f)
+                    from--;
+                while (to < n - 1 && Vector2.Distance(river.Points[to], here) < 4f)
+                    to++;
+                Assert.That(Vector2.Angle(here - river.Points[from], river.Points[to] - here), Is.LessThan(50f), $"at {here}");
+            }
+        }
+        Assert.That(tributaries, Is.GreaterThan(5));
+    }
+
+    /// <summary>
+    /// Where a small river flows into the first steps of a bigger one, it is that one's upper course: the river goes on as wide as it comes there, and gets wider from
+    /// there little by little.
+    /// </summary>
+    [Test]
+    public void ARiverGoesOnAsWideAsItsUpperCourse()
+    {
+        int places = 0;
+        foreach (int seed in new[] { 3, 5, 8, 14, 21, 34, 5000, 12000 })
+        {
+            Hills(seed);
+            world.Set("riverSpacing", 150f).Set("riverMouthWidth", 40f).Set("enablePonds", false);
+            WaterSettings s = Settings;
+            var sampler = new TerrainHeightSampler(world.Generator, s);
+            foreach (RiverPath river in Rivers().Where(r => r.GoesOn))
+            {
+                RiverPath upper = RiverGenerator.UpperCourseOf(river, s, sampler);
+                Assert.That(upper, Is.Not.Null, "its upper course is there");
+                Assert.That(upper.JoinsRiver, Is.SameAs(river));
+                Assert.That(Vector2.Distance(upper.Points[upper.Points.Length - 1], river.Points[0]), Is.LessThan(25f), $"seed {seed}: it begins at {river.Points[0]}, where that one ends");
+                places++;
+                // (Others may flow in at the same place: they are its upper course too, and it is as wide as the widest of them.)
+                float comes = 0f, arc = 0f;
+                foreach (RiverPath other in Rivers().Where(r => r.JoinsRiver == river && Vector2.Distance(r.Points[r.Points.Length - 1], river.Points[0]) < 60f))
+                    comes = Mathf.Max(comes, other.HalfWidth[other.Points.Length - 1]);
+                for (int i = 0; i < river.Points.Length && arc < 60f; i++)
+                {
+                    arc += i > 0 ? Vector2.Distance(river.Points[i - 1], river.Points[i]) : 0f;
+                    Assert.That(river.HalfWidth[i], Is.LessThan(1.3f * comes + 1f + 0.22f * arc), $"seed {seed}: half the width {arc:0} units below {river.Points[0]}, where {comes:0.0} comes in");
+                }
+            }
+            world.Dispose();
+        }
+        Assert.That(places, Is.GreaterThan(3));
+    }
+
+    /// <summary>Wide rivers in hilly land are led to each other over a long way, along slopes that lie lower: they still arrive at the level of the other one.</summary>
+    [Test]
+    public void WideRiversArriveAtTheSameLevel()
+    {
+        int meetings = 0;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            Hills(seed * 1000);
+            world.Set("riverSpacing", 230f).Set("riverMouthWidth", 58f).Set("riverMaxLength", 1500f).Set("enablePonds", false);
+            foreach (RiverPath river in Rivers().Where(r => r.JoinsRiver != null))
+            {
+                Vector2 end = river.Points[river.Points.Length - 1];
+                Distance(river.JoinsRiver, end, out float level, out _, out _);
+                Assert.That(river.Surface[river.Surface.Length - 1], Is.EqualTo(level).Within(0.06f), $"seed {seed * 1000}: the river that ends at {end}");
+                meetings++;
+            }
+            world.Dispose();
+        }
+        Assert.That(meetings, Is.GreaterThan(15));
+    }
+
+    /// <summary>What flows out of a lake never comes back to it, nor into one that lies higher; and no river stands higher than the lake it comes from.</summary>
+    [TestCase(3)]
+    [TestCase(8)]
+    [TestCase(14)]
+    public void WaterLeavesALakeForGood(int seed)
+    {
+        Hills(seed);
+        world.Set("lakeSpacing", 350f).Set("lakeOutletChance", 1f).Set("riverSpacing", 260f);
+        int outlets = 0;
+        foreach (RiverPath river in Rivers().Where(r => r.SourceLake != null))
+        {
+            LakeFeature lake = river.SourceLake;
+            string name = $"the outlet of the lake at {lake.Center}";
+            outlets++;
+            bool left = false;
+            for (int i = 0; i < river.Points.Length; i++)
+            {
+                Vector2 from = river.Points[i] - lake.Center;
+                float rho = from.magnitude / lake.ShapeRadius(Mathf.Atan2(from.y, from.x));
+                left |= rho > 1.3f;
+                Assert.That(left && rho < 1f, Is.False, name + " comes back to it");
+                Assert.That(river.Surface[i], Is.LessThanOrEqualTo(lake.Level + 1e-3f), name + " is not higher than the lake");
+            }
+            var seen = new HashSet<RiverPath>();
+            RiverPath end = river;
+            while (end.EndsIn != null && seen.Add(end))
+                end = end.EndsIn;
+            Assert.That(end.EndsIn, Is.Null, name + " runs in a circle");
+            Assert.That(end.TerminalLake, Is.Not.SameAs(lake));
+        }
+        Assert.That(outlets, Is.GreaterThan(2));
+    }
+
+    /// <summary>Water wells up in the side of a mountain or in a hollow, and not on the top of a crest or on a saddle: the land rises behind it.</summary>
+    [Test]
+    public void SpringsAreNotOnTopOfCrests()
+    {
+        int springs = 0, crests = 0;
+        foreach (int seed in new[] { 3, 11, 12000, 31000, 47000 })
+        {
+            Mountains(seed);
+            var sampler = new TerrainHeightSampler(world.Generator, Settings);
+            foreach (RiverPath river in Rivers().Where(r => r.SourceLake == null && !r.GoesOn))
+            {
+                Vector2 spring = river.Course.Points[0], away = (spring - river.Course.Points[2]).normalized;
+                springs++;
+                crests += sampler.SampleBaseHeight(spring.x + 25f * away.x, spring.y + 25f * away.y) < sampler.SampleBaseHeight(spring.x, spring.y) - 2f ? 1 : 0;
+            }
+            world.Dispose();
+        }
+        Assert.That(springs, Is.GreaterThan(20));
+        Assert.That(crests, Is.LessThan(0.1f * springs), $"of {springs} springs have land behind them that falls away");
+    }
+
+    /// <summary>
+    /// A spring lies in the slope as the river does further down: behind it the land rises at once, and no flat place is cut out of the mountain. On level ground its
+    /// water is shallow at first; on a slope such a thin film would have ragged edges.
+    /// </summary>
+    [Test]
+    public void SpringsLieInTheSlope()
+    {
+        int steep = 0, level = 0;
+        float cut = 0f;
+        foreach (int seed in new[] { 3, 11, 12000 })
+        {
+            Mountains(seed);
+            world.Set("enableLakes", false).Set("enablePonds", false).Set("enableOceans", false);
+            Look();
+            world.Dispose();
+            Hills(seed);
+            Look();
+            world.Dispose();
+        }
+        Assert.That(steep, Is.GreaterThan(10));
+        Assert.That(level, Is.GreaterThan(2));
+        Assert.That(cut / steep, Is.LessThan(14f), "how much is cut out of the land behind the springs in steep slopes, on average");
+
+        void Look()
+        {
+            WaterSettings s = Settings;
+            var sampler = new TerrainHeightSampler(world.Generator, s);
+            foreach (RiverPath river in Rivers().Where(r => r.SourceLake == null && !r.GoesOn))
+            {
+                RiverCourse course = river.Course;
+                Assert.That(river.HalfWidth[0], Is.LessThan(0.2f * RiverGenerator.NarrowestHalf(s)), $"it wells up in one place, at {river.Points[0]}");
+                Vector2 spring = river.Points[0], back = (spring - river.Points[1]).normalized;
+                float here = sampler.SampleBaseHeight(spring.x, spring.y), slope = (course.Natural[0] - sampler.SampleBaseHeight(spring.x - 14f * back.x, spring.y - 14f * back.y)) / 14f;
+                if (slope < 0.03f && slope > -0.03f)
+                {
+                    level++;
+                    Assert.That(course.Depth[0], Is.LessThan(0.2f), $"the depth of the spring at {spring}, on level ground");
+                }
+                Vector2 behind = spring + back * (river.HalfWidth[0] + 14f);
+                if (sampler.SampleBaseHeight(behind.x, behind.y) - here < 0.45f * 14f)
+                    continue;
+                steep++;
+                if (slope > 0.25f)
+                    Assert.That(course.Depth[0], Is.GreaterThan(0.3f), $"the depth of the spring at {spring}, on a steep slope");
+                var raster = new RiverRaster(1);
+                RiverGenerator.Rasterize(new List<RiverPath> { river }, s, new Vector2(Mathf.Round(behind.x), Mathf.Round(behind.y)), 1, raster);
+                cut += Mathf.Max(0f, sampler.SampleBaseHeight(Mathf.Round(behind.x), Mathf.Round(behind.y)) - raster.Carve[0]);
+            }
+        }
+    }
+
+    /// <summary>Beside a river that runs along a steep slope or a sharp ridge the bank has to be raised - and comes down to the land behind it, instead of ending in a wall.</summary>
+    [Test]
+    public void RaisedBanksComeDownToTheLand()
+    {
+        float most = 0f;
+        int beside = 0;
+        foreach (int seed in new[] { 3, 21, 12000 })
+        {
+            Mountains(seed);
+            world.Set("enableLakes", false).Set("enablePonds", false).Set("enableOceans", false);
+            WaterSettings s = Settings;
+            var sampler = new TerrainHeightSampler(world.Generator, s);
+            float reach = RiverGenerator.BankWidth(s) + 14f;
+            for (int z = -2; z <= 1; z++)
+                for (int x = -2; x <= 1; x++)
+                {
+                    PlacementFields fields = world.Chunk(x, z).Fields;
+                    float[] fromRiver = fields.FeatureDistance[(int)WaterBodyType.River], fromLake = fields.FeatureDistance[(int)WaterBodyType.Lake];
+                    for (int k = 0; k < fields.Heights.Length; k++)
+                    {
+                        if (float.IsInfinity(fromRiver[k]) || fromLake[k] < 80f)   // (a river may end in a lake of its own)
+                            continue;
+                        float atX = fields.OriginX + k % fields.Size, atZ = fields.OriginY + k / fields.Size, up = fields.Heights[k] - sampler.SampleBaseHeight(atX, atZ);
+                        if (fromRiver[k] < reach - 1.5f)
+                        {
+                            most = Mathf.Max(most, up);
+                            continue;
+                        }
+                        beside++;
+                        Assert.That(up, Is.LessThan(1.5f), $"seed {seed}: the land {fromRiver[k]:0.0} units beside the water, at ({atX}, {atZ})");
+                    }
+                }
+            world.Dispose();
+        }
+        Assert.That(beside, Is.GreaterThan(3000));
+        Assert.That(most, Is.GreaterThan(1.5f), "there are raised banks");
+    }
+
+    /// <summary>High, steep mountains with many streams.</summary>
+    private void Mountains(int seed)
+    {
+        world = new GeneratedWorld(seed);
+        world.Set("enableWater", true).Set("riverSpacing", 260f).Set("riverChance", 1f).Set("riverMinLength", 100f).Set("riverMaxLength", 900f).Set("riverMinSpringElevation", 2f)
+            .Set("levelOfDetail", 1);
+        Biome mountains = world.AddBiome("Mountains", 90f).BiomePrefab;
+        mountains.landform = LandformType.Mountains;
+        mountains.riverSpringLikelihood = 3f;
     }
 
     [TestCase(3)]
@@ -121,6 +419,37 @@ public class WaterInTheLandTests
                 Assert.That(river.Surface[0], Is.EqualTo(river.SourceLake.Level).Within(1e-3f), name + ": the lake it comes from");
             foreach (RiverFall fall in river.Falls)
                 Assert.That(fall.Top - fall.Bottom, Is.GreaterThan(0.4f), name + ": a waterfall");
+        }
+    }
+
+    /// <summary>
+    /// Where there are very many rivers they are followed less far than River Max Length allows. That must not change what a place gets: every chunk finds the rivers that
+    /// come to it, however far away their springs are.
+    /// </summary>
+    [Test]
+    public void RiversAreFollowedAsFarAsChunksLookForThem()
+    {
+        Hills(8);
+        world.Set("riverSpacing", 60f).Set("riverMinLength", 100f).Set("riverMaxLength", 5000f).Set("enablePonds", false).Set("oceanThreshold", -0.6f).Set("lakeChance", 0.4f);
+        WaterSettings s = Settings;
+        Assert.That(s.RiverFollowed, Is.EqualTo(480f), "eight times River Spacing");
+        world.Set("riverMaxLength", 300f);
+        Assert.That(Settings.RiverFollowed, Is.EqualTo(300f), "never more than River Max Length");
+        world.Set("riverMaxLength", 5000f).Set("riverMinLength", 900f);
+        Assert.That(Settings.RiverFollowed, Is.EqualTo(1800f), "and far enough for the shortest rivers wanted");
+        world.Set("riverMinLength", 100f);
+        s = Settings;
+        var sampler = new TerrainHeightSampler(world.Generator, s);
+        var all = new List<RiverPath>();
+        RiverGenerator.Gather(new Vector2(-250f, -250f), new Vector2(250f, 250f), s, sampler, all);
+        Assert.That(all.Count, Is.GreaterThan(5));
+        foreach (RiverPath river in all)
+        {
+            Vector2 end = river.Points[river.Points.Length - 1];
+            Assert.That(river.Course.Points.Max(p => Vector2.Distance(p, river.Course.Points[0])), Is.LessThan(s.RiverFollowed + 20f), "no further from its source than that");
+            var there = new List<RiverPath>();
+            RiverGenerator.Gather(end, end, s, sampler, there);
+            Assert.That(there, Does.Contain(river), $"at {end}, where it ends");
         }
     }
 
@@ -291,6 +620,132 @@ public class WaterInTheLandTests
         Assert.That(lowestInland, Is.EqualTo(float.MaxValue).Or.LessThan(20f));
     }
 
+    /// <summary>A volcano across the coast would bury the beach on the one side, and drag the land behind it down to the seafloor on the other.</summary>
+    [TestCase(4)]
+    [TestCase(21000)]
+    public void NoVolcanoStandsAcrossACoast(int seed)
+    {
+        world = new GeneratedWorld(seed).Set("enableWater", true).Set("enableVolcanoes", true).Set("volcanoSpacing", 1500f).Set("volcanoChance", 1f)
+            .Set("volcanoMinRadius", 200f).Set("volcanoMaxRadius", 320f).Set("spawnLandRadius", 0f).Set("continentScaleMultiplier", 8f).Set("oceanThreshold", -0.05f);
+        world.AddBiome("Grassland", 6f);
+        WaterSettings s = Settings;
+        List<VolcanoFeature> volcanoes = VolcanoGenerator.InArea(LandformSettings.From(world.Generator), new TerrainHeightSampler(world.Generator, s), new Vector2(-9000f, -9000f), new Vector2(9000f, 9000f));
+        Assert.That(volcanoes.Count(v => !v.AtSea), Is.GreaterThan(5));
+        Assert.That(volcanoes.Count(v => v.AtSea), Is.GreaterThan(5));
+        foreach (VolcanoFeature volcano in volcanoes)
+            for (int k = 0; k < 100; k++)
+            {
+                float angle = k * 0.63f, r = volcano.Radius * 1.05f * (k % 10) / 9f;
+                float side = OceanGenerator.LandSide(s, volcano.Center.x + Mathf.Cos(angle) * r, volcano.Center.y + Mathf.Sin(angle) * r);
+                Assert.That(side < 0f, Is.EqualTo(volcano.AtSea), $"the volcano at {volcano.Center}, {r:0} units from its middle");
+            }
+    }
+
+    // ------------------------------------------------------------------ seeds, and one world after the other
+
+    /// <summary>The seed can be any number: with a large one, the coast, the climate and the borders of the biomes still change bit by bit and not in steps.</summary>
+    [TestCase(3)]
+    [TestCase(2000000)]
+    [TestCase(1234567891)]
+    [TestCase(-1987654321)]
+    public void NothingComesInStepsWithALargeSeed(int seed)
+    {
+        world = new GeneratedWorld(seed).Set("enableWater", true).Set("spawnLandRadius", 0f);
+        world.AddBiome("Grassland", 6f);
+        WaterSettings s = Settings;
+        const int Places = 2000;
+        float[] coast = new float[Places], warmth = new float[Places], rain = new float[Places];
+        for (int i = 0; i < Places; i++)
+        {
+            float x = -3000f + 1.5f * i, y = 700f + 0.4f * i;
+            coast[i] = OceanGenerator.LandSide(s, x, y) / s.ContinentGradient;
+            warmth[i] = 1000f * ClimateGenerator.GetTemperature(new Vector2(x, y), seed, 1000f);
+            rain[i] = 1000f * ClimateGenerator.GetMoisture(new Vector2(x, y), seed, 1000f);
+        }
+        foreach (float[] line in new[] { coast, warmth, rain })
+        {
+            int still = 0;
+            for (int i = 1; i < Places; i++)
+            {
+                Assert.That(Mathf.Abs(line[i] - line[i - 1]), Is.LessThan(25f), "from one place to the next, " + i);
+                still += line[i] == line[i - 1] ? 1 : 0;
+            }
+            Assert.That(still, Is.LessThan(Places / 10), "places with exactly the value of the one before");
+        }
+    }
+
+    /// <summary>What a thread of a world that has gone still works out must not become a part of the next one.</summary>
+    [Test]
+    public void ANewWorldWaitsForTheThreadsOfTheOneBefore()
+    {
+        world = new GeneratedWorld(3);
+        var pool = new TerrainWorkerPool(2, "Test");
+        int working = 0, finished = 0;
+        using (var begun = new CountdownEvent(2))
+        {
+            for (int i = 0; i < 6; i++)
+                pool.Enqueue(() =>
+                {
+                    Interlocked.Increment(ref working);
+                    try
+                    {
+                        if (begun.CurrentCount > 0)
+                            begun.Signal();
+                        for (int k = 0; k < 2000; k++)
+                        {
+                            TerrainWorkerPool.GiveUpIfStopped();
+                            Thread.Sleep(5);
+                        }
+                        Interlocked.Increment(ref finished);
+                    }
+                    finally
+                    {
+                        Interlocked.Decrement(ref working);
+                    }
+                });
+            Assert.That(begun.Wait(5000), "they work");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            pool.Dispose();
+            WaterGenerator.ClearCaches();
+            Assert.That(Volatile.Read(ref working), Is.EqualTo(0), "threads of the old world still at work");
+            Assert.That(watch.ElapsedMilliseconds, Is.LessThan(3000), "they give up at once");
+        }
+        Assert.That(finished, Is.EqualTo(0));
+        TerrainWorkerPool.GiveUpIfStopped(); // (nothing to a thread that belongs to nobody)
+    }
+
+    /// <summary>A server without a graphics card, a far chunk without objects and one that is walked on have the very same ground and water.</summary>
+    [TestCase(1)]
+    [TestCase(6)]
+    public void TheGroundIsTheSameWhoeverAsks(int levelOfDetail)
+    {
+        Hills(3);
+        world.Set("levelOfDetail", levelOfDetail).Set("oceanThreshold", -0.05f);
+        foreach (string slot in new[] { "oceanMaterial", "lakeMaterial", "riverMaterial" })
+            world.Set(slot, world.Water(slot));
+        int span = world.Generator.ChunkSize - 1, wet = 0, sea = 0;
+        for (int z = -1; z <= 1; z++)
+            for (int x = -2; x <= 0; x++)
+            {
+                var offset = new Vector2(x * span, z * span);
+                float[,] full = HeightGenerator.GenerateHeightMap(world.Generator, offset, true, out _, out WaterMapData fullWater, out _, world.Looks);
+                for (int way = 0; way < 3; way++)
+                {
+                    float[,] other = HeightGenerator.GenerateHeightMap(world.Generator, offset, way == 1, out _, out WaterMapData water, out _, way == 2 ? world.Looks : null);
+                    for (int j = 0; j <= span; j++)
+                        for (int i = 0; i <= span; i++)
+                        {
+                            if (other[i, j] != full[i, j] || water.Type[i, j] != fullWater.Type[i, j])
+                                Assert.Fail($"({i}, {j}) of chunk ({x}, {z}), {(way == 0 ? "bare" : way == 1 ? "with objects" : "with waves")}: ground {other[i, j]} and {full[i, j]}, water {water.Type[i, j]} and {fullWater.Type[i, j]}");
+                            wet += fullWater.IsWet(i, j) ? 1 : 0;
+                            sea += fullWater.Type[i, j] == WaterBodyType.Ocean ? 1 : 0;
+                        }
+                }
+            }
+        Assert.That(wet, Is.GreaterThan(10000));
+        Assert.That(sea, Is.GreaterThan(3000));
+    }
+
     // ------------------------------------------------------------------ the waterline
 
     /// <summary>
@@ -340,6 +795,102 @@ public class WaterInTheLandTests
         Assert.That(apart.Count, Is.GreaterThan(100));
         Assert.That(apart.Average(), Is.LessThan(0.07f));
         Assert.That(apart.Count(a => a > 0.4f), Is.LessThan(0.02f * apart.Count));
+    }
+
+    /// <summary>A dedicated server draws nothing, and in a world without objects it doesn't place any either: its ground is still that of the players, at the coast too.</summary>
+    [Test]
+    public void AServerHasTheSameCoastAsTheGame()
+    {
+        world = new GeneratedWorld(4).Set("enableWater", true).Set("spawnLandRadius", 0f).Set("oceanThreshold", 0f).Set("continentScaleMultiplier", 3f)
+            .Set("coastCliffFrequency", 1f).Set("oceanMaterial", null);
+        world.Set("oceanMaterial", world.Water("Sea"));
+        world.AddBiome("Grassland", 6f);
+        int span = world.Generator.ChunkSize - 1, coasts = 0;
+        for (int z = -2; z <= 1; z++)
+            for (int x = -2; x <= 1; x++)
+            {
+                var corner = new Vector2(x * span, z * span);
+                float[,] game = HeightGenerator.GenerateHeightMap(world.Generator, corner, true, out _, out WaterMapData water, out _, world.Looks);
+                float[,] server = HeightGenerator.GenerateHeightMap(world.Generator, corner, false, out _, out _, out _);
+                coasts += water.WetCells > 0 && water.WetCells < game.Length ? 1 : 0;
+                Assert.That(server, Is.EqualTo(game), $"chunk ({x}, {z})");
+            }
+        Assert.That(coasts, Is.GreaterThan(3));
+    }
+
+    /// <summary>
+    /// While the swell is up the sea reaches a little way up a low beach. Its surface goes on under the ground there, in the chunk beyond the border too - but nobody
+    /// swims in it and nothing takes it for water.
+    /// </summary>
+    [Test]
+    public void TheSeaGoesOnUnderALowBeach()
+    {
+        world = new GeneratedWorld(4).Set("enableWater", true).Set("spawnLandRadius", 0f).Set("oceanThreshold", 0f).Set("continentScaleMultiplier", 3f)
+            .Set("coastCliffFrequency", 0f).Set("levelOfDetail", 1).Set("enableRivers", false).Set("enableLakes", false).Set("enablePonds", false).Set("oceanMaterial", null);
+        world.Set("oceanMaterial", world.Water("Sea"));
+        world.AddBiome("Grassland", 6f);
+        const float Low = 0.24f;   // (metres above the sea)
+        int beach = 0, step = Settings.LodCells;
+        float sea = Settings.SeaLevel;
+        for (int z = -2; z <= 1; z++)
+            for (int x = -2; x <= 1; x++)
+            {
+                ObjectPlacementEngine.ChunkInput chunk = world.Chunk(x, z);
+                WaterMeshData mesh = world.WaterMesh(x, z);
+                if (mesh == null)
+                    continue;
+                var drawn = new HashSet<(int, int)>();
+                foreach (List<int> triangles in mesh.submeshTriangles)
+                    for (int t = 0; t < triangles.Count; t += 3)
+                    {
+                        Vector3 middle = (mesh.vertices[triangles[t]] + mesh.vertices[triangles[t + 1]] + mesh.vertices[triangles[t + 2]]) / 3f;
+                        drawn.Add((Mathf.FloorToInt(middle.x / step), Mathf.FloorToInt(middle.z / step)));
+                    }
+                int squares = chunk.Span / step;
+                bool Wet(int i, int j) => i >= 0 && j >= 0 && i < squares && j < squares
+                    && (chunk.Water.IsWet(i * step, j * step) || chunk.Water.IsWet((i + 1) * step, j * step) || chunk.Water.IsWet(i * step, (j + 1) * step) || chunk.Water.IsWet((i + 1) * step, (j + 1) * step));
+                for (int j = 0; j < squares; j++)
+                    for (int i = 0; i < squares; i++)
+                    {
+                        if (Wet(i, j) || !Enumerable.Range(0, 9).Any(k => Wet(i + k % 3 - 1, j + k / 3 - 1)))
+                            continue;
+                        float lowest = Mathf.Min(Mathf.Min(chunk.HeightMap[i * step, j * step], chunk.HeightMap[(i + 1) * step, j * step]),
+                            Mathf.Min(chunk.HeightMap[i * step, (j + 1) * step], chunk.HeightMap[(i + 1) * step, (j + 1) * step])) - sea;
+                        var at = new Vector2((i + 0.5f) * step, (j + 0.5f) * step);
+                        Assert.That(mesh.Drawn.At(at.x, at.y, out _), Is.Null, $"no water for anybody at {at} of chunk ({x}, {z})");
+                        if (lowest < 0f || lowest > Low)
+                            continue;
+                        beach++;
+                        Assert.That(drawn.Contains((i, j)), $"the sea under the beach, {lowest:0.00} above it, at {at} of chunk ({x}, {z})");
+                    }
+            }
+        Assert.That(beach, Is.GreaterThan(100));
+    }
+
+    /// <summary>Rocks off a cliff coast stand in the sea. In the strip along the beach the ground is kept low: there they would be pressed flat, into a jagged spit.</summary>
+    [TestCase(1)]
+    [TestCase(6)]
+    public void RocksStandClearOfTheBeach(int levelOfDetail)
+    {
+        world = new GeneratedWorld(7000).Set("enableWater", true).Set("spawnLandRadius", 0f).Set("oceanThreshold", 0f).Set("continentScaleMultiplier", 3f)
+            .Set("coastCliffFrequency", 1f).Set("seaStackChance", 1f).Set("levelOfDetail", levelOfDetail);
+        world.AddBiome("Grassland", 6f);
+        WaterSettings s = Settings;
+        int rock = 0, pressed = 0;
+        for (float z = -1500f; z < 1500f; z += 5f)
+            for (float x = -1500f; x < 1500f; x += 5f)
+            {
+                float top = SeaStacks.Apply(s, x, z, s.SeaLevel - 100f);
+                if (top < s.SeaLevel + 1f)
+                    continue;
+                rock++;
+                float side = OceanGenerator.LandSide(s, x, z);
+                Assert.That(side, Is.LessThan(0f), $"on land at ({x}, {z})");
+                if (OceanGenerator.KeepWaterline(s, top, OceanGenerator.DistanceToCoast(s, x, z, side)) < s.SeaLevel + 0.5f * (top - s.SeaLevel))
+                    pressed++;
+            }
+        Assert.That(rock, Is.GreaterThan(300));
+        Assert.That(pressed, Is.LessThan(0.01f * rock), $"places where less than half of a rock's height is left, of {rock}");
     }
 
     [TestCase(3, 1)]

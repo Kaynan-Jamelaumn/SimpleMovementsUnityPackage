@@ -160,17 +160,24 @@ public class GeneratedWaterTests
                 {
                     int spacing = mesh.Looks.All[mesh.LookNumbers[s]].Spacing;
                     List<int> triangles = mesh.submeshTriangles[s];
-                    foreach (int i in triangles)
+                    for (int t = 0; t < triangles.Count; t += 3)
                     {
-                        Vector3 v = mesh.vertices[i];
-                        if (v.x < chunk.Span && v.z < chunk.Span && MeshGenerator.WaterHeight(chunk.HeightMap, chunk.Water, chunk.LodFactor, v.x, v.z) is float still && !float.IsNaN(still))
-                            Assert.That(v.y - still, Is.InRange(-1e-3f, 0.021f), $"height at {v}: as it was, or a hair above another water");
+                        Vector3 v = (mesh.vertices[triangles[t]] + mesh.vertices[triangles[t + 1]] + mesh.vertices[triangles[t + 2]]) / 3f;
+                        float still = MeshGenerator.WaterHeight(chunk.HeightMap, chunk.Water, chunk.LodFactor, v.x, v.z);
+                        if (float.IsNaN(still))   // (the sea goes on a little way under the beach, for when it rises)
+                            Assert.That(v.y, Is.LessThan(GroundAt(chunk, v.x, v.z) + 1e-3f), $"height at {v}: hidden in the ground");
+                        else
+                            Assert.That(v.y - still, Is.InRange(-2e-3f, 0.021f), $"height at {v}: as it was, or a hair above another water");
                     }
+                    // One look only goes on over another where it lets it show through: in whole squares of the terrain.
+                    var ending = new HashSet<(int, int)>();
                     for (int t = 0; t < triangles.Count; t += 6) // two for every square
+                        if (Enumerable.Range(t, 6).Any(k => mesh.colors[triangles[k]].b > 0f))
+                            ending.Add(OfTerrain(mesh.vertices[triangles[t]]));
+                    for (int t = 0; t < triangles.Count; t += 6)
                     {
-                        // One look only goes on over another where it lets it show through.
-                        bool ends = Enumerable.Range(t, 6).Any(k => mesh.colors[triangles[k]].b > 0f);
                         Vector3 corner = mesh.vertices[triangles[t]];
+                        bool ends = ending.Contains(OfTerrain(corner));
                         for (int j = 0; j < spacing; j++)
                             for (int i = 0; i < spacing; i++)
                             {
@@ -188,6 +195,8 @@ public class GeneratedWaterTests
                         Assert.That(covered[i, j], $"water at ({i}, {j}) of chunk ({x}, {z})");
                         places++;
                     }
+
+                (int, int) OfTerrain(Vector3 v) => ((int)v.x / chunk.LodFactor, (int)v.z / chunk.LodFactor);
             }
         Assert.That(places, Is.GreaterThan(1000));
     }
@@ -196,7 +205,8 @@ public class GeneratedWaterTests
     {
         int lod = chunk.LodFactor, last = chunk.Span / lod - 1, x0 = Mathf.Min((int)(x / lod), last) * lod, y0 = Mathf.Min((int)(y / lod), last) * lod;
         float[,] h = chunk.HeightMap;
-        return MeshGenerator.OnQuad((x - x0) / lod, (y - y0) / lod, h[x0, y0], h[x0 + lod, y0], h[x0, y0 + lod], h[x0 + lod, y0 + lod]);
+        return MeshGenerator.OnQuad((x - x0) / lod, (y - y0) / lod, h[x0, y0], h[x0 + lod, y0], h[x0, y0 + lod], h[x0 + lod, y0 + lod],
+            MeshGenerator.CutOtherWay(h, x0, y0, lod));
     }
 
     [Test]
@@ -281,6 +291,32 @@ public class GeneratedWaterTests
         mesh = Mesh(heights, map);
         Assert.That(mesh.colors.All(c => c.a == 1f && c.b == 0f));
         Assert.That(PointsOf(mesh, WaterBodyType.River).Min(i => mesh.vertices[i].x), Is.EqualTo(36f));
+    }
+
+    /// <summary>What floats on the water moves with the surface that is drawn: with as much of the waves as the mesh has there, on the triangles it has.</summary>
+    [Test]
+    public void ItTellsTheWavesThatAreDrawn()
+    {
+        ByHand();
+        // Two waters that meet across the squares, over an uneven bed: the squares are cut in both ways.
+        var heights = new float[62, 62];
+        WaterMapData map = Map(heights, (x, y) => -2f + Mathf.Sin(1.3f * x) * Mathf.Cos(0.9f * y), (x, y) => x + y <= 40 ? WaterBodyType.Ocean : WaterBodyType.River);
+        WaterMeshData mesh = Mesh(heights, map);
+        int places = 0;
+        for (int s = 0; s < mesh.submeshTriangles.Length; s++)
+        {
+            List<int> triangles = mesh.submeshTriangles[s];
+            for (int t = 0; t < triangles.Count; t += 3)
+            {
+                Vector3 a = mesh.vertices[triangles[t]], b = mesh.vertices[triangles[t + 1]], c = mesh.vertices[triangles[t + 2]], middle = (a + b + c) / 3f;
+                if (!ReferenceEquals(mesh.Drawn.At(middle.x, middle.z, out float told), mesh.Looks.All[mesh.LookNumbers[s]]))
+                    continue;   // (one that goes on over another one)
+                float drawn = (mesh.colors[triangles[t]].a + mesh.colors[triangles[t + 1]].a + mesh.colors[triangles[t + 2]].a) / 3f;
+                Assert.That(told, Is.EqualTo(drawn).Within(0.01f), "at " + middle);
+                places++;
+            }
+        }
+        Assert.That(places, Is.GreaterThan(50));
     }
 
     [Test]

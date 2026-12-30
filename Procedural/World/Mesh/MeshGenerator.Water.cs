@@ -167,12 +167,13 @@ public static partial class MeshGenerator
             // Same triangulation as the terrain mesh, so the water and terrain surfaces are
             // compared triangle-for-triangle and cross along clean straight shorelines.
             List<int> triangles = meshData.submeshTriangles[quads[q + 1]];
+            bool otherWay = CutOtherWay(heightMap, corner % rowLength * lodFactor, corner / rowLength * lodFactor, lodFactor);
             triangles.Add(topLeft);
             triangles.Add(bottomLeft);
-            triangles.Add(topRight);
-            triangles.Add(topRight);
-            triangles.Add(bottomLeft);
-            triangles.Add(bottomRight);
+            triangles.Add(otherWay ? bottomRight : topRight);
+            triangles.Add(otherWay ? topLeft : topRight);
+            triangles.Add(otherWay ? bottomRight : bottomLeft);
+            triangles.Add(otherWay ? topRight : bottomRight);
         }
 
         return meshData;
@@ -193,7 +194,37 @@ public static partial class MeshGenerator
         if (!water.IsWet(x0, y0) && !water.IsWet(x1, y0) && !water.IsWet(x0, y1) && !water.IsWet(x1, y1))
             return float.NaN;
         return OnQuad((x - x0) / lodFactor, (y - y0) / lodFactor, WaterVertex(heightMap, water, x0, y0), WaterVertex(heightMap, water, x1, y0),
-            WaterVertex(heightMap, water, x0, y1), WaterVertex(heightMap, water, x1, y1));
+            WaterVertex(heightMap, water, x0, y1), WaterVertex(heightMap, water, x1, y1), CutOtherWay(heightMap, x0, y0, lodFactor));
+    }
+
+    /// <summary>
+    /// Which way a quad of the terrain's mesh is cut in two: along its (1, 0)-(0, 1) diagonal (false) or along (0, 0)-(1, 1) (true) - whichever
+    /// follows the ground better: with the ground in the middle of the quad known, the diagonal that passes closer to it; without it the one whose ends
+    /// differ less. With the same cut everywhere, whatever runs along the other diagonal - a brook, a shore, the edge of a cliff - comes
+    /// out as a row of teeth.
+    /// </summary>
+    /// <param name="middle">Ground in the middle of the quad; NaN = the quad is a single cell.</param>
+    public static bool CutOtherWay(float h00, float h10, float h01, float h11, float middle)
+    {
+        if (float.IsNaN(middle))
+            return Mathf.Abs(h00 - h11) < Mathf.Abs(h10 - h01);
+        return Mathf.Abs(0.5f * (h00 + h11) - middle) < Mathf.Abs(0.5f * (h10 + h01) - middle);
+    }
+
+    /// <summary>The same for the quad of a height map whose lowest corner is (x, y), with corners every <paramref name="step"/> cells.</summary>
+    public static bool CutOtherWay(float[,] heightMap, int x, int y, int step)
+    {
+        int lastX = heightMap.GetLength(0) - 1, lastY = heightMap.GetLength(1) - 1, x1 = Mathf.Min(x + step, lastX), y1 = Mathf.Min(y + step, lastY);
+        return CutOtherWay(heightMap[x, y], heightMap[x1, y], heightMap[x, y1], heightMap[x1, y1],
+            step > 1 ? heightMap[Mathf.Min(x + step / 2, lastX), Mathf.Min(y + step / 2, lastY)] : float.NaN);
+    }
+
+    /// <summary>The height of a mesh quad at (u, v) in 0-1, from its corners, cut the one way or the other (<see cref="CutOtherWay(float, float, float, float, float)"/>).</summary>
+    public static float OnQuad(float u, float v, float h00, float h10, float h01, float h11, bool otherWay)
+    {
+        if (!otherWay)
+            return OnQuad(u, v, h00, h10, h01, h11);
+        return u >= v ? h00 + u * (h10 - h00) + v * (h11 - h10) : h00 + v * (h01 - h00) + u * (h11 - h01);
     }
 
     /// <summary>

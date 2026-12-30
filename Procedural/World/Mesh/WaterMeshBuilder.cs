@@ -29,6 +29,9 @@ internal static class WaterMeshBuilder
 
     // The surface goes on under the bank until the ground is this much higher than the water: it hides a gap when the water rises.
     private const float UnderTheBank = 0.5f;
+    // The sea also rises and falls at the shore. Where the beach beside it is not this much higher (metres), its surface goes on under the next square too:
+    // while the water is up, it would end on the beach in the steps of the mesh's squares otherwise.
+    private const float WashedOver = 0.25f;
 
     /// <summary>Working memory of a thread.</summary>
     private sealed class Memory
@@ -105,14 +108,18 @@ internal static class WaterMeshBuilder
         var data = new WaterMeshData(m.Vertices.ToArray(), m.Uvs.ToArray(), m.Colors.ToArray(), m.Flows.ToArray(), m.Basin.ToArray(), triangles.ToArray(), numbers.ToArray(), looks, finer);
         data.SetBounds(BoundsOf(lattice, scale));
         byte[] calm = null;
+        bool[] cuts = null;
         if (!allMove)
         {
+            cuts = new bool[squares * squares];
+            for (int y = 0; y < squares; y++)
+                Array.Copy(lattice.OtherWay, lattice.Index(0, y), cuts, y * squares, squares);
             calm = new byte[(squares + 1) * (squares + 1)];
             for (int y = 0; y <= squares; y++)
                 for (int x = 0; x <= squares; x++)
                     calm[y * (squares + 1) + x] = (byte)Mathf.RoundToInt(share[lattice.Index(x, y)] * 255f);
         }
-        data.Drawn = new DrawnWater(looks, step, squares, own, calm);
+        data.Drawn = new DrawnWater(looks, step, squares, own, calm, cuts);
         return data;
     }
 
@@ -322,6 +329,12 @@ internal static class WaterMeshBuilder
                 if (wet == db > 0f && wet == dc > 0f && wet == dd > 0f)
                     continue;
                 float x0 = (x - lattice.Ring) * lattice.Step, y0 = (y - lattice.Ring) * lattice.Step, x1 = x0 + lattice.Step, y1 = y0 + lattice.Step;
+                if (lattice.OtherWay[a])
+                {
+                    Triangle(x0, y0, da, x0, y1, dc, x1, y1, dd);
+                    Triangle(x0, y0, da, x1, y1, dd, x1, y0, db);
+                    continue;
+                }
                 Triangle(x0, y0, da, x0, y1, dc, x1, y0, db);
                 Triangle(x1, y0, db, x0, y1, dc, x1, y1, dd);
             }
@@ -383,11 +396,22 @@ internal static class WaterMeshBuilder
             {
                 byte here = numbers[(y + ring) * side + x + ring];
                 int a = lattice.Index(x, y), b = a + 1, c = a + lattice.Side, d = c + 1;
-                bool over = here != number + 1;
+                float level = 0f;
+                bool washed = here == 0 && moves && look.Type == WaterBodyType.Ocean && IsWashedOver(lattice, numbers, side, x + ring, y + ring, number, out level);
+                if (washed)
+                    here = (byte)(number + 1);
+                bool over = here != number + 1, otherWay = lattice.OtherWay[a];
                 if (over && (cover == null || !IsCovered(looks, number, here) || (cover[a] <= 0f && cover[b] <= 0f && cover[c] <= 0f && cover[d] <= 0f)))
                     continue;
                 OnSquare(lattice.Water, heights);
                 OnSquare(lattice.Depth, depths);
+                if (washed)
+                    for (int k = corners * corners - 1; k >= 0; k--)
+                    {
+                        // The sea's level, whatever water the corners further up the beach belong to.
+                        depths[k] = level - (heights[k] - depths[k]);
+                        heights[k] = level;
+                    }
                 OnSquare(share, calm);
                 if (falls)
                     OnSquare(fall, falling);
@@ -403,10 +427,10 @@ internal static class WaterMeshBuilder
                         // Cut like the squares of the terrain, so the surface stays what it was.
                         triangles.Add(topLeft);
                         triangles.Add(bottomLeft);
-                        triangles.Add(topRight);
-                        triangles.Add(topRight);
-                        triangles.Add(bottomLeft);
-                        triangles.Add(bottomRight);
+                        triangles.Add(otherWay ? bottomRight : topRight);
+                        triangles.Add(otherWay ? topLeft : topRight);
+                        triangles.Add(otherWay ? bottomRight : bottomLeft);
+                        triangles.Add(otherWay ? topRight : bottomRight);
                     }
 
                 // Values of the square's corners at the points in it. Along an edge both squares there must get exactly the same.
@@ -420,7 +444,7 @@ internal static class WaterMeshBuilder
                         {
                             float u = (float)i / parts;
                             into[j * corners + i] = i == 0 ? h00 + v * (h01 - h00) : i == parts ? h10 + v * (h11 - h10)
-                                : j == 0 ? h00 + u * (h10 - h00) : j == parts ? h01 + u * (h11 - h01) : MeshGenerator.OnQuad(u, v, h00, h10, h01, h11);
+                                : j == 0 ? h00 + u * (h10 - h00) : j == parts ? h01 + u * (h11 - h01) : MeshGenerator.OnQuad(u, v, h00, h10, h01, h11, otherWay);
                         }
                     }
                 }
@@ -453,14 +477,37 @@ internal static class WaterMeshBuilder
                         return new Vector2(map.FlowX[cellX, cellY], map.FlowY[cellX, cellY]);
                     int x0 = x * lattice.Step, y0 = y * lattice.Step, x1 = x0 + lattice.Step, y1 = y0 + lattice.Step;
                     float u = (cellX - x0) / (float)lattice.Step, v = (cellY - y0) / (float)lattice.Step;
-                    return new Vector2(MeshGenerator.OnQuad(u, v, map.FlowX[x0, y0], map.FlowX[x1, y0], map.FlowX[x0, y1], map.FlowX[x1, y1]),
-                        MeshGenerator.OnQuad(u, v, map.FlowY[x0, y0], map.FlowY[x1, y0], map.FlowY[x0, y1], map.FlowY[x1, y1]));
+                    return new Vector2(MeshGenerator.OnQuad(u, v, map.FlowX[x0, y0], map.FlowX[x1, y0], map.FlowX[x0, y1], map.FlowX[x1, y1], otherWay),
+                        MeshGenerator.OnQuad(u, v, map.FlowY[x0, y0], map.FlowY[x1, y0], map.FlowY[x0, y1], map.FlowY[x1, y1], otherWay));
                 }
             }
 
         if (moves)
             MeasureShore(m, look.Reach, spacing, scale * look.ShoreScale, row, slots, firstVertex);
         return triangles;
+    }
+
+    // Is this a dry square of the beach right beside this look's own ones, so low that the water gets there when it rises? level: that of the water.
+    private static bool IsWashedOver(WaterLattice lattice, byte[] numbers, int side, int x, int y, int number, out float level)
+    {
+        level = float.NaN;
+        for (int ny = Mathf.Max(0, y - 1); ny <= Mathf.Min(side - 1, y + 1); ny++)
+            for (int nx = Mathf.Max(0, x - 1); nx <= Mathf.Min(side - 1, x + 1); nx++)
+                for (int corner = 0; corner < 4 && numbers[ny * side + nx] == number + 1; corner++)
+                {
+                    int i = (ny + (corner >> 1)) * lattice.Side + nx + (corner & 1);
+                    if (lattice.Type[i] == WaterBodyType.Ocean)
+                        level = lattice.Water[i];
+                }
+        if (float.IsNaN(level))
+            return false;
+        float lowest = float.MaxValue; // of the ground
+        for (int corner = 0; corner < 4; corner++)
+        {
+            int i = (y + (corner >> 1)) * lattice.Side + x + (corner & 1);
+            lowest = Mathf.Min(lowest, lattice.Water[i] - lattice.Depth[i]);
+        }
+        return lowest >= level && lowest < level + WashedOver;
     }
 
     // Distance of every point to the nearest piece of the shoreline (metres); below 0 on the land side of it. Further away than anybody

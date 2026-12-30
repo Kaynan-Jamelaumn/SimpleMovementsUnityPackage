@@ -73,7 +73,7 @@ public static class HeightGenerator
         bool captureErosionDebug = erosionEnabled && terrainGenerator.VisualizeErosionDebug;
         bool detailedWater = looks != null && looks.IsDetailed && terrainGenerator.EnableWater;
         int padding = erosionEnabled ? Mathf.Max(0, terrainGenerator.ErosionPadding)
-            : Mathf.Max(buildPlacementFields ? PlacementFields.DefaultMargin : 0, detailedWater ? looks.Margin : 0);
+            : Mathf.Max(buildPlacementFields ? PlacementFields.DefaultMargin : 0, Mathf.Max(detailedWater ? looks.Margin : 0, terrainGenerator.EnableWater ? ChunkWaterContext.CoastReach : 0));
         int paddingNearRivers = erosionEnabled || !detailedWater ? padding : Mathf.Max(padding, looks.MarginNearRivers);
 
         WaterSettings waterSettings = terrainGenerator.EnableWater ? WaterSettings.From(terrainGenerator) : null;

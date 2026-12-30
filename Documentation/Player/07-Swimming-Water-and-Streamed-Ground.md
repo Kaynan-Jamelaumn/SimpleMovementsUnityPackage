@@ -97,6 +97,10 @@ Listener, like Subnautica).
 Hand-placed water works for the characters in its own scene. A component next to a Swimmable Water that implements
 `IWaterShape` (as Water Basin does) is asked where the water is instead of the box.
 
+Characters swim at the **still** level of the water, whatever its waves look like, so every machine agrees. Something that should
+float **on the waves** (a boat, a barrel) asks for the surface as it is drawn, in any of these waters:
+`WaterQuery.TryGetMovingSurface(position, gameObject, out float surface)`.
+
 ## 2. Oxygen (the "drains on land" bug)
 
 Each terrain chunk has one water trigger box that covers the whole chunk, from its deepest water bed to its highest

@@ -48,7 +48,7 @@ public static partial class OceanGenerator
     /// How far from the waterline the ground is an even slope, the same above and below the water. The mesh only knows the ground at its
     /// corners: with a rock face on one side of the line and level seabed on the other, the line would come out as a zigzag.
     /// </summary>
-    private static float FootWidth(WaterSettings s) => Mathf.Max(3f, 2f * s.LodCells);
+    internal static float FootWidth(WaterSettings s) => Mathf.Max(3f, 2f * s.LodCells);
 
     /// <summary>As far from the waterline as <see cref="KeepWaterline"/> has anything to do, in units.</summary>
     internal static float WaterlineReach(WaterSettings s) => FootWidth(s) + 3f * Mathf.Max(1.5f, s.LodCells);
@@ -63,6 +63,17 @@ public static partial class OceanGenerator
         float foot = FootWidth(s), squares = Mathf.Max(0f, distance - foot) / Mathf.Max(1.5f, s.LodCells);
         float most = CliffFoot * Mathf.Min(distance, foot) + squares * (3f + 6f * squares);
         return Mathf.Clamp(height, s.SeaLevel - most, s.SeaLevel + most);
+    }
+
+    /// <summary>
+    /// The deepest the seabed may be this far from the coast (units): as steep as a cliff's foot at first, then steeper and steeper down to a depth at the
+    /// end of the reach from where nobody sees the ground any more.
+    /// </summary>
+    internal static float SeabedNear(WaterSettings s, float distance, float reach)
+    {
+        const float OutOfSight = 21f;
+        float foot = Mathf.Min(FootWidth(s), 0.5f * reach), t = Mathf.Clamp01((distance - foot) / (reach - foot)), shallow = CliffFoot * Mathf.Min(distance, foot);
+        return s.SeaLevel - shallow - (OutOfSight - shallow) * t * (0.55f + 0.45f * t);
     }
 
     /// <summary>
@@ -106,6 +117,14 @@ public static partial class OceanGenerator
             side += (largeScale + CoastDetailBand) * 2f;
 
         return side;
+    }
+
+    /// <summary>Roughly how far a place is from the coast, in units: by how much the coast field changes there (<see cref="WaterSettings.ContinentGradient"/> is only the usual).</summary>
+    internal static float DistanceToCoast(WaterSettings s, float x, float y, float side)
+    {
+        const float Step = 6f;
+        float alongX = LandSide(s, x + Step, y) - side, alongY = LandSide(s, x, y + Step) - side;
+        return Mathf.Abs(side) / Mathf.Max(Mathf.Sqrt(alongX * alongX + alongY * alongY) / Step, 0.5f * s.ContinentGradient);
     }
 
     // As far inland as the first of these the land lies above the sea; beyond the second it may lie as low as it likes.
@@ -201,9 +220,11 @@ public static partial class OceanGenerator
         {
             float islandNoise = WaterGenerator.Fbm(x / s.IslandScale, y / s.IslandScale, s.Seed, IslandSalt, 3);
             // Fades in away from the mainland shore, so islands stand out in open water rather than
-            // welding themselves onto the coast (and so the coastline stays continuous at side == 0).
-            float island = WaterGenerator.SmoothStep01((islandNoise - s.IslandThreshold) / 0.25f)
-                           * WaterGenerator.SmoothStep01(offshore / (s.CoastBlendWidth * g));
+            // welding themselves onto the coast (and so the coastline stays continuous at side == 0). It goes by the true distance: where the
+            // coast field is steep, islands would else come so close that only a ditch of sea is left between them and the coast.
+            float island = WaterGenerator.SmoothStep01((islandNoise - s.IslandThreshold) / 0.25f);
+            if (island > 0f && offshore < 12f * s.CoastBlendWidth * g)
+                island *= WaterGenerator.SmoothStep01(DistanceToCoast(s, x, y, side) / (0.6f * s.CoastBlendWidth) - 0.25f);
             if (island > 0f)
             {
                 float top = s.SeaLevel + s.IslandPeakHeight + Mathf.Max(0f, landRelief) * 0.35f;

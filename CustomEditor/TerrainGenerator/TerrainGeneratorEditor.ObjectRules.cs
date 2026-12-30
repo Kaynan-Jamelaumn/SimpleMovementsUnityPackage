@@ -1019,6 +1019,8 @@ public partial class TerrainGeneratorEditor
             int cx = Mathf.FloorToInt(focus.x / span), cz = Mathf.FloorToInt(focus.z / span);
             var offset = new Vector2(cx * span, cz * span);
 
+            // (With the settings as they are now, and without taking another generator's rivers and lakes for its own.)
+            WorldInScene.MakeRoomFor(generator);
             generator.RefreshGenerationCaches();
             float[,] heights = HeightGenerator.GenerateHeightMap(generator, offset, true, out _, out WaterMapData water, out PlacementFields fields);
             EditorUtility.DisplayCancelableProgressBar("Test Placement", "Finding biomes", 0.6f);

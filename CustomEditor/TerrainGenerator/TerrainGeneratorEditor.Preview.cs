@@ -447,12 +447,8 @@ public partial class TerrainGeneratorEditor
         bool cancelled = false;
         try
         {
-            if (!Application.isPlaying)
-            {
-                // Fresh caches, so the preview reflects the current settings (outside Play mode nothing else uses them).
-                VoronoiBiomeGenerator.ClearCache();
-                WaterGenerator.ClearCaches();
-            }
+            // (Fresh caches, so that it shows the current settings.)
+            WorldInScene.MakeRoomFor(generator);
 
             int resolution = PreviewResolutions[previewResolutionIndex];
             var data = new PreviewData

@@ -21,8 +21,20 @@ public class BookSOEditor : Editor
         SerializedProperty file = serializedObject.FindProperty("textFile");
         bool linked = !file.hasMultipleDifferentValues && file.objectReferenceValue != null;
         // with a text file the field below it is not used
-        DrawPropertiesExcluding(serializedObject, linked ? new[] { "m_Script", "text" } : new[] { "m_Script" });
+        DrawPropertiesExcluding(serializedObject, linked ? new[] { "m_Script", "subjects", "text" } : new[] { "m_Script", "subjects" });
+        DrawAbout(serializedObject.FindProperty("subjects"));
         serializedObject.ApplyModifiedProperties();
+    }
+
+    /// <summary>What it is about, as chips: that decides on which shelves it stands.</summary>
+    private static void DrawAbout(SerializedProperty about)
+    {
+        EditorGUILayout.Space(6);
+        EditorGUILayout.LabelField(new GUIContent("What It Is About", about.tooltip), EditorStyles.boldLabel);
+        BookFields.About(about);
+        var now = (BookSubject)about.intValue;
+        EditorGUILayout.LabelField(about.hasMultipleDifferentValues ? "These books are about different things." :
+            BookFields.IsAnything(now) ? "Nothing chosen: it is found on any shelf." : $"It is found on shelves about {BookFields.Of(now)}, and rarely on others.", EditorStyles.wordWrappedMiniLabel);
     }
 
     private void DrawTop(BookSO book)

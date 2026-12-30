@@ -75,9 +75,12 @@ public sealed class PlacementEnvironment
     {
         int x0 = Mathf.FloorToInt(worldX / lod) * lod;
         int y0 = Mathf.FloorToInt(worldY / lod) * lod;
-        return MeshGenerator.OnQuad((worldX - x0) / lod, (worldY - y0) / lod,
-            CellHeight(x0, y0), CellHeight(x0 + lod, y0), CellHeight(x0, y0 + lod), CellHeight(x0 + lod, y0 + lod));
+        float h00 = CellHeight(x0, y0), h10 = CellHeight(x0 + lod, y0), h01 = CellHeight(x0, y0 + lod), h11 = CellHeight(x0 + lod, y0 + lod);
+        return MeshGenerator.OnQuad((worldX - x0) / lod, (worldY - y0) / lod, h00, h10, h01, h11, CutOtherWay(x0, y0, h00, h10, h01, h11));
     }
+
+    private bool CutOtherWay(int x0, int y0, float h00, float h10, float h01, float h11) =>
+        MeshGenerator.CutOtherWay(h00, h10, h01, h11, lod > 1 ? CellHeight(x0 + lod / 2, y0 + lod / 2) : float.NaN);
 
     /// <summary>Terrain normal averaged over about <paramref name="radius"/> (at least one mesh cell), so single triangles don't decide slopes.</summary>
     public Vector3 SurfaceNormal(float worldX, float worldY, float radius)
@@ -139,7 +142,8 @@ public sealed class PlacementEnvironment
         if (!Wet(x0, y0) && !Wet(x0 + lod, y0) && !Wet(x0, y0 + lod) && !Wet(x0 + lod, y0 + lod))
             return float.NaN;
         return MeshGenerator.OnQuad((worldX - x0) / lod, (worldY - y0) / lod,
-            WaterVertex(x0, y0), WaterVertex(x0 + lod, y0), WaterVertex(x0, y0 + lod), WaterVertex(x0 + lod, y0 + lod));
+            WaterVertex(x0, y0), WaterVertex(x0 + lod, y0), WaterVertex(x0, y0 + lod), WaterVertex(x0 + lod, y0 + lod),
+            CutOtherWay(x0, y0, CellHeight(x0, y0), CellHeight(x0 + lod, y0), CellHeight(x0, y0 + lod), CellHeight(x0 + lod, y0 + lod)));
     }
 
     /// <summary>Is the ground (at the height <paramref name="ground"/>) under water at a position - by the water map, or by what is drawn there?</summary>

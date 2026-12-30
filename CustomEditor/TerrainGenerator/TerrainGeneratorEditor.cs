@@ -187,12 +187,16 @@ public partial class TerrainGeneratorEditor : Editor
             EditorStyles.wordWrappedMiniLabel);
 
         DrawValidationWarnings(generator);
+        if (changedWhilePlaying == generator && Application.isPlaying)
+            EditorGUILayout.HelpBox("Settings changed while the game runs. Chunks generated from now on have the new ones and don't fit to those that are there: rivers, lakes and coasts can " +
+                "break off at their borders. Stop Play mode and start it again to see them right, or look at the world in the Scene view (below).", MessageType.Warning);
         DrawCopySettingsBar(generator);
 
         EditorGUILayout.Space(4);
         EditorGUILayout.BeginHorizontal();
         if (GUILayout.Button(new GUIContent("Clear Voronoi / Biome Cache", "Voronoi points and their assigned biomes are cached per chunk coordinate for the lifetime of the process. If you change VoronoiSeed, VoronoiScale, biome list, or any Natural Placement/Climate setting while already in Play Mode (or with 'Reload Domain' disabled), old chunks keep their stale biome layout until this cache is cleared. TerrainGenerator.Awake() already does this automatically at the start of Play - use this button to force it on demand, e.g. after tweaking values mid-Play.\n\nAlso forgets the compiled object rules and measured prefabs, so changed object settings apply to chunks generated from now on.")))
         {
+            WorldInScene.SettingsChanged(generator);
             VoronoiBiomeGenerator.ClearCache();
             WaterGenerator.ClearCaches();
             generator.RefreshGenerationCaches();
@@ -250,9 +254,17 @@ public partial class TerrainGeneratorEditor : Editor
         bool changed = serializedObject.ApplyModifiedProperties() | settingsChangedByButton;
         settingsChangedByButton = false;
         SchedulePreviewUpdate(changed);
+        if (changed && Application.isPlaying)
+            changedWhilePlaying = generator;
         if (changed)
             WorldInScene.SettingsChanged(generator);
     }
+
+    // The generator whose settings were changed in this Play mode.
+    private static TerrainGenerator changedWhilePlaying;
+
+    [InitializeOnLoadMethod]
+    private static void ForgetChangesWithPlayMode() => EditorApplication.playModeStateChanged += _ => changedWhilePlaying = null;
 
     /// <summary>
     /// Draws a labeled foldout in a boxed section and, when expanded, runs <paramref name="drawContents"/>

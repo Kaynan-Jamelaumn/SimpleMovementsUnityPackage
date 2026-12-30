@@ -379,7 +379,7 @@ public static partial class VoronoiBiomeGenerator
     /// </summary>
     private static float FractalWarpNoise(float x, float y, float baseScale, int seed, float axisOffset)
     {
-        float seedShift = seed * 0.0001f + axisOffset;
+        float seedShift = NoiseOffset.Of(seed * 0.0001f + axisOffset);
         float amplitude = 1f;
         float frequency = 1f;
         float sum = 0f;

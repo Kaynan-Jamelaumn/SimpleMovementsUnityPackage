@@ -62,7 +62,8 @@ public partial class TerrainGeneratorEditor
         if (!HasBiomes(generator))
             EditorGUILayout.HelpBox("Add a biome first (Biomes section): without one there is nothing to generate.", MessageType.Info);
         else if (WorldInScene.Generator == generator)
-            EditorGUILayout.HelpBox((WorldInScene.IsOutdated ? "Settings changed since it was made: press Rebuild World. " : "") + WorldInScene.Status, WorldInScene.IsOutdated ? MessageType.Warning : MessageType.None);
+            EditorGUILayout.HelpBox(WorldInScene.IsOutdated ? "Settings changed since it was made: press Rebuild World. Until then nothing more of it is generated, because it would not fit to the rest." : WorldInScene.Status,
+                WorldInScene.IsOutdated ? MessageType.Warning : MessageType.None);
     }
 
     /// <summary>About how many square chunks of this size lie within a distance of a place.</summary>

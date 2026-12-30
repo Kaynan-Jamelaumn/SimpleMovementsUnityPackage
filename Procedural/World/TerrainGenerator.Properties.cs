@@ -300,8 +300,6 @@ public partial class TerrainGenerator : MonoBehaviour
     public float RiverMaxValleyWidth => riverMaxValleyWidth;
     public float RiverBankFreeboard => riverBankFreeboard;
     public bool EnableWaterfalls => enableWaterfalls;
-    public bool EnableRiverJunctions => enableRiverJunctions;
-    public bool EnableMeanderCutoffs => enableMeanderCutoffs;
     public float WetnessDistance => wetnessDistance;
     public float WetnessHeight => wetnessHeight;
     public float SnowLineHeight => snowLineHeight;
@@ -312,7 +310,8 @@ public partial class TerrainGenerator : MonoBehaviour
 
     // Erosion Properties
     public bool EnableErosion => enableErosion;
-    public int ErosionPadding => erosionPadding;
+    /// <summary>Cells made around a chunk for erosion. At least as many as its water needs to know of what lies around it, or foam and waves would break off at the chunk's border.</summary>
+    public int ErosionPadding => Mathf.Max(erosionPadding, enableWater ? WaterLooks.WidestMargin : 0);
     public bool SeamlessErosion => seamlessErosion;
     public int ThermalIterations => thermalIterations;
     public float TalusAngle => talusAngle;

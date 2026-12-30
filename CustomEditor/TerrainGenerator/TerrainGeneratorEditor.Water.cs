@@ -43,26 +43,20 @@ public partial class TerrainGeneratorEditor : Editor
             DrawWaterGroup("Shorelines (lakes & ponds)", null, WaterShoreFields);
             DrawWaterGroup("Rivers", "enableRivers", WaterRiverFields);
             using (new EditorGUI.DisabledScope(!serializedObject.FindProperty("enableRivers").boolValue))
-            {
                 DrawWaterGroup("Waterfalls", "enableWaterfalls", WaterWaterfallFields);
-                DrawWaterGroup("River Junctions & Bends", null, WaterJunctionFields);
-            }
             DrawWaterGroup("Wetness & Snowmelt", null, WaterWetnessFields);
 
             DrawWaterInfo(generator);
 
-            // Water can't be finer than the terrain mesh it sits in.
-            int lod = levelOfDetailProp.intValue;
-            int vertexSpacing = lod > 0 ? lod * 2 : 1;
-            float narrowest = serializedObject.FindProperty("riverSourceWidth").floatValue;
-            if (serializedObject.FindProperty("enableRivers").boolValue && narrowest < vertexSpacing * 2f)
+            // Water can't be finer than the terrain mesh it sits in (see RiverGenerator.NarrowestHalf).
+            int lod = levelOfDetailProp.intValue, vertexSpacing = lod > 0 ? lod * 2 : 1;
+            float narrowest = serializedObject.FindProperty("riverSourceWidth").floatValue, shown = 1.6f * vertexSpacing;
+            if (serializedObject.FindProperty("enableRivers").boolValue && lod > 0 && narrowest < shown)
             {
                 EditorGUILayout.HelpBox(
-                    $"At Level Of Detail {lod} terrain vertices are {vertexSpacing} units apart, so river stretches " +
-                    $"narrower than ~{vertexSpacing * 2} units (River Source Width is {narrowest:0.#}) can't be " +
-                    "represented and won't show - rivers will appear to start further downstream. Lower the Level " +
-                    "Of Detail or widen the rivers if that matters.",
-                    MessageType.Warning);
+                    $"At Level Of Detail {lod} the squares of the terrain are {vertexSpacing} units wide. A river narrower than that would have gaps, " +
+                    $"so brooks are made at least {shown:0.#} units wide (River Source Width is {narrowest:0.#}). Lower the Level Of Detail for finer brooks and shores.",
+                    lod > 2 ? MessageType.Warning : MessageType.None);
             }
         }
 
@@ -141,12 +135,6 @@ public partial class TerrainGeneratorEditor : Editor
         { "waterfallMinSlope", "Min Slope" },
     };
 
-    private static readonly string[,] WaterJunctionFields =
-    {
-        { "enableRiverJunctions", "River Junctions" },
-        { "enableMeanderCutoffs", "Meander Cutoffs & Level Bends" },
-    };
-
     private static readonly string[,] WaterWetnessFields =
     {
         { "wetnessDistance", "Wet Ground Distance" },
@@ -195,7 +183,6 @@ public partial class TerrainGeneratorEditor : Editor
         { "coastCliffFrequency", 0.35f }, { "coastCliffHeight", 26f }, { "coastCliffTerraces", 0.5f },
         { "seaStackChance", 0.3f }, { "seaStackSpacing", 220f }, { "seaStackMaxHeight", 30f },
         { "enableWaterfalls", 1f }, { "waterfallMinDrop", 4f }, { "waterfallTierHeight", 12f }, { "waterfallMinSlope", 17f },
-        { "enableRiverJunctions", 1f }, { "enableMeanderCutoffs", 1f },
         { "wetnessDistance", 14f }, { "wetnessHeight", 4f }, { "snowLineHeight", 90f }, { "snowmeltSprings", 1f },
     };
 
@@ -303,7 +290,14 @@ public partial class TerrainGeneratorEditor : Editor
         if (serializedObject.FindProperty("enablePonds").boolValue)
             info.AppendLine(Density("Ponds", "pondSpacing", "pondChance"));
         if (serializedObject.FindProperty("enableRivers").boolValue)
+        {
             info.AppendLine(Density("River springs", "riverSpacing", "riverChance") + " (many are discarded as too short, and lake outlets add more)");
+            float spacing = Mathf.Max(50f, serializedObject.FindProperty("riverSpacing").floatValue), across = 2f * WaterSettings.From(generator).RiverFollowed + generator.ChunkSize;
+            float springs = Mathf.Clamp01(serializedObject.FindProperty("riverChance").floatValue) * across * across / (spacing * spacing);
+            if (springs > 150f)
+                info.AppendLine($"Every river that could reach a chunk has to be followed before the chunk can be made, once: at the start up to {springs:N0} springs, which can take several seconds. " +
+                    "If the first chunks take too long, raise River Spacing or lower River Max Length.");
+        }
         info.Append("These are upper bounds: every candidate is then scaled by the biome's likelihood and rejected on unsuitable ground " +
                     "(too steep, too low, under the sea), so the real count is lower.");
         EditorGUILayout.HelpBox(info.ToString(), MessageType.None);

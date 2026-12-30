@@ -18,8 +18,18 @@ using UnityEngine;
 /// </summary>
 public sealed class ChunkWaterContext
 {
+    // How high the rounded shoulder of a river's valley is at most, and as a share of its height above the river. (Between two rivers of different heights
+    // the land steps by up to a quarter of it.)
+    private const float MostShoulder = 4f, ShoulderShare = 0.6f;
     // How many times steeper than usual the coast field is at most.
     private const float SteepestCoast = 20f;
+    /// <summary>
+    /// Up to so many units from the coast its distance is measured. Every chunk is worked out at least so far beyond its border, whatever it is made for:
+    /// the ground must be the same for everybody, with objects and without, on a server and on a client.
+    /// </summary>
+    internal const int CoastReach = 14;
+    // What is higher than this above the sea off the coast is a rock, and stays one.
+    private const float Rock = 1.5f;
     // Over so many units from the coast a river's bank goes down to the beach.
     private const float BankToBeach = 14f;
 
@@ -29,9 +39,13 @@ public sealed class ChunkWaterContext
     private readonly float[] landSide;
     private readonly LakeFeature[] lakes;
     private readonly RiverRaster rivers;
-    private readonly float coastClampLandSide, waterlineScale, waterlineReach;
+    private readonly float coastClampLandSide, waterlineWidth, waterlineReach;
+    // How far every cell is from the coast (CoastDistance); null = there is none in the area. It is only right as far as coastReach.
+    private readonly float coastReach;
+    private float[] coastDistance;
 
-    public ChunkWaterContext(WaterSettings settings, Vector2 origin, int size, List<LakeFeature> lakes, List<RiverPath> rivers)
+    /// <param name="strip">So many cells around it every chunk has at least: as far as that, neighbouring chunks see the same coast.</param>
+    public ChunkWaterContext(WaterSettings settings, Vector2 origin, int size, List<LakeFeature> lakes, List<RiverPath> rivers, int strip)
     {
         this.settings = settings;
         this.origin = origin;
@@ -48,8 +62,9 @@ public sealed class ChunkWaterContext
         // Land this close to the ocean (in continent-noise units) is kept above sea level after erosion.
         // Wider than the beach itself by two mesh vertices, so the water mesh's edge always lands on it.
         coastClampLandSide = (settings.BeachWidth + 2f * settings.LodCells) * settings.ContinentGradient;
-        waterlineScale = 1f / (OceanGenerator.WaterlineWidth(settings) * settings.ContinentGradient);
+        waterlineWidth = OceanGenerator.WaterlineWidth(settings);
         waterlineReach = OceanGenerator.WaterlineReach(settings);
+        coastReach = strip >= 4 ? Mathf.Min(CoastReach, strip) : 0f;
     }
 
     /// <summary>
@@ -67,14 +82,26 @@ public sealed class ChunkWaterContext
         for (int i = 0; i < lakes.Length; i++)
             height = lakes[i].ApplyTo(worldX, worldY, height);
 
-        if (rivers != null)
-            height = Mathf.Min(height, rivers.Carve[y * size + x]);
+        return rivers != null ? IntoValley(height, y * size + x) : height;
+    }
 
-        return height;
+    /// <summary>
+    /// The land with a river's valley in it. Where the side of the valley comes out of the land it is rounded, over a height that grows with how far
+    /// above the river that is: a valley ends in a shoulder, not in an edge cut with a knife. It never comes near the water's level.
+    /// </summary>
+    private float IntoValley(float height, int index)
+    {
+        float carve = rivers.Carve[index], apart = Mathf.Abs(height - carve), lower = Mathf.Min(height, carve);
+        if (apart >= MostShoulder || float.IsNaN(rivers.Level[index]))
+            return lower;
+        float round = Mathf.Min(MostShoulder, ShoulderShare * (carve - rivers.Level[index] - settings.RiverBankFreeboard));
+        return apart < round ? lower - (round - apart) * (round - apart) / (4f * round) : lower;
     }
 
     public void ApplyPostErosion(float[,] heights)
     {
+        if (settings.OceansEnabled && coastReach > 0f)
+            coastDistance = CoastDistance.Measure(landSide, size, coastReach);
         for (int y = 0; y < size; y++)
         {
             float worldY = origin.y + y;
@@ -82,22 +109,13 @@ public sealed class ChunkWaterContext
             {
                 float worldX = origin.x + x;
                 int index = y * size + x;
-                float height = heights[x, y];
+                float height = settings.OceansEnabled ? AtTheCoast(x, y, heights[x, y]) : heights[x, y];
                 float side = landSide[index];
-
-                if (settings.OceansEnabled && side >= 0f && side < coastClampLandSide)
-                    height = Mathf.Max(height, settings.SeaLevel + OceanGenerator.CoastMargin * Mathf.Min(1f, side * waterlineScale));
-                if (settings.OceansEnabled && Mathf.Abs(side) < SteepestCoast * waterlineReach * settings.ContinentGradient)
-                {
-                    float fromCoast = Mathf.Abs(side) / CoastSlope(x, y);
-                    if (fromCoast < waterlineReach)
-                        height = OceanGenerator.KeepWaterline(settings, height, fromCoast);
-                }
 
                 bool insideLakeWater = false;
                 for (int i = 0; i < lakes.Length; i++)
                 {
-                    height = lakes[i].KeepRim(worldX, worldY, height, out bool inWater);
+                    height = lakes[i].KeepRim(worldX, worldY, height, rivers != null ? rivers.Carve[index] : float.PositiveInfinity, out bool inWater);
                     insideLakeWater |= inWater;
                 }
 
@@ -110,7 +128,8 @@ public sealed class ChunkWaterContext
                     {
                         if (settings.OceansEnabled && side < BankToBeach * settings.ContinentGradient)
                             bank = Mathf.Lerp(Mathf.Min(bank, settings.SeaLevel + OceanGenerator.CoastMargin), bank, side / (BankToBeach * settings.ContinentGradient));
-                        height = Mathf.Max(height, bank);
+                        if (bank > height)
+                            height += (bank - height) * RiverGenerator.BankShare(rivers.Edge[index], settings);
                     }
 
                     height = Mathf.Min(height, rivers.Channel[index]);
@@ -119,6 +138,43 @@ public sealed class ChunkWaterContext
                 heights[x, y] = height;
             }
         }
+    }
+
+    /// <summary>
+    /// The ground at a cell with the coast in it, whatever erosion has left there: it goes evenly through sea level exactly where the coastline is, so that this is a
+    /// smooth line in the mesh, and does not drop away in one square right behind it.
+    /// </summary>
+    private float AtTheCoast(int x, int y, float height)
+    {
+        float side = landSide[y * size + x], fromCoast = Mathf.Abs(side) / settings.ContinentGradient, ground = height;
+        if (fromCoast < SteepestCoast * Mathf.Max(waterlineReach, coastReach))
+            fromCoast = FromCoast(x, y);
+        float margin = OceanGenerator.CoastMargin * Mathf.Min(1f, fromCoast / waterlineWidth);
+        if (side >= 0f && side < coastClampLandSide)
+            height = Mathf.Max(height, settings.SeaLevel + margin);
+        if (fromCoast < waterlineReach)
+        {
+            height = OceanGenerator.KeepWaterline(settings, height, fromCoast);
+            if (side < 0f && ground < settings.SeaLevel + Rock)
+                height = Mathf.Min(height, settings.SeaLevel - margin);
+        }
+        if (side < 0f && fromCoast < coastReach)
+            height = Mathf.Max(height, OceanGenerator.SeabedNear(settings, fromCoast, coastReach));
+        return height;
+    }
+
+    /// <summary>How far a cell is from the coastline, in units.</summary>
+    private float FromCoast(int x, int y)
+    {
+        int index = y * size + x;
+        if (coastDistance != null && coastDistance[index] < coastReach)
+            return coastDistance[index];
+        // Further away it is estimated, by how much the coast field changes there. (At the edge of the area the coast can also be just outside.)
+        bool further = x >= coastReach && y >= coastReach && size - 1 - x >= coastReach && size - 1 - y >= coastReach;
+        if (further && coastReach >= waterlineReach)
+            return coastReach;
+        float estimate = Mathf.Abs(landSide[index]) / CoastSlope(x, y);
+        return further ? Mathf.Max(coastReach, estimate) : estimate;
     }
 
     /// <summary>How much the coast field changes per unit here. (<see cref="WaterSettings.ContinentGradient"/> is only the usual.)</summary>
@@ -182,8 +238,50 @@ public sealed class ChunkWaterContext
 
         if (map == null)
             return WaterMapData.Dry(finalSize);
+        LevelShores(map, paddedHeights, padding);
         map.SetSummary(wetCells, lowestBed, highestSurface, hasWetness);
         return map;
+    }
+
+    /// <summary>
+    /// At a dry corner of the mesh's squares that touches water, the surface goes on under the land at the level of that water - not of any other
+    /// one that counts as nearer (a pond higher up: distances are measured from its outline, those from the sea in the coast field), and not of
+    /// none at all. Otherwise the surface climbs up the land to that corner, and a thorn of water stands on the shore.
+    /// </summary>
+    private void LevelShores(WaterMapData map, float[,] paddedHeights, int padding)
+    {
+        int step = settings.LodCells, n = map.Size;
+        for (int y = 0; y < n; y += step)
+            for (int x = 0; x < n; x += step)
+            {
+                if (map.Type[x, y] != WaterBodyType.None)
+                    continue;
+                float highest = float.NegativeInfinity;
+                for (int cy = y - step; cy <= y + step; cy += step)
+                    for (int cx = x - step; cx <= x + step; cx += step)
+                    {
+                        float level;
+                        if (cx >= 0 && cy >= 0 && cx < n && cy < n)
+                        {
+                            if (map.Type[cx, cy] == WaterBodyType.None)
+                                continue;
+                            level = map.Surface[cx, cy];
+                        }
+                        else
+                        {
+                            int px = cx + padding, py = cy + padding;
+                            if (px < 0 || py < 0 || px >= size || py >= size)
+                                continue;
+                            CellWater cell = Classify(py * size + px, origin.x + px, origin.y + py, paddedHeights[px, py]);
+                            if (cell.Type == WaterBodyType.None)
+                                continue;
+                            level = cell.Surface;
+                        }
+                        highest = Mathf.Max(highest, level);
+                    }
+                if (highest > float.NegativeInfinity && !(map.ShoreLevel[x, y] <= highest))
+                    map.ShoreLevel[x, y] = highest;
+            }
     }
 
     /// <summary>
@@ -213,6 +311,8 @@ public sealed class ChunkWaterContext
                 lattice.Set(x, y, ground, cell.Type, cell.Surface, cell.Shore);
             }
         }
+        lattice.LevelShores();
+        lattice.NoteCuts(paddedHeights, padding);
         return lattice;
     }
 

@@ -32,7 +32,8 @@ Every feature is a pure function of `(world position, seed, settings)`, computed
 chunk sees exactly the same oceans, lakes and river paths — that is what keeps water seamless across chunks.
 
 `WaterGenerator.ClearCaches()` must be called whenever the seed or settings change (the TerrainGenerator does it in
-`Awake`).
+`Awake`). It first waits until no thread of a stopped world works any more (`TerrainWorkerPool.AwaitEnded`): what such a thread
+still works out belongs to the world before, and would be taken for a part of the new one — a river on a dam, a pond on a pillar.
 
 ## 2. Water in the chunk pipeline
 
@@ -41,7 +42,7 @@ flowchart TD
     A["HeightGenerator starts a chunk"] --> B["WaterSettings.From(TerrainGenerator)<br/>(immutable snapshot, thread-safe)"]
     B --> C["WaterGenerator.CreateChunkContext(padded area)"]
     C --> C1["LakeGenerator.GatherForRect:<br/>lakes + ponds overlapping the area"]
-    C --> C2["RiverGenerator.Gather:<br/>every river whose source is within River Max Length<br/>(+ junctions resolved)"]
+    C --> C2["RiverGenerator.Gather:<br/>every river whose source is near enough to get here:<br/>River Max Length, or 8 × River Spacing if that is less<br/>(+ junctions resolved)"]
     C2 --> C3["+ terminal lakes of those rivers"]
     C1 --> C4["resolve each lake's final water level"]
     C3 --> C4
@@ -85,6 +86,10 @@ flowchart LR
 
 A large, low inland area therefore **stays land** (or becomes a lake) instead of silently turning into sea.
 
+The seed moves the noise by `seed × 0.0001`, folded into 256 … 512 where that is more than 256 (`NoiseOffset`; the noise repeats every
+256): with the seeds of the hub world, up to two billion, a float had no digits left for the place itself, and coasts, climate and the
+borders of biomes ran in steps of up to 100 units.
+
 ### 3.2 Ocean terrain (`ShapeHeight`)
 
 ```mermaid
@@ -112,8 +117,9 @@ flowchart TD
   `sea + 0.25` after erosion so the water never z-fights with the beach (rising to that within a square or so of the waterline).
 - **An even waterline (`KeepWaterline`):** within two mesh squares of the coastline the finished ground is at most a 35 % slope, above the
   water as below it, and gets steeper quickly behind that — so a cliff stands behind a narrow foot of rock, and the edge of the sea is a clean
-  line and not a row of teeth (see 7.2). It goes by the true distance: the coast field is often several times steeper than its usual
-  gradient, above all around the spawn land, and everything measured in it is narrower there.
+  line and not a row of teeth (see 7.2). Further out the seabed goes down bit by bit (`SeabedNear`) and does not drop away in one square. Both go by
+  the true distance (`CoastDistance`): the coast field is often several times steeper than its usual gradient, above all around the spawn
+  land, and everything measured in it is narrower there. Erosion can't undo it.
 - **The land behind the beach lies above the sea:** hollows of a gentle plain can be deeper than the plain is high. Up to 500
   units inland (fading out until 1000) they get shallower instead of going below sea level (`AboveTheSea`) — dry land that lies lower than the
   sea beside it looks wrong, and rivers could only cross it on a dam. The beach goes on below the water (6 % slope).
@@ -122,9 +128,11 @@ flowchart TD
   `Coast Cliff Height`), swing in and out (headlands, coves), have notches that drop toward the sea (natural ways up),
   and are terraced into 1–3 faces (`Coast Cliff Terraces`).
 - **Sea stacks:** at most one small group per `Sea Stack Spacing` cell, only off cliff coasts a short way offshore —
-  isolated towers with fluted outlines, stepped tops and rocky aprons.
+  isolated towers with fluted outlines, stepped tops and rocky aprons. Each stands clear of the shore by the true distance, outside the strip along the
+  waterline where the ground is kept low (two squares of the mesh; it moves further out until it does): in there only a low, jagged spit would be left of it.
 - **Islands:** `Island Frequency` sets the threshold (`lerp(0.55, 0.05, f)`); islands rise to `sea + Island Peak Height
-  + relief × 0.35`.
+  + relief × 0.35`. They keep away from the mainland by the true distance, so that no ditch of sea is left between the two.
+- **Volcanoes** stand on land or out at sea, never across a coast ([Volcanoes](05-Volcanoes.md) §2).
 - **Continental drainage:** the inland rise makes land generally climb away from coasts, and river tracing adds a gentle
   pull toward the nearest coast, so rivers tend to reach the sea.
 
@@ -144,7 +152,7 @@ flowchart TD
     E --> F["for each place, until one has everything:"]
     F --> H{"near the coast, or rim slope (max − min)/(2R)<br/>> Max Site Slope?"}
     H -- yes --> N1["next place"]
-    H -- no --> I["Level = lowest of 12 rim samples − Shore Freeboard<br/>(pond on leaning ground: up to 1 u higher, with a low bank)<br/>and not deeper than 1.3–1.6 × the target depth"]
+    H -- no --> I["Level = lowest of 12 rim samples − Shore Freeboard<br/>(pond on leaning ground: up to 1 u higher, with a low bank)<br/>and not deeper than 1.3–1.6 × the target depth;<br/>14 u outside the land is at most 1.8 u (lakes: 3) lower,<br/>and at most 8 u (lakes: 14) higher: not at the foot of a cliff"]
     I --> J{"on a hill: centre higher above the water<br/>than about half the depth?"}
     J -- yes --> N1
     J -- no --> K["FollowLand: in 20–48 directions the shore lies where the ground<br/>is about a metre (lakes: two) above the water,<br/>55–100 % of the irregular shape"]
@@ -161,9 +169,10 @@ flowchart TD
 ```
 
 - **Hollow:** the lake looks for the place where water would gather anyway, so it lies in the land instead of being dug into it.
-- **Water level:** `lowest rim point − Shore Freeboard` — water sits just below where it would spill.
+- **Water level:** `lowest rim point − Shore Freeboard` — water sits just below where it would spill. (A higher freeboard than usual puts lakes and ponds deeper in the land;
+  the limits for how deep they may be cut in grow with it, so there are not fewer of them.)
 - **Boundary:** where the ground rises out of the water, at most the irregular outline; water only exists inside `ρ < 0.9`
-  (ρ = distance / outline radius in that direction).
+  (ρ = distance / outline radius in that direction). Between the directions it is a round curve (a B-spline), not a polygon.
 - **Rivers and lakes:** a river that comes as close as a lake's rim flows into it, if the lake lies lower. A pond near a river
   takes the next hollow, or there is none.
 
@@ -181,17 +190,21 @@ flowchart TD
 - `ApplyTo` lowers ground that is higher than the basin: a bowl of the lake's depth below the water, and beyond the waterline a shore
   that starts gently and gets up to 31° steep (`0.6 · d² / (d + 5)`). Ground that is lower already stays as it is; a little of
   the land's own relief is kept.
-- The rim: any gap in the natural rim between the waterline and `Rim Width` beyond the outline is raised to the crest
-  `WaterLevel + 0.15 + freeboard`, then falls away as a **dam slope** of 0.58 (~30°) over `Dam Fade Length`
-  (`max(16, 2 × Rim Width)`). Terrain already higher is never touched. `KeepRim` does the same again after erosion.
+- The rim: any gap in the natural rim is raised to the crest `WaterLevel + 0.15 + freeboard`. Three units behind the outline it begins to fall
+  away, gently at first and then at up to 22°; beyond `Rim Width` as a **dam slope** of 0.58 (~30°) over `Dam Fade Length`
+  (`max(16, 2 × Rim Width)`) — a bank, not a plate with an edge around it. Terrain already higher is never touched. `KeepRim` does the same again
+  after erosion, but does not fill the valley of a river there.
 - `Rim Width = max(Shore Rim Width, 1.5 × mesh vertex spacing)`, so the water mesh edge always lands on a rim vertex
   and the shoreline is always **a closed loop** — no leaks.
 - The ground goes evenly through the waterline: the bed falls as steeply and as far on the one side as the rim rises on the other, before the
   bowl begins. Nothing of the land's own relief is left right at the line, and a rim that was raised goes on below the water (see 7.2).
 
 **Ponds** are the same system at `Pond Spacing` with pond radius/depth/slope settings. **Terminal (endorheic) lakes** form where a
-river gets trapped in a basin it can't spill out of; they belong to that river (radius `clamp(18 + length × 0.012, 18, 70)`, smaller where
-the land, the sea or another lake leaves no room).
+river gets trapped in a basin it can't spill out of; they belong to that river. The water gathers in the basin as it would (`FillBasin`: as high as the
+land closes around it, at most 9 u above its bottom, the shore where the land rises out of it). Where there is no such basin, a lake is dug: radius
+`clamp(max(18 + length × 0.012, 1.7 × River Mouth Width), 18, 70)`, smaller where the land, the sea or another lake leaves no room. Such a lake stands
+as little as possible above the land around it: where its shore would need a bank more than 4 u high (`HighestBank`), it would lie behind a dam, and there is no river.
+The river is never wider than half of its lake, so its end is seen as a lake and not as a dead end.
 
 ### 4.3 Every biome its own lakes and ponds (`BiomeWater`)
 
@@ -220,7 +233,7 @@ flowchart TD
     A["River grid cell (River Spacing 1000)"] --> B["rng = Random(Hash(cell, seed, SpringSalt))"]
     B --> C{"roll < chance × 3 × (1 + snowmelt)?"}
     C -- no --> X["no spring"]
-    C -- yes --> D["spring point: 15–85 % inside the cell"]
+    C -- yes --> D["spring point: 15–85 % inside the cell;<br/>on a crest or saddle: down the slope until<br/>the land rises behind it, at most 40 u"]
     D --> E{"near the ocean coast?"}
     E -- yes --> X
     E -- no --> F["elevation = base height − sea<br/>factor = smoothstep((elev − MinSpring) / MinSpring)"]
@@ -241,15 +254,15 @@ once, and cached.
 
 ```mermaid
 flowchart TD
-    S["start point"] --> L0["loop: step = 10 units, max River Max Length / 10 points"]
-    L0 --> H["sample base height here; record point"]
+    S["start point"] --> L0["loop: step = 10 units, until River Max Length away from the start,<br/>or 8 × River Spacing if that is less<br/>(at most twice as long: it is not cut off in the open)"]
+    L0 --> H["height of the base terrain here; record point"]
     H --> OC{"continent side < 0?"}
     OC -- yes --> MO["mouth = Ocean → stop<br/>(trapped, if the sea lies higher than the ground it came over)"]
     OC -- no --> LK{"as near as the rim of another lake?"}
     LK -- yes --> ML["mouth = Lake → stop<br/>(trapped, if the lake lies higher)"]
     LK -- no --> SP{"following a spill route?"}
     SP -- yes --> NXT["take the next spill waypoint"]
-    SP -- no --> PIT{"8 steps without a new lowest point?<br/>(trapped in a pit)"}
+    SP -- no --> PIT{"8 steps without a new lowest point (trapped in a pit),<br/>or an outlet that turns back to its own lake?"}
     PIT -- yes --> TR["truncate back to the pit bottom"]
     TR --> FS{"TryFindSpillPath:<br/>priority flood from the pit"}
     FS -- found --> NXT
@@ -271,11 +284,16 @@ flowchart TD
     EXT --> BP["BuildCourse: round bends, widths, depths,<br/>how high the water may stand"]
 ```
 
+**The ground it walks on** is a grid of heights 10 units apart that all rivers share (`RoughHeight`): where there are many, they come by the same places again
+and again. The finished course looks at the ground itself again. A river is followed no further than 8 × *River Spacing*: where there are that many it has met another one
+long before, and all of them have to be followed before the first chunk can be made (thousands of springs with a small spacing and a long *River Max Length*).
+
 **Spill paths (pits):** when the walker is trapped, `TryFindSpillPath` runs a **priority flood** (like filling a basin
 with water) on a world-aligned grid around the pit (61 × 61 nodes at 20-unit spacing, then 60-unit spacing): it always
 expands the node reachable with the least water, until it reaches ground lower than the pit, or the ocean or a lake that lie
-lower. (Water that lies higher is in the way.) The route crosses the rim at its **lowest saddle**; the river follows it with its water held at the pit level, which becomes
-a **gorge** cut through the saddle.
+lower. (Water that lies higher is in the way, and so is the lake the river comes from: what flows out of a lake never comes back to it.) The route crosses the rim at its
+**lowest saddle**; the river follows it with its water held at the pit level, which becomes a **gorge** cut through the saddle. The grid's long straight lines are led
+to and fro first, by as much as rivers wind elsewhere (`Wind`: by noise, and in a regular swing besides): otherwise the river would look like a canal.
 
 ### 5.3 The course of a river (`RiverGenerator.Path`, `RiverCourse`)
 
@@ -283,49 +301,59 @@ a **gorge** cut through the saddle.
 |---|---|
 | Bends | the traced walk is smoothed 3 times, and then wherever a bend is tighter than `1.5 × halfWidth + bank/2 + 2` (`SmoothCourse`) — the water before and after a bend never overlaps |
 | Extra points at drops | segments whose natural height changes > 3 u are halved down to ~1.2 u (`RefineDrops`) |
-| Width | `lerp(Source Width, Mouth Width, progress^0.6) × (1 + Width Variation × perlin)`; the first 40 u of a spring are narrower; the last 80 u before the sea widen by up to 70 % (estuary). Never below 1.6 mesh squares, so that the river has no gaps |
-| Depth | `River Depth × lerp(0.4, 1, progress)`; brooks that are only a few squares wide are shallower |
+| Progress | `distance / max(length, River Max Length / 2)`: a short river stays a brook |
+| Width | `lerp(Source Width, Mouth Width, progress^0.6)`, up to `1 + Width Variation` times as wide or as many times as narrow (perlin): it never shrinks to a thread; a spring begins in a point (`BeginInAPoint`: half an ellipse) and its first 40 u are narrower; the last 80 u before the sea widen by up to 70 % (estuary). On steep ground only half as wide (from 12 % to 57 %: `Narrow`), and wider with the water of others (5.5). Never below 1.6 mesh squares, so that the river has no gaps |
+| Depth | `River Depth × lerp(0.4, 1, progress)`; brooks that are only a few squares wide are shallower, and so is the mouth at the sea (1.2). A spring on level ground wells up as a film of water that gets deeper over 14 u |
 | **How high the water may stand** | running minimum of the ground in the middle, right beside the water and where the bank ends, on both sides, minus the freeboard — **never rises downstream** — capped by the source lake level, not below the receiving sea/lake level |
 
 This **course** (`RiverCourse`) is a river on its own. What is drawn is its **path** (`RiverPath`), after it is settled which rivers meet.
 
 ### 5.4 River width and depth — example
 
-Defaults: source 5, mouth 26, variation 0.35, depth 3, valley slope 28°. Halfway along a river (progress 0.5):
-`width = lerp(5, 26, 0.5^0.6 = 0.66) = 18.9 × (1 ± 0.35)`, depth = 3 × 0.7 = 2.1. If the river runs 12 u below the
+Defaults: source 5, mouth 26, variation 0.35, depth 3, valley slope 28°. Halfway along a river of 1300 u or more (progress 0.5):
+`width = lerp(5, 26, 0.5^0.6 = 0.66) = 18.9`, varied between 18.9 / 1.35 = 14 and 18.9 × 1.35 = 25.5; depth = 3 × 0.7 = 2.1. If the river runs 12 u below the
 surrounding land there, the valley half-width is `2.2 × 9.5 + 6 + 5 + 12 / 0.53 = 54.5` units.
 
-### 5.5 Rivers that meet (`RiverGenerator.Junctions`, *Enable River Junctions*)
+### 5.5 Rivers that meet (`RiverGenerator.Junctions`)
 
 Rivers are traced independently, so two often end up in the same valley. There the smaller one flows **into** the bigger one, and from
-there on they are one river with one water level. Every two rivers have a **fixed order** (`RiverCourse.Compare`): the one that reaches lower
+there on they are one river with one water level. (There used to be a switch for this, *River Junctions*, and one for the cut-offs of 5.2.
+Off, rivers ran through each other at different heights, with walls of water between them; both always happen now.) Every two rivers have a **fixed order** (`RiverCourse.Compare`): the one that reaches lower
 water goes on, or else the longer one, or else the one with the lower number of its source.
 
 ```mermaid
 flowchart TD
-    A["Question 1, EndOf(A): walk A from its source"] --> B{"a river B further up in the order near by?<br/>distance ≤ both half-widths + bank + 8<br/>+ up to 45 when one lies lower (its valley needs room)"}
+    A["Question 1, EndOf(A): walk A from its source"] --> B{"a river B further up in the order near by?<br/>distance ≤ both half-widths (as wide as they can still get) + bank + 8<br/>+ up to 45 when one lies lower (its valley needs room)"}
     B -- no --> A
     B -- "yes, and B really is there<br/>(EndOf(B): B may end before)" --> C["A ends here, in B<br/>(left out if only a stub < 90 u is left,<br/>or if B would have to cut in > 8 u deeper)"]
     A --> L{"near the lake B ends in?"}
     L -- yes --> C2["A ends in that lake"]
-    C --> D["Question 2, LevelsOf(B): from there on B's water is<br/>no higher than A's where it arrives"]
-    D --> E["Question 3, PathOf(A): A turns into B in a bend, a little downstream;<br/>in B's channel it has B's level, in B's valley<br/>it is low enough for the valley's side"]
+    C --> D["Question 2, WaterOf(B): from there on B has A's water, too:<br/>width = √(both widths squared, added), as deep as A at least,<br/>no higher than A's where it arrives, and level along A's<br/>whole mouth (a fall is above it, not beside it)"]
+    D --> E["Question 3, PathOf(A): A turns into B in a bend, a little downstream,<br/>nowhere lower than B's water; in B's channel it has B's level,<br/>in B's valley it is low enough for the valley's side"]
     E --> F["A.JoinsRiver = B"]
 ```
 
 - Question 1 only depends on rivers further **up** in the order, question 2 on those further **down**, question 3 on those further up again.
   Nothing goes round in circles, so chunks can ask from any thread in any order; each answer is worked out once and cached.
+- Where A comes in at B's first few steps, those are left out: A is B's upper course (`RiverPath.GoesOn`), not a thorn beside it. A is led
+  to B's first point then, however near B comes to it further down: above the place where A flows in, B would be an arm without water. B goes on there as wide as A
+  is, and grows from there (by at most 0.2 per unit).
+- Where a river comes out of a lake or flows into one its banks part, in a curve that is as long as the river is wide (`OpenInto`: 60 % wider at the shore, and more in the lake), and
+  its bed rises to 1.4 u below the water. Not where it falls into the lake.
+- A river is never wider than its bends, the lake it ends in or the river it flows into have room for, and a lake's outlet has the water of all that flow into the lake.
+- If any of this fails for a river, that river is left out. It never runs through the others.
 - Close to the sea every river has a mouth of its own (two may be one bay), instead of turning along the beach.
 
 ### 5.6 Water levels and waterfalls (`RiverGenerator.Levels`, `Waterfalls`)
 
 What the ground allows is a staircase: long level stretches, and a drop wherever the land falls. `Grade` evens it out: the level is averaged
 over ±34 u three times — always lower than before, by at most 2.5 u, never rising downstream. Small steps become an even slope; a cliff keeps
-its fall, with a notch in its edge. Then steep stretches become waterfalls (section 6), and `Finish` gives the river its bed and valley:
+its fall, with a notch in its edge. Over the last 80 u it runs out level into the water it flows into, and it has that one's level a few units before it is there. Then steep
+stretches become waterfalls (section 6), all points are put on round curves (`RoundBends`: a corner would be a step in the water beside it), and `Finish` gives the river its bed and valley:
 
 | Quantity | Formula |
 |---|---|
-| Valley sides | `tan(Valley Slope)`; steeper beside a mountain (1.3 × the land's own slope, so the mountain stays) and below steep water (they never reach under the banks of the water further up); at most 5 : 1. They start level at the bank: `slope · d² / (d + 5)` |
+| Valley sides | `tan(Valley Slope)`; steeper beside a mountain (1.3 × the land's own slope, so the mountain stays) and below steep water (they never reach under the banks of the water further up); at most 5 : 1. They start level at the bank: `slope · d² / (d + 5)`, and go over into the untouched land in a curve as well (`IntoValley`: over up to 4 u of height, less in a shallow valley) — not in an edge |
 | Valley half-width | `2.2 × halfWidth + 6 + 5 + cut / (slope − the land's slope)`, each side at most 45 u long, capped at `Max Valley Width` — a shallow cut makes a wide gentle valley, a deep cut a **gorge** |
 
 ### 5.7 Rasterizing rivers into a chunk (`RiverGenerator.Rasterize`)
@@ -337,12 +365,15 @@ its water level, width and current count there, so the water has one level acros
 |---|---|---|
 | `Carve` | pre-erosion target: the channel, and the lowest valley side that any stretch near the cell wants (never under the river's own bank), fading out past the valley edge | min |
 | `Channel` | post-erosion channel: rounded (brooks: more like a V), and the shore beside it | min |
-| `Bank` | post-erosion: the shape of the shore; the bank's crest for `max(4, 1.5 squares)`; then falling away at 23° for 14 u, so that a raised bank is a slope and not a wall | max |
-| `Level`, `Flow` | water level and current of the nearest place; within 6 u of a bigger river they go over into that one's | biggest river first |
+| `Bank` | post-erosion: the bed and the shape of the shore, also where the river crosses a hollow (else the ground would drop away beside the water in one square); the bank's crest for `max(4, 1.5 squares)`; then falling away at 23° for 14 u, and by then down to the untouched land in any case (`BankShare`), so that a raised bank is a slope and not a wall | max |
+| `Level`, `Flow` | water level and current of the nearest place; within 6 u of a bigger river (or a quarter of its own width) they go over into that one's, and the bed goes with the level. Water that comes in fast churns on for up to 11 u in the bigger river | biggest river first |
 | `Edge`, `Dir` | distance from the edge of the nearest river's water (negative in it) and its direction (shore, wetness, placement) | nearest |
 
 Current: `clamp(0.4 + grade × 12, 0.4, 4)` along the river, slower at the banks. Below a steep stretch it takes about 9 u to slow
 down. It goes on a little way into the lake or sea.
+
+Where the water falls or runs fast, its level at a cell is that of a place up to 6 u further up or down the river (`FindLips`): further up in the middle, and a bit of
+noise. So the edge of a fall is a ragged curve across the river, and not a ruler line.
 
 ### 5.8 How river leaks are prevented (bends, confluences)
 
@@ -354,12 +385,14 @@ visibly float above a hole, or run on a dam. Every mechanism below exists to sto
 | Surface would rise downstream | running minimum — surface only goes down |
 | Water above a bank | the ground is checked beside the water and where the bank ends; post-erosion banks are raised to at least the crest |
 | River along a hillside | on steep ground rivers run straight down |
+| Land that falls away steeply behind a raised bank | the bank comes down to it within 14 u |
+| The outlet of a lake running back into it, or into a higher one | it takes the way on which the water spills, or there is no outlet |
 | A sea or lake that lies higher than the ground the river came over | the river stays in its basin, in a lake of its own |
 | Low land behind the beach | lies above the sea (§3.2) |
 | Tight meander loop passing beside itself | **meander cut-off**: the loop is removed and the neck filled with points (like a real oxbow cut-off) |
 | Channel before and after a bend overlapping | bends are never tighter than the river is wide |
 | Two rivers side by side or across each other | they **meet**: one ends in the other, at its level |
-| River beside a lake | flows into it; ponds keep away from rivers |
+| River beside a lake | flows into it; ponds keep away from rivers. An outlet that begins right along the shore stays level with its lake until it leaves it |
 | River cutting through a lake's rim all the same | the lake's water level is **lowered** to that river (`ComputeLakeWaterLevel`; hardly ever happens) |
 | Valley of a lower stretch cutting under the bank of a higher one | valley sides are steeper there, and the bank is kept |
 | Erosion filling a channel | channel and shore re-applied last, after erosion |
@@ -375,14 +408,15 @@ flowchart TD
     C -- no --> R["stays rapids"]
     C -- yes --> D{"shorter than a drop needs?<br/>(1.7 mesh squares, or drop / 2.4)"}
     D -- "yes: a cliff" --> E1["the water starts to fall a little before the edge, in a notch"]
-    D -- no --> E2["tiers = drop / Tier Height, as many as there is room for;<br/>each: a steep drop, then a calmer pool,<br/>cut at most 2.2 u into the slope"]
+    D -- no --> E2["a cascade: ledges of uneven height at uneven distances<br/>(on average Tier Height; at least 3.5 river widths apart),<br/>each: a drop, then a calmer pool, cut 0.9–2.2 u into the slope.<br/>Too steep for pools: it falls as the ground does"]
     E1 --> G["plunge pool at the foot: a little wider and deeper"]
     E2 --> G
     G --> H["RiverFall { position, direction, top, bottom, length }"]
-    H --> I["water mesh: the steeper, the whiter (from 28 % to 90 %)<br/>and without waves; the shader draws torn streaks along the current"]
+    H --> I["water mesh: the steeper, the whiter (from 28 % to 90 %)<br/>and without waves; the shader draws streaks that run down with the current"]
 ```
 
-A river running off a cliff, a plateau edge, a massif ledge, a volcano flank or a sea cliff falls in one or more tiers. The water follows
+A river running off a cliff, a plateau edge or a sea cliff falls in one drop; down a mountain, a volcano or a massif's ledges it runs as a cascade, white all the way.
+(Equal tiers at equal distances looked like the rungs of a ladder.) The water follows
 the land, so a mountain keeps its shape; the land beside a fall is the river's narrow valley. A drop always takes up more than one
 square of the mesh: with a sheer one, every vertex would be either above or below it, and the fall would come out as a row of teeth.
 Pools sit no higher than the water did before, so it is never raised above its banks. Lake outlets and confluences can have falls too.
@@ -410,13 +444,18 @@ flowchart TD
 
 ### 7.2 Water mesh (`MeshGenerator.GenerateWaterMesh`, `WaterMeshBuilder`)
 
-- Same squares and LOD as the terrain mesh, triangle for triangle, so shorelines cross cleanly.
+- Same squares and LOD as the terrain mesh, triangle for triangle, so shorelines cross cleanly. Each square is cut in two along the diagonal that lies closer to the
+  ground (`MeshGenerator.CutOtherWay`): with the same cut everywhere, brooks and shores along the other diagonal were rows of teeth.
+- Water stays as fine as up close when the ground of a distant chunk gets coarser. So that the coarse ground does not close over a brook, its corners are lowered until
+  it is below the water wherever there is some (`OpenForWater`).
 - A square is drawn when **any** corner is wet. Dry corners sit at `min(shore level, terrain)`, so the flat water slides
   **under** the shore and the visible shoreline is exactly where terrain crosses the water surface — no gap, no floating
   edge.
 - That makes the ground's shape decide how the shoreline looks. The mesh only knows the ground at its corners: with a step at the waterline, or a
   steep bank beside a flat bed, the line jumps from corner to corner, and a diagonal shore becomes a **row of teeth**. So oceans, lakes and
   rivers all shape the ground the same way: for about a square and a half on **both** sides of the line it is one even slope.
+- The sea goes up and down with its waves. Beside a beach that is less than 0.25 u above it, its surface goes on for a square below the ground (`IsWashedOver`), so that rising
+  water runs out on the sand instead of ending at the edges of the squares. Nothing else takes that square for water.
 - A square touching several water types uses the lowest enum value (Ocean < Lake < Pond < River): a river mouth square is
   drawn as the body it flows into.
 - Squares past the chunk's own extent are skipped (the neighbour draws them), so transparent water is never blended twice.
@@ -435,8 +474,8 @@ shoreline (`WaterMeshBuilder`):
   (Ocean < Lake < Pond < River < a biome's own lakes) goes on over the other one for 14 m, a hair above it, and covers less and less of it
   (vertex colour B = 0.99 × what is missing). Each has waves of its own, so there both are calm (vertex colour A), and no gap shows.
 - **Falling water** is part of the river's surface: vertex colour G goes from 1 (river) to 1.25 (falls) with the steepness, and the shader
-  turns it white. Only with a material of its own in the Waterfalls slot the steepest squares are a separate surface, which goes over into
-  the river like any other.
+  turns it white, in streaks that are drawn out the more the steeper it falls. Only with a material of its own in the Waterfalls slot the steepest squares are a
+  separate surface, which goes over into the river like any other.
 - The shader measures the depth of the water at right angles to its surface: straight down, there would be none below a waterfall that is seen
   from its foot.
 - The distance to the shore counts up to where the look's foam ends at the latest, and stays the same from there on. Ponds seem twice as far
@@ -538,12 +577,12 @@ under the surface, and calls `OxygenManager.SetUnderwater(true/false)`.
 | Ponds: Spacing / Chance / Radius / Depth / Slope | 220 / 0.25 / 8–22 / 2 / 0.45 | — | — | — |
 | Shore Rim Width / Freeboard | 12 / 0.6 | safer rims, higher shores | risk of visible thin rims | — |
 | Enable Rivers, River Spacing / Chance | on, 1000 / 0.35 | fewer / more rivers | — | **river tracing dominates water cost** |
-| River Min Spring Elevation / Min Length / Max Length | 10 / 350 / 2600 | fewer short streams / longer rivers (and a larger search radius per chunk) | — | Max Length ↑ = more rivers gathered per chunk |
-| Source / Mouth Width, Width Variation | 5 / 26, 0.35 | wider rivers | narrower (at least 1.6 mesh squares) | — |
+| River Min Spring Elevation / Min Length / Max Length | 10 / 350 / 2600 | fewer short streams / longer rivers (and a larger search radius per chunk, up to 8 × River Spacing) | Max Length ↓ = rivers get wide sooner | Max Length ↑ = more rivers gathered per chunk |
+| Source / Mouth Width, Width Variation | 5 / 26, 0.35 | wider rivers. Only one of half River Max Length gets as wide as a mouth, or one that takes in others | narrower (at least 1.6 mesh squares) | — |
 | Meander / Wavelength | 0.55 / 180 | twistier / longer bends | straighter | — |
 | River Depth, Valley Slope, Max Valley Width, Bank Freeboard | 3, 28°, 150, 0.8 | deeper, gorge-like, wider valleys, higher banks | — | — |
-| Enable Waterfalls, Junctions, Meander Cutoffs | on | — | off: rapids / rivers that cross at their own levels / possible leaks | small |
-| Waterfall Min Drop / Tier Height / Min Slope | 4 / 12 / 17° | fewer, taller single falls / more falls (lower slope) | — | — |
+| Enable Waterfalls | on | — | off: rapids instead of falls | small |
+| Waterfall Min Drop / Tier Height / Min Slope | 4 / 12 / 17° | fewer falls / ledges of a cascade further apart / falls only at steep cliffs | more falls and ledges | — |
 | Wetness Distance / Height | 14 / 4 | wider wet band | only banks | — |
 | Snow Line Height / Snowmelt Springs | 90 / 1 | more mountain springs | — | — |
 | Wave Size: Oceans / Lakes / Ponds / Rivers | 1 / 0.6 / 0.3 / 0.15 (0–2) | higher waves than the look says | calmer; 0 = still | bigger waves need fewer points |
@@ -560,13 +599,14 @@ under the surface, and calls `OxygenManager.SetUnderwater(true/false)`.
 | No foam around rocks, nothing looks bent under water | URP's Depth / Opaque Texture is off | *Switch On What The Water Needs* |
 | No underwater view in a **build** only | the shader is missing from the build | keep `WaterShaderInBuilds.cs`; the scene must contain the TerrainGenerator (one made by code: add the shader to *Always Included Shaders*) |
 | Lakes of a biome don't get the biome's look | the lake's centre lies in another biome | expected: the centre decides |
-| Rivers cross at different heights, white walls between them | River Junctions off | switch it on |
-| River "leaks" at a bend | Meander Cutoffs off | switch it on |
+| Other lakes and rivers after a change of Level Of Detail | the shore of a lake has to fit the squares of the terrain, so its place and its lowest point are not quite the same - and so is the river that flows out of it | expected; decide on the Level Of Detail first |
 | Shorelines with corners as large as the squares of the terrain | high Level Of Detail | lower Level Of Detail |
-| River disappears at a chunk edge | caches stale after a runtime settings change | `WaterGenerator.ClearCaches()` + reload chunks |
+| A river or lake breaks off at a chunk's border, or stands beside it at another height | settings changed while the game ran: the chunks beside it have the old ones | stop Play and start it again (the inspector says so). The world in the Scene view makes no more chunks after a change until *Rebuild World* |
+| Rivers are narrower than River Mouth Width | they are shorter than half of River Max Length, or run down a slope | expected; lower River Max Length, or raise the widths |
 | Rivers end in small lakes everywhere | terrain with many enclosed basins (Wetland, Dunes) | expected (endorheic); raise Inland Rise so land drains |
 | Too few rivers | biome spring likelihood 0, `allowsWaterBodies` off, springs below Min Spring Elevation | biome water settings |
 | Lake missing where expected | slope > Max Site Slope, too close to the coast, no place without digging deep; a pond in the way of a river | World Preview → Water |
+| The first chunks of a world take many seconds | very many rivers (a small River Spacing with a high River Chance): each is followed once, before the chunk is made | the text at the end of the inspector's *Water* section says how many springs that are; raise River Spacing |
 | A river ends in a small lake close to the sea | the ground it came over lies lower than the sea | expected; raise the biome's Base Elevation or Inland Rise |
 | Rivers look coarse, brooks are very wide | high Level Of Detail: the terrain's squares are 6–12 units, and a river is at least 1.6 of them wide | lower Level Of Detail |
 | Gaps between water and shore | Shore Rim Width below 1.5 vertices (auto-raised) — or custom LOD mismatch | keep base LOD for water |

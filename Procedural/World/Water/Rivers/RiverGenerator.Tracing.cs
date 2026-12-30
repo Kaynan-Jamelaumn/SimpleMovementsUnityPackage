@@ -8,12 +8,19 @@ public static partial class RiverGenerator
     // Water runs straight down a steep slope; only on gentle ground it winds and is drawn towards the coast. Between these two
     // steepnesses (rise per unit) the one turns into the other.
     private const float WindingUpTo = 0.06f, StraightFrom = 0.24f;
+    // A river that hasn't come to any water within the longest length isn't cut off there, where it would just stop: it is followed on, up to so
+    // many times that length - but no further away from its source, because chunks look for rivers only so far around.
+    private const int FollowedTo = 2;
+    // The lake a river ends in is at least so big (its mean radius), and the river no wider than this share of it.
+    private const float SmallestOwnLake = 18f, WidestInOwnLake = 0.5f;
+    // How high the water of an enclosed basin stands above its bottom, at most and at least.
+    private const float DeepestBasin = 9f, ShallowestBasin = 1f;
 
     private static RiverCourse Trace(Vector2 start, Vector2 initialDirection, float surfaceCap, LakeFeature sourceLake,
         float phase, bool isSpring, WaterSettings s, TerrainHeightSampler sampler)
     {
         GenerationStats.Count(GenerationStats.RiversTraced);
-        int maxPoints = Mathf.Max(3, Mathf.CeilToInt(s.RiverMaxLength / TraceStep) + 1);
+        int maxPoints = Mathf.Max(3, Mathf.CeilToInt(s.RiverFollowed / TraceStep) + 1);
         List<Vector2> points = new List<Vector2>(maxPoints + 8);
         List<float> natural = new List<float>(maxPoints + 8);
         List<bool> insideSource = new List<bool>(maxPoints + 8);
@@ -28,10 +35,14 @@ public static partial class RiverGenerator
         bool followingSpill = false;
         WaterBodyType mouth = WaterBodyType.None;
         LakeFeature receivingLake = null;
+        int left = 0;   // where an outlet has left its lake
+        bool turnedBack = false;
 
-        while (points.Count < maxPoints)
+        // (No further from its source than a river can reach: see GatherCourses.)
+        float farthest = Mathf.Max(0.5f * s.RiverFollowed, s.RiverFollowed - 0.5f * s.LakeMaxRadius - InletReach(s));
+        while (points.Count < FollowedTo * maxPoints && (position - start).sqrMagnitude < farthest * farthest)
         {
-            float height = sampler.SampleBaseHeight(position.x, position.y);
+            float height = RoughHeight(position.x, position.y, sampler);
             int index = points.Count;
             points.Add(position);
             natural.Add(height);
@@ -49,6 +60,7 @@ public static partial class RiverGenerator
                 }
 
                 leavingSource = false;
+                left = index;
             }
             else
             {
@@ -80,7 +92,7 @@ public static partial class RiverGenerator
                 // higher, the river has come through a basin of its own and stays there.
                 if (s.OceansEnabled && OceanGenerator.LandSide(s, position.x, position.y) < 0f)
                 {
-                    if (FlowsInto(s.SeaLevel, lowestBefore))
+                    if (FlowsInto(s.SeaLevel, Mathf.Min(lowestBefore, surfaceCap)))
                         mouth = WaterBodyType.Ocean;
                     else
                         lowestIndex = lowestIndexBefore;
@@ -92,7 +104,8 @@ public static partial class RiverGenerator
                 LakeFeature lake = LakeGenerator.FindLakeNear(position, sourceLake, InletReach(s), s, sampler);
                 if (lake != null)
                 {
-                    if (FlowsInto(lake.Level, lowestBefore))
+                    // (And never into a lake that lies higher than the one it comes from.)
+                    if (lake.Level <= surfaceCap && FlowsInto(lake.Level, lowestBefore))
                     {
                         mouth = WaterBodyType.Lake;
                         receivingLake = lake;
@@ -122,7 +135,18 @@ public static partial class RiverGenerator
                 continue;
             }
 
-            if (index - lowestIndex > PitSteps)
+            // The land beside a lake often slopes back to it, but an outlet doesn't turn round: it takes the way on which the water spills.
+            bool turnsBack = sourceLake != null && index > left && sourceLake.TryGetLocal(position.x, position.y, out float back, out _) && back < 1.2f;
+            if (turnsBack)
+            {
+                if (turnedBack)
+                    return null;
+                turnedBack = true;
+                lowestIndex = left;
+                lowest = natural[left];
+            }
+
+            if (turnsBack || index - lowestIndex > PitSteps)
             {
                 // No lower ground for a while: trapped in a pit. Back up to its lowest point and overflow
                 // it the way water would - through the lowest saddle of its rim. A basin too deep to fill
@@ -130,8 +154,12 @@ public static partial class RiverGenerator
                 TruncateAfter(points, natural, insideSource, lowestIndex);
                 position = points[lowestIndex];
 
-                if (spills >= MaxPitSpills || !TryFindSpillPath(position, lowest, sourceLake, s, sampler, spillPath))
+                if (spills >= MaxPitSpills || !TryFindSpillPath(position, lowest, surfaceCap, sourceLake, s, sampler, spillPath))
+                {
+                    if (turnsBack)
+                        return null;
                     break;
+                }
 
                 spills++;
                 followingSpill = true;
@@ -144,8 +172,8 @@ public static partial class RiverGenerator
             }
 
             // Downhill direction from a fairly wide finite difference, so small noise bumps don't steer it.
-            float heightX = sampler.SampleBaseHeight(position.x + GradientEpsilon, position.y) - sampler.SampleBaseHeight(position.x - GradientEpsilon, position.y);
-            float heightY = sampler.SampleBaseHeight(position.x, position.y + GradientEpsilon) - sampler.SampleBaseHeight(position.x, position.y - GradientEpsilon);
+            float heightX = RoughHeight(position.x + GradientEpsilon, position.y, sampler) - RoughHeight(position.x - GradientEpsilon, position.y, sampler);
+            float heightY = RoughHeight(position.x, position.y + GradientEpsilon, sampler) - RoughHeight(position.x, position.y - GradientEpsilon, sampler);
             Vector2 downhill = new Vector2(-heightX, -heightY);
             float steepness = downhill.magnitude / (2f * GradientEpsilon);
             if (downhill.sqrMagnitude > 1e-10f)
@@ -191,8 +219,7 @@ public static partial class RiverGenerator
             TruncateAfter(points, natural, insideSource, Mathf.Max(1, lowestIndex));
         }
 
-        if (s.RiverMeanderCutoffs)
-            CutOffLoops(points, natural, insideSource, s, sampler);
+        CutOffLoops(points, natural, insideSource, s, sampler);
 
         if (points.Count < 3)
             return null;
@@ -211,8 +238,17 @@ public static partial class RiverGenerator
             float outY = OceanGenerator.LandSide(s, last.x, last.y + TraceStep) - OceanGenerator.LandSide(s, last.x, last.y - TraceStep);
             Vector2 heading = (last - points[points.Count - 2]).normalized - new Vector2(outX, outY).normalized;
             heading = heading.sqrMagnitude > 1e-6f ? heading.normalized : (last - points[points.Count - 2]).normalized;
+            // (Not into an island on the other side: the channel ends as round as it is wide.)
+            float round = 0.5f * s.RiverMouthWidth * (1f + EstuaryWidening) + 5f;
             for (int k = 1; k <= 3; k++)
-                AddPoint(points, natural, insideSource, last + heading * (TraceStep * k), sampler);
+            {
+                Vector2 p = last + heading * (TraceStep * k), ahead = p + heading * round, aside = new Vector2(-heading.y, heading.x) * (0.7f * round);
+                if (k > 1 && (IsDry(ahead) || IsDry(p + heading * (0.7f * round) + aside) || IsDry(p + heading * (0.7f * round) - aside)))
+                    break;
+                AddPoint(points, natural, insideSource, p, sampler);
+            }
+
+            bool IsDry(Vector2 place) => sampler.SampleBaseHeight(place.x, place.y) > s.SeaLevel - 0.5f;
         }
         else if (mouth == WaterBodyType.Lake)
         {
@@ -220,18 +256,46 @@ public static partial class RiverGenerator
         }
         else
         {
-            // It ends in the lowest place it has found, in a lake of its own; if there is no room for one (on a slope, beside the
-            // sea or another lake), a little further up.
+            // It ends in the lowest place it has found, in a lake of its own: the water that gathers in the basin there, as high as the land
+            // closes around it. Where there is no basin, a lake is made room for - there, or a little further up.
             int end = points.Count - 1;
-            for (int earliest = Mathf.Max(2, Mathf.CeilToInt(0.6f * end)); end >= earliest; end -= 3)
+            float before = surfaceCap;
+            var lowestTo = new float[end + 1];   // the lowest ground it came over before each point
+            for (int k = 0; k <= end; k++)
             {
-                terminal = LakeGenerator.CreateTerminalLake(points[end], Mathf.Clamp(18f + length * 0.012f, 18f, MaxTerminalLakeRadius), s, sampler);
-                float lowestGround = float.PositiveInfinity;
-                for (int k = 0; k <= end; k++)
-                    lowestGround = Mathf.Min(lowestGround, natural[k]);
-                if (terminal != null && FlowsInto(terminal.Level, lowestGround))
-                    break;
-                terminal = null;
+                lowestTo[k] = before;
+                before = Mathf.Min(before, natural[k]);
+            }
+            int entry = end;
+            terminal = LakeGenerator.FillBasin(points[end], natural[end] + DeepestBasin, natural[end] + ShallowestBasin, MaxTerminalLakeRadius * 1.3f, SmallestOwnLake, s, sampler, lake =>
+            {
+                for (entry = 0; entry < end; entry++)
+                    if (lake.TryGetLocal(points[entry].x, points[entry].y, out float rho, out _) && rho < 1f)
+                        break;
+                return entry >= 3 && lake.Level <= surfaceCap && FlowsInto(lake.Level, lowestTo[entry]);
+            });
+            if (terminal != null)
+            {
+                end = entry;
+            }
+            else
+            {
+                float wanted = Mathf.Clamp(Mathf.Max(18f + length * 0.012f, 1.7f * s.RiverMouthWidth), SmallestOwnLake, MaxTerminalLakeRadius);
+                int last = end, earliest = Mathf.Max(2, Mathf.CeilToInt(0.6f * last)), further = Mathf.Max(3, Mathf.CeilToInt((last - earliest) / 10f));
+                for (int at = last; at >= earliest; at -= further)
+                {
+                    LakeFeature lake = LakeGenerator.CreateTerminalLake(points[at], wanted, s, sampler);
+                    if (lake == null || lake.MeanRadius < 0.7f * SmallestOwnLake || lake.Level > surfaceCap || !FlowsInto(lake.Level, Mathf.Min(lowestTo[at], natural[at]))
+                        || LakeGenerator.HighestBank(lake, sampler) > LakeGenerator.WorstDam)
+                        continue;
+                    if (terminal == null || lake.MeanRadius > 1.3f * terminal.MeanRadius)
+                    {
+                        terminal = lake;
+                        end = at;
+                    }
+                    if (terminal.MeanRadius > 0.8f * wanted)
+                        break;
+                }
             }
             if (terminal == null || (isSpring && end * TraceStep < s.RiverMinLength))
                 return null;
@@ -242,7 +306,13 @@ public static partial class RiverGenerator
             LeadInto(terminal);
         }
 
-        RiverCourse river = BuildCourse(points, insideSource, length, surfaceCap, mouth, receivingLake, phase, s, sampler);
+        // As wide as suits the lakes at its ends: no broad river ends in a pool, and no brook drains a big lake.
+        float sourceWidth = s.RiverSourceWidth, mouthWidth = s.RiverMouthWidth;
+        if (sourceLake != null)
+            sourceWidth = Mathf.Max(sourceWidth, Mathf.Min(0.6f * mouthWidth, 0.12f * sourceLake.Radius));
+        if (terminal != null)
+            mouthWidth = Mathf.Min(mouthWidth, WidestInOwnLake * terminal.MeanRadius);
+        RiverCourse river = BuildCourse(points, insideSource, length, surfaceCap, mouth, receivingLake, phase, Mathf.Min(sourceWidth, Mathf.Max(mouthWidth, s.RiverSourceWidth)), mouthWidth, s, sampler, sourceLake);
         river.SourceLake = sourceLake;
         river.TerminalLake = terminal;
         return river;
@@ -265,7 +335,7 @@ public static partial class RiverGenerator
     private static bool FlowsInto(float level, float lowestGround) => lowestGround >= level - 0.25f;
 
     /// <summary>A river that comes this close to a lake's outline flows into it: nearer than its bank could be to the lake's rim.</summary>
-    private static float InletReach(WaterSettings s) => LakeGenerator.RimWidth(s) + 0.5f * s.RiverMouthWidth;
+    private static float InletReach(WaterSettings s) => LakeGenerator.RimWidth(s) + WidestHalf(s);
 
     /// <summary>
     /// Where the course bends back so tightly that it passes right beside (or over) an earlier stretch of
@@ -321,11 +391,8 @@ public static partial class RiverGenerator
     }
 
     /// <summary>A river's widest likely half-width at a point, from the same taper <see cref="BuildCourse"/> uses.</summary>
-    private static float TypicalHalfWidth(int index, int count, WaterSettings s)
-    {
-        float progress = count > 1 ? Mathf.Clamp01(index / (float)(count - 1)) : 0f;
-        return Mathf.Max(NarrowestHalf(s), 0.5f * Mathf.Lerp(s.RiverSourceWidth, s.RiverMouthWidth, Mathf.Pow(progress, 0.6f)) * (1f + s.RiverWidthVariation));
-    }
+    private static float TypicalHalfWidth(int index, int count, WaterSettings s) =>
+        Mathf.Max(NarrowestHalf(s), 0.5f * WidthAfter(index * TraceStep, (count - 1) * TraceStep, s.RiverSourceWidth, s.RiverMouthWidth, s) * (1f + s.RiverWidthVariation));
 
     private static Vector2 Rotate(Vector2 v, float angle)
     {

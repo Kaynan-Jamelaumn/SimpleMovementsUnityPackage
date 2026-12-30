@@ -76,13 +76,15 @@ of you, while what is left behind goes again.
 | **Objects Within** | only chunks this near get trees, objects and grass; beyond, there is bare ground and water. For a wide view keep it small: a dense forest has thousands of objects in every chunk |
 | **Follow The Camera** | off: the world stays where it was made |
 | **Water And Wind Move** | lets the Scene view draw all the time (its *Always Refresh*) |
-| **Rebuild After Changes** | generates it again a second after a setting of the Terrain Generator changed; otherwise press *Rebuild World* (changes inside a prefab or a material need no rebuild for what is drawn with it) |
+| **Rebuild After Changes** | generates it again a second after a setting of the Terrain Generator or of a biome changed; otherwise press *Rebuild World* (changes inside a prefab or a material need no rebuild for what is drawn with it) |
 
 *From Above* looks down on it, *Remove* takes it away; a small box in the Scene view has the same buttons and says how far it
 has come. A right-click on the World Preview's map → *See The Real World Here* shows the place under the mouse.
 
 - **Nothing of it is saved** with the scene, and nothing in the scene is changed. It goes away by itself when you press Play, when
   scripts are compiled again and when the scene is closed.
+- **It holds still after a change**: once a setting differs — changed here, in a biome's own inspector, or by Undo — no more of it is generated until *Rebuild World*. New chunks would
+  not fit to those that are there: rivers and coasts would break off at their borders.
 - It is only there to be looked at: no portals, mobs, caves, NavMesh, terrain colliders, weather or falling leaves, and areas
   that your game keeps clear while it runs (`WorldAreas`) are overgrown.
 - For scripts: `WorldInScene.Show(generator, position)`, `Rebuild()`, `Remove()`.
@@ -102,7 +104,7 @@ so features smaller than a pixel can fall between samples.
 
 ```mermaid
 flowchart TD
-    A["Generate Preview"] --> B["outside Play mode: clear Voronoi + water caches<br/>(fresh settings)"]
+    A["Generate Preview"] --> B["outside Play mode: clear Voronoi + water caches<br/>(fresh settings; the world in the Scene view keeps them<br/>while it has the same ones, and holds still otherwise)"]
     B --> C["resolution² pixels over Area Size, centred on Center"]
     C --> D["Parallel.For, 8 rows at a time (cancellable progress bar):<br/>height = sampler.SampleBaseHeight<br/>biome = sampler.SampleBiome<br/>climate = ClimateGenerator + TerrainClimate<br/>ocean = side < 0 and below sea level"]
     D --> E["LakeGenerator.GatherForRect → stamp lakes / ponds"]

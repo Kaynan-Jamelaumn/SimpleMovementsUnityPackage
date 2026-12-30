@@ -129,6 +129,7 @@ public static partial class VoronoiBiomeGenerator
     /// </summary>
     public static void ClearCache()
     {
+        TerrainWorkerPool.AwaitEnded();
         lock (LockObject)
         {
             ChunkVoronoiPoints.Clear();

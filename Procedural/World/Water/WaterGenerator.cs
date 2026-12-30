@@ -19,6 +19,7 @@ public static class WaterGenerator
     /// </summary>
     public static void ClearCaches()
     {
+        TerrainWorkerPool.AwaitEnded();
         LakeGenerator.ClearCache();
         RiverGenerator.ClearCache();
         SeaStacks.ClearCache();
@@ -46,7 +47,7 @@ public static class WaterGenerator
     internal static ChunkWaterContext CreateChunkContext(WaterSettings settings, TerrainHeightSampler sampler, Vector2 chunkOrigin, int chunkSize,
         ref int padding, int paddingNearRivers)
     {
-        int widest = Mathf.Max(padding, paddingNearRivers);
+        int everywhere = padding, widest = Mathf.Max(padding, paddingNearRivers);
         Vector2 rectMin = chunkOrigin - new Vector2(widest, widest);
         Vector2 rectMax = chunkOrigin + new Vector2(chunkSize - 1 + widest, chunkSize - 1 + widest);
         long total = GenerationStats.Start();
@@ -63,15 +64,16 @@ public static class WaterGenerator
 
         // Areas kept dry (the hub city and its levelled ring): drop every lake and river that reaches them. The test
         // uses each feature as a whole, so every chunk drops the same ones and nothing is cut at a chunk border. A river that flows into a
-        // dropped one goes as well: it would end on dry land.
+        // dropped one goes as well: it would end on dry land. And one that goes on from a dropped one: it would begin as broad as that one is, out of nothing.
         if (WorldAreas.Count > 0)
         {
             lakes.RemoveAll(l => WorldAreas.Touches(WorldAreaRules.NoWater, l.Center, l.BoundRadius));
             rivers.RemoveAll(river =>
             {
                 for (; river != null; river = river.EndsIn)
-                    if (RiverTouchesDryArea(river))
-                        return true;
+                    for (RiverPath part = river; part != null; part = RiverGenerator.UpperCourseOf(part, settings, sampler))
+                        if (RiverTouchesDryArea(part) || IsLeftOut(part.SourceLake) || (part.EndsIn == null && IsLeftOut(part.Course?.MouthLake)))
+                            return true;
                 return false;
             });
         }
@@ -96,10 +98,13 @@ public static class WaterGenerator
 
         if (rivers.Count > 0)
             padding = widest;
-        var context = new ChunkWaterContext(settings, chunkOrigin - new Vector2(padding, padding), chunkSize + 2 * padding, lakes, rivers);
+        var context = new ChunkWaterContext(settings, chunkOrigin - new Vector2(padding, padding), chunkSize + 2 * padding, lakes, rivers, everywhere);
         GenerationStats.Record(GenerationStats.WaterSetup, total);
         return context;
     }
+
+    /// <summary>Is this lake left out, because it reaches into an area that is kept dry?</summary>
+    private static bool IsLeftOut(LakeFeature lake) => lake != null && WorldAreas.Touches(WorldAreaRules.NoWater, lake.Center, lake.BoundRadius);
 
     private static bool RiverTouchesDryArea(RiverPath river)
     {
@@ -129,7 +134,7 @@ public static class WaterGenerator
     /// <summary>Normalized fractal Perlin noise, roughly in [-1, 1].</summary>
     public static float Fbm(float x, float y, int seed, float salt, int octaves)
     {
-        float shift = seed * 0.0001f + salt;
+        float shift = seed * 0.0001f + salt, shiftX = NoiseOffset.Of(shift), shiftY = NoiseOffset.Of(shift * 1.31f);
         float amplitude = 1f;
         float frequency = 1f;
         float sum = 0f;
@@ -137,7 +142,7 @@ public static class WaterGenerator
 
         for (int o = 0; o < octaves; o++)
         {
-            sum += (Mathf.PerlinNoise(x * frequency + shift, y * frequency + shift * 1.31f) * 2f - 1f) * amplitude;
+            sum += (Mathf.PerlinNoise(x * frequency + shiftX, y * frequency + shiftY) * 2f - 1f) * amplitude;
             norm += amplitude;
             amplitude *= 0.5f;
             frequency *= 2.07f;

@@ -222,7 +222,8 @@ public static class LoadedTerrain
         int lod = Mathf.Max(1, chunk.LodFactor);
         int x0 = Mathf.FloorToInt(x / lod) * lod;
         int z0 = Mathf.FloorToInt(z / lod) * lod;
-        return MeshGenerator.OnQuad((x - x0) / lod, (z - z0) / lod,
-            chunk.CellHeight(x0, z0), chunk.CellHeight(x0 + lod, z0), chunk.CellHeight(x0, z0 + lod), chunk.CellHeight(x0 + lod, z0 + lod));
+        float h00 = chunk.CellHeight(x0, z0), h10 = chunk.CellHeight(x0 + lod, z0), h01 = chunk.CellHeight(x0, z0 + lod), h11 = chunk.CellHeight(x0 + lod, z0 + lod);
+        return MeshGenerator.OnQuad((x - x0) / lod, (z - z0) / lod, h00, h10, h01, h11,
+            MeshGenerator.CutOtherWay(h00, h10, h01, h11, lod > 1 ? chunk.CellHeight(x0 + lod / 2, z0 + lod / 2) : float.NaN));
     }
 }

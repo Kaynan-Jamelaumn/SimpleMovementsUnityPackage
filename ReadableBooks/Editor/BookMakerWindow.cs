@@ -21,6 +21,7 @@ public class BookMakerWindow : EditorWindow
     [SerializeField] private Color cover = new Color(0.42f, 0.13f, 0.11f);
     [SerializeField] private Color trim = new Color(0.86f, 0.68f, 0.32f);
     [SerializeField] private BookTools.Look look;
+    [SerializeField] private BookSubject about = BookSubject.Anything;
     [SerializeField] private float price = 5f;
     [SerializeField] private int experience, skillPoints, attributePoints;
     [SerializeField] private bool gives;
@@ -80,6 +81,11 @@ public class BookMakerWindow : EditorWindow
         trim = EditorGUILayout.ColorField(new GUIContent("Lines and metal", "The title, the lines and the metal corners."), trim);
         look = (BookTools.Look)EditorGUILayout.EnumPopup(new GUIContent("Model", "How it lies in the world. Automatic: a letter, or a thinner or thicker book for its number of pages."), look);
         price = EditorGUILayout.FloatField("Price", price);
+
+        EditorGUILayout.Space(6);
+        EditorGUILayout.LabelField(new GUIContent("About", "Shelves are filled with books that fit the room: a chapel has other ones than an armory."), EditorStyles.boldLabel);
+        about = BookFields.About(about);
+        EditorGUILayout.LabelField(BookFields.IsAnything(about) ? "Nothing chosen: it is found on any shelf." : $"It is found on shelves about {BookFields.Of(about)}, and rarely on others.", EditorStyles.wordWrappedMiniLabel);
 
         gives = EditorGUILayout.Foldout(gives, "Reading it teaches something (not needed)", true);
         if (gives)
@@ -230,7 +236,7 @@ public class BookMakerWindow : EditorWindow
         {
             BookTools.Made made = BookTools.Make(new BookTools.Order
             {
-                title = bookTitle, author = author, text = text, file = file, kind = kind, cover = cover, trim = trim, look = look, price = price,
+                title = bookTitle, author = author, text = text, file = file, kind = kind, cover = cover, trim = trim, look = look, about = about, price = price,
                 experience = gives ? experience : 0, skillPoints = gives ? skillPoints : 0, attributePoints = gives ? attributePoints : 0
             });
             last = made.item;

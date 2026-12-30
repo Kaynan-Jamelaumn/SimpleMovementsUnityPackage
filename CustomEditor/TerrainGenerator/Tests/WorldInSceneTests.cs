@@ -201,5 +201,78 @@ public class WorldInSceneTests
         Assert.That(ReferenceEquals(WorldInScene.World, old), Is.False);
         Assert.That(WorldInScene.IsShown);
     }
+
+    /// <summary>
+    /// Once a setting has changed - by the inspector, by that of a biome, by Undo - no more of the world is made until it is made again: rivers
+    /// of the new settings would end at the borders of the chunks that are there.
+    /// </summary>
+    [Test]
+    public void ItNeverMixesTwoSettings()
+    {
+        Show();
+        int chunks = LoadedTerrain.Count;
+        double later = EditorApplication.timeSinceStartup;
+        // Touched, but still the same.
+        EditorUtility.SetDirty(world.Generator);
+        Step();
+        Assert.That(WorldInScene.IsOutdated, Is.False);
+
+        // Nobody says that a biome is another one now.
+        forest.BiomePrefab.baseElevation += 3f;
+        EditorUtility.SetDirty(forest.BiomePrefab);
+        Step();
+        Assert.That(WorldInScene.IsOutdated);
+        WorldInScene.ViewDistance = 300f;
+        for (int i = 0; i < 50; i++)
+        {
+            WorldInScene.Step(EditorApplication.timeSinceStartup);
+            Thread.Sleep(1);
+        }
+        Assert.That(LoadedTerrain.Count, Is.EqualTo(chunks), "nothing is added to it");
+        Assert.That(WorldInScene.IsBuilding, Is.False);
+
+        WorldInScene.Rebuild();
+        Finish();
+        Assert.That(LoadedTerrain.Count, Is.GreaterThan(chunks));
+        Assert.That(WorldInScene.IsOutdated, Is.False);
+
+        // The map of the same generator takes nothing away from it, that of another one stops it.
+        WorldInScene.MakeRoomFor(world.Generator);
+        Assert.That(WorldInScene.IsOutdated, Is.False);
+        using (var other = new GeneratedWorld(4, TerrainSize.Small))
+            WorldInScene.MakeRoomFor(other.Generator);
+        Assert.That(WorldInScene.IsOutdated);
+
+        // (It is looked at every now and then only.)
+        void Step() => WorldInScene.Step(later += 1.0);
+    }
+
+    /// <summary>
+    /// A setting changes while the world is still being generated: its threads give up in the middle of lakes and rivers. Whoever asks for those next - Test
+    /// Placement, for example - gets them, and not what the threads left behind.
+    /// </summary>
+    [Test]
+    public void WhatWasGivenUpIsNotKept()
+    {
+        world.Set("enableRivers", true).Set("enableLakes", true).Set("riverSpacing", 300f).Set("riverChance", 1f).Set("riverMinSpringElevation", 0f).Set("riverMaxLength", 600f);
+        WorldInScene.ViewDistance = 400f;
+        for (int round = 0; round < 3; round++)
+        {
+            WorldInScene.Show(world.Generator, new Vector2(4000f * round, 0f));
+            for (int i = 0; i < 5 + 15 * round; i++)
+            {
+                WorldInScene.Step(EditorApplication.timeSinceStartup);
+                Thread.Sleep(2);
+            }
+            WorldInScene.SettingsChanged(world.Generator);
+            int span = world.Generator.ChunkSize - 1;
+            for (int k = 0; k < 4; k++)
+            {
+                var corner = new Vector2(Mathf.Floor(4000f * round / span) + k % 2, k / 2) * span;
+                Assert.DoesNotThrow(() => HeightGenerator.GenerateHeightMap(world.Generator, corner, true, out _, out _, out _), "round " + round);
+            }
+            WorldInScene.Remove();
+        }
+    }
 }
 #endif

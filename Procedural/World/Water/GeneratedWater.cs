@@ -11,9 +11,11 @@ public sealed class DrawnWater
     private readonly int step, squares;
     private readonly byte[] look;  // of every square: its number in Looks.All + 1; 0 = no water
     private readonly byte[] share; // at every corner: how much of the waves there is, 0-255. null = everywhere all of them
+    private readonly bool[] otherWay; // how every square is cut in two (see MeshGenerator.CutOtherWay); null with share
 
-    internal DrawnWater(WaterLooks looks, int step, int squares, byte[] look, byte[] share)
+    internal DrawnWater(WaterLooks looks, int step, int squares, byte[] look, byte[] share, bool[] otherWay)
     {
+        this.otherWay = otherWay;
         Looks = looks;
         this.step = step;
         this.squares = squares;
@@ -34,7 +36,8 @@ public sealed class DrawnWater
         if (share != null)
         {
             int i = qy * (squares + 1) + qx;
-            waves = MeshGenerator.OnQuad(Mathf.Clamp01(u - qx), Mathf.Clamp01(v - qy), share[i], share[i + 1], share[i + squares + 1], share[i + squares + 2]) / 255f;
+            waves = MeshGenerator.OnQuad(Mathf.Clamp01(u - qx), Mathf.Clamp01(v - qy), share[i], share[i + 1], share[i + squares + 1], share[i + squares + 2],
+                otherWay[qy * squares + qx]) / 255f;
         }
         return Looks.All[number - 1];
     }

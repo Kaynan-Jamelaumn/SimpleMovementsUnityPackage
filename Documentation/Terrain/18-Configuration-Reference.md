@@ -129,12 +129,12 @@ Performance impact: — none · low · med · **high**.
 | Enable Ponds, Pond Spacing/Chance/Min/Max Radius/Depth/Max Site Slope | | ponds | on, 220, 0.25, 8/22, 2, 0.45 | | | low | Impl. |
 | Shore Rim Width / Shore Freeboard | float | guaranteed shore band / height | 12 / 0.6 | safer shores | — | — | Impl. |
 | Enable Rivers, River Spacing, River Chance | | rivers | on, 1000, 0.35 | fewer / more | | **high** (tracing) | Impl. |
-| River Min Spring Elevation / Min Length / Max Length | float | spring rules, length | 10 / 350 / 2600 | fewer short rivers / longer rivers, larger search | | high | Impl. |
-| River Source / Mouth Width, Width Variation | float | width taper; never below 1.6 mesh squares; wider still at the sea | 5 / 26, 0.35 | wider | narrower | — | Impl. |
+| River Min Spring Elevation / Min Length / Max Length | float | spring rules, length (rivers are followed no further than 8 × River Spacing) | 10 / 350 / 2600 | fewer short rivers / longer rivers, larger search | | high | Impl. |
+| River Source / Mouth Width, Width Variation | float | width taper: full width after half of River Max Length, or with the water of others; half as wide on steep ground; never below 1.6 mesh squares; wider still at the sea | 5 / 26, 0.35 | wider | narrower | — | Impl. |
 | River Meander / Meander Wavelength | 0–1 / float | meandering | 0.55 / 180 | twistier / longer bends | straighter | — | Impl. |
 | River Depth / Valley Slope / Max Valley Width / Bank Freeboard | floats | channel/valley | 3 / 28° / 150 / 0.8 | deeper/steeper/wider/higher | | — | Impl. |
-| Enable Waterfalls / River Junctions / Meander Cutoffs | bool | features | on | — | rapids / rivers cross at their own levels / leaks | low | Impl. |
-| Waterfall Min Drop / Tier Height / Min Slope | float | fall detection | 4 / 12 / 17° | fewer, taller | more | — | Impl. |
+| Enable Waterfalls | bool | features | on | — | rapids instead of falls | low | Impl. |
+| Waterfall Min Drop / Tier Height / Min Slope | float | what counts as a fall; how high the ledges of a cascade are on average | 4 / 12 / 17° | fewer, taller | more | — | Impl. |
 | Wetness Distance / Height | float | wet ground band | 14 / 4 | wider | narrower | — | Impl. |
 | Snow Line Height / Snowmelt Springs | float / 0–3 | springs above snow line; snow caps (shader) | 90 / 1 | more springs | — | — | Impl. |
 

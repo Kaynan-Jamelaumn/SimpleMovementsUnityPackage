@@ -19,7 +19,8 @@ public static class VolcanoGenerator
     }
 
     /// <summary>Adds any volcano near this position to <paramref name="height"/> (the terrain before volcanoes).</summary>
-    public static float Apply(LandformSettings s, TerrainHeightSampler sampler, float x, float y, float height)
+    /// <param name="inland">How far from the coast, as a share of the strip along it that keeps its shape: 1 and more = far inland, -1 and less = far out at sea.</param>
+    public static float Apply(LandformSettings s, TerrainHeightSampler sampler, float x, float y, float height, float inland)
     {
         if (!s.VolcanoesEnabled)
             return height;
@@ -33,10 +34,15 @@ public static class VolcanoGenerator
             if (rho >= VolcanoFeature.ApronReach)
                 continue;
 
+            // The lava plain of a volcano on land ends at the coast, and that of one out at sea before the mainland.
+            float share = WaterGenerator.SmoothStep01(volcano.AtSea ? -inland : inland);
+            if (share <= 0f)
+                continue;
+
             // Under the edifice the old terrain is buried: its relief is pulled toward the volcano's base level.
             float cover = 1f - WaterGenerator.SmoothStep01((rho - 0.65f) / 0.6f);
-            height += (volcano.BaseLevel - height) * cover * 0.75f;
-            height += volcano.Elevation(x, y, rho, cos, sin);
+            height += (volcano.BaseLevel - height) * cover * 0.75f * share;
+            height += volcano.Elevation(x, y, rho, cos, sin) * share;
         }
         return height;
     }
@@ -126,6 +132,53 @@ public static class VolcanoGenerator
         return new Lazy<VolcanoFeature>(() => Evaluate(cell, s, sampler), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
+    /// <summary>
+    /// A volcano stands on land or out at sea, not across a coast: on one side of it the flank would bury the beach (the coastline is decided by the
+    /// continent field, not by the ground's height), on the other side the land behind the beach would be dragged down to the seafloor the volcano stands on.
+    /// Where the coast runs through its main cone, it is moved within its cell, and made smaller if need be. False when there is no room for it.
+    /// </summary>
+    private static bool FindRoom(VolcanoFeature volcano, Vector2Int cell, LandformSettings s, TerrainHeightSampler sampler)
+    {
+        const int Tries = 24;
+        float strip = sampler.CoastStrip;
+        if (strip <= 0f)
+            return true; // no oceans
+        var random = new System.Random(WaterGenerator.Hash(cell.x, cell.y, s.Seed, 0x7012));
+        float spacing = s.VolcanoSpacing;
+        for (int i = 0; i < Tries; i++)
+        {
+            if (i > 0)
+            {
+                if (i % 4 == 0)
+                    volcano.Radius = Mathf.Max(0.7f * s.VolcanoMinRadius, 0.85f * volcano.Radius);
+                float margin = Mathf.Min(0.45f * spacing, volcano.Radius * VolcanoFeature.ApronReach * 1.15f), room = Mathf.Max(0f, spacing - 2f * margin);
+                volcano.Center = new Vector2(cell.x * spacing + margin + (float)random.NextDouble() * room, cell.y * spacing + margin + (float)random.NextDouble() * room);
+                float keepClear = volcano.Radius * VolcanoFeature.ApronReach * 1.15f + 150f;
+                if (volcano.Center.sqrMagnitude < keepClear * keepClear)
+                    continue;
+            }
+            volcano.AtSea = sampler.LandSideAt(volcano.Center.x, volcano.Center.y) < 0f;
+            if (IsClearOfCoast(volcano, sampler, strip))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsClearOfCoast(VolcanoFeature volcano, TerrainHeightSampler sampler, float strip)
+    {
+        const int Directions = 24;
+        // (Beyond 1.25 of its radius only the thin end of the lava plain is left.)
+        foreach (float reach in new[] { 0f, 0.4f, 0.8f, 1.1f, 1.35f })
+            for (int i = 0; i < (reach > 0f ? Directions : 1); i++)
+            {
+                float angle = i * 2f * Mathf.PI / Directions, r = reach * volcano.Radius;
+                float side = sampler.LandSideAt(volcano.Center.x + Mathf.Cos(angle) * r, volcano.Center.y + Mathf.Sin(angle) * r);
+                if ((volcano.AtSea ? -side : side) < strip)
+                    return false;
+            }
+        return true;
+    }
+
     private static VolcanoFeature Evaluate(Vector2Int cell, LandformSettings s, TerrainHeightSampler sampler)
     {
         var random = new System.Random(WaterGenerator.Hash(cell.x, cell.y, s.Seed, 0x7011));
@@ -161,6 +214,10 @@ public static class VolcanoGenerator
             HasInnerCone = random.NextDouble() < 0.5,
             Salt = random.Next(1, 100000),
         };
+        if (!FindRoom(volcano, cell, s, sampler))
+            return null;
+        center = volcano.Center;
+        radius = volcano.Radius;
         float coneAngle = (float)random.NextDouble() * Mathf.PI * 2f;
         float coneDistance = (float)random.NextDouble() * volcano.CalderaRim * 0.45f;
         volcano.InnerConeOffset = new Vector2(Mathf.Cos(coneAngle), Mathf.Sin(coneAngle)) * coneDistance;

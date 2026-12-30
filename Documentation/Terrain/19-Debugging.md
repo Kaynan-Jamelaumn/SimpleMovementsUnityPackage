@@ -4,7 +4,9 @@
 
 | Tool | Where | Shows |
 |---|---|---|
-| **World Preview** | TerrainGenerator inspector | heights, biomes, water, climate, slope, tri-planar, landforms — without Play mode |
+| **World Preview** | TerrainGenerator inspector | heights, biomes, water, climate, slope, tri-planar, landforms, vegetation (clearings and patches) — without Play mode |
+| **See The World In The Scene** | TerrainGenerator inspector | the real world in the Scene view, without Play mode ([17](17-Editor-Tools.md) §1.4) |
+| **Test Placement** | TerrainGenerator inspector → Biomes | one chunk without Play mode: how many of every object, tree and cover, and what turned the others down |
 | **Validation warnings / Border Check** | TerrainGenerator inspector | settings known to cause artefacts; steep biome borders |
 | **Generation Stats** | Window > SimpleMovements > Generation Stats | per-stage timings, counters, copyable report |
 | **Erosion Debug Visualization** | TerrainGenerator | where erosion removed/deposited material |
@@ -45,11 +47,13 @@ Climate off, Enable Erosion off) — each is designed so that turning it off lea
 | **Terrain too flat** | no relief | low amplitudes; Plains/Wetland everywhere; heavy erosion; LOD 6 hides detail | amplitude, landform, erosion, LOD | Preview → Height, Slope |
 | **Terrain too noisy** | spiky static | persistence ≈ 1 (default on new biomes), high frequency, many octaves | persistence, frequency, Octaves | Preview → Slope |
 | **Biomes look artificial** | polka dots, straight edges, repeating pattern | Climate Scale Multiplier low; Cluster Strength 0 or ≈ 1; warp off; Order Independent off | climate multiplier, cluster, repeat penalty, warp | Preview → Biomes; warnings |
-| **Rivers leaking** | water standing above a lower bank at bends/confluences | Meander Cutoffs off; Junctions off; very high Meander on steep land | Enable Meander Cutoffs, Enable River Junctions, Meander | fly along the river; Preview → Water |
-| **Rivers disappearing** | river ends at a chunk edge | caches stale after changing settings at runtime; custom code editing heights | — | restart Play; `WaterGenerator.ClearCaches()` + `UnloadAllChunks()` |
+| **Rivers leaking** | water standing above a lower bank at bends/confluences | scripts of an older version (rivers always meet and cut off tight bends now) | — | fly along the river; Preview → Water |
+| **Rivers, lakes or coasts breaking off** | they end at a chunk's border, or stand beside it at another height | settings changed while the game ran: chunks made since then have the new ones; custom code editing heights | — | restart Play, or `WaterGenerator.ClearCaches()` + `UnloadAllChunks()`; look at changes in the Scene view's world (it holds still until *Rebuild World*) |
 | **Rivers end in small lakes** | many terminal lakes | enclosed basins (dunes, wetland), low Inland Rise | Inland Rise, landforms | expected behaviour (endorheic basins) |
-| **Lakes generating incorrectly** | missing, on slopes, overlapping rivers | Max Site Slope, coast buffer, biome likelihood, lake level lowered by a river | lake settings, biome water fields | Preview → Water; lake counts |
-| **Water appearing above terrain** | water surface floating over ground | custom water shader with vertex offset; material with waves too high near shore | water materials | use `SimpleMovements/Water` (waves fade at the shore) |
+| **Lakes generating incorrectly** | missing, or smaller than expected | no hollow in the cell that needs little digging, Max Site Slope, coast buffer, biome likelihood; ponds: a river in the way | lake settings, biome water fields | Preview → Water; lake counts |
+| **Water appearing above terrain** | water surface floating over ground | your own water shader with vertex offset; a look with waves too high for the shore | Wave Size, *Calm In Water Shallower Than* of the look | a ready-made look (its waves fade at the shore) |
+| **Water looks flat or its waves jagged** | no 3D waves, or straight edges in them | *Surface Detail* 0, Wave Size 0, a look without waves, the plain water | Water → Looks | [09](09-Water.md) §10 |
+| **No foam around rocks, nothing bends under water** | the water is drawn more simply | URP's Depth / Opaque Texture off | Water → *Switch On What The Water Needs* | — |
 | **Gaps between water and shore** | visible gap at the waterline | custom LOD for water; Shore Rim Width very small (auto-raised to 1.5 vertices) | Shore Rim Width, LOD | — |
 | **Texture stretching** | streaks on cliffs | Tri-Planar Strength 0; Slope Start too high; project shader without tri-planar | tri-planar settings, Terrain Shader | Preview → Tri-Planar |
 | **Tri-planar artifacts** | ghosting, visible blend seams | Sharpness too low / too high; strong per-layer rotation | Sharpness, UV Rotation Strength | vary Sharpness 4–8 |
@@ -59,7 +63,8 @@ Climate off, Enable Erosion off) — each is designed so that turning it off lea
 | **Mesh collider warnings** | "missing pre-baked triangle collision" | old chunk/baker files | — | use `MeshColliderBaker` (see [11](11-Mesh-and-Collider.md)) |
 | **Missing collision** | falling through ground | collider not assigned yet (first frames), chunk hidden (inactive) under the player, custom scripts disabling | — | wait for `ObjectsReady`; spawn after the first chunk |
 | **Performance spikes** | frame hitches when moving | budgets too high; many new rivers; pooling off; NavMesh builds | Main Thread Budget, Spawn Budget, pooling, NavMesh Distance | Generation Stats, Profiler |
-| **Too many objects** | low FPS, thousands of GameObjects | high probabilities, clusters, growth, grass as objects | probability, max per chunk, Full Object Distance | `PlacementResult` counts |
+| **Too many objects** | low FPS, thousands of GameObjects | high probabilities, clusters, growth, grass and trees as objects | probability, max per chunk, Full Object Distance; *Paint All Trees*, ground covers instead of grass objects | *Test Placement* |
+| **No grass, or none in places** | bare ground | no kind of grass in the cover, *Grow Ground Cover* off, a cover's rules, clearings and bare patches, no URP | *Grass, Trees & Wind*, the cover's box | *Test Placement*: the cover's box then says on how much of the ground it grows |
 | **Threading issues** | exceptions from workers, random differences | custom code calling Unity APIs on workers; shared mutable state | — | check the console for worker exceptions |
 | **Incorrect deterministic generation** | world differs between runs | biome renamed; settings changed; Order Independent off; Reload Domain disabled without clearing caches (done in Awake) | biome names, seed, layout option | compare *Copy Settings* output |
 | **World preview mismatch** | map differs from the game | erosion and water guarantees aren't in the preview; sub-pixel features; stale caches in Play mode | preview resolution | zoom in; compare with erosion off |
@@ -71,5 +76,6 @@ Climate off, Enable Erosion off) — each is designed so that turning it off lea
 |---|---|
 | Changed generation settings in Play mode | `terrainGenerator.RefreshGenerationCaches()`, `VoronoiBiomeGenerator.ClearCache()`, `WaterGenerator.ClearCaches()`, `endlessTerrain.UnloadAllChunks()` |
 | Changed biome textures | `TextureGenerator.ReleaseSharedTextures()` then reload chunks |
-| Changed object rules | `RefreshGenerationCaches()`; chunks generated afterwards use the new rules |
+| Changed object, grass or water-look rules | `RefreshGenerationCaches()`; chunks generated afterwards use the new rules (`EndlessTerrain.UnloadAllChunks()` for all of them) |
+| Something was built or cleared where grass grows | `EndlessTerrain.ReplantGroundCover(center, radius)` |
 | Spawners state (kills, closed portals) | SpawnerManager context menu *Reset Killed Mobs And Closed Portals* |

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The open book on the screen of this machine's player. It is made by itself; books are opened with <see cref="Open"/> (or by
-/// <see cref="ReadableBook"/> and <see cref="BookItemSO"/>, which do that).
+/// <see cref="ReadableBook"/>, <see cref="BookShelf"/> and <see cref="BookItemSO"/>, which do that).
 /// <para>Next page: D, right arrow, mouse wheel down, a click on the right page. Back: A, left arrow, wheel up, a click on the left page. Take: E.
 /// Close: Escape or Tab.</para>
 /// </summary>
@@ -26,7 +26,7 @@ public class BookReader : MonoBehaviour, IExclusivePanel
 
     private Phase phase = Phase.Closed;
     private BookSO book;
-    private ReadableBook source;
+    private IBookSource source;
     private BookStyle style;
     private List<BookPage> pages;
     private int left; // the page on the left (always even); for letters the sheet that is shown
@@ -75,8 +75,8 @@ public class BookReader : MonoBehaviour, IExclusivePanel
     /// <summary>The open book (null = none).</summary>
     public static BookSO Current => IsOpen ? instance.book : null;
 
-    /// <summary>Opens a book on this machine's screen; <paramref name="from"/> is the one in the world it was read from (so it can be taken).</summary>
-    public static bool Open(BookSO book, ReadableBook from = null)
+    /// <summary>Opens a book on this machine's screen; <paramref name="from"/> is where it was read from, in the world or on a shelf (so it can be taken).</summary>
+    public static bool Open(BookSO book, IBookSource from = null)
     {
         if (book == null) return false;
         BookReader r = Ready();
@@ -146,7 +146,7 @@ public class BookReader : MonoBehaviour, IExclusivePanel
     }
 
     // ------------------------------------------------------------------ opening and closing
-    private bool Show(BookSO what, ReadableBook from)
+    private bool Show(BookSO what, IBookSource from)
     {
         if (phase != Phase.Closed)
         {
@@ -310,6 +310,9 @@ public class BookReader : MonoBehaviour, IExclusivePanel
         else if (inventory == null && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Leave();
     }
 
+    /// <summary>The book lies in the world (or stands on a shelf), is still there, and may be kept.</summary>
+    private bool MayTake => source != null && !(source is Object o && o == null) && source.CanBeTaken;
+
     /// <summary>Turns a page: 1 forward, -1 back. While one is being turned the next is kept.</summary>
     internal void Ask(int way)
     {
@@ -319,7 +322,7 @@ public class BookReader : MonoBehaviour, IExclusivePanel
 
     internal void Take()
     {
-        if (source == null || inventory == null || phase == Phase.Leaving || !source.CanBeTaken) return;
+        if (inventory == null || phase == Phase.Leaving || !MayTake) return;
         if (!source.Take(inventory)) return; // no room: the inventory says so
         source = null;
         Leave();
@@ -561,7 +564,7 @@ public class BookReader : MonoBehaviour, IExclusivePanel
         {
             Hint(() => $"[{previousKey?.KeyLabel}]  Back", () => left > 0, () => Ask(-1), -360f);
             Hint(() => $"[{nextKey?.KeyLabel}]  Next page", () => left < LastLeft, () => Ask(1), 360f);
-            Hint(() => $"[{takeKey?.KeyLabel}]  Take", () => source != null && source.CanBeTaken, Take, -120f);
+            Hint(() => $"[{takeKey?.KeyLabel}]  Take", () => MayTake, Take, -120f);
             Hint(() => $"[{closeKey?.KeyLabel}]  Close", () => true, Leave, 120f);
         }
         foreach (KeyHint h in hints)

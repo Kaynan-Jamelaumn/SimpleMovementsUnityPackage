@@ -25,6 +25,8 @@ public class BookSO : ScriptableObject
     [Tooltip("Shown under the title (empty = nothing).")]
     [SerializeField] private string author = "";
     [SerializeField] private BookKind kind = BookKind.Book;
+    [Tooltip("What it is about: a shelf prefers books that fit the room it stands in (a chapel's shelf holds books of faith).")]
+    [SerializeField] private BookSubject subjects = BookSubject.Anything;
     [Tooltip("Drop the text here. Paragraphs, chapters and pages are made by themselves. If you want more: a line that starts with # is a chapter's heading (## a smaller one); a line with only --- begins a new page; " +
              "a line with only *** is a small break; [picture 1] on a line of its own is a page with the first picture below. An empty line begins a new " +
              "paragraph. <b>, <i> and the other TextMeshPro tags work.")]
@@ -70,8 +72,22 @@ public class BookSO : ScriptableObject
 
     public string Title => string.IsNullOrWhiteSpace(title) ? name : title.Trim();
     public string Author => author != null ? author.Trim() : "";
+    /// <summary>
+    /// Who wrote it, in words: "By Ivo Barrow", "From Ivo Barrow" (a letter); as it is where it says so itself ("Told By Ivo Barrow").
+    /// </summary>
+    public string Byline
+    {
+        get
+        {
+            string who = Author;
+            if (who.Length == 0) return "";
+            bool says = who[0] == '(' || who.StartsWith("By ", System.StringComparison.OrdinalIgnoreCase) || who.IndexOf(" by ", System.StringComparison.OrdinalIgnoreCase) > 0;
+            return says ? who : (IsLetter ? "From " : "By ") + who;
+        }
+    }
     public BookKind Kind => kind;
     public bool IsLetter => kind == BookKind.Letter;
+    public BookSubject Subjects => subjects == BookSubject.None ? BookSubject.Anything : subjects;
     /// <summary>The text as it was written.</summary>
     public string Source => textFile != null ? textFile.text : text ?? "";
     /// <summary>The text as it is laid out (<see cref="BookPaging.Tidy"/>).</summary>
@@ -116,16 +132,28 @@ public class BookSO : ScriptableObject
         }
     }
 
-    /// <summary>Fills a book made by code (a letter a quest writes, a player's own book).</summary>
-    public void Write(string newTitle, string newAuthor, string newText, BookKind newKind = BookKind.Book, string newId = null)
+    /// <summary>
+    /// Fills a book made by code (a letter a quest writes, a player's own book). With <paramref name="tidy"/> off the text is laid out
+    /// exactly as it is written.
+    /// </summary>
+    public void Write(string newTitle, string newAuthor, string newText, BookKind newKind = BookKind.Book, string newId = null, bool tidy = true)
     {
         title = newTitle ?? "";
         author = newAuthor ?? "";
         text = newText ?? "";
         textFile = null;
         kind = newKind;
+        tidyText = tidy;
         if (newId != null) id = newId;
         Changed?.Invoke(this);
+    }
+
+    /// <summary>The colours of a book made by code, and what it is about.</summary>
+    public void Paint(Color cover, Color trim, BookSubject about = BookSubject.Anything)
+    {
+        coverColor = cover;
+        coverTrimColor = trim;
+        subjects = about;
     }
 
     /// <summary>A book's text changed (an open one is laid out again).</summary>

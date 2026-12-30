@@ -30,7 +30,7 @@ public static class BookReading
     /// <paramref name="player"/> reads <paramref name="book"/>: gives what the first reading gives (where the rules run) and opens it on the screen
     /// when it is this machine's player.
     /// </summary>
-    public static void Begin(GameObject player, BookSO book, ReadableBook source = null)
+    public static void Begin(GameObject player, BookSO book, IBookSource source = null)
     {
         if (player == null || book == null) return;
         if (NetAuthority.RunsRules(player)) Remember(player, book);
@@ -65,7 +65,8 @@ public static class BookReading
         string key = PlayerKeys.Of(who);
         if (key == null) return; // nobody the server could remember: nothing is given, or it could be had again and again
         if (!Of(key).Add(book.Id)) return;
-        Save(key, book.Id);
+        // There are millions of books the game writes itself, and none of them teaches anything: known until the game is closed.
+        if (!WrittenBooks.IsId(book.Id)) Save(key, book.Id);
         Teach(who, player, book);
         Raise(FirstRead, who, book);
     }

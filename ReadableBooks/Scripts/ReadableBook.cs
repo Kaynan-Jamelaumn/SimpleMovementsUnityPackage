@@ -7,9 +7,9 @@ using UnityEngine.Events;
 /// </summary>
 [DisallowMultipleComponent]
 [AddComponentMenu("SimpleMovements/Readable Book")]
-public class ReadableBook : MonoBehaviour, IInteractable
+public class ReadableBook : MonoBehaviour, IInteractable, IBookSource
 {
-    [Tooltip("What is read here (Assets ▸ Create ▸ SimpleMovements ▸ Book).")]
+    [Tooltip("What is read here (Assets ▸ Create ▸ SimpleMovements ▸ Book). Empty = the book of the Item Pickable on this object.")]
     [SerializeField] private BookSO book;
     [Tooltip("How close the player must be (metres).")]
     [SerializeField, Min(0.5f)] private float range = 2.6f;
@@ -29,9 +29,14 @@ public class ReadableBook : MonoBehaviour, IInteractable
     private ItemPickable pickable;
     private bool looked;
 
+    /// <summary>What is read here: the book set above, else the one of the item that lies here.</summary>
     public BookSO Book
     {
-        get => book;
+        get
+        {
+            if (book != null) return book;
+            return Pickable != null && Pickable.itemScriptableObject is BookItemSO item ? item.Book : null;
+        }
         set => book = value;
     }
 
@@ -54,7 +59,7 @@ public class ReadableBook : MonoBehaviour, IInteractable
     public bool CanBeTaken => canBeTaken && isActiveAndEnabled && Pickable != null && !Pickable.Taken && Pickable.itemScriptableObject != null;
 
     // ------------------------------------------------------------------ IInteractable
-    public string InteractionName => book != null ? book.Title : name;
+    public string InteractionName => Book != null ? Book.Title : name;
     public string InteractionVerb => string.IsNullOrWhiteSpace(verb) ? "Read" : verb;
     public Transform InteractionPoint => point != null ? point : transform;
     public float InteractionRange => range;
@@ -66,7 +71,7 @@ public class ReadableBook : MonoBehaviour, IInteractable
     {
         reason = "";
         if (!isActiveAndEnabled) return false;
-        if (book != null) return true;
+        if (Book != null) return true;
         reason = "Its pages are empty";
         return false;
     }
@@ -74,9 +79,10 @@ public class ReadableBook : MonoBehaviour, IInteractable
     /// <summary>Runs where the rules run; on a client the book is opened by <see cref="BookReader"/>, which hears of the same key press.</summary>
     public void Interact(PlayerInteractor interactor)
     {
-        if (interactor == null || book == null) return;
+        BookSO what = Book;
+        if (interactor == null || what == null) return;
         onRead.Invoke();
-        BookReading.Begin(interactor.PlayerObject, book, this);
+        BookReading.Begin(interactor.PlayerObject, what, this);
     }
 
     public void OnFocusChanged(PlayerInteractor interactor, bool focused) { }

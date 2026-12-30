@@ -84,6 +84,11 @@ public partial class EndlessTerrain : MonoBehaviour
         FarObjectSwitcher.Chunk farObjects;
         Dictionary<GameObject, int> objectIndices;
         bool objectsReady;
+        // What its objects are decided from, as long as it is too far away for them (see ObjectsWithin).
+        DataStructure.TerrainData? waitingForObjects;
+        // Painted trees: drawn together with those of the other chunks while this one is shown. Only their colliders are
+        // objects of the chunk, and some wait for a viewer to come near (see UpdateTreeColliders).
+        bool treesShown, treeCollidersWait;
         Material terrainMaterial;
         // Between the steps of applying the chunk's data (see OnTerrainDataReceived): the uploaded mesh that isn't
         // shown yet, and the time the steps have taken so far.
@@ -96,6 +101,8 @@ public partial class EndlessTerrain : MonoBehaviour
         NavMeshData navMeshData;
         AsyncOperation navMeshBuild;
         bool navMeshBuilt;
+        Mesh trunks;   // of the painted trees, while the NavMesh is built around them
+        Mesh plainWater; // the water's surface without extra points for waves, while the NavMesh is built
         bool spawnersStarted;
         PortalSpawner portalSpawner;
         MobSpawner mobSpawner;
@@ -136,7 +143,10 @@ public partial class EndlessTerrain : MonoBehaviour
                 Debug.Log($"Creating TerrainChunk {count} at coord: {coord}, position: {position}, size: {size}, scaleFactor: {scaleFactor}, globalOffset: {globalOffset}");
 
             // (Named by its place: an object on it has the same path on the server and on every client, see SceneObjectPath.)
-            meshObject = new GameObject($"Terrain Chunk {Mathf.RoundToInt(coord.x)},{Mathf.RoundToInt(coord.y)}");
+            meshObject = new GameObject($"Terrain Chunk {Mathf.RoundToInt(coord.x)},{Mathf.RoundToInt(coord.y)}")
+            {
+                hideFlags = parent != null ? parent.gameObject.hideFlags : HideFlags.None
+            };
             // Used by TerrainMonitor and gameplay code to recognise the ground. An undefined tag throws, which would
             // abort the chunk: warn once instead (add "Ground" under Project Settings > Tags and Layers).
             try
@@ -155,17 +165,20 @@ public partial class EndlessTerrain : MonoBehaviour
             meshFilter = meshObject.AddComponent<MeshFilter>();
             meshCollider = meshObject.AddComponent<MeshCollider>();
 
-            navMeshSurface = meshObject.AddComponent<NavMeshSurface>();
-            navMeshSurface.collectObjects = CollectObjects.Children;
+            if (!owner.OnlyToLookAt)
+            {
+                navMeshSurface = meshObject.AddComponent<NavMeshSurface>();
+                navMeshSurface.collectObjects = CollectObjects.Children;
 
-            // The chunk's portals and mobs (started by StartSpawners once the chunk is ready, stopped by Unload).
-            portalSpawner = meshObject.AddComponent<PortalSpawner>();
-            portalSpawner.SetSettings(portalSettings);
-            mobSpawner = meshObject.AddComponent<MobSpawner>();
-            mobSpawner.SetSettings(mobSettings);
-            // Its cave entrances (scenery every machine builds the same way; going in is the server's decision).
-            caveSpawner = meshObject.AddComponent<ProceduralCaves.CaveEntranceSpawner>();
-            caveSpawner.SetSettings(owner.Caves);
+                // The chunk's portals and mobs (started by StartSpawners once the chunk is ready, stopped by Unload).
+                portalSpawner = meshObject.AddComponent<PortalSpawner>();
+                portalSpawner.SetSettings(portalSettings);
+                mobSpawner = meshObject.AddComponent<MobSpawner>();
+                mobSpawner.SetSettings(mobSettings);
+                // Its cave entrances (scenery every machine builds the same way; going in is the server's decision).
+                caveSpawner = meshObject.AddComponent<ProceduralCaves.CaveEntranceSpawner>();
+                caveSpawner.SetSettings(owner.Caves);
+            }
 
             meshObject.transform.position = positionV3;
             meshObject.transform.parent = parent;
@@ -237,7 +250,22 @@ public partial class EndlessTerrain : MonoBehaviour
             GenerationStats.Record(GenerationStats.ApplyMesh, stage);
 
             applyMs += MillisecondsSince(stage);
-            mapGenerator.RunNextOnMainThread(() => ShowTerrain(terrainData, cachedPlacements, presentation));
+            // The surface of a lake or ocean with waves has many points: a step of its own.
+            if (presentation && terrainData.waterMeshData != null && terrainData.waterMeshData.IsFiner)
+                mapGenerator.RunNextOnMainThread(() => UploadWaterMesh(terrainData, cachedPlacements));
+            else
+                mapGenerator.RunNextOnMainThread(() => ShowTerrain(terrainData, cachedPlacements, presentation));
+        }
+
+        /// <summary>Extra step of <see cref="OnTerrainDataReceived"/> for a detailed water surface: its mesh is uploaded.</summary>
+        void UploadWaterMesh(DataStructure.TerrainData terrainData, PlacementResult cachedPlacements)
+        {
+            if (unloaded)
+                return;
+            long stage = GenerationStats.Start();
+            waterMesh = terrainData.waterMeshData.BuildMesh();
+            applyMs += MillisecondsSince(stage);
+            mapGenerator.RunNextOnMainThread(() => ShowTerrain(terrainData, cachedPlacements, true));
         }
 
         /// <summary>
@@ -274,9 +302,12 @@ public partial class EndlessTerrain : MonoBehaviour
                 // Cooking the collider is the slowest part of applying a chunk, so it runs on a job thread, with the
                 // same cooking options the collider is given; the collider gets the mesh once it is done (see
                 // UpdateTerrainChunk), so it finds the pre-baked data and nothing is cooked on the main thread.
-                colliderBake = MeshColliderBaker.Schedule(mesh);
-                colliderBaking = true;
-                colliderScheduledAt = GenerationStats.Start();
+                if (!owner.OnlyToLookAt)
+                {
+                    colliderBake = MeshColliderBaker.Schedule(mesh);
+                    colliderBaking = true;
+                    colliderScheduledAt = GenerationStats.Start();
+                }
             }
             else
             {
@@ -305,6 +336,7 @@ public partial class EndlessTerrain : MonoBehaviour
                 LodFactor = terrainGenerator.LevelOfDetail > 0 ? terrainGenerator.LevelOfDetail * 2 : 1,
                 Heights = heightmap,
                 Water = waterData,
+                Drawn = terrainData.waterMeshData != null ? terrainData.waterMeshData.Drawn : null,
                 Biomes = terrainData.biomeMap,
                 Root = meshObject.transform,
             };
@@ -313,6 +345,8 @@ public partial class EndlessTerrain : MonoBehaviour
 
             if (cachedPlacements != null)
                 OnPlacementsReady(cachedPlacements);
+            else if (DistanceToViewer() > owner.ObjectsWithin)
+                waitingForObjects = terrainData;
             else
                 mapGenerator.RequestObjectPlacement(OnPlacementsReady, terrainData, DistanceToViewer, token);
             // The placement job has what it needs; the environment it reads is dropped with it.
@@ -325,6 +359,15 @@ public partial class EndlessTerrain : MonoBehaviour
             GenerationStats.MarkChunkVisible();
         }
 
+        /// <summary>The chunk is too far away for objects as yet (see <see cref="EndlessTerrain.ObjectsWithin"/>).</summary>
+        internal bool WaitsForObjects { get { return waitingForObjects.HasValue; } }
+
+        /// <summary>Its ground is there, and its objects as far as it gets any.</summary>
+        internal bool IsComplete { get { return baseMesh != null && (objectsReady || WaitsForObjects); } }
+
+        /// <summary>Its objects that exist (painted trees have none where only their picture is needed).</summary>
+        internal int ObjectCount { get { return objectIndices != null ? objectIndices.Count : 0; } }
+
         /// <summary>The chunk's objects were decided: create them a few per frame, nearest chunks first.</summary>
         void OnPlacementsReady(PlacementResult result)
         {
@@ -336,8 +379,9 @@ public partial class EndlessTerrain : MonoBehaviour
                 loaded.Placements = result;
                 loaded.Plan = result.Plan;
             }
+            ShowTrees();
             objectBatch = mapGenerator.ObjectInstantiator.Enqueue(meshObject.transform, result.Plan, result, DistanceToViewer, token,
-                index => owner.IsRemoved(coord, index), OnObjectsCreated);
+                index => owner.IsRemoved(coord, index) || TreeColliderCanWait(index), OnObjectsCreated);
         }
 
         void OnObjectsCreated(PlacementInstantiator.Batch batch)
@@ -357,9 +401,68 @@ public partial class EndlessTerrain : MonoBehaviour
             GenerationStats.Record(GenerationStats.ChunkObjects, requestedAt);
             GenerationStats.MarkObjectsCreated();
             // Only chunks near the viewer keep their full objects (see Far Objects).
-            farObjects = mapGenerator.FarObjects.Track(meshObject.transform, objects, DistanceToViewer);
+            if (!owner.OnlyToLookAt)
+                farObjects = mapGenerator.FarObjects.Track(meshObject.transform, objects, DistanceToViewer);
             if (enableDebugging)
                 Debug.Log($"Chunk at {globalOffset}: {objectIndices.Count} objects created");
+        }
+
+        /// <summary>The chunk's painted trees are drawn as long as the chunk is shown.</summary>
+        void ShowTrees()
+        {
+            ChunkTrees trees = placements != null ? placements.Trees : null;
+            bool show = trees != null && !unloaded && IsVisible();
+            if (show == treesShown)
+                return;
+            treesShown = show;
+            owner.ShowTrees(new Vector2Int((int)coord.x, (int)coord.y), trees, show);
+        }
+
+        bool IsPaintedTree(int index)
+        {
+            return placements.Plan.Types[placements.Objects[index].Type].TreeNumber >= 0;
+        }
+
+        /// <summary>
+        /// Must painted trees have their colliders at this distance from the viewer? Not where other objects' colliders are
+        /// switched off, too (see Full Object Distance), unless a NavMesh is built from them.
+        /// </summary>
+        bool TreeCollidersNeeded(float distance)
+        {
+            return !owner.OnlyToLookAt && (mapGenerator.FarObjects.KeepsColliders(distance)
+                || (owner.bakeNavMesh && navMeshSurface != null && navMeshSurface.useGeometry == NavMeshCollectGeometry.PhysicsColliders));
+        }
+
+        /// <summary>A painted tree nobody can reach yet: a far forest is drawn, and costs no objects at all.</summary>
+        bool TreeColliderCanWait(int index)
+        {
+            if (!IsPaintedTree(index) || TreeCollidersNeeded(DistanceToViewer()))
+                return false;
+            treeCollidersWait = true;
+            return true;
+        }
+
+        /// <summary>Makes the colliders of painted trees that waited, once a viewer is near enough.</summary>
+        void UpdateTreeColliders(float distance)
+        {
+            if (!treeCollidersWait || !objectsReady || !TreeCollidersNeeded(distance))
+                return;
+            treeCollidersWait = false;
+            GameObject[] into = objects;
+            mapGenerator.ObjectInstantiator.Enqueue(meshObject.transform, placements.Plan, placements, DistanceToViewer, token,
+                index => !IsPaintedTree(index) || into[index] != null || owner.IsRemoved(coord, index) || TreeColliderCanWait(index),
+                OnTreeCollidersCreated, into);
+        }
+
+        void OnTreeCollidersCreated(PlacementInstantiator.Batch batch)
+        {
+            if (unloaded)
+                return;
+            for (int i = 0; i < batch.Created.Length; i++)
+            {
+                if (batch.Created[i] != null && IsPaintedTree(i))
+                    objectIndices[batch.Created[i]] = i;
+            }
         }
 
         /// <summary>The generated data of a fully generated chunk (for the data cache).</summary>
@@ -383,6 +486,7 @@ public partial class EndlessTerrain : MonoBehaviour
         /// </summary>
         public GameObject TakeObject(int index)
         {
+            TakeTreeAway(index);
             GameObject[] created = objects ?? objectBatch?.Created;
             if (created == null || index < 0 || index >= created.Length)
                 return null;
@@ -396,11 +500,19 @@ public partial class EndlessTerrain : MonoBehaviour
         /// <summary>Forgets an object that is being destroyed (see <see cref="EndlessTerrain.RemovePlacedObject"/>).</summary>
         public void ForgetObject(int index)
         {
+            TakeTreeAway(index);
             if (objects == null || index < 0 || index >= objects.Length)
                 return;
             if (objects[index] != null)
                 objectIndices.Remove(objects[index]);
             objects[index] = null;
+        }
+
+        /// <summary>If the object is a painted tree: it is not drawn any more (it may well have no colliders).</summary>
+        void TakeTreeAway(int index)
+        {
+            if (placements != null && placements.Trees != null)
+                owner.PaintedTrees?.TakeAway(placements.Trees, index);
         }
 
         /// <summary>
@@ -563,16 +675,17 @@ public partial class EndlessTerrain : MonoBehaviour
                 return;
 
             // Normally built on the worker thread with the rest of the chunk.
-            WaterMeshData waterMeshData = terrainData.waterMeshData ?? MeshGenerator.GenerateWaterMesh(terrainGenerator, terrainData.heightMap, terrainData.waterData, terrainGenerator.LevelOfDetail, globalOffset);
+            WaterMeshData waterMeshData = terrainData.waterMeshData ?? (terrainData.waterMeshData =
+                MeshGenerator.GenerateWaterMesh(terrainGenerator, terrainData.heightMap, terrainData.waterData, terrainGenerator.LevelOfDetail, globalOffset, terrainGenerator.GetWaterLooks()));
             if (waterMeshData == null)
                 return;
 
-            if (presentation)
+            if (presentation && waterMesh == null)
                 waterMesh = waterMeshData.BuildMesh();
 
             if (waterObject == null)
             {
-                waterObject = new GameObject("Water");
+                waterObject = new GameObject("Water") { hideFlags = meshObject.hideFlags };
                 waterObject.transform.parent = meshObject.transform;
                 waterObject.transform.localPosition = Vector3.zero;
                 waterObject.transform.localRotation = Quaternion.identity;
@@ -581,7 +694,7 @@ public partial class EndlessTerrain : MonoBehaviour
                 {
                     waterMeshFilter = waterObject.AddComponent<MeshFilter>();
                     waterMeshRenderer = waterObject.AddComponent<MeshRenderer>();
-                    waterMeshRenderer.sharedMaterials = GetWaterMaterials(terrainGenerator);
+                    waterMeshRenderer.sharedMaterials = GetWaterMaterials(terrainGenerator, waterMeshData);
                 }
 
                 if (terrainGenerator.EnableSwimDetection)
@@ -674,12 +787,23 @@ public partial class EndlessTerrain : MonoBehaviour
         }
 
         /// <summary>
-        /// One material per water mesh submesh (ocean, lake, pond, river - see <see cref="WaterMeshData.SubmeshIndex"/>):
-        /// whatever the TerrainGenerator assigns for that type, otherwise a simple built-in transparent
-        /// fallback tinted per type (created once and shared by every chunk).
+        /// One material per water mesh submesh (ocean, lake, pond, river - see <see cref="WaterMeshData.SubmeshIndex"/>, or the looks
+        /// the mesh was made for): whatever the TerrainGenerator, or the biome of a lake, assigns for it, otherwise a simple built-in
+        /// transparent fallback tinted per type (created once and shared by every chunk).
         /// </summary>
-        static Material[] GetWaterMaterials(TerrainGenerator terrainGenerator)
+        static Material[] GetWaterMaterials(TerrainGenerator terrainGenerator, WaterMeshData mesh)
         {
+            if (mesh.LookNumbers != null)
+            {
+                var own = new Material[mesh.LookNumbers.Length];
+                for (int i = 0; i < own.Length; i++)
+                {
+                    WaterLooks.Look look = mesh.Looks.All[mesh.LookNumbers[i]];
+                    own[i] = look.Material != null ? look.Material : GetFallbackWaterMaterial(WaterMeshData.SubmeshIndex(look.Type));
+                }
+                return own;
+            }
+
             Material[] materials = new Material[WaterMeshData.SubmeshCount];
             for (int i = 0; i < materials.Length; i++)
             {
@@ -816,6 +940,10 @@ public partial class EndlessTerrain : MonoBehaviour
                 GenerationStats.Record(GenerationStats.NavMesh, navMeshStartedAt);
                 navMeshBuild = null;
                 navMeshBuilt = true;
+                DestroyAsset(trunks);
+                trunks = null;
+                DestroyAsset(plainWater);
+                plainWater = null;
                 if (loaded != null)
                     loaded.HasNavMesh = true;
                 StartSpawners();
@@ -848,10 +976,42 @@ public partial class EndlessTerrain : MonoBehaviour
             if (fromColliders)
                 mapGenerator.FarObjects.SetSwitchedCollidersEnabled(farObjects, true);
             navMeshStartedAt = GenerationStats.Start();
+            // One that is built from what is drawn doesn't see painted trees, which have no renderers: for this moment
+            // there is one with the shapes of their colliders.
+            GameObject standIn = navMeshSurface.useGeometry == NavMeshCollectGeometry.RenderMeshes ? ShowTrunks() : null;
+            // A detailed water surface is the same one with many more triangles, which would only make the build slow.
+            bool simplerWater = waterMeshFilter != null && generatedData.waterMeshData != null && generatedData.waterMeshData.IsFiner
+                && navMeshSurface.useGeometry == NavMeshCollectGeometry.RenderMeshes;
+            if (simplerWater)
+            {
+                WaterMeshData plain = MeshGenerator.GenerateWaterMesh(terrainGenerator, heightmap, waterData, terrainGenerator.LevelOfDetail, globalOffset);
+                waterMeshFilter.sharedMesh = plainWater = plain.BuildMesh();
+            }
             navMeshBuild = navMeshSurface.UpdateNavMesh(navMeshSurface.navMeshData);
+            if (simplerWater)
+                waterMeshFilter.sharedMesh = waterMesh;
+            if (standIn != null)
+            {
+                standIn.SetActive(false);
+                Discard(standIn);
+            }
             if (fromColliders)
                 mapGenerator.FarObjects.SetSwitchedCollidersEnabled(farObjects, false);
             meshFilter.sharedMesh = shown;
+        }
+
+        GameObject ShowTrunks()
+        {
+            Vector3 origin = meshObject.transform.position;
+            trunks = TreeTrunks.Make(placements, index => owner.IsRemoved(coord, index), origin);
+            if (trunks == null)
+                return null;
+            var holder = new GameObject("Tree Trunks") { layer = meshObject.layer };
+            holder.transform.position = origin;
+            holder.transform.SetParent(meshObject.transform, true);
+            holder.AddComponent<MeshFilter>().sharedMesh = trunks;
+            holder.AddComponent<MeshRenderer>();
+            return holder;
         }
 
         void StartSpawners()
@@ -881,13 +1041,21 @@ public partial class EndlessTerrain : MonoBehaviour
                 return;
 
             float distance = DistanceToViewer();
-            bool visible = distance <= maxViewDistance;
+            bool visible = distance <= (owner.OnlyToLookAt ? owner.maxViewDst : maxViewDistance);
             SetVisible(visible);
             if (visible)
                 UpdateLod(LodDistance());
             // Hidden chunks' objects are inactive anyway: they are switched when the chunk shows again.
             if (visible && farObjects != null && mapGenerator != null)
                 mapGenerator.FarObjects.Refresh(farObjects, distance);
+            if (visible)
+                UpdateTreeColliders(distance);
+            if (waitingForObjects.HasValue && distance <= owner.ObjectsWithin)
+            {
+                DataStructure.TerrainData data = waitingForObjects.Value;
+                waitingForObjects = null;
+                mapGenerator.RequestObjectPlacement(OnPlacementsReady, data, DistanceToViewer, token);
+            }
 
             if (colliderBaking && colliderBake.IsCompleted)
             {
@@ -902,13 +1070,17 @@ public partial class EndlessTerrain : MonoBehaviour
                 GenerationStats.Record(GenerationStats.ColliderReady, colliderScheduledAt);
             }
 
-            UpdateNavMesh();
+            if (!owner.OnlyToLookAt)
+                UpdateNavMesh();
         }
 
         public void SetVisible(bool visible)
         {
             if (meshObject != null && meshObject.activeSelf != visible)
+            {
                 meshObject.SetActive(visible);
+                ShowTrees();
+            }
         }
 
         public bool IsVisible()
@@ -927,6 +1099,7 @@ public partial class EndlessTerrain : MonoBehaviour
                 return;
             unloaded = true;
             token.Cancel();
+            ShowTrees();
             // Spawners first: they remove their portals and mobs without counting them as killed or used.
             if (portalSpawner != null)
                 portalSpawner.End();
@@ -952,6 +1125,10 @@ public partial class EndlessTerrain : MonoBehaviour
             DestroyAsset(navMeshData);
             navMeshData = null;
             navMeshBuild = null;
+            DestroyAsset(trunks);
+            trunks = null;
+            DestroyAsset(plainWater);
+            plainWater = null;
 
             if (meshCollider != null)
                 meshCollider.sharedMesh = null;
@@ -974,9 +1151,10 @@ public partial class EndlessTerrain : MonoBehaviour
 
             ReleaseObjects();
             if (meshObject != null)
-                Object.Destroy(meshObject);
+                Discard(meshObject);
             meshObject = null;
 
+            waitingForObjects = null;
             objects = null;
             objectIndices = null;
             heightmap = null;
@@ -1011,7 +1189,7 @@ public partial class EndlessTerrain : MonoBehaviour
                     if (instance == null || instance.transform.parent != chunk)
                         continue;
                     int type = placements.Objects[i].Type;
-                    instantiator.Release(type < placements.Plan.Types.Length ? placements.Plan.Types[type].Prefab : null, instance);
+                    instantiator.Release(type < placements.Plan.Types.Length ? placements.Plan.Types[type] : null, instance);
                     created[i] = null;
                 }
             }
@@ -1023,7 +1201,7 @@ public partial class EndlessTerrain : MonoBehaviour
         static void DestroyAsset(Object asset)
         {
             if (asset != null)
-                Object.Destroy(asset);
+                Discard(asset);
         }
 
         /// <summary>

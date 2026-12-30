@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// Turns steep stretches of a river into waterfalls. Wherever the water surface drops at least as steeply as
 /// Waterfall Min Slope over a meaningful height (a river running off a cliff, a ledge, a plateau edge or a
-/// sea cliff), the water falls in one or more tiers: a steep drop, then a calmer pool, and again. The water follows the land:
+/// sea cliff), the water falls: over an edge in one drop, down a long slope as a cascade with a ledge here and there. The water follows the land:
 /// pools are only cut a little way into the slope, so a mountain stays a mountain and doesn't get craters. The last drop ends in a
 /// wider, deeper plunge pool.
 ///
@@ -40,19 +40,48 @@ internal static class Waterfalls
             }
             else
             {
-                int tiers = Mathf.Clamp(Mathf.RoundToInt(drop / s.WaterfallTierHeight), 1, 12);
-                tiers = Mathf.Clamp(tiers, 1, Mathf.Max(1, Mathf.FloorToInt((to - from) / (2.5f * shortest + 3f))));
-                float tier = (to - from) / tiers;
-                for (int t = tiers - 1; t >= 0; t--)
-                {
-                    float top = from + tier * t, end = top + tier;
-                    float height = LevelAt(line, top) - LevelAt(line, end);
-                    Fall(line, top, Mathf.Min(end, top + Mathf.Max(shortest, height / Steepest)), end, PoolCut, falls, s);
-                }
+                Cascade(line, from, to, shortest, falls, s);
             }
         }
         falls.Reverse();
         return falls.ToArray();
+    }
+
+    /// <summary>
+    /// A long steep slope: the water runs down it, white all the way, over ledges of different heights at different distances - equal ones look like the
+    /// rungs of a ladder.
+    /// </summary>
+    private static void Cascade(RiverLine line, float from, float to, float shortest, List<RiverFall> falls, WaterSettings s)
+    {
+        float grade = (LevelAt(line, from) - LevelAt(line, to)) / (to - from);
+        if (PoolCut / grade < 0.75f * shortest)
+        {
+            // Too steep for pools: it falls as the ground does.
+            Fall(line, from, to, to, 0f, falls, s);
+            return;
+        }
+        // Closer than a few widths of the river, ledges would be stripes again.
+        float least = Mathf.Max(2.5f * shortest + 3f, 7f * line.HalfWidth[Piece(line, 0.5f * (from + to))]), usual = Mathf.Max(s.WaterfallTierHeight / grade, least);
+        var ledges = new List<Vector3>(); // from, to, how deep its pool may be
+        for (float place = from; place < to - 0.5f;)
+        {
+            float u = Chance(line, place, s, 0), tier = Mathf.Lerp(least, 3f * usual, u * u);
+            float end = to - place - tier < least ? to : place + tier;
+            ledges.Add(new Vector3(place, end, PoolCut * Mathf.Lerp(0.4f, 1f, Chance(line, place, s, 1))));
+            place = end;
+        }
+        for (int i = ledges.Count - 1; i >= 0; i--)
+        {
+            float top = ledges[i].x, end = ledges[i].y, height = LevelAt(line, top) - LevelAt(line, end);
+            Fall(line, top, Mathf.Min(end, top + Mathf.Max(shortest, height / Steepest)), end, ledges[i].z, falls, s);
+        }
+    }
+
+    /// <summary>A number from 0 to 1 that belongs to a place on the river.</summary>
+    private static float Chance(RiverLine line, float place, WaterSettings s, int which)
+    {
+        Vector2 p = line.Points[Piece(line, place)];
+        return (uint)WaterGenerator.Hash(Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.y), s.Seed, 0x5FA1 + which) / (float)uint.MaxValue;
     }
 
     /// <summary>

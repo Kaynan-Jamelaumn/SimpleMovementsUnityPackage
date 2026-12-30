@@ -96,7 +96,7 @@ public static class SeaStacks
         Vector2 site = new Vector2((cell.x + 0.2f + 0.6f * (float)random.NextDouble()) * spacing,
                                    (cell.y + 0.2f + 0.6f * (float)random.NextDouble()) * spacing);
         float g = s.ContinentGradient;
-        float target = 12f + (MaxOffshore - 20f) * (float)random.NextDouble();
+        float nearest = Mathf.Max(12f, OceanGenerator.FootWidth(s) + 10f), target = nearest + Mathf.Max(0f, MaxOffshore - 8f - nearest) * (float)random.NextDouble();
 
         // Move the site across the coast until it is `target` units offshore (two Newton steps on the
         // continent field), so any cell a cliff coast passes through can get a stack group.
@@ -131,9 +131,8 @@ public static class SeaStacks
             float angle = (float)random.NextDouble() * Mathf.PI * 2f;
             float offset = i == 0 ? 0f : 9f + 12f * (float)random.NextDouble();
             Vector2 center = site + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * offset;
-            float radius = 4f + 9f * (float)random.NextDouble();
-            // Each stack stays clear of the shore.
-            if (-OceanGenerator.LandSide(s, center.x, center.y) / g < radius + 4f)
+            float radius = Mathf.Max(4f + 9f * (float)random.NextDouble(), 1.3f * s.LodCells);   // (on fewer squares it is a pyramid)
+            if (!MoveClearOfTheShore(ref center, radius, s) || (center - start).magnitude > 0.75f * spacing + 21f)
                 continue;
             float height = Mathf.Max(4f, (0.45f + 0.55f * (float)random.NextDouble()) * Mathf.Min(s.StackMaxHeight, cliffTop * 1.15f));
             stacks.Add(new Stack
@@ -149,5 +148,28 @@ public static class SeaStacks
             });
         }
         return stacks.ToArray();
+    }
+
+    /// <summary>
+    /// A stack stays clear of the shore, by the true distance, and stands beyond the strip along the waterline where the ground is kept low
+    /// (<see cref="OceanGenerator.KeepWaterline"/>: two squares of the mesh). Else a low, angular spit is all that is left of it. False when there is no room.
+    /// </summary>
+    private static bool MoveClearOfTheShore(ref Vector2 center, float radius, WaterSettings s)
+    {
+        const float H = 5f;
+        float room = 1.3f * radius + Mathf.Max(4f, OceanGenerator.FootWidth(s));   // (its outline is irregular)
+        for (int step = 0; step < 5; step++)
+        {
+            float side = OceanGenerator.LandSide(s, center.x, center.y), distance = OceanGenerator.DistanceToCoast(s, center.x, center.y, side) * (side < 0f ? 1f : -1f);
+            if (distance >= room)
+                return true;
+            Vector2 inland = new Vector2(
+                OceanGenerator.LandSide(s, center.x + H, center.y) - OceanGenerator.LandSide(s, center.x - H, center.y),
+                OceanGenerator.LandSide(s, center.x, center.y + H) - OceanGenerator.LandSide(s, center.x, center.y - H));
+            if (inland.sqrMagnitude < 1e-14f)
+                return false;
+            center -= inland.normalized * (room - distance + 1f);
+        }
+        return false;
     }
 }
