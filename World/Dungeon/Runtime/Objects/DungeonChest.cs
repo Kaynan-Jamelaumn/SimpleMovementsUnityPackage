@@ -74,7 +74,7 @@ namespace ProceduralDungeon
             ItemDropTable table = dropTable != null ? dropTable : ItemDropManager.Instance.chestTable;
             int given = 0;
             if (table != null)
-                given += ItemDropManager.Drop(table, tier + tierBonus, transform.position + transform.forward * 1f, gameObject);
+                given += ItemDropManager.Drop(table, tier + tierBonus, transform.position + transform.forward * 1f, gameObject, 1f, player);
             for (int i = 0; drops != null && i < drops.Length; i++)
             {
                 if (drops[i] == null)
@@ -94,7 +94,8 @@ namespace ProceduralDungeon
                 d.Stats.Bump(ref d.Stats.chestsOpened);
             // Nothing came out. Fine when your own code gives the loot (Opened / AnyOpened); otherwise the chest has no
             // drop table: set one on the chest, on its dungeon loot entry, or as the Item Drop Manager's Chest table.
-            if (given == 0 && Opened == null && AnyOpened == null)
+            // (While players' own work can be in the loot, a chest may also be empty because nobody has sold any: that is said.)
+            if (given == 0 && (Opened == null && AnyOpened == null || table != null && ItemDropManager.Supplier != null))
             {
                 DungeonMessages.Show(this, "The chest is empty.");
                 if (table == null && !warnedNoTable)

@@ -242,6 +242,7 @@ namespace GameNet
             }
             if (!IsClientInitialized)
                 return;
+            AskAgain();
             if (IsOwner)
             {
                 HookOwnerVisuals(true);

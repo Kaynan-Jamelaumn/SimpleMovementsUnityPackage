@@ -66,11 +66,17 @@ public struct ItemStack
 {
     public ItemSO item;
     public int quantity;
+    /// <summary>What each copy keeps for itself, such as the uses it has left (null = as new).</summary>
+    public List<int> values;
+    /// <summary>The supplier's own note on a thing it gave (see <see cref="ILootSupplier"/>); null = it came from the table.</summary>
+    public object from;
 
     public ItemStack(ItemSO item, int quantity)
     {
         this.item = item;
         this.quantity = quantity;
+        values = null;
+        from = null;
     }
 
     public override string ToString() => item != null ? $"{item.Name} x{quantity}" : "(none)";
@@ -108,17 +114,26 @@ public class ItemDropTable : ScriptableObject
     [Tooltip("Other tables rolled as entries of the pool (weighted with the items).")]
     public List<ItemDropGroup> groups = new List<ItemDropGroup>();
 
+    // --- made by players (only while something brings players' work into the loot, see ILootSupplier)
+    [Tooltip("Only while the Black Market is on: who makes the weapons and armour this table gives. Server-Made = always what stands in the table (a boss's own sword).")]
+    public LootMakers makers = LootMakers.AsInTheSettings;
+    [Tooltip("Only while the Black Market is on: the chance (0-1) of one thing more, a piece a player made - also from a table with only potions and materials in it.")]
+    [Range(0f, 1f)] public float playersChance;
+    [Tooltip("What that piece may be.")]
+    public GearGroups playersGear = GearGroups.All;
+
     public string Name => string.IsNullOrEmpty(displayName) ? name : displayName;
 
     /// <summary>
     /// Rolls the table for a source of <paramref name="tier"/> and adds the result to <paramref name="into"/> (same items
     /// merged). <paramref name="chanceMultiplier"/> scales every chance (the manager's drop rate, elites);
-    /// <paramref name="quantityMultiplier"/> every quantity.
+    /// <paramref name="quantityMultiplier"/> every quantity. <paramref name="rolled"/> gets every table that was rolled, this one first.
     /// </summary>
-    public void Roll(int tier, System.Random rng, List<ItemStack> into, float chanceMultiplier = 1f, float quantityMultiplier = 1f, int depth = 0)
+    public void Roll(int tier, System.Random rng, List<ItemStack> into, float chanceMultiplier = 1f, float quantityMultiplier = 1f, int depth = 0, List<ItemDropTable> rolled = null)
     {
         if (into == null || rng == null || depth > 8)
             return;   // a group that contains itself
+        rolled?.Add(this);
         tier = Mathf.Max(0, tier);
         foreach (ItemDropEntry d in guaranteed)
             Give(d, tier, rng, into, chanceMultiplier, quantityMultiplier);
@@ -140,7 +155,7 @@ public class ItemDropTable : ScriptableObject
             if (pick is ItemDropEntry d)
                 Give(d, tier, rng, into, chanceMultiplier, quantityMultiplier);
             else if (pick is ItemDropGroup g)
-                g.table.Roll(tier, rng, into, chanceMultiplier, quantityMultiplier, depth + 1);
+                g.table.Roll(tier, rng, into, chanceMultiplier, quantityMultiplier, depth + 1, rolled);
         }
     }
 
@@ -197,6 +212,36 @@ public class ItemDropTable : ScriptableObject
         foreach (ItemDropGroup g in groups) if (g?.table != null) g.table.CollectItems(into, depth + 1);
     }
 
+    /// <summary>There is nothing in it. (Only a player's piece can still come out of it, while something brings those: <see cref="playersChance"/>.)</summary>
+    public bool IsEmpty => guaranteed.Count + pool.Count + groups.Count == 0;
+
+    /// <summary>
+    /// Who makes <paramref name="item"/> when this table gives it: what the table says, and for a thing that comes from a table inside it what
+    /// that one says. When several rows give the same item, Server-Made counts: a protected thing stays protected.
+    /// </summary>
+    public LootMakers MakersOf(ItemSO item)
+    {
+        bool known = false;
+        LootMakers found = makers;
+        FindMakers(item, makers, ref known, ref found, 0);
+        return found;
+    }
+
+    private void FindMakers(ItemSO item, LootMakers outer, ref bool known, ref LootMakers found, int depth)
+    {
+        if (depth > 8 || known && found == LootMakers.ServerMade)
+            return;
+        LootMakers mine = makers != LootMakers.AsInTheSettings ? makers : outer;
+        if (guaranteed.Exists(d => d?.item == item) || pool.Exists(d => d?.item == item))
+        {
+            found = known && mine != LootMakers.ServerMade ? found : mine;
+            known = true;
+        }
+        foreach (ItemDropGroup g in groups)
+            if (g?.table != null)
+                g.table.FindMakers(item, mine, ref known, ref found, depth + 1);
+    }
+
     /// <summary>Setup problems (empty items, a group containing this table).</summary>
     public void Validate(List<string> errors, List<string> warnings)
     {
@@ -210,7 +255,7 @@ public class ItemDropTable : ScriptableObject
             if (d?.item != null && d.item.Prefab == null) errors.Add($"'{d.item.Name}' has no prefab: it cannot be dropped in the world.");
         foreach (ItemDropGroup g in groups)
             if (g?.table == this) errors.Add("A group uses this same table (it would roll forever).");
-        if (guaranteed.Count == 0 && pool.Count == 0 && groups.Count == 0)
-            warnings.Add("The table is empty: it never drops anything.");
+        if (IsEmpty)
+            warnings.Add(playersChance > 0f ? "It has nothing of its own: only while the Black Market is on it gives a player's piece now and then." : "The table is empty: it never drops anything.");
     }
 }

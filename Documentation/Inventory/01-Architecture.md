@@ -55,7 +55,7 @@ flowchart TB
 | Equipment | `Items/Equipment` | what is **applied** to the character because of what is worn or held |
 | Armor sets | `Items/Armor` | which set bonuses are on ([04](04-Armor-and-Sets.md)) |
 | Weapons | `Items/Weapons/Controller` | the weapon of each hand, attacks, chains, combos, reloading ([05](05-Weapons-and-Attacks.md)) |
-| Things in the world | `Items/Pickups`, `Items/Storage`, `Items/Loot`, `Items/Goods` | items lying about, chests, drop tables ([12](12-Item-Drops.md)), everyday things ([14](14-Everyday-Things.md)) |
+| Things in the world | `Items/Pickups`, `Items/Storage`, `Items/Loot`, `Items/BlackMarket`, `Items/Goods` | items lying about, chests, drop tables ([12](12-Item-Drops.md)), players' work in them ([15](15-Black-Market.md)), everyday things ([14](14-Everyday-Things.md)) |
 
 **The rule that keeps it simple:** the inventory only *moves* items, and the `EquipmentManager` only *applies* them. No code
 in between adds or removes a stat by hand.

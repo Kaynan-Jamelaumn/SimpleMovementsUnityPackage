@@ -48,7 +48,7 @@ public class ItemDropOnDeath : MonoBehaviour
         ItemDropTable use = table != null ? table : m.TableForMob(elite, boss);
         float chance = chanceMultiplier * (elite || boss ? m.eliteChanceMultiplier : 1f);
         if (use != null)
-            ItemDropManager.Drop(use, t, entity.Position, entity.gameObject, chance);
+            ItemDropManager.Drop(use, t, entity.Position, entity.gameObject, chance, killer);
         if (extraPrefabs != null && GameNet.NetSpawn.ShouldSpawnHere)
             for (int i = 0; i < extraPrefabs.Length; i++)
             {

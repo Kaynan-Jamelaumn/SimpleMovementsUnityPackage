@@ -190,6 +190,11 @@ namespace GameNet.Persistence
         internal bool LostNotified;
         /// <summary>The id of a value move of this character whose end is not known yet: while it is set, no capture of the game may be written (it contains the move's effect, which may have to be reverted).</summary>
         internal volatile string EscrowMoveId;
+        /// <summary>
+        /// The game was told "unknown" about a value move of this character and has not acted on its end yet. Set and cleared on the game's own thread, where captures are taken: a capture taken meanwhile holds the
+        /// move's effect and must never be written, however late the job that would write it runs (<see cref="EscrowMoveId"/> may be cleared by then).
+        /// </summary>
+        internal bool AnswerOpen;
         /// <summary>An AbortTransfer was sent and its answer lost: it may have happened.</summary>
         internal bool AbortUnknown;
 
@@ -918,6 +923,8 @@ namespace GameNet.Persistence
         public SaveOutcome Save(LiveCharacter s, IDictionary<string, string> sections, bool force = false)
         {
             NotInsideACell(nameof(Save));
+            if (s.AnswerOpen)
+                return Done(SaveOutcome.Fail(DbStatus.Unavailable, "a value move of this character is waiting to be settled: nothing captured meanwhile may be written"));
             if (!Inline)
                 return QueueSave(s, sections, force);
             return Done(RunSave(s, () => SaveCore(s, sections, force)));
@@ -1483,7 +1490,8 @@ namespace GameNet.Persistence
         public SaveOutcome Close(LiveCharacter s, IDictionary<string, string> finalSections)
         {
             NotInsideACell(nameof(Close));
-            Dictionary<string, string> copy = finalSections != null ? new Dictionary<string, string>(finalSections, StringComparer.Ordinal) : new Dictionary<string, string>(StringComparer.Ordinal);
+            // (Decided now, not when the job runs: by then the move may have been settled, and what it gave taken back.)
+            Dictionary<string, string> copy = finalSections != null && !s.AnswerOpen ? new Dictionary<string, string>(finalSections, StringComparer.Ordinal) : new Dictionary<string, string>(StringComparer.Ordinal);
             for (int round = 0; round < 3; round++)
             {
                 bool completed = Execute(s.Cell, () => CloseCore(s, copy), WaitMs, false, out SaveOutcome r, out _);
@@ -1749,6 +1757,12 @@ namespace GameNet.Persistence
             foreach (LiveCharacter s in Sessions())
                 if (s.State != SessionState.Lost && s.State != SessionState.Closed && s.State != SessionState.Parked)
                     failed++;
+            // (Nobody decides what is still open now: whoever waits for it is told so, and can say in the log what may be lost.)
+            List<string> undecided;
+            lock (gate)
+                undecided = new List<string>(moveWaiters.Keys);
+            foreach (string moveId in undecided)
+                SettleMove(moveId, ValueMoveEnd.Unknowable, new LiveCharacter[0]);
             RaiseEvents();
             return failed;
         }

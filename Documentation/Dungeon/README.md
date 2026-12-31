@@ -61,6 +61,7 @@ that stage.
 | How do I use my own walls, doors, chests and furniture? | 11 §4 and §6; the rules behind them: 08 §6–7 (prop table), 09 §5–5b (walls), 15 §7 (theme slots) |
 | Where do all these props come from? How do I switch one off or change it? | 08 §6, 11 §4 |
 | How do I use the built-in models somewhere else, or change them? | 11 §7 |
+| Can chests and mobs give what other players made, as in Albion Online? | [Inventory 15](../Inventory/15-Black-Market.md) |
 | What can players take along? What does a jar hold? How are my own props taken? | [Inventory 14](../Inventory/14-Everyday-Things.md), 08, 12 §8d |
 | Which books are on the shelves? How do I make my own shelf? | [ReadableBooks](../../Items/Books/README.md#shelves), 12 §8a |
 | How does the grid become meshes, colliders and a NavMesh? | 09 |

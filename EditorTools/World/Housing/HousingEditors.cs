@@ -1046,8 +1046,8 @@ public static class HousingEditors
         Selection.activeGameObject = go;
     }
 
-    /// <summary>Moves a new object into the City scene when that is open (and says so when it is not).</summary>
-    private static void InCity(GameObject go)
+    /// <summary>Moves a new object into the City scene when that is open (and says so when it is not: <paramref name="what"/> belongs there, says <paramref name="who"/>).</summary>
+    public static void InCity(GameObject go, string who = "Housing", string what = "Places to let belong")
     {
         if (go == null || go.transform.parent != null) return;
         string city = AgricultureEditors.CitySceneName();
@@ -1058,7 +1058,7 @@ public static class HousingEditors
             if (go.scene != scene) Undo.MoveGameObjectToScene(go, scene, "Move To The City");
             return;
         }
-        Debug.Log($"[Housing] '{go.name}' is in '{go.scene.name}', not the City scene ('{city}'). Places to let belong in the permanent city: " +
+        Debug.Log($"[{who}] '{go.name}' is in '{go.scene.name}', not the City scene ('{city}'). {what} in the permanent city: " +
                   "the hub world's other scenes are made again every cycle.", go);
     }
 

@@ -234,7 +234,11 @@ public static class HousingGate
     {
         if (storage == null || !PlaceOf(storage, out HousingPlace place)) return null;
         CombatEntity player = inventory != null ? inventory.PlayerEntity : null;
-        return (AccessOf(place, player) & HousingAccess.Storage) != 0 ? null : "Not yours.";
+        if ((AccessOf(place, player) & HousingAccess.Storage) == 0) return "Not yours.";
+        // While the database has not answered about something of theirs, nothing of them is written: what they took out of the chest now would be nowhere if they left before it does.
+        // (One that is open stays open.)
+        return player != null && inventory.OpenedStorage != storage && GameNet.PersistenceHooks.CheckValueMove(player) == GameNet.Persistence.ValueMoveGuard.Saving
+            ? GameNet.Persistence.ValueMoveGuard.Saving : null;
     }
 
     private static string BedCheck(SleepSpot bed, CombatEntity sleeper)

@@ -390,6 +390,12 @@ namespace GameNet
             snap.ack = 0;
             foreach (InventoryStackData u in carry.UnresolvedStacks)
                 data.unresolved.Add(u);
+            string json = JsonUtility.ToJson(data);
+            if (json.Length <= DefinitionText.PackAbove || data.runtime.Count == 0)
+                return json;
+            // forged things: a few of them would not fit into the record as they are
+            for (int i = 0; i < data.runtime.Count; i++)
+                data.runtime[i] = new RuntimeItemData { id = data.runtime[i].id, definition = DefinitionText.Pack(data.runtime[i].definition) };
             return JsonUtility.ToJson(data);
         }
 
@@ -459,8 +465,9 @@ namespace GameNet
                 return;
             // in the saved order: the items a definition names come before it
             var unmade = new List<RuntimeItemData>();
+            int room = DefinitionText.MostOfAll;
             foreach (RuntimeItemData r in d.runtime)
-                if (r != null && !string.IsNullOrEmpty(r.id) && ItemDatabase.Item(r.id) == null && ItemDatabase.ImportRuntime(r.id, r.definition) == null)
+                if (r != null && !string.IsNullOrEmpty(r.id) && ItemDatabase.Item(r.id) == null && ItemDatabase.ImportRuntime(r.id, DefinitionText.Unpack(r.definition, ref room) ?? "") == null)
                     unmade.Add(r);
 
             // what could not be restored last time is tried again, in whatever slot has room

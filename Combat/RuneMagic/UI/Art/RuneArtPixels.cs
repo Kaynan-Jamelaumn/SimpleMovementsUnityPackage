@@ -106,8 +106,8 @@ namespace RuneMagic
 
         // ================================================================== small maths
         private static double Clamp01(double v) => v < 0 ? 0 : v > 1 ? 1 : v;
-        private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
-        private static float Smooth(float a, float b, float x)
+        internal static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+        internal static float Smooth(float a, float b, float x)
         {
             float t = Clamp01((x - a) / (b - a));
             return t * t * (3f - 2f * t);
@@ -203,7 +203,7 @@ namespace RuneMagic
             return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
         }
 
-        private static float Fbm(float x, float y, uint seed, int octaves)
+        internal static float Fbm(float x, float y, uint seed, int octaves)
         {
             float sum = 0f, amp = 0.5f, norm = 0f;
             for (int i = 0; i < octaves; i++)
@@ -219,7 +219,7 @@ namespace RuneMagic
         private static float RoundedBox(float px, float py, float lo, float hi, float r) => RoundedRect(px, py, lo, lo, hi, hi, r);
 
         /// <summary>Signed distance from a point to the rounded rectangle [x0, x1] × [y0, y1] with corner radius r (negative inside).</summary>
-        private static float RoundedRect(float px, float py, float x0, float y0, float x1, float y1, float r)
+        internal static float RoundedRect(float px, float py, float x0, float y0, float x1, float y1, float r)
         {
             float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
             float qx = Math.Abs(px - cx) - ((x1 - x0) * 0.5f - r), qy = Math.Abs(py - cy) - ((y1 - y0) * 0.5f - r);
@@ -227,7 +227,7 @@ namespace RuneMagic
             return (float)Math.Sqrt(ox * ox + oy * oy) + Math.Min(Math.Max(qx, qy), 0f) - r;
         }
 
-        private static float SegmentDistance(float px, float py, float ax, float ay, float bx, float by)
+        internal static float SegmentDistance(float px, float py, float ax, float ay, float bx, float by)
         {
             float dx = bx - ax, dy = by - ay;
             float len = dx * dx + dy * dy;

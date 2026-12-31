@@ -39,6 +39,7 @@ editors ([Dungeon 11 §5](../Dungeon/11-Editor-Tools-and-Testing.md#5-chests-mob
 | Empty Draws | Nothing Chance | Chance that a draw gives nothing (an empty urn) |
 | No Repeats | Unique Picks | The same row cannot come out twice in one drop |
 | *Add A Table...* | Groups | Other tables drawn as one row ("common materials", "rare gems"), with the items |
+| **Made By Players** | Makers, Players Chance, Players Gear | Only with the [Black Market](15-Black-Market.md) on: which of its weapons and armour can be a player's piece, and one thing more on top |
 | **Who Drops This** | — | Every chest, prop, mob and manager that uses the table |
 
 Each row (`ItemDropEntry`):
@@ -66,6 +67,7 @@ it right.
 | Section | What it holds |
 |---|---|
 | **Who Drops What** | The tables of *Chests*, of *Urns, Barrels, Crates*, of *Mobs*, *Elites* (empty = the Mobs' with the elite bonuses) and *Bosses* (empty = the Elites', else the Mobs'), each with what it gives in a few words; *Drop From Every Mob*; *Only Player Kills* |
+| **Black Market** | Off from the start. On: plain weapons and armour that drop can be pieces players made and sold ([15](15-Black-Market.md)) |
 | **Every Drop Table** | All tables of the game. *New Drop Table* makes one, *Find All In The Project* fills the list, or drop tables and folders onto it |
 | **Where An Item Comes From** | Every item that can drop, and from which tables |
 | **Never Dropped** | No table drops these (quest items, unfinished items) |
@@ -93,7 +95,8 @@ a Barrel a breakable) when it has none, so it opens / breaks and drops.
 ## 5. Multiplayer
 
 Drops are rolled where the game rules run (offline, or on the server) and become networked world items; clients never
-roll. Nothing to set up.
+roll. Nothing to set up. Whoever opened, broke or killed the source is known to the drop: with the [Black Market](15-Black-Market.md) on,
+players' own work can be in it.
 
 ## 6. Scripts
 
@@ -101,11 +104,13 @@ roll. Nothing to set up.
 |---|---|
 | `ItemDropTable` (+ `ItemDropEntry`, `ItemDropGroup`, `DropAmount`, `ItemStack`) | A table and its rolling |
 | `ItemDropManager` | Registry, defaults, multipliers; `Roll`, `Drop`, `Spawn`, `Give` (into an inventory), the `Dropped` event; drops for mobs without a component |
+| `ILootSupplier`, `LootDrop` | Something that may change what was rolled before it lies in the world (`ItemDropManager.Supplier`; empty unless the Black Market is on, or you put in your own) |
 | `ItemDropOnDeath` | A mob's own table |
 | `ItemSpawner` | Now also takes a *Drop Table* |
 | `DungeonChest`, `DungeonBreakable` | Drop from their table at their tier |
 
-From code: `ItemDropManager.Drop(table, tier, position, source)` drops in the world;
+From code: `ItemDropManager.Drop(table, tier, position, source)` drops in the world (name the player as the last argument, `looter`, and players'
+work can be among it while the Black Market is on);
 `ItemDropManager.Give(ItemDropManager.Roll(table, tier), inventory)` puts a roll straight into an inventory (quest
 rewards) and returns what did not fit.
 

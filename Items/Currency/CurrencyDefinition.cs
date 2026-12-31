@@ -11,6 +11,8 @@ using UnityEngine;
 public class CurrencyDefinition : ScriptableObject
 {
     public const string ResourcesName = "DefaultCurrency";
+    /// <summary>The name of the money the game makes itself, as long as the project has no <see cref="ResourcesName"/>.</summary>
+    public const string BuiltInName = "Gold";
 
     [Tooltip("Name shown in the UI (\"Gold\"). Empty = the asset's name.")]
     [SerializeField] private string displayName = "Gold";
@@ -53,7 +55,7 @@ public class CurrencyDefinition : ScriptableObject
                 if (defaultCurrency == null)
                 {
                     defaultCurrency = CreateInstance<CurrencyDefinition>();
-                    defaultCurrency.name = "Gold";
+                    defaultCurrency.name = BuiltInName;
                     defaultCurrency.hideFlags = HideFlags.DontSave;
                 }
             }
@@ -94,7 +96,8 @@ public class CurrencyDefinition : ScriptableObject
     public bool IsItemBacked => backingItem != null;
 
     /// <summary>"12,500"</summary>
-    public string FormatNumber(int amount) => thousandsSeparator ? amount.ToString("N0") : amount.ToString();
+    // (French writes a narrow space there that many typefaces do not have, and an empty box would be shown: an ordinary one that does not break does the same.)
+    public string FormatNumber(int amount) => thousandsSeparator ? amount.ToString("N0").Replace('\u202F', '\u00A0') : amount.ToString();
 
     /// <summary>"12,500 g"</summary>
     public string Format(int amount) => $"{FormatNumber(amount)} {Symbol}";

@@ -120,12 +120,12 @@ other packages; the guides leave the star out. Asset templates and scene objects
 | *… ▸ Legacy* | Old ability assets (AbilityEffectSO, PlayerAbilitySO) and the old Player Class template, kept for existing assets — use the entries above for new ones |
 | **Setup** | *Project Validator…*, *Check Everything…*; *Scenes and Prefabs* (what each scene and prefab needs, with Fix buttons); *Create Settings and Databases* (one entry per settings asset and database); *Input* (missing input actions, saved key bindings); *Build Character Creation Screen*, *Build Pause & Settings Menu*; *Validate* (one check per system); *Auto-Assign*; *Remove Missing Scripts*; *Fix Scene Setup*; *Project Files* (generated assets, Unity upgrades) |
 | **Characters** | *Player* (setup, movement audio, social, interactor, targeting and parties, character vision), *Player HUD*, *Mobs*, *NPCs*, *Abilities and Traits* (power abilities and traits, disability traits, converting old abilities), *Injuries*, *Rune Magic* |
-| **Items** | *Everyday Things…*, *Armor Set Wizard…*, *Attack Preview…*; *Inventory UI Builder…*, *Auto-Build Inventory UI When Missing*, *Suggest Grid Sizes For 1x1 Items*; *Generate Starter Item Library*, *Rebuild Starter Weapon Movesets*, *Create* / *Open Item Drop Manager*; *Books* |
+| **Items** | *Everyday Things…*, *Armor Set Wizard…*, *Attack Preview…*; *Inventory UI Builder…*, *Auto-Build Inventory UI When Missing*, *Suggest Grid Sizes For 1x1 Items*; *Generate Starter Item Library*, *Rebuild Starter Weapon Movesets*, *Create* / *Open Item Drop Manager*, *Black Market…*, *Player Market…*; *Books* |
 | **Professions** | *Alchemy*, *Crafting* (*Create Station* ▸ smithy, tannery, kitchen…), *Harvesting*, *Agriculture*, *Animals* |
 | **World** | *Hub World*, *Dungeon* (Dungeon Studio, Preview, Built-In Models, dungeon types, portals), *Caves*, *Weather*; *Housing*, *Medieval Houses*, *Minigames*; *Grass Painter…*, *Tree Painter…*, *Low Poly Trees*, *Painted Terrain* (painted ground and water); *Sound*, *LOD and Occlusion Culling…*, *Generation Stats…* |
 | **Network** | *Create Bootstrap Scene*, *Create Dungeon Instance Scene*; *Create World Item Prefab*, *Create Animal Carcass Prefab*, *Make Selected Networked*, *Make All Mob Prefabs Networked*; *Play In Editor As*, *Run*, *Build*; *Accounts*, *Persistence*, *Security*, *Load Test*; *Fix Scene Network Ids*, *Add Missing Relays To Network World* |
 | *Help ▸ SimpleMovements* | The documentation, what is in the menus, and one page per system |
-| *GameObject ▸ SimpleMovements* | Quick Setup Mob (right-click a model), NPC ▸ Merchant NPC / Talking NPC |
+| *GameObject ▸ SimpleMovements* | Quick Setup Mob (right-click a model), NPC ▸ Merchant NPC / Talking NPC / Black Market Dealer / Market Clerk |
 
 ## Reading order
 

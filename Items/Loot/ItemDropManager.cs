@@ -74,6 +74,12 @@ public class ItemDropManager : ScriptableObject
     /// <summary>Raised for every drop (table, items, position, source).</summary>
     public static event Action<ItemDropTable, IReadOnlyList<ItemStack>, Vector3, GameObject> Dropped;
 
+    /// <summary>
+    /// May change what players find before it lies in the world (the Black Market, while it is on; or your own). Null = every table gives what
+    /// stands in it. Only <see cref="Drop"/> with a looter asks it.
+    /// </summary>
+    public static ILootSupplier Supplier { get; set; }
+
     private static ItemDropManager instance;
     private static readonly System.Random sharedRng = new System.Random();
 
@@ -111,28 +117,51 @@ public class ItemDropManager : ScriptableObject
 
     // ------------------------------------------------------------------ rolling and dropping
 
-    /// <summary>Rolls <paramref name="table"/> for a source of <paramref name="tier"/> (with the global multipliers). Pure: nothing is spawned.</summary>
-    public static List<ItemStack> Roll(ItemDropTable table, int tier, float chanceMultiplier = 1f, System.Random rng = null)
+    /// <summary>
+    /// Rolls <paramref name="table"/> for a source of <paramref name="tier"/> (with the global multipliers). Pure: nothing is spawned.
+    /// <paramref name="rolled"/> gets every table that was rolled, those inside it too.
+    /// </summary>
+    public static List<ItemStack> Roll(ItemDropTable table, int tier, float chanceMultiplier = 1f, System.Random rng = null, List<ItemDropTable> rolled = null)
     {
         var result = new List<ItemStack>();
         if (table == null)
             return result;
         ItemDropManager m = Instance;
-        table.Roll(tier, rng ?? sharedRng, result, m.dropChanceMultiplier * chanceMultiplier, m.quantityMultiplier);
+        table.Roll(tier, rng ?? sharedRng, result, m.dropChanceMultiplier * chanceMultiplier, m.quantityMultiplier, 0, rolled);
         return result;
     }
 
     /// <summary>
     /// Rolls <paramref name="table"/> and drops the items in the world around <paramref name="position"/> (pickups that
-    /// fall to the ground; networked world items on a server). <paramref name="source"/> is what dropped them (its scene).
+    /// fall to the ground; networked world items on a server). <paramref name="source"/> is what dropped them (its scene),
+    /// <paramref name="looter"/> who opened, broke or killed it: with one, players' own work can be among it (see <see cref="Supplier"/>).
     /// Returns the number of pickups created. Does nothing on a network client (the server drops).
     /// </summary>
-    public static int Drop(ItemDropTable table, int tier, Vector3 position, GameObject source, float chanceMultiplier = 1f)
+    public static int Drop(ItemDropTable table, int tier, Vector3 position, GameObject source, float chanceMultiplier = 1f, CombatEntity looter = null)
     {
         if (table == null || !GameNet.NetSpawn.ShouldSpawnHere)
             return 0;
-        List<ItemStack> items = Roll(table, tier, chanceMultiplier);
+        List<ItemDropTable> rolled = Supplier != null && looter != null ? new List<ItemDropTable>() : null;
+        List<ItemStack> items = Roll(table, tier, chanceMultiplier, null, rolled);
+        if (rolled != null)
+            items = Supplied(new LootDrop(table, tier, Instance.dropChanceMultiplier * chanceMultiplier, source, looter, rolled), items);
         return Spawn(table, items, position, source);
+    }
+
+    /// <summary>What the supplier makes of a roll. Whatever goes wrong there, the players still get what the table gave.</summary>
+    private static List<ItemStack> Supplied(in LootDrop drop, List<ItemStack> rolled)
+    {
+        var items = new List<ItemStack>(rolled);
+        try
+        {
+            Supplier.Supply(drop, items);
+            return items;
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e, drop.source);
+            return rolled;
+        }
     }
 
     /// <summary>Drops already-rolled <paramref name="items"/> around <paramref name="position"/>.</summary>
@@ -156,7 +185,7 @@ public class ItemDropManager : ScriptableObject
                 float a = index++ * 2.39996f;   // golden angle
                 float r = m.spreadRadius * Mathf.Sqrt((index % 7 + 1) / 7f);
                 Vector3 at = position + new Vector3(Mathf.Cos(a) * r, m.dropHeight, Mathf.Sin(a) * r);
-                if (ItemHandler.SpawnWorldItem(s.item, n, null, at, source) != null)
+                if (s.from != null ? PutSupplied(s, n, at, source) : ItemHandler.SpawnWorldItem(s.item, n, n == s.quantity ? s.values : null, at, source) != null)
                     created++;
             }
         }
@@ -164,6 +193,39 @@ public class ItemDropManager : ScriptableObject
             Debug.Log($"[Item Drops] {(table != null ? table.Name : "?")} dropped {string.Join(", ", items)} at {position}.", source);
         Dropped?.Invoke(table, items, position, source);
         return created;
+    }
+
+    /// <summary>
+    /// Puts a supplier's thing into the world. When that does not work it goes back to the supplier and what it stood for is dropped instead;
+    /// it is never in both places: what lies there but no player could see is taken away first. It never throws: others may wait behind it.
+    /// </summary>
+    private static bool PutSupplied(in ItemStack s, int n, Vector3 at, GameObject source)
+    {
+        GameObject go;
+        try
+        {
+            go = ItemHandler.SpawnWorldItem(s.item, n, s.values, at, source);
+        }
+        catch (Exception e)
+        {
+            // (Something of it may lie there all the same: it does not go back, or there could be two.)
+            Debug.LogException(e, source);
+            return false;
+        }
+        if (go != null && (!GameNet.NetAuthority.IsNetworked || GameNet.NetAuthority.IsNetworkedObject(go)))
+            return true;
+        if (go != null)
+            GameNet.NetSpawn.Destroy(go);
+        try
+        {
+            ItemStack instead = Supplier != null ? Supplier.Returned(s) : default;
+            return instead.item != null && instead.quantity > 0 && ItemHandler.SpawnWorldItem(instead.item, instead.quantity, instead.values, at, source) != null;
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e, source);
+            return false;
+        }
     }
 
     /// <summary>Puts already-rolled items straight into an inventory (quest rewards, auto-loot). Returns the items that did not fit.</summary>
@@ -213,6 +275,7 @@ public class ItemDropManager : ScriptableObject
     {
         instance = null;
         Dropped = null;
+        Supplier = null;
     }
 
     private static void OnKilled(CombatEntity victim, CombatEntity killer)
@@ -237,6 +300,6 @@ public class ItemDropManager : ScriptableObject
         if (table == null)
             return;
         int bonus = boss ? m.bossTierBonus : elite ? m.eliteTierBonus : 0;
-        Drop(table, tier + bonus, victim.Position, victim.gameObject, elite || boss ? m.eliteChanceMultiplier : 1f);
+        Drop(table, tier + bonus, victim.Position, victim.gameObject, elite || boss ? m.eliteChanceMultiplier : 1f, killer);
     }
 }

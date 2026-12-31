@@ -11,6 +11,8 @@ money, item categories and a shop window that follows the inventory's slot or gr
 | [03 — Merchant Setup](03-Merchant-Setup.md) | **Step by step**: a merchant, goods and stock, restocking, prices, buying from the player, categories, currency |
 | [04 — Shop Window & Custom UI](04-Shop-Window-and-Custom-UI.md) | The window and its warm look, slots vs grid (following the inventory), the sell mirror, the skin (your prefabs, sprites, fonts, colours and their defaults, sounds), the generated fallback UI, a window prefab of your own |
 | [05 — Money, Categories & Transactions](05-Money-Categories-and-Transactions.md) | `CurrencyWallet` and currencies (coins as items too), item categories and rules, the new item kinds, how a purchase / sale is made safe, multiplayer |
+| [Inventory 15 — Black Market](../Inventory/15-Black-Market.md) | A dealer who buys what players made themselves; it turns up again in chests and on mobs (optional) |
+| [Inventory 16 — Player Market](../Inventory/16-Player-Market.md) | A clerk at whom players sell to each other (optional) |
 
 ## Five-minute setup
 
@@ -64,7 +66,7 @@ flowchart LR
 
 | Folder | Contents |
 |---|---|
-| `Characters/NPC/Core/` | `NPC`, `NPCBehaviour`, `NPCInteractionSession`, `NPCDialogue` |
+| `Characters/NPC/Core/` | `NPC`, `NPCBehaviour`, `NPCInteractionSession`, `NPCDialogue`, `NPCServices` (questions of an option's window) |
 | `Characters/NPC/UI/` | `NPCWindow` (base of NPC windows, window cache), `NPCDialogueWindow` |
 | `Characters/NPC/Merchant/` | `Merchant`, `MerchantStock` (+ entries, runtime stock), `MerchantPricing` (+ modifiers), `MerchantTransactions` |
 | `Characters/NPC/Merchant/UI/` | `MerchantWindow`, `MerchantUISkin`, `MerchantUIBuilder`, `MerchantItemEntryUI`, `MerchantTabButton`, `MerchantDetailsPanel`, `MerchantConfirmDialog`, `MerchantDisplayEntry` (+ `MerchantGridPacker`) |

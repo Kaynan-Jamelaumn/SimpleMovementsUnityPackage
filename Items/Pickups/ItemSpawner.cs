@@ -43,7 +43,8 @@ public class ItemSpawner : MonoBehaviour
             ItemDropOnDeath.Describe(self, out int t, out bool elite, out bool boss);
             ItemDropManager m = ItemDropManager.Instance;
             int tier = tableTier >= 0 ? tableTier : t + (boss ? m.bossTierBonus : elite ? m.eliteTierBonus : 0);
-            ItemDropManager.Drop(dropTable, tier, position, gameObject, elite || boss ? m.eliteChanceMultiplier : 1f);
+            // (Who gets it: whoever fought the mob last. A tree or a rock is no character: nobody.)
+            ItemDropManager.Drop(dropTable, tier, position, gameObject, elite || boss ? m.eliteChanceMultiplier : 1f, self != null ? self.RecentAttacker(15f) : null);
         }
         foreach (ItemDrop drop in itemDrops)
         {

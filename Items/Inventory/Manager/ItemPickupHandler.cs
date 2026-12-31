@@ -185,6 +185,8 @@ public static class ItemPickUpHandler
             },
             unknowable: () => ApplyTaken(pickable, pickedItem, player, onGround, ValueMoves.Resolve(ticket, ReservationEnd.Unknowable).RemoveFromWorld));
         pickedUp = status != ValueMoveStatus.NotCommitted;
+        if (!pickedUp)
+            inventoryManager.ShowMessage("That could not be saved just now: it stays where it is.", InventoryFeedback.Kind.Info);
         return true;
     }
 

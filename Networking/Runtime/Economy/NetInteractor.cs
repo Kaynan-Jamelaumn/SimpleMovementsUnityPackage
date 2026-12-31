@@ -243,6 +243,7 @@ namespace GameNet
             Player.NetInteractHandler = RelayOlderInteractable;
             HookShelves(true);
             HookThings(true);
+            HookServices(true);
         }
 
         private void UnhookOwner()
@@ -252,6 +253,7 @@ namespace GameNet
             ownerHooked = false;
             HookShelves(false);
             HookThings(false);
+            HookServices(false);
             if (Local == this)
                 Local = null;
             if (interactor != null && ReferenceEquals(interactor.Relay, this))

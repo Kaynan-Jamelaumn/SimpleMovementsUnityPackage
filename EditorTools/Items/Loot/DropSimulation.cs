@@ -135,6 +135,8 @@ public sealed class DropSimulation
                 of += $"{(items > 0 ? " and " : "")}{groups} table{(groups == 1 ? "" : "s")}";
             parts.Add($"{(always > 0 ? "then " : "")}{t.rolls} of {of}{(t.nothingChance > 0f ? $", {SMEditorGUI.Percent(t.nothingChance)} of them empty" : "")}");
         }
+        if (t.playersChance > 0f && LootEditors.PlayersDo)
+            parts.Add($"{SMEditorGUI.Percent(t.playersChance)} a player's piece{(parts.Count > 0 ? " on top" : "")}");
         return parts.Count > 0 ? string.Join(", ", parts) : "empty: it never drops anything";
     }
 

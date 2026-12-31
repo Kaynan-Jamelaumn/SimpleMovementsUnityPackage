@@ -84,6 +84,8 @@ namespace GameNet
 
         private void Update()
         {
+            if (!IsServerInitialized)
+                AskAgain();
             if (!IsServerInitialized || pickable == null)
                 return;
             // Partly picked up (the rest stays) or changed by a script: everyone follows.
@@ -162,6 +164,26 @@ namespace GameNet
         private void OnRuntimeItemDefined(string id)
         {
             if (!IsServerInitialized && id == state.Value.itemId)
+                Apply(state.Value);
+        }
+
+        /// <summary>Seconds until a definition that did not come is asked for again (the server answers the same question once in five).</summary>
+        private const float AskEvery = 6f;
+        private float asked;
+
+        /// <summary>
+        /// Client: an item made at runtime (somebody's crafted sword) shows here once its definition has arrived. When that was lost, or too much was
+        /// asked for at once, it would stay unseen for good: so it is asked for again every few seconds until it is there.
+        /// </summary>
+        private void AskAgain()
+        {
+            if (Time.unscaledTime - asked < AskEvery)
+                return;
+            asked = Time.unscaledTime;
+            string id = state.Value.itemId;
+            if (string.IsNullOrEmpty(id) || !ItemDatabase.IsRuntimeId(id) || pickable != null && ItemDatabase.Id(pickable.itemScriptableObject) == id)
+                return;
+            if (ItemDatabase.Item(id) != null)
                 Apply(state.Value);
         }
 

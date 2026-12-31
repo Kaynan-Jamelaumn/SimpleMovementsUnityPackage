@@ -37,6 +37,9 @@ public static class CraftItems
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void RegisterSource() => ItemDatabase.AddSource(source);
 
+    /// <summary>The source the item database asks about crafting's items (registered before the first scene in Play Mode; tests register it themselves).</summary>
+    public static IRuntimeItemSource ItemSource => source;
+
     /// <summary>Crafting's items for the item database and the network (see <see cref="IRuntimeItemSource"/>).</summary>
     private sealed class Source : IRuntimeItemSource
     {
@@ -69,8 +72,6 @@ public static class CraftItems
         string key = kind + ":" + id;
         if (stock.TryGetValue(key, out CraftStockItemSO cached) && cached != null)
             return cached;
-        var item = ScriptableObject.CreateInstance<CraftStockItemSO>();
-        item.hideFlags = HideFlags.DontSave;
         string name = id, description = "";
         float price = 1f, weight = 1f;
         Color color = Color.gray;
@@ -92,6 +93,7 @@ public static class CraftItems
                 var m = CraftDefaults.StockMetals().Find(x => string.Equals(x.name, metalName, StringComparison.OrdinalIgnoreCase));
                 if (m.composition == null)
                     return null;
+                id = form.suffix == "bar" ? m.name : $"{m.name} {form.suffix}";
                 metal = new List<CraftStockElement>();
                 foreach (var e in m.composition) metal.Add(new CraftStockElement(e.element, (float)e.fraction));
                 CraftPiece bar = CraftDefaults.Bar(rules, form.length, form.width, form.thickness, m.composition);
@@ -111,6 +113,7 @@ public static class CraftItems
             {
                 CraftWoodDefinition w = rules.Wood(id);
                 if (w == null) return null;
+                id = w.id;
                 // As long as the species' blank (a 2.2 m ash log gives spear shafts), never shorter than 90 cm.
                 float length = CraftDefaults.LogLength(w);
                 name = $"{w.Name} log";
@@ -128,6 +131,7 @@ public static class CraftItems
             {
                 CraftGemDefinition g = rules.Gem(id);
                 if (g == null) return null;
+                id = g.id;
                 // Named for what it looks like: what it is, the gem tests tell.
                 name = CraftText.Capital(Unnamed(g.observation));
                 description = $"A rough stone: {g.observation}. A loupe, a balance and a refractometer tell what it is.";
@@ -140,6 +144,7 @@ public static class CraftItems
             {
                 CraftOreDefinition o = rules.Ore(id);
                 if (o == null) return null;
+                id = o.id;
                 name = CraftText.Capital(Unnamed(o.observation));
                 description = o.observation + ".";
                 price = o.price;
@@ -151,6 +156,7 @@ public static class CraftItems
             {
                 CraftHideDefinition h = rules.Hide(id);
                 if (h == null) return null;
+                id = h.id;
                 name = $"Raw {h.Name.ToLowerInvariant()}";
                 description = h.description;
                 price = h.price;
@@ -163,6 +169,7 @@ public static class CraftItems
             {
                 CraftWoodDefinition w = rules.Wood(id);
                 if (w == null) return null;
+                id = w.id;
                 name = $"{w.Name} blank";
                 description = $"{w.description} {CraftText.Capital(CraftDefaults.BlankSize(w))}.";
                 price = w.price;
@@ -174,7 +181,8 @@ public static class CraftItems
             }
             case CraftStockKind.Fasteners:
             {
-                if (!Enum.TryParse(id, true, out CraftFastenerKind fk)) return null;
+                if (!Enum.TryParse(id, true, out CraftFastenerKind fk) || !Enum.IsDefined(typeof(CraftFastenerKind), fk)) return null;
+                id = fk.ToString();
                 name = fk == CraftFastenerKind.Buckle ? "Iron buckles" : fk == CraftFastenerKind.Stud ? "Iron studs" : "Iron rivets";
                 description = "Ready-made, from the stores.";
                 metal = new List<CraftStockElement> { new CraftStockElement("iron", 0.998f), new CraftStockElement("carbon", 0.002f) };
@@ -189,6 +197,7 @@ public static class CraftItems
             {
                 CraftFuel f = rules.Fuel(id);
                 if (f == null) return null;
+                id = f.id;
                 name = !string.IsNullOrEmpty(f.item) ? f.item : f.Name;
                 description = "Fuel for the forge or the furnace.";
                 price = 0.5f;
@@ -200,6 +209,7 @@ public static class CraftItems
             {
                 CraftSupplyDefinition s = rules.Supply(id);
                 if (s == null) return null;
+                id = s.id;
                 name = !string.IsNullOrEmpty(s.item) ? s.item : s.Name;
                 description = s.description;
                 price = s.price;
@@ -212,6 +222,7 @@ public static class CraftItems
             {
                 CraftTanningAgent a = rules.Agent(id);
                 if (a == null) return null;
+                id = a.id;
                 name = !string.IsNullOrEmpty(a.item) ? a.item : a.Name;
                 description = CraftText.Capital(a.observation) + ".";
                 price = 1f;
@@ -223,6 +234,7 @@ public static class CraftItems
             {
                 CraftQuenchant q = rules.Quenchant(id);
                 if (q == null) return null;
+                id = q.id;
                 name = !string.IsNullOrEmpty(q.item) ? q.item : q.Name;
                 description = $"Enough to fill a quench tank with {q.Name.ToLowerInvariant()}.";
                 price = 2f;
@@ -230,12 +242,17 @@ public static class CraftItems
                 color = q.id.Contains("oil") ? new Color(0.55f, 0.42f, 0.15f) : q.id.Contains("blood") ? new Color(0.5f, 0.05f, 0.05f) : new Color(0.75f, 0.82f, 0.88f);
                 break;
             }
+            default:
+                return null;
         }
+        // (Found whatever its capitals: it is named as its definition is, not as whoever asked first wrote it.)
+        var item = ScriptableObject.CreateInstance<CraftStockItemSO>();
+        item.hideFlags = HideFlags.DontSave;
         item.Setup(name, description, kind, kind == CraftStockKind.Metal || kind == CraftStockKind.Fasteners ? "" : id, price, weight, CraftArt.StockIcon(kind, color), metal, size);
         if (kind == CraftStockKind.Fasteners && Enum.TryParse(id, true, out CraftFastenerKind kindOf))
             item.SetFasteners(kindOf, StockFastenerCount(kindOf), StockFastenerMass(kindOf));
         ((UnityEngine.Object)item).name = name;
-        item.SetRuntimeKey(key);
+        item.SetRuntimeKey(kind + ":" + id);
         item.SetArt(null, CraftModels.ForStock(item, rules));
         stock[key] = item;
         return item;
@@ -289,7 +306,8 @@ public static class CraftItems
         return list;
     }
 
-    private static string Unnamed(string observation)
+    /// <summary>What a stone looks like, for who does not know what it is: "a heavy reddish stone that..." is a "heavy reddish stone".</summary>
+    internal static string Unnamed(string observation)
     {
         if (string.IsNullOrEmpty(observation)) return "unknown ore";
         string s = observation.StartsWith("a ") ? observation.Substring(2) : observation.StartsWith("an ") ? observation.Substring(3) : observation;
@@ -576,6 +594,41 @@ public static class CraftItems
         {
             Debug.LogWarning($"[Crafting] Could not save {r.name}: {e.Message}");
         }
+    }
+
+    /// <summary>
+    /// Makes sure this machine still knows <paramref name="item"/> after a restart when somebody else than the player's own save names it (a dealer who
+    /// bought it, the market it lies in): the record of a finished item, and of what jewels were fixed on, or a piece not finished yet, is written to disk
+    /// when it is not there yet - it may have come here with its owner. False when it could not be written.
+    /// </summary>
+    public static bool Keep(ItemSO item)
+    {
+        if (item == null || ClientOfSession)
+            return false;
+        if (!Application.isPlaying)
+            return true;   // (outside Play Mode nothing is kept)
+        foreach (string id in ItemDatabase.RuntimeClosure(new[] { ItemDatabase.Id(item) }))
+        {
+            if (!id.StartsWith(CraftedTooltip.IdPrefix, StringComparison.Ordinal) && !id.StartsWith(CraftPieceItemSO.IdPrefix, StringComparison.Ordinal) || File.Exists(PathOf(id)))
+                continue;
+            ItemSO here = Resolve(id);
+            if (here is ICraftedItem made)
+                SaveCrafted(made.Record);
+            else if (here is CraftPieceItemSO piece)
+                SavePiece(piece);
+            if (!File.Exists(PathOf(id)))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>Notes on a finished item that a dealer has bought it (it stays on it, whoever has it next).</summary>
+    public static void MarkSold(ItemSO item)
+    {
+        if (!(CraftSetGearItems.GearOf(item) is ICraftedItem made) || made.Record == null || made.Record.sold)
+            return;
+        made.Record.sold = true;
+        SaveCrafted(made.Record);
     }
 
     /// <summary>

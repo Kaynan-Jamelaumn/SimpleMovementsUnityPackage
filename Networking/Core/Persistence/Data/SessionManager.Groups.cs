@@ -540,7 +540,7 @@ namespace GameNet.Persistence
             foreach (Part p in parts)
                 copy.Add(new Part { Session = p.Session, Sections = p.Sections != null ? new Dictionary<string, string>(p.Sections, StringComparer.Ordinal) : null });
             if (Inline)
-                return Done(MoveOnCells(copy, moveId, null));
+                return Open(Done(MoveOnCells(copy, moveId, null)), sessionsOfMove);
             var call = new CellCall<ValueMoveOutcome>();
             exec.ScheduleBlocking(() =>
             {
@@ -556,7 +556,7 @@ namespace GameNet.Persistence
             if (call.Wait(deadline, exec))
             {
                 NoteValueMoveAnswered();
-                return call.Result;
+                return Open(call.Result, sessionsOfMove);
             }
             if (call.TryCancel())
             {
@@ -571,9 +571,18 @@ namespace GameNet.Persistence
                 NoteValueMoveMissed();
                 if ((Mutations & SessionMutations.TimeoutIsNotCommitted) != 0)
                     return ValueMoveOutcome.Of(ValueMoveStatus.NotCommitted, DbStatus.Unavailable, "the commit did not answer in time", moveId);
-                return ValueMoveOutcome.Of(ValueMoveStatus.Unknown, DbStatus.Unavailable, "the commit did not answer in time: it may be stored", moveId);
+                return Open(ValueMoveOutcome.Of(ValueMoveStatus.Unknown, DbStatus.Unavailable, "the commit did not answer in time: it may be stored", moveId), sessionsOfMove);
             }
-            return call.Result;
+            return Open(call.Result, sessionsOfMove);
+        }
+
+        /// <summary>The game is told "unknown": until it has acted on the end, no capture it takes of these characters may be written.</summary>
+        private static ValueMoveOutcome Open(ValueMoveOutcome outcome, List<LiveCharacter> members)
+        {
+            if (outcome.Status == ValueMoveStatus.Unknown)
+                foreach (LiveCharacter m in members)
+                    m.AnswerOpen = true;
+            return outcome;
         }
 
         private static List<LiveCharacter> MembersOf(List<Part> parts)
@@ -769,7 +778,10 @@ namespace GameNet.Persistence
                 {
                     // the caller has acted on the outcome (released or reverted): captures may be written again
                     foreach (LiveCharacter m in who)
+                    {
                         Interlocked.CompareExchange(ref m.EscrowMoveId, null, moveId);
+                        m.AnswerOpen = false;
+                    }
                 }
             });
         }

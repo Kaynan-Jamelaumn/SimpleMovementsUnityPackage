@@ -39,7 +39,8 @@ weapons (daggers, swords, axes, maces and hammers, spears and polearms, thrown w
 cestus), 5 tools (pickaxe, hatchet, sickle, scythe, felling axe), 43 pieces of armour and clothing (plate, leather,
 padded, cloth), 4 shields and 12 pieces of jewellery (rings, a pendant, a necklace, an amulet, a circlet, a bracelet, a
 brooch, a charm, and two mounts made to be fixed onto gear: a gem collet and a claw mount). Jewels are fixed onto weapons
-and armour at the jeweller's bench, riveted or soldered by hand ([09](09-Setting-Jewels-on-Gear.md)). A **kitchen** cooks what
+and armour at the jeweller's bench, riveted or soldered by hand ([09](09-Setting-Jewels-on-Gear.md)). What players make can also
+become other players' loot: the optional [Black Market](../Inventory/15-Black-Market.md) buys it and chests and mobs give it out. A **kitchen** cooks what
 the hunt and the farm bring home - meat, fat, organs, blood, bones, produce, grain, eggs and milk - by hand over a wood fire,
 seasoned and tasted as it cooks, and makes sausages at a butcher's bench, with the heat worked out as it really goes through
 the food; every dish is a course with effects for whoever eats it and goes into the cook's cookbook ([10](10-Kitchen.md)).

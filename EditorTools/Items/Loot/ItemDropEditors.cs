@@ -81,6 +81,7 @@ public class ItemDropTableEditor : Editor
         DrawResult();
         DrawAlways();
         DrawPool();
+        LootEditors.InTable?.Invoke(Table, serializedObject);
         DrawUses();
         serializedObject.ApplyModifiedProperties();
         if (later == null)
@@ -154,7 +155,7 @@ public class ItemDropTableEditor : Editor
             DrawOnce();
         if (result == null || result.lines.Count == 0)
         {
-            SMEditorGUI.Explain(Table.guaranteed.Count + Table.pool.Count + Table.groups.Count == 0 ? "Nothing yet: add items below." : "Nothing at this tier.");
+            SMEditorGUI.Explain(!Table.IsEmpty ? "Nothing at this tier." : LootEditors.GivesNothing(Table) ? "Nothing yet: add items below." : $"{SMEditorGUI.Percent(Table.playersChance)} a piece a player made, nothing else.");
             return;
         }
         SMEditorGUI.Explain($"On average {result.kinds:0.#} different thing{(Mathf.Approximately(result.kinds, 1f) ? "" : "s")}{(result.worth > 0f ? $", worth {result.worth:0.#}" : "")}; {SMEditorGUI.Percent(result.empty)} of the drops are empty. How often each item is in one:");
@@ -615,6 +616,7 @@ public class ItemDropManagerEditor : Editor
             Fields("dropFromEveryMob", "onlyPlayerKills");
         }
 
+        LootEditors.InManager?.Invoke(m);
         DrawTables(m);
         DrawItems(m);
 
@@ -780,6 +782,7 @@ public static class ItemDropMenu
         if (SMAssetsEditor.Find<ItemDropManager>(SMAssets.ItemDrops, ItemDropManager.ResourcesName) != null)
         {
             SMAssetsEditor.FindOrCreate<ItemDropManager>(SMAssets.ItemDrops, ItemDropManager.ResourcesName);
+            ItemDropManager.Override(null);   // (It may have been made since the game looked for one.)
             return;
         }
         ItemDropManager m = SMAssetsEditor.FindOrCreate<ItemDropManager>(SMAssets.ItemDrops, ItemDropManager.ResourcesName);

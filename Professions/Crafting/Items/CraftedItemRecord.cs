@@ -23,6 +23,8 @@ public class CraftedItemRecord
     public string material = "";
     [Tooltip("Has it been tested (bent, struck, its edge tried): its numbers and quality are known.")]
     public bool inspected;
+    [Tooltip("A dealer has bought it once (the Black Market does not buy the same piece twice).")]
+    public bool sold;
     public float weight, price;
     public Color color = new Color(0.6f, 0.6f, 0.62f);
     [Header("Numbers (from the evaluation)")]

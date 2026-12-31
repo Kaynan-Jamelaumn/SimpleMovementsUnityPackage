@@ -119,5 +119,12 @@ public class Trainer : NPCBehaviour
 }
 ```
 
+In a network session `Begin` runs on the player's own machine, so a window must not decide anything there. When it has to know or do something where the rules
+run, let the option implement `INPCService` and ask it: `NPCServices.Ask(this, player, question, answer => …)`. Question and answer are text only your option
+understands; offline the answer is there at once, online it comes from the server, which has checked that the player stands before the NPC with this option
+open. An answer can get lost: ask again after a few seconds, and make sure that asking twice does nothing twice. `NPCAsking` does the asking for a window: one
+question at a time, again when no answer comes, deeds before looks (the [player market](../Inventory/16-Player-Market.md)'s window uses it; the
+[Black Market](../Inventory/15-Black-Market.md)'s dealer is a smaller example). `LedgerUI` builds windows in the look of the two markets.
+
 An `NPCWindow` subclass calls `Bind(session)` to show itself and `Unbind()` to hide; override `RequestClose()` for its
 close button / Escape.

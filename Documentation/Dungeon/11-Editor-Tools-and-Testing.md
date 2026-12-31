@@ -32,6 +32,7 @@ draw with), `EditorTools/Items/Loot/ItemDropEditors.cs` (drop tables), `EditorTo
 | draw a room myself | Studio › *Rooms* › *Room Plans*: paint it, cell by cell |
 | have more, fewer or other props; use my own models | Studio › *Props* |
 | say what chests, urns and mobs drop | Studio › *Chests*, or select a Drop Table |
+| let chests and mobs give what players made and sold | **Items › Black Market…** ([Inventory 15](../Inventory/15-Black-Market.md)) |
 | put my mobs in | Studio › *Mobs*: drop their prefabs there |
 | change walls, colours, fog, doors, gates | Studio › *Look* |
 | choose its theme song, the mood of floors and rooms, the sound of its doors | Studio › *Sound* ([Sound](../Audio/README.md)) |

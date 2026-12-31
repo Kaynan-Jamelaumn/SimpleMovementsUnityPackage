@@ -165,7 +165,7 @@ namespace ProceduralDungeon.EditorTools
             ItemDropTable t = e.dropTable != null ? e.dropTable : Usual(e);
             if (t == null)
                 return e.prefab != null ? null : "It is empty: it has no drop table.";   // (a prefab may have its own drops)
-            return t.guaranteed.Count + t.pool.Count + t.groups.Count == 0 ? $"It is empty: there is nothing in '{t.Name}'." : null;
+            return LootEditors.GivesNothing(t) ? $"It is empty: there is nothing in '{t.Name}'." : null;
         }
 
         /// <summary>Where chests of a tier are found (see PopulationStage.PickLoot).</summary>

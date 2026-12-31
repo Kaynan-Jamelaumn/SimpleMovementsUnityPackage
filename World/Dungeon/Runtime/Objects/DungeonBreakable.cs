@@ -72,7 +72,7 @@ namespace ProceduralDungeon
                 return;
             var tag = GetComponent<DungeonSpawned>();
             int tier = (tag != null ? tag.tier : 0) + tierBonus;
-            ItemDropManager.Drop(table, tier, transform.position, gameObject);
+            ItemDropManager.Drop(table, tier, transform.position, gameObject, 1f, breaker);
         }
 
         private void ShowBroken()

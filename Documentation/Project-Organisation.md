@@ -13,7 +13,7 @@ once, in `Shared/Project/SMAssets.cs` (runtime) and `EditorTools/Project/SMAsset
 
 ```
 Assets/Resources/SimpleMovements/
-├─ Settings/          Combat, Absorption, Hub World, Injury, Housing, Security and Persistence Settings, ElementalSystem, GoodsTable;
+├─ Settings/          Combat, Absorption, Hub World, Injury, Housing, Security and Persistence Settings, ElementalSystem, GoodsTable, BlackMarketSettings;
 │                     the Alchemy, Crafting, Harvest, Agriculture, Animal and Rune Magic Databases
 ├─ Databases/         AbilityDatabase, TraitDatabase, ItemDatabase, ItemCategoryDatabase, CharacterCatalog
 ├─ Economy/           DefaultCurrency
@@ -66,6 +66,7 @@ Assets/Resources/SimpleMovements/
 |---|---|---|
 | Any settings asset or database | Setup ▸ Create Settings and Databases ▸ … | `Settings/`, `Databases/`, `Economy/` |
 | Item Drop Manager, drop tables | Items ▸ Create Item Drop Manager, its *New Drop Table* button | `Items/Drops/`, `Items/Drops/Tables/` |
+| The Black Market's settings | Items ▸ Black Market… ▸ Turn On | `Settings/` |
 | Medical items, severed limb items | Characters ▸ Injuries ▸ Create Medical Items / Create Severed Limb Items | `Items/Medical/`, `Items/Limbs/` |
 | Crafting, harvesting and farming items; plant and animal species, anatomies | Professions ▸ Crafting, Harvesting, Agriculture, Animals ▸ Create … | `Items/Crafting/`, `Items/Harvesting/`, `Items/Agriculture/`; `Agriculture/`, `Animals/`, `Harvesting/` |
 | Books | Items ▸ Books ▸ Book Maker | `Items/Books/` |

@@ -50,6 +50,9 @@ dungeon objects, `DuelChallengeTarget` on players (relayed to the server, where 
 - **Loose things** (`LooseThings`: a mug on a table of the hub, a herb by the road) outside of dungeons: a press asks the server for the thing by its number;
   it checks range, health and whether the thing is still there, gives the item and tells every player in the scene what is gone. A client that comes near asks once
   what was taken before (`NetInteractorThings.cs`; [Inventory 14](../Inventory/14-Everyday-Things.md)). In dungeons the run does this (10).
+- **Questions of an NPC option's window** (`INPCService`: the [Black Market](../Inventory/15-Black-Market.md)'s dealer, the [player market](../Inventory/16-Player-Market.md)'s clerk): the client sends the NPC, the option and a
+  short text; the server answers only while that player has this option open and stands in front of the NPC, and sends the answer back in parts within the
+  player's share of its output (`NetInteractorServices.cs`). A lost answer is asked for again by the window; the option remembers the last sale, so nothing is done twice.
 - **Items on the ground and storages** are not relayed: the inventory asks the server itself (see 07).
 - **Targets that cannot be named** (objects only this machine created) are used locally as before.
 - **Doors** (`DoorController`): the server toggles them; with a `NetworkObject` + `NetInteractable`, `IReplicatedInteractable`

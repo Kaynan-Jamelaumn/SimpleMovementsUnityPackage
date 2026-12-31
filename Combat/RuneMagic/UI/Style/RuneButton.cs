@@ -190,10 +190,11 @@ namespace RuneMagic
         public Color disabledFill = RuneUI.C(RuneArtPixels.Tokens.Panel, 0.75f);
         public Color disabledOutline = RuneUI.C(RuneArtPixels.Tokens.Line, 0.12f);
         public Color disabledLabel = RuneUI.C(RuneArtPixels.Tokens.Faint);
-        /// <summary>How much of the warm veil lies over the fill under the pointer.</summary>
+        /// <summary>What lies over the fill under the pointer (a warm light), and how much of it.</summary>
+        public Color veil = new Color(1f, 0.94f, 0.82f, 1f);
         public float hoverVeil = 0.1f;
 
-        private static readonly Color Veil = new Color(1f, 0.94f, 0.82f, 1f), Shade = new Color(0.05f, 0.03f, 0.02f, 1f);
+        private static readonly Color Shade = new Color(0.05f, 0.03f, 0.02f, 1f);
 
         /// <summary>One fill, label and outline; chosen, it keeps them and lights its outline.</summary>
         public static RuneButtonPaint Plain(Color fill, Color label, Color outline) => new RuneButtonPaint
@@ -229,7 +230,7 @@ namespace RuneMagic
             }
             else if (hover)
             {
-                f = Over(f, Veil, chosen ? hoverVeil * 0.7f : hoverVeil);
+                f = Over(f, veil, chosen ? hoverVeil * 0.7f : hoverVeil);
                 o = RuneUI.A(o, Mathf.Min(1f, o.a + 0.35f));
                 if (!chosen) l = hoverLabel;
             }

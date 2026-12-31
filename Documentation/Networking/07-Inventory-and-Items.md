@@ -197,7 +197,8 @@ items keep their uses left and rounds loaded, and random contents are rolled onl
 - Pulse and proc equipment effects show their visuals only on the server's machine (the host); their results (damage,
   healing) are replicated by the status module.
 - A runtime item shows a moment after its id arrives on a client that did not know it (one round trip for its
-  definition); until then the slot, the hand or the ground shows nothing.
+  definition); until then the slot, the hand or the ground shows nothing. What did not come (much asked for at once, in a
+  crowd with forged gear) is asked for again every six seconds.
 - Runtime layout changes (grid on/off, size, slot counts) are decided by the server and arrive with the snapshot; the
   client's inspector cannot change them during a session.
 - Networked world items do not turn in place on the server or the host when a NetworkTransform syncs them (clients turn

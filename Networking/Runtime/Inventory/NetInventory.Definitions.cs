@@ -114,6 +114,38 @@ namespace GameNet
                 inventory.ApplySnapshot(lastSnapshot);
         }
 
+        private float askedAgainAt;
+
+        /// <summary>
+        /// What this client still does not know is asked for again every few seconds: what lies in its own bag, or what another player (whose copy this is) holds and wears. In a crowd with much forged gear more
+        /// is asked for at once than the guard and the server's output let through, and what was dropped would stay unseen until something changes. (Looking an unknown item up is asking for it: see
+        /// OnRuntimeItemMissing.)
+        /// </summary>
+        private void AskAgain()
+        {
+            if (Time.unscaledTime - askedAgainAt < DefinitionRetry + 1f)
+                return;
+            askedAgainAt = Time.unscaledTime;
+            if (IsOwner)
+            {
+                if (lastSnapshot != null && lastSnapshot.stacks != null)
+                    foreach (InventoryStackData d in lastSnapshot.stacks)
+                        AskIfUnknown(d.itemId);
+                return;
+            }
+            InventoryAppearance a = appearance.Value;
+            AskIfUnknown(a.mainHand);
+            if (a.equipment != null)
+                foreach (string id in a.equipment)
+                    AskIfUnknown(id);
+        }
+
+        private static void AskIfUnknown(string id)
+        {
+            if (!string.IsNullOrEmpty(id) && ItemDatabase.IsRuntimeId(id))
+                ItemDatabase.Item(id);
+        }
+
         private static bool Names(InventorySnapshot s, string id)
         {
             if (s.stacks != null)

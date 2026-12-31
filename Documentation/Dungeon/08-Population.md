@@ -173,7 +173,8 @@ is built hidden and appears when the room's event completes.
 ### What a chest or urn drops (items)
 
 A loot entry is the **container** (chest, ornate chest, urn); what it **drops** is an **Item Drop Table**
-([Inventory 12](../Inventory/12-Item-Drops.md)): items with weights, chances, quantities and tiers.
+([Inventory 12](../Inventory/12-Item-Drops.md)): items with weights, chances, quantities and tiers. With the optional
+[Black Market](../Inventory/15-Black-Market.md) its weapons and armour can be pieces that players made and sold.
 
 | Where | Field |
 |---|---|

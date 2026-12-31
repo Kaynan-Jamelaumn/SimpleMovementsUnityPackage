@@ -43,7 +43,7 @@ public static class SMHelpMenu
             "• Create Settings and Databases: every settings asset and database of the game. Input: missing input actions, saved key bindings.\n" +
             "• Validate: one check per system. Auto-Assign: fill empty references (selection, open scenes, all prefabs).\n\n" +
             "CHARACTERS - Player, Player HUD, Mobs, NPCs; Abilities and Traits, Injuries, Rune Magic.\n\n" +
-            "ITEMS - Everyday Things, Armor Set Wizard, Attack Preview; the inventory UI; starter items, item drops; Books.\n\n" +
+            "ITEMS - Everyday Things, Armor Set Wizard, Attack Preview; the inventory UI; starter items, item drops, the Black Market, the Player Market; Books.\n\n" +
             "PROFESSIONS - Alchemy, Crafting, Harvesting, Agriculture, Animals.\n\n" +
             "WORLD - Hub World, Dungeon, Caves, Weather; Housing, Medieval Houses, Minigames; grass, trees, painted ground and water; " +
             "Sound, level of detail, Generation Stats.\n\n" +

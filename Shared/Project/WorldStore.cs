@@ -79,6 +79,7 @@ public static class WorldStore
         WorldChanged = null;
         Interlocked.Exchange(ref writeFailures, 0);
         lastWriteError = null;
+        diskFailed = false;
     }
 
     /// <summary>The world of this session: "-world &lt;id&gt;" on the command line, else "online" in a network session, else "offline".</summary>
@@ -124,6 +125,12 @@ public static class WorldStore
 
     /// <summary>Why the world is not kept here (empty when it is open, or on a client).</summary>
     public static string Problem { get; private set; } = "";
+
+    /// <summary>
+    /// Why what happened lately is not on disk (empty while the last write worked, or none was tried yet): a system's part could not be put in, the disk is
+    /// full. It is tried again and again. Whoever takes things from players for the world to keep takes none while this says something.
+    /// </summary>
+    public static string Failing => partFailed ? "The world cannot be saved at the moment (see the Console)." : diskFailed ? "The world cannot be written to the disk at the moment." : "";
 
     /// <summary>A system's part of the world (null when it has none yet, or the world is not open).</summary>
     public static string Get(string section)
@@ -248,6 +255,7 @@ public static class WorldStore
     private static bool writerBusy;
     private static int writeFailures;
     private static volatile string lastWriteError;
+    private static volatile bool diskFailed;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
     private static readonly bool Threaded = false; // no worker threads in a browser
@@ -295,6 +303,7 @@ public static class WorldStore
                 pendingPath = pendingJson = null;
             }
             string error = WriteFile(path, json);
+            diskFailed = error != null;
             if (error != null)
             {
                 lastWriteError = error;
@@ -326,6 +335,7 @@ public static class WorldStore
     {
         DrainWriter(true);
         string error = WriteFile(path, json);
+        diskFailed = error != null;
         if (error == null) return;
         Debug.LogWarning($"[World] Could not write the world '{openWorld}' ({error}). It is tried again at the next change.");
         if (file != null)
@@ -382,6 +392,7 @@ public static class WorldStore
         openWorld = world;
         refused = false;
         Problem = "";
+        partFailed = diskFailed = false;
         string path = PathOf(world);
         string folder = Path.GetDirectoryName(path);
         try

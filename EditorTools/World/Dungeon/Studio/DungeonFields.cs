@@ -184,6 +184,11 @@ namespace ProceduralDungeon.EditorTools
             }
             items.Clear();
             t.CollectItems(items);
+            if (items.Count == 0 && t.playersChance > 0f && LootEditors.PlayersDo)
+            {
+                SMEditorGUI.Explain($"{SMEditorGUI.Percent(t.playersChance)} a piece a player made, from '{t.Name}'.");
+                return;
+            }
             if (items.Count == 0)
             {
                 if (SMEditorGUI.Note($"It is empty: there is nothing in '{t.Name}' yet.", MessageType.Warning, "Open", "Shows the drop table, to put items into it."))
