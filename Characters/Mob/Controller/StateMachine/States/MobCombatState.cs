@@ -53,8 +53,12 @@ public class MobCombatState : MobMovementState
     {
         float reach = Mathf.Max(0.8f, Brain.PreferredMax);
         bool waiting = Profile.useAttackTokens && Self.Summoner == null && MobCombatCoordinator.MeleeSlotsFull(Context, t);
-        float radius = waiting ? reach + Profile.circleDistance : Mathf.Max(0.6f, reach * 0.8f);
-        radius += t.Radius + Self.Radius * 0.5f;
+        // The preferred distance is its reach with both bodies counted in already: half a metre for the target and half of its own
+        // width, of which a cast allows it 0.25 m. An attacker's place is well inside that, so that it can strike a target that
+        // stands still; those who wait for their turn stay outside.
+        float inside = reach - Mathf.Max(0f, Self.Radius * 0.5f - 0.25f);
+        float radius = waiting ? reach + Profile.circleDistance + t.Radius + Self.Radius * 0.5f : Mathf.Max(0.6f, inside * 0.8f + t.Radius - 0.5f);
+        float slack = waiting ? 0.75f : Mathf.Min(0.75f, inside * 0.15f);
 
         // Waiting mobs circle slowly; attackers hold their slot.
         if (waiting && Profile.strafeAmount > 0f)
@@ -65,10 +69,10 @@ public class MobCombatState : MobMovementState
         Vector3 want = t.Position + MobCombatCoordinator.Direction(angle) * radius;
         float off = CombatQuery.FlatDistance(Position, want);
         bool far = dist > radius + 3f;
-        if (off > 0.75f)
+        if (off > slack)
         {
             if (Motor.TryFindPointAround(t.Position, radius, angle, out Vector3 point))
-                Motor.MoveTo(point, far ? MobMoveMode.Run : MobMoveMode.Strafe, 0.25f);
+                Motor.MoveTo(point, far ? MobMoveMode.Run : MobMoveMode.Strafe, Mathf.Min(0.25f, slack * 0.7f));
             else
                 Motor.MoveTo(t.Position, MobMoveMode.Run, reach * 0.8f);
         }

@@ -54,6 +54,12 @@ public partial class TerrainGeneratorEditor : Editor
         using (new EditorGUI.DisabledScope(!generator.EnableTextureVariations))
         {
             EditorGUI.indentLevel++;
+            EditorGUILayout.LabelField("Natural Ground (package shader)", EditorStyles.miniBoldLabel);
+            DrawProp("hideTextureTiling", "Hide Repetition");
+            DrawProp("naturalBiomeBorders", "Natural Biome Borders");
+            DrawProp("groundLightAndDark", "Light And Dark Areas");
+            EditorGUILayout.LabelField("Several textures in one biome: Biomes > (a biome) > Ground.", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.Space(2);
             Field(enableUVRotationProp, "UV Rotation");
             Field(enableUVNoiseProp, "UV Noise Offset");
             using (new EditorGUI.DisabledScope(!enableUVNoiseProp.boolValue))

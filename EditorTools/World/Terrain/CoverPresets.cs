@@ -33,7 +33,7 @@ public sealed class CoverPreset
 public static class CoverPresets
 {
     public const string Meadow = "Meadow Grass", Woodland = "Woodland Grass", DryTufts = "Dry Tufts", Alpine = "Alpine Grass", LushBanks = "Lush Banks",
-        Flowers = "Flowers", ForestFloor = "Forest Floor", Reeds = "Reeds", ShorePlants = "Shore Plants", Seagrass = "Seagrass";
+        Flowers = "Flowers", ForestFloor = "Forest Floor", SmallMushrooms = "Small Mushrooms", Reeds = "Reeds", ShorePlants = "Shore Plants", Seagrass = "Seagrass";
 
     private const WaterBodyMask FreshWater = WaterBodyMask.Lake | WaterBodyMask.Pond | WaterBodyMask.River;
 
@@ -103,6 +103,15 @@ public static class CoverPresets
             c.slopeThreshold = 38f;
             Noise(c, 45f, 0.7f, 0.6f);
             Follow(c, ClearingResponse.StaysOut, 1f);
+        }},
+        new CoverPreset { Name = SmallMushrooms, Menu = "Plants/Small Mushrooms (in patches under trees)", Apply = c =>
+        {
+            c.density = 0.35f;
+            c.patchiness = 0.85f;
+            c.patchSize = 4f;
+            c.slopeThreshold = 35f;
+            Noise(c, 40f, 0.9f, 0.45f);
+            Follow(c, ClearingResponse.StaysOut, 0.6f);
         }},
         new CoverPreset { Name = Reeds, Menu = "Water/Reeds (standing in shallow water)", Apply = c =>
         {

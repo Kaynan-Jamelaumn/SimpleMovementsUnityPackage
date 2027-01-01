@@ -253,6 +253,56 @@ public static class ObjectPresets
             Follow(o, ClearingResponse.Ignores, 0f);
             o.spacing.clearance = 0.5f;
         }},
+        new ObjectPreset { Name = "Sea Shells", Menu = "Water/Shells (sea shore)", Apply = o =>
+        {
+            o.probabilityToSpawn = 0.7f;
+            o.minSpacing = 1.5f;
+            o.slopeThreshold = 20f;
+            o.orientation.terrainAlignment = 1f;
+            o.ground.sinkDepth = 0.03f;
+            o.scaleRange = new Vector2(0.55f, 1f);
+            o.water.placement = WaterPlacement.NearWater;
+            o.water.bodies = WaterBodyMask.Ocean;
+            o.water.maxWaterDistance = 14f;
+            // (Many small groups: a beach is a narrow strip, and few wide ones would miss it.)
+            Clusters(o, 45, 7f, 2.5f, 0.4f);
+            Follow(o, ClearingResponse.Ignores, 0f);
+            o.spacing.clearance = 0.5f;
+        }},
+        new ObjectPreset { Name = "Beach Driftwood", Menu = "Water/Driftwood (sea shore)", Apply = o =>
+        {
+            o.probabilityToSpawn = 0.25f;
+            o.minSpacing = 7f;
+            o.slopeThreshold = 20f;
+            // (Along the contour lines is along the sea: as the last tide left it.)
+            o.orientation.mode = OrientationMode.AcrossSlope;
+            o.orientation.yawJitter = 50f;
+            o.orientation.terrainAlignment = 1f;
+            o.ground.sinkDepth = 0.12f;
+            o.scaleRange = new Vector2(0.6f, 1.1f);
+            o.water.placement = WaterPlacement.NearWater;
+            o.water.bodies = WaterBodyMask.Ocean;
+            o.water.minWaterDistance = 3f;
+            o.water.maxWaterDistance = 24f;
+            o.isClusterable = false;
+            Follow(o, ClearingResponse.Ignores, 0f);
+        }},
+        new ObjectPreset { Name = "Coral", Menu = "Water/Coral (on the sea bottom)", Apply = o =>
+        {
+            o.probabilityToSpawn = 1.5f;
+            o.minSpacing = 1.2f;
+            o.slopeThreshold = 50f;
+            o.water.placement = WaterPlacement.InWater;
+            o.water.bodies = WaterBodyMask.Ocean;
+            o.water.heightInWater = WaterHeightMode.OnBottom;
+            o.water.minDepth = 1.2f;
+            o.orientation.terrainAlignment = 0.5f;
+            o.orientation.maxTilt = 30f;
+            o.ground.sinkDepth = 0.08f;
+            o.scaleRange = new Vector2(0.7f, 1.8f);
+            Clusters(o, 7, 14f, 3f, 0.25f);
+            Follow(o, ClearingResponse.StaysOut, 0.6f);
+        }},
         new ObjectPreset { Name = "Small Rock", Menu = "Rocks/Small Rock", Apply = o =>
         {
             o.probabilityToSpawn = 1.5f;

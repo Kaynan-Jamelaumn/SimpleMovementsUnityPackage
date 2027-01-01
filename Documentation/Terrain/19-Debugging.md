@@ -58,7 +58,7 @@ Climate off, Enable Erosion off) — each is designed so that turning it off lea
 | **Texture stretching** | streaks on cliffs | Tri-Planar Strength 0; Slope Start too high; project shader without tri-planar | tri-planar settings, Terrain Shader | Preview → Tri-Planar |
 | **Tri-planar artifacts** | ghosting, visible blend seams | Sharpness too low / too high; strong per-layer rotation | Sharpness, UV Rotation Strength | vary Sharpness 4–8 |
 | **Shader artifacts** | pink, flickering, black | shader missing in build, HDRP, splat/texture arrays not created | Terrain Shader, render pipeline | inspector material info box |
-| **Missing textures** | grey (0.5) ground, some biomes untextured | > 16 biomes; biome texture null; Texture Based On Voronoi Points off | biome list, textures | count biomes |
+| **Missing textures** | grey (0.5) ground, some biomes untextured | > 32 biomes; biome texture null; Texture Based On Voronoi Points off | biome list, textures | count biomes |
 | **Incorrect normals** | faceted light, dark edges | LOD 6 (code default); Prepare Meshes On Workers off vs on differences | Level Of Detail | LOD 2 |
 | **Mesh collider warnings** | "missing pre-baked triangle collision" | old chunk/baker files | — | use `MeshColliderBaker` (see [11](11-Mesh-and-Collider.md)) |
 | **Missing collision** | falling through ground | collider not assigned yet (first frames), chunk hidden (inactive) under the player, custom scripts disabling | — | wait for `ObjectsReady`; spawn after the first chunk |

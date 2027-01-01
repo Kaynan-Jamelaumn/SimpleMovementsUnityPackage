@@ -234,8 +234,10 @@ public class ProjectileAction : CastAction, ITravellingAction
         {
             var shape = new HitShape { type = HitShapeType.Sphere, radius = explosionRadius };
             ResolvedShape r = ResolvedShape.Resolve(shape, position, Quaternion.LookRotation(direction.sqrMagnitude > 1e-6f ? direction : Vector3.forward), cast.Stats.area);
-            if (directHit != null && !alreadyHit.Contains(directHit))
+            if (directHit != null)
             {
+                // The one it struck takes the hit itself. It is on the list already (the flight puts it there the moment it is
+                // touched), so the blast that follows is for everyone else.
                 cast.ApplyHit(hit, directHit, position, direction, multiplier);
                 alreadyHit.Add(directHit);
             }

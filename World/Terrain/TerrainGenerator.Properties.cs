@@ -42,6 +42,12 @@ public partial class TerrainGenerator : MonoBehaviour
 
     // Texture Variation Properties (only active when enableTextureVariations is true)
     public bool EnableTextureVariations => enableTextureVariations;
+    /// <summary>Another part of a ground texture every few steps, so that its repetition is not seen.</summary>
+    public bool HideTextureTiling => enableTextureVariations && hideTextureTiling;
+    /// <summary>How far the ground of a biome reaches into that of its neighbour in tongues and spots (0-1).</summary>
+    public float NaturalBiomeBorders => enableTextureVariations ? naturalBiomeBorders : 0f;
+    /// <summary>How much lighter and darker large areas of the ground are.</summary>
+    public float GroundLightAndDark => enableTextureVariations ? groundLightAndDark : 0f;
     public bool EnableUVRotation => enableTextureVariations && enableUVRotation;
     public bool EnableUVNoise => enableTextureVariations && enableUVNoise;
     public float UVNoiseStrength => uvNoiseStrength;

@@ -38,13 +38,14 @@ public partial class TerrainGeneratorEditor
     {
         "enableTextureVariations", "enableUVRotation", "enableUVNoise", "uvNoiseStrength", "uvNoiseScale", "enableTextureScaleVariation",
         "textureScaleVariationRange", "enableShaderEnhancements", "shaderUVRotationStrength", "shaderUVScaleVariation", "shaderTextureBlendSharpness",
+        "hideTextureTiling", "naturalBiomeBorders", "groundLightAndDark",
     };
     private static readonly Dictionary<string, object> TextureVariationRecommended = new Dictionary<string, object>
     {
         { "enableTextureVariations", true }, { "enableUVRotation", true }, { "enableUVNoise", true }, { "uvNoiseStrength", 0.3f },
         { "uvNoiseScale", 0.1f }, { "enableTextureScaleVariation", true }, { "textureScaleVariationRange", 0.3f },
         { "enableShaderEnhancements", true }, { "shaderUVRotationStrength", 0.5f }, { "shaderUVScaleVariation", 1.2f },
-        { "shaderTextureBlendSharpness", 1.5f },
+        { "shaderTextureBlendSharpness", 1.5f }, { "hideTextureTiling", true }, { "naturalBiomeBorders", 0.6f }, { "groundLightAndDark", 0.1f },
     };
 
     private static readonly string[] MaterialFields =

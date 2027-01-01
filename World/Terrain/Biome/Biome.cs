@@ -29,12 +29,18 @@ public class Biome : ScriptableObject
     public Texture2D texture;
 
     /// <summary>
-    /// Optional: Additional texture variations for this biome to reduce repetition. 
-    /// Leave empty to use only the primary texture (original behavior).
+    /// Optional: more textures like the first one, to reduce repetition: they lie on the ground in patches.
     /// Only used when EnableTextureVariations is enabled in TerrainGenerator.
     /// </summary>
-    [Tooltip("Optional: Additional texture variations for this biome. Leave empty for original behavior.")]
+    [Tooltip("More ground textures of the same kind, to break up the first one: they lie on the ground in patches, each with an equal share. For full control over where a texture shows (patches, slopes, heights, near water) use Ground Layers instead.")]
     public Texture2D[] textureVariations;
+
+    /// <summary>
+    /// More textures of this biome's ground, and where they show: bare soil in patches, rock on the slopes, snow on the peaks, mud by the
+    /// water. The terrain's shader mixes them (see <see cref="GroundLayer"/>).
+    /// </summary>
+    [Tooltip("More textures of this biome's ground, and where each of them shows: in patches, on steep ground, high up, low down or near water. A later one lies on top of the ones before it. The first five are drawn.")]
+    public List<GroundLayer> groundLayers = new List<GroundLayer>();
 
     /// <summary>Amplitude of height variations within the biome.</summary>
     [Tooltip("How tall this biome's hills are (world units) for the first noise layer; later layers are scaled down by Persistence. Roughly, peaks reach Base Elevation + amplitude x (1 + p + p^2 + ...). 0 = flat. Large differences between neighboring biomes make wider transitions (see Boundary Max Walkable Slope).")]
@@ -52,10 +58,10 @@ public class Biome : ScriptableObject
     public float baseElevation = 0f;
 
     /// <summary>
-    /// Where this biome can appear: on land (the normal Voronoi layout), only on the ocean floor, or
-    /// only on volcanoes. Ocean and Volcanic biomes are never picked for ordinary land.
+    /// Where this biome can appear: on land (the normal Voronoi layout), only on the ocean floor, only on
+    /// volcanoes, or only along the sea. Ocean, Volcanic and Beach biomes are never picked for ordinary land.
     /// </summary>
-    [Tooltip("Where this biome can appear.\n\nLand: a normal biome, placed by the Voronoi biome layout.\nOcean: only on the ocean floor - gives the sea its own textures, objects and seafloor shape (use a Sea... landform: Sea Plain, Sea Ravines, Sea Reef or Sea Rocky). Several ocean biomes form their own layout under the sea.\nVolcanic: only painted over volcanoes (cone, caldera, lava fields).\n\nIf no biome has a role, oceans and volcanoes keep whatever land biome is there.")]
+    [Tooltip("Where this biome can appear.\n\nLand: a normal biome, placed by the Voronoi biome layout.\nOcean: only on the ocean floor - gives the sea its own textures, objects and seafloor shape (use a Sea... landform: Sea Plain, Sea Ravines, Sea Reef or Sea Rocky). Several ocean biomes form their own layout under the sea.\nVolcanic: only painted over volcanoes (cone, caldera, lava fields).\nBeach: only along the sea - painted over the sandy stretches of the coast, not over cliffs, and round islands (see Beach below for how far it reaches). With several of them the climate decides which beach a coast gets.\n\nIf no biome has a role, oceans, volcanoes and coasts keep whatever land biome is there.")]
     public BiomePlacement placement = BiomePlacement.Land;
 
     /// <summary>
@@ -136,6 +142,11 @@ public class Biome : ScriptableObject
     /// <summary>What is different about the ponds of this biome.</summary>
     [Tooltip("What is different about the ponds of this biome: another look, bigger or smaller, deeper or shallower, calmer or wilder. A pond belongs to the biome at its centre.")]
     public BiomeWater pondWater = new BiomeWater();
+
+    [Header("Beach")]
+    /// <summary>How far this beach reaches along the sea. Only for a biome whose <see cref="placement"/> is Beach.</summary>
+    [Tooltip("How far this beach reaches: inland, out under the water, and into rocky shores. Only for a biome whose Placement is Beach.")]
+    public BiomeBeach beach = new BiomeBeach();
 
     [Header("Weather")]
     /// <summary>How often each kind of weather happens in this biome, relative to what its climate gives (see <see cref="WeatherSystem"/>).</summary>

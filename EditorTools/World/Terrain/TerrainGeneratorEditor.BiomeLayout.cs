@@ -146,6 +146,7 @@ public partial class TerrainGeneratorEditor : Editor
         if (showBiomeClimateSummary)
         {
             DrawBiomeClimateSummary(generator);
+            DrawBiomeShares(generator);
         }
     }
 
@@ -224,17 +225,14 @@ public partial class TerrainGeneratorEditor : Editor
         EditorGUI.indentLevel++;
 
         EditorGUILayout.BeginHorizontal();
-        if (GUILayout.Button(new GUIContent("Apply Preset...",
-            "Overwrites this biome's Climate (Ideal Temperature/Moisture, tolerances), Erosion (Resistance, " +
-            "Rainfall Multiplier), Landform, Placement (Land / Ocean / Volcanic) and noise shape (Amplitude, Frequency, Persistence) with a recommended " +
-            "starting point for a common biome archetype. Does NOT touch Weight, Min/Max Height, or textures. " +
-            "Amplitude/Frequency are relative starting points, not tied to your world's actual scale - rescale " +
-            "them to match after applying."), EditorStyles.miniButton))
+        if (GUILayout.Button(new GUIContent("From The Library ▾",
+            "Takes something over from a ready-made biome of the Biome Library:\n\nLand And Climate: where it is found, its landform, how high and wide its hills are, erosion, water and weather. " +
+            "Its name, ground and everything in it stay.\nGround Textures: only what its ground looks like.\nEverything: all of it, with trees, plants, rocks and grass."), EditorStyles.miniButton))
         {
-            ShowBiomePresetMenu(biome);
+            ShowBiomePresetMenu(target as TerrainGenerator, biome);
         }
         if (GUILayout.Button(new GUIContent("Save State",
-            "Writes every tunable field on this biome (height range, weight, noise shape, climate, erosion) to " +
+            "Writes every tunable field on this biome (height range, weight, noise shape, climate, erosion, water, beach, ground textures) to " +
             "a backup file under Assets/Resources/SimpleMovements/World/Biome Backups/, so you can restore it later after applying a preset or " +
             "experimenting with values."), EditorStyles.miniButton))
         {

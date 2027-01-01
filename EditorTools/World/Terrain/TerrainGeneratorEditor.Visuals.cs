@@ -188,7 +188,9 @@ public partial class TerrainGeneratorEditor
                 else
                 {
                     EditorGUI.DrawPreviewTexture(box, biome.texture);
-                    string tip = $"{biome.name}: {biome.texture.name}, {biome.texture.width} x {biome.texture.height} {biome.texture.format}";
+                    List<GroundLayer> layers = GroundTable.LayersOf(biome);
+                    string tip = $"{biome.name}: {biome.texture.name}, {biome.texture.width} x {biome.texture.height} {biome.texture.format}" +
+                                 (layers.Count > 0 ? ", mixed with " + string.Join(", ", layers.ConvertAll(l => l.texture.name)) : "");
                     if (GUI.Button(box, new GUIContent("", tip), GUIStyle.none))
                         EditorGUIUtility.PingObject(biome.texture);
                 }

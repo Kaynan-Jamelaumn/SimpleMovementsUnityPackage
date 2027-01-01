@@ -153,6 +153,27 @@ public enum FruitRamp
     // Flowers on the flower's scale (0 a bud, 0.5 open, 1 wilted), like PetalWhite to PetalGreen.
     PetalYellow,
     PetalPurple,
+    // The skins of the tree and bush fruit. Their four shades are not light and dark but the two sides of the fruit: shade
+    // 0 the side the sun has coloured (an apple's red cheek), the last shade the side in the leaves (its gold). Each point
+    // of a fruit lies somewhere between them, so its colours run into each other (see LowPolyFruitPalette.IsSkin).
+    SkinAppleRed,
+    SkinAppleGreen,
+    SkinAppleGolden,
+    SkinPear,
+    SkinCherry,
+    SkinPlum,
+    SkinPeach,
+    SkinOrange,
+    SkinLemon,
+    SkinCoconut,
+    SkinBlueberry,
+    SkinRaspberry,
+    SkinBlackberry,
+    SkinRedcurrant,
+    SkinMoonfruit,
+    SkinEmberfruit,
+    SkinStarfruit,
+    SkinGlowberry,
 }
 
 /// <summary>
@@ -160,8 +181,9 @@ public enum FruitRamp
 /// from a fruit's first green (left) through its colouring and ripe colour to overripe and rotten (right) in
 /// <see cref="Columns"/> steps, in <see cref="Shades"/> shades from dark (the underside) to light (the top). A fruit's
 /// ripeness picks the column, so a fruit ripens by moving its UVs along the ramp - no new texture, no new material.
-/// Point filtered and without mipmaps, like the tree palette: the colours stay exact, facet by facet. A second texture
-/// of the same layout, the emission map (<see cref="EmissionPixels"/>), is black except for the ramps of the fantasy
+/// Without mipmaps; bilinear, unlike the tree palette: a facet's one colour stays exact (its UV is in the middle of a block of
+/// its colour), and the skins of the tree and bush fruit (<see cref="IsSkin"/>) run smoothly from one colour into the
+/// next. A second texture of the same layout, the emission map (<see cref="EmissionPixels"/>), is black except for the ramps of the fantasy
 /// produce that glows (<see cref="Glows"/>): glowing flowers, mushrooms, fruit and roots, brightest when ripe.
 /// <code>
 /// Texture2D fruit = LowPolyTreeFactory.CreateFruitPaletteTexture();
@@ -183,13 +205,21 @@ public static class LowPolyFruitPalette
     public const int Height = Rows * Shades * BlockPixels;
 
     /// <summary>The ramps in use.</summary>
-    public static int Ramps => (int)FruitRamp.PetalPurple + 1;
+    public static int Ramps => (int)FruitRamp.SkinGlowberry + 1;
+
+    /// <summary>
+    /// Is <paramref name="ramp"/> the skin of a fruit: its shades run from the side the sun has coloured to the side in the
+    /// leaves (instead of from dark to light)?
+    /// </summary>
+    public static bool IsSkin(FruitRamp ramp) => ramp >= FruitRamp.SkinAppleRed && ramp <= FruitRamp.SkinGlowberry;
 
     // How much darker or lighter each shade is than the ramp's colour.
     private static readonly float[] ShadeFactor = { 0.66f, 0.8f, 0.92f, 1.05f };
 
-    // Each ramp: (ripeness, colour) keys, from 0 (just set) to 1 (rotten).
+    // Each ramp: (ripeness, colour) keys, from 0 (just set) to 1 (rotten). Of a skin: its sun side.
     private static readonly (float, Color32)[][] Keys = BuildKeys();
+    // The skins: the side in the leaves (null for every other ramp).
+    private static readonly (float, Color32)[][] ShadeSide = BuildShadeSide();
 
     private static (float, Color32)[][] BuildKeys()
     {
@@ -286,7 +316,7 @@ public static class LowPolyFruitPalette
         keys[(int)FruitRamp.GemAmethyst] = new[] { (0f, Rgb(152, 132, 172)), (0.45f, Rgb(172, 122, 222)), (0.74f, Rgb(182, 102, 252)), (0.86f, Rgb(172, 92, 242)), (0.93f, Rgb(112, 82, 142)), (1f, Rgb(70, 60, 80)) };
         keys[(int)FruitRamp.GemRuby] = new[] { (0f, Rgb(172, 132, 142)), (0.45f, Rgb(222, 92, 112)), (0.74f, Rgb(252, 42, 72)), (0.86f, Rgb(242, 32, 62)), (0.93f, Rgb(142, 52, 62)), (1f, Rgb(80, 50, 50)) };
         keys[(int)FruitRamp.GemEmerald] = new[] { (0f, Rgb(132, 172, 152)), (0.45f, Rgb(92, 212, 142)), (0.74f, Rgb(42, 242, 142)), (0.86f, Rgb(32, 232, 132)), (0.93f, Rgb(62, 132, 92)), (1f, Rgb(50, 70, 60)) };
-        keys[(int)FruitRamp.Frostberry] = new[] { (0f, Rgb(152, 192, 172)), (0.45f, Rgb(192, 222, 228)), (0.74f, Rgb(202, 238, 255)), (0.86f, Rgb(212, 242, 255)), (0.93f, Rgb(152, 172, 192)), (1f, Rgb(100, 104, 120)) };
+        keys[(int)FruitRamp.Frostberry] = new[] { (0f, Rgb(152, 192, 172)), (0.45f, Rgb(176, 212, 226)), (0.74f, Rgb(140, 204, 250)), (0.86f, Rgb(150, 212, 252)), (0.93f, Rgb(140, 164, 192)), (1f, Rgb(100, 104, 120)) };
         keys[(int)FruitRamp.Glowberry] = new[] { (0f, Rgb(112, 162, 92)), (0.45f, Rgb(112, 202, 172)), (0.74f, Rgb(62, 242, 212)), (0.86f, Rgb(62, 252, 222)), (0.93f, Rgb(62, 142, 122)), (1f, Rgb(50, 70, 60)) };
         keys[(int)FruitRamp.NightshadeBerry] = new[] { (0f, Rgb(102, 152, 60)), (0.45f, Rgb(112, 142, 60)), (0.6f, Rgb(92, 62, 82)), (0.74f, Rgb(42, 24, 52)), (0.86f, Rgb(32, 20, 42)), (0.93f, Rgb(52, 36, 42)), (1f, Rgb(46, 40, 34)) };
         keys[(int)FruitRamp.MandrakeRoot] = new[] { (0f, Rgb(222, 202, 162)), (0.45f, Rgb(208, 172, 122)), (0.74f, Rgb(192, 148, 98)), (0.86f, Rgb(172, 132, 88)), (0.93f, Rgb(132, 102, 70)), (1f, Rgb(80, 64, 46)) };
@@ -294,6 +324,52 @@ public static class LowPolyFruitPalette
         keys[(int)FruitRamp.EmberFlame] = new[] { (0f, Rgb(212, 142, 62)), (0.5f, Rgb(236, 102, 32)), (0.8f, Rgb(228, 72, 28)), (1f, Rgb(122, 60, 40)) };
         keys[(int)FruitRamp.PetalYellow] = new[] { (0f, Rgb(212, 202, 92)), (0.35f, Rgb(252, 222, 62)), (0.75f, Rgb(250, 214, 52)), (1f, Rgb(182, 152, 82)) };
         keys[(int)FruitRamp.PetalPurple] = new[] { (0f, Rgb(152, 102, 182)), (0.35f, Rgb(176, 122, 232)), (0.75f, Rgb(190, 142, 240)), (1f, Rgb(142, 116, 132)) };
+
+        // The skins, the side the sun has coloured.
+        keys[(int)FruitRamp.SkinAppleRed] = new[] { (0f, young), (0.45f, Rgb(128, 158, 60)), (0.58f, Rgb(196, 92, 48)), (0.68f, Rgb(200, 34, 34)), (0.8f, Rgb(178, 14, 28)), (0.9f, Rgb(128, 18, 24)), (1f, Rgb(76, 36, 26)) };
+        keys[(int)FruitRamp.SkinAppleGreen] = new[] { (0f, young), (0.5f, Rgb(98, 160, 50)), (0.75f, Rgb(132, 192, 56)), (0.86f, Rgb(162, 198, 72)), (0.93f, Rgb(168, 158, 66)), (1f, Rgb(110, 92, 42)) };
+        keys[(int)FruitRamp.SkinAppleGolden] = new[] { (0f, young), (0.5f, Rgb(140, 170, 62)), (0.7f, Rgb(232, 176, 62)), (0.82f, Rgb(240, 152, 52)), (0.92f, Rgb(190, 108, 50)), (1f, Rgb(112, 72, 38)) };
+        keys[(int)FruitRamp.SkinPear] = new[] { (0f, young), (0.5f, Rgb(148, 168, 68)), (0.72f, Rgb(208, 150, 74)), (0.84f, Rgb(214, 116, 62)), (0.93f, Rgb(160, 98, 50)), (1f, Rgb(100, 66, 36)) };
+        keys[(int)FruitRamp.SkinCherry] = new[] { (0f, Rgb(92, 142, 52)), (0.45f, Rgb(160, 170, 70)), (0.57f, Rgb(224, 120, 62)), (0.67f, Rgb(204, 36, 40)), (0.79f, Rgb(150, 8, 24)), (0.9f, Rgb(98, 8, 22)), (1f, Rgb(60, 14, 18)) };
+        keys[(int)FruitRamp.SkinPlum] = new[] { (0f, Rgb(86, 132, 50)), (0.5f, Rgb(130, 150, 68)), (0.62f, Rgb(150, 72, 78)), (0.74f, Rgb(98, 32, 88)), (0.84f, Rgb(66, 22, 78)), (0.93f, Rgb(52, 22, 54)), (1f, Rgb(44, 26, 32)) };
+        keys[(int)FruitRamp.SkinPeach] = new[] { (0f, Rgb(92, 132, 52)), (0.5f, Rgb(176, 160, 80)), (0.68f, Rgb(232, 118, 72)), (0.8f, Rgb(214, 58, 50)), (0.9f, Rgb(172, 58, 48)), (1f, Rgb(108, 54, 36)) };
+        keys[(int)FruitRamp.SkinOrange] = new[] { (0f, Rgb(46, 106, 34)), (0.5f, Rgb(74, 136, 42)), (0.62f, Rgb(176, 154, 44)), (0.74f, Rgb(238, 130, 22)), (0.86f, Rgb(240, 106, 14)), (0.94f, Rgb(196, 92, 26)), (1f, Rgb(116, 76, 38)) };
+        keys[(int)FruitRamp.SkinLemon] = new[] { (0f, Rgb(56, 116, 36)), (0.5f, Rgb(104, 152, 48)), (0.65f, Rgb(198, 198, 54)), (0.78f, Rgb(246, 210, 42)), (0.88f, Rgb(240, 196, 40)), (0.95f, Rgb(198, 162, 54)), (1f, Rgb(130, 108, 48)) };
+        keys[(int)FruitRamp.SkinCoconut] = new[] { (0f, Rgb(66, 126, 42)), (0.5f, Rgb(104, 148, 54)), (0.7f, Rgb(140, 124, 58)), (0.8f, Rgb(112, 74, 40)), (0.9f, Rgb(90, 58, 34)), (1f, Rgb(68, 46, 30)) };
+        keys[(int)FruitRamp.SkinBlueberry] = new[] { (0f, Rgb(102, 152, 62)), (0.45f, Rgb(160, 168, 104)), (0.58f, Rgb(176, 76, 108)), (0.7f, Rgb(84, 52, 124)), (0.8f, Rgb(44, 58, 136)), (0.9f, Rgb(36, 38, 92)), (1f, Rgb(38, 32, 56)) };
+        keys[(int)FruitRamp.SkinRaspberry] = new[] { (0f, Rgb(112, 156, 62)), (0.45f, Rgb(184, 190, 134)), (0.58f, Rgb(226, 130, 132)), (0.7f, Rgb(208, 40, 72)), (0.82f, Rgb(178, 18, 54)), (0.92f, Rgb(122, 16, 42)), (1f, Rgb(80, 24, 32)) };
+        keys[(int)FruitRamp.SkinBlackberry] = new[] { (0f, Rgb(106, 152, 56)), (0.45f, Rgb(166, 166, 70)), (0.58f, Rgb(190, 44, 46)), (0.68f, Rgb(124, 16, 32)), (0.8f, Rgb(34, 14, 34)), (0.9f, Rgb(24, 14, 26)), (1f, Rgb(36, 28, 28)) };
+        keys[(int)FruitRamp.SkinRedcurrant] = new[] { (0f, Rgb(122, 162, 72)), (0.45f, Rgb(196, 196, 138)), (0.6f, Rgb(228, 126, 100)), (0.72f, Rgb(206, 22, 34)), (0.84f, Rgb(182, 8, 26)), (0.92f, Rgb(132, 10, 24)), (1f, Rgb(84, 22, 22)) };
+        keys[(int)FruitRamp.SkinMoonfruit] = new[] { (0f, Rgb(130, 160, 190)), (0.45f, Rgb(146, 180, 220)), (0.74f, Rgb(118, 160, 232)), (0.86f, Rgb(126, 168, 236)), (0.93f, Rgb(120, 138, 176)), (1f, Rgb(90, 90, 112)) };
+        keys[(int)FruitRamp.SkinEmberfruit] = new[] { (0f, Rgb(112, 52, 34)), (0.45f, Rgb(160, 50, 22)), (0.74f, Rgb(224, 58, 14)), (0.86f, Rgb(232, 72, 18)), (0.93f, Rgb(150, 54, 24)), (1f, Rgb(60, 34, 26)) };
+        keys[(int)FruitRamp.SkinStarfruit] = new[] { (0f, Rgb(92, 152, 52)), (0.45f, Rgb(132, 176, 56)), (0.65f, Rgb(204, 192, 48)), (0.74f, Rgb(236, 176, 28)), (0.86f, Rgb(232, 156, 24)), (0.93f, Rgb(190, 124, 32)), (1f, Rgb(110, 80, 34)) };
+        keys[(int)FruitRamp.SkinGlowberry] = new[] { (0f, Rgb(100, 150, 82)), (0.45f, Rgb(78, 176, 150)), (0.74f, Rgb(24, 196, 178)), (0.86f, Rgb(24, 206, 188)), (0.93f, Rgb(48, 120, 104)), (1f, Rgb(44, 62, 54)) };
+        return keys;
+    }
+
+    private static (float, Color32)[][] BuildShadeSide()
+    {
+        var keys = new (float, Color32)[Ramps][];
+        Color32 Rgb(byte r, byte g, byte b) => new Color32(r, g, b, 255);
+        Color32 young = Rgb(92, 144, 54);
+        keys[(int)FruitRamp.SkinAppleRed] = new[] { (0f, young), (0.45f, Rgb(142, 182, 72)), (0.6f, Rgb(210, 200, 88)), (0.7f, Rgb(232, 176, 74)), (0.8f, Rgb(238, 160, 68)), (0.9f, Rgb(172, 94, 46)), (1f, Rgb(100, 66, 38)) };
+        keys[(int)FruitRamp.SkinAppleGreen] = new[] { (0f, young), (0.5f, Rgb(140, 190, 84)), (0.75f, Rgb(194, 226, 112)), (0.86f, Rgb(210, 226, 122)), (0.93f, Rgb(190, 182, 92)), (1f, Rgb(126, 106, 52)) };
+        keys[(int)FruitRamp.SkinAppleGolden] = new[] { (0f, young), (0.5f, Rgb(146, 182, 74)), (0.7f, Rgb(230, 222, 92)), (0.82f, Rgb(252, 230, 104)), (0.92f, Rgb(206, 158, 66)), (1f, Rgb(124, 86, 42)) };
+        keys[(int)FruitRamp.SkinPear] = new[] { (0f, young), (0.5f, Rgb(150, 184, 80)), (0.72f, Rgb(204, 210, 100)), (0.84f, Rgb(232, 212, 108)), (0.93f, Rgb(178, 142, 68)), (1f, Rgb(112, 80, 42)) };
+        keys[(int)FruitRamp.SkinCherry] = new[] { (0f, Rgb(112, 160, 66)), (0.45f, Rgb(176, 192, 88)), (0.57f, Rgb(240, 196, 96)), (0.67f, Rgb(236, 92, 60)), (0.79f, Rgb(218, 32, 44)), (0.9f, Rgb(146, 18, 34)), (1f, Rgb(84, 22, 24)) };
+        keys[(int)FruitRamp.SkinPlum] = new[] { (0f, Rgb(104, 150, 64)), (0.5f, Rgb(148, 176, 90)), (0.62f, Rgb(188, 126, 112)), (0.74f, Rgb(142, 94, 154)), (0.84f, Rgb(130, 110, 176)), (0.93f, Rgb(92, 70, 104)), (1f, Rgb(60, 44, 50)) };
+        keys[(int)FruitRamp.SkinPeach] = new[] { (0f, Rgb(108, 150, 66)), (0.5f, Rgb(172, 188, 92)), (0.68f, Rgb(246, 212, 114)), (0.8f, Rgb(254, 202, 120)), (0.9f, Rgb(222, 156, 92)), (1f, Rgb(136, 92, 50)) };
+        keys[(int)FruitRamp.SkinOrange] = new[] { (0f, Rgb(62, 126, 42)), (0.5f, Rgb(96, 158, 54)), (0.62f, Rgb(198, 190, 64)), (0.74f, Rgb(254, 180, 50)), (0.86f, Rgb(255, 160, 42)), (0.94f, Rgb(214, 120, 40)), (1f, Rgb(128, 88, 44)) };
+        keys[(int)FruitRamp.SkinLemon] = new[] { (0f, Rgb(72, 134, 44)), (0.5f, Rgb(124, 170, 60)), (0.65f, Rgb(212, 218, 82)), (0.78f, Rgb(255, 242, 110)), (0.88f, Rgb(252, 230, 92)), (0.95f, Rgb(212, 184, 76)), (1f, Rgb(140, 120, 56)) };
+        keys[(int)FruitRamp.SkinCoconut] = new[] { (0f, Rgb(92, 152, 60)), (0.5f, Rgb(134, 176, 76)), (0.7f, Rgb(178, 166, 90)), (0.8f, Rgb(172, 130, 82)), (0.9f, Rgb(136, 98, 60)), (1f, Rgb(98, 70, 44)) };
+        keys[(int)FruitRamp.SkinBlueberry] = new[] { (0f, Rgb(124, 170, 84)), (0.45f, Rgb(188, 196, 136)), (0.58f, Rgb(214, 132, 150)), (0.7f, Rgb(142, 112, 178)), (0.8f, Rgb(126, 148, 212)), (0.9f, Rgb(92, 98, 150)), (1f, Rgb(60, 54, 80)) };
+        keys[(int)FruitRamp.SkinRaspberry] = new[] { (0f, Rgb(130, 172, 80)), (0.45f, Rgb(206, 214, 170)), (0.58f, Rgb(246, 196, 186)), (0.7f, Rgb(244, 110, 130)), (0.82f, Rgb(238, 78, 110)), (0.92f, Rgb(164, 44, 68)), (1f, Rgb(104, 38, 42)) };
+        keys[(int)FruitRamp.SkinBlackberry] = new[] { (0f, Rgb(124, 168, 72)), (0.45f, Rgb(184, 190, 92)), (0.58f, Rgb(224, 88, 76)), (0.68f, Rgb(178, 44, 58)), (0.8f, Rgb(104, 58, 96)), (0.9f, Rgb(64, 42, 62)), (1f, Rgb(54, 42, 40)) };
+        keys[(int)FruitRamp.SkinRedcurrant] = new[] { (0f, Rgb(142, 180, 92)), (0.45f, Rgb(218, 220, 172)), (0.6f, Rgb(246, 186, 152)), (0.72f, Rgb(250, 92, 78)), (0.84f, Rgb(244, 66, 64)), (0.92f, Rgb(176, 34, 42)), (1f, Rgb(110, 36, 32)) };
+        keys[(int)FruitRamp.SkinMoonfruit] = new[] { (0f, Rgb(172, 198, 214)), (0.45f, Rgb(198, 220, 238)), (0.74f, Rgb(244, 250, 255)), (0.86f, Rgb(248, 252, 255)), (0.93f, Rgb(190, 198, 214)), (1f, Rgb(112, 112, 130)) };
+        keys[(int)FruitRamp.SkinEmberfruit] = new[] { (0f, Rgb(150, 82, 50)), (0.45f, Rgb(220, 110, 44)), (0.74f, Rgb(255, 196, 70)), (0.86f, Rgb(255, 214, 96)), (0.93f, Rgb(196, 104, 46)), (1f, Rgb(84, 50, 36)) };
+        keys[(int)FruitRamp.SkinStarfruit] = new[] { (0f, Rgb(122, 176, 72)), (0.45f, Rgb(172, 206, 84)), (0.65f, Rgb(240, 232, 96)), (0.74f, Rgb(255, 234, 100)), (0.86f, Rgb(255, 220, 86)), (0.93f, Rgb(214, 164, 60)), (1f, Rgb(130, 100, 48)) };
+        keys[(int)FruitRamp.SkinGlowberry] = new[] { (0f, Rgb(130, 178, 110)), (0.45f, Rgb(142, 222, 194)), (0.74f, Rgb(150, 255, 236)), (0.86f, Rgb(156, 255, 240)), (0.93f, Rgb(86, 166, 148)), (1f, Rgb(58, 80, 70)) };
         return keys;
     }
 
@@ -315,6 +391,9 @@ public static class LowPolyFruitPalette
             case FruitRamp.Glowberry:
             case FruitRamp.Emberroot:
             case FruitRamp.EmberFlame:
+            case FruitRamp.SkinMoonfruit:
+            case FruitRamp.SkinEmberfruit:
+            case FruitRamp.SkinGlowberry:
                 return true;
             default:
                 return false;
@@ -331,19 +410,60 @@ public static class LowPolyFruitPalette
             return new Color32(0, 0, 0, 255);
         float t = Mathf.Clamp(column, 0, Columns - 1) / (float)(Columns - 1);
         float glow = t < 0.74f ? Mathf.Lerp(0.25f, 1f, Mathf.Clamp01((t - 0.3f) / 0.44f)) : t <= 0.86f ? 1f : Mathf.Lerp(1f, 0.08f, (t - 0.86f) / 0.14f);
-        glow *= Mathf.Lerp(0.6f, 1f, Mathf.Clamp(shade, 0, Shades - 1) / (float)(Shades - 1));
-        Color32 c = Color(ramp, column, Shades - 1);
+        // (A skin's shades are its two sides, each in its own light; a little less than a facet's, or its shape is lost in it.)
+        bool skin = IsSkin(ramp);
+        glow *= skin ? 0.55f : Mathf.Lerp(0.6f, 1f, Mathf.Clamp(shade, 0, Shades - 1) / (float)(Shades - 1));
+        Color32 c = Color(ramp, column, skin ? shade : Shades - 1);
         return new Color32((byte)Mathf.RoundToInt(c.r * glow), (byte)Mathf.RoundToInt(c.g * glow), (byte)Mathf.RoundToInt(c.b * glow), 255);
     }
 
     /// <summary>The column of a ripeness (0 to 1).</summary>
     public static int Column(float ripeness) => Mathf.Clamp(Mathf.RoundToInt(ripeness * (Columns - 1)), 0, Columns - 1);
 
+    // Every colour once: they are asked for by the thousand.
+    private static Color32[] table;
+
     /// <summary>The colour of a ramp at a column and shade.</summary>
     public static Color32 Color(FruitRamp ramp, int column, int shade)
     {
-        (float, Color32)[] keys = Keys[Mathf.Clamp((int)ramp, 0, Ramps - 1)];
+        Color32[] all = table;
+        if (all == null)
+        {
+            // (Two threads at once would both make it, and make it the same.)
+            all = new Color32[Ramps * Shades * Columns];
+            for (int r = 0; r < Ramps; r++)
+                for (int s = 0; s < Shades; s++)
+                    for (int c = 0; c < Columns; c++)
+                        all[(r * Shades + s) * Columns + c] = Mix((FruitRamp)r, c, s);
+            table = all;
+        }
+        return all[(Mathf.Clamp((int)ramp, 0, Ramps - 1) * Shades + Mathf.Clamp(shade, 0, Shades - 1)) * Columns + Mathf.Clamp(column, 0, Columns - 1)];
+    }
+
+    private static Color32 Mix(FruitRamp ramp, int column, int shade)
+    {
+        int r = Mathf.Clamp((int)ramp, 0, Ramps - 1);
         float t = Mathf.Clamp(column, 0, Columns - 1) / (float)(Columns - 1);
+        if (ShadeSide[r] != null)
+            return Color32.Lerp(At(Keys[r], t), At(ShadeSide[r], t), Mathf.Clamp(shade, 0, Shades - 1) / (float)(Shades - 1));
+        Color32 c = At(Keys[r], t);
+        float f = ShadeFactor[Mathf.Clamp(shade, 0, Shades - 1)];
+        return new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(c.r * f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(c.g * f), 0, 255),
+            (byte)Mathf.Clamp(Mathf.RoundToInt(c.b * f), 0, 255), 255);
+    }
+
+    /// <summary>The colour of a skin anywhere on it: between two columns, and between its sun side (0) and its shade side (1).</summary>
+    public static Color32 Color(FruitRamp ramp, float column, float side)
+    {
+        column = Mathf.Clamp(column, 0f, Columns - 1);
+        float shade = Mathf.Clamp01(side) * (Shades - 1);
+        int c = Mathf.Min(Columns - 2, (int)column), s = Mathf.Min(Shades - 2, (int)shade);
+        return Color32.Lerp(Color32.Lerp(Color(ramp, c, s), Color(ramp, c + 1, s), column - c),
+            Color32.Lerp(Color(ramp, c, s + 1), Color(ramp, c + 1, s + 1), column - c), shade - s);
+    }
+
+    private static Color32 At((float, Color32)[] keys, float t)
+    {
         Color32 c = keys[keys.Length - 1].Item2;
         for (int k = 1; k < keys.Length; k++)
         {
@@ -353,9 +473,7 @@ public static class LowPolyFruitPalette
             c = Color32.Lerp(keys[k - 1].Item2, keys[k].Item2, span > 0f ? (t - keys[k - 1].Item1) / span : 1f);
             break;
         }
-        float f = ShadeFactor[Mathf.Clamp(shade, 0, Shades - 1)];
-        return new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(c.r * f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(c.g * f), 0, 255),
-            (byte)Mathf.Clamp(Mathf.RoundToInt(c.b * f), 0, 255), 255);
+        return c;
     }
 
     /// <summary>
@@ -369,7 +487,18 @@ public static class LowPolyFruitPalette
         return new Vector2(x / (float)Width, y / (float)Height);
     }
 
-    /// <summary>The ramp, column and shade under a UV (the inverse of <see cref="Uv"/>).</summary>
+    /// <summary>
+    /// The UV of a point of a skin (<see cref="IsSkin"/>): anywhere along its ramp, and between its sun side (0) and its shade
+    /// side (1). It never leaves the ramp's own colours.
+    /// </summary>
+    public static Vector2 Uv(FruitRamp ramp, float column, float side)
+    {
+        float x = Mathf.Clamp(column, 0f, Columns - 1) * BlockPixels + BlockPixels / 2;
+        float y = ((int)ramp * Shades + Mathf.Clamp01(side) * (Shades - 1)) * BlockPixels + BlockPixels / 2;
+        return new Vector2(x / Width, y / Height);
+    }
+
+    /// <summary>The ramp, column and shade under a UV (the inverse of <see cref="Uv(FruitRamp,int,int)"/>).</summary>
     public static void At(Vector2 uv, out FruitRamp ramp, out int column, out int shade)
     {
         int x = Mathf.Clamp((int)(uv.x * Width), 0, Width - 1), y = Mathf.Clamp((int)(uv.y * Height), 0, Height - 1);

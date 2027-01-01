@@ -13,6 +13,23 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public static class LowPolyTreeShowcaseScene
 {
+    [MenuItem(LowPolyTreeEditorSetup.Menu + "Showcase Scene/Comic Trees", false, LowPolyTreeEditorSetup.MenuPriority + 5)]
+    public static void CreateComic() => CreateInLook(TreeLook.Comic);
+
+    [MenuItem(LowPolyTreeEditorSetup.Menu + "Showcase Scene/Anime Trees", false, LowPolyTreeEditorSetup.MenuPriority + 6)]
+    public static void CreateAnime() => CreateInLook(TreeLook.Anime);
+
+    /// <summary>The same scene with the trees' copies in another look.</summary>
+    private static void CreateInLook(TreeLook look)
+    {
+        string folder = LowPolyTreeGenerator.LastFolder;
+        List<GameObject> prefabs = FindTrees(folder, look);
+        if (prefabs.Count == 0)
+            EditorUtility.DisplayDialog("Low poly trees", $"There are no {look} trees in {folder} yet: select trees (or their folder) and use Make {look} Copies of Selected Trees.", "OK");
+        else if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            Create(prefabs);
+    }
+
     [MenuItem(LowPolyTreeEditorSetup.Menu + "Create Showcase Scene", false, LowPolyTreeEditorSetup.MenuPriority + 2)]
     public static void CreateFromMenu()
     {
@@ -126,8 +143,8 @@ public static class LowPolyTreeShowcaseScene
         return area;
     }
 
-    /// <summary>The tree prefabs (with a <see cref="LowPolyTree"/>) in a folder, by species, foliage and name.</summary>
-    public static List<GameObject> FindTrees(string folder)
+    /// <summary>The tree prefabs (with a <see cref="LowPolyTree"/>) in a folder, in one look, by species, foliage and name.</summary>
+    public static List<GameObject> FindTrees(string folder, TreeLook look = TreeLook.Classic)
     {
         var list = new List<GameObject>();
         if (string.IsNullOrEmpty(folder) || !AssetDatabase.IsValidFolder(folder))
@@ -135,7 +152,7 @@ public static class LowPolyTreeShowcaseScene
         foreach (string guid in AssetDatabase.FindAssets("t:Prefab", new[] { folder }))
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
-            if (prefab != null && prefab.GetComponent<LowPolyTree>() != null)
+            if (prefab != null && prefab.GetComponent<LowPolyTree>() != null && (prefab.TryGetComponent(out LowPolyTreeInk ink) ? ink.Look : TreeLook.Classic) == look)
                 list.Add(prefab);
         }
         list.Sort((a, b) =>

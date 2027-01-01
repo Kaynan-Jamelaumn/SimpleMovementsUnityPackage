@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 /// map and the material - and updates them in place when run again (GUIDs and hand-made additions kept, an old palette
 /// replaced and the trees made for it rebuilt, the detail switched, leaves made to collide or not, a tree with one
 /// collider on its drawn mesh given the exact ones, Convex ticked by hand unticked); fruit trees and berry bushes hold every season, their fruit spots, a
-/// mesh of ripe fruit; small plants (herbs, flowers, mushrooms, vegetables) get a
+/// mesh of ripe comic fruit; trees get copies in a comic and an anime look, which follow their tree; small plants (herbs, flowers, mushrooms, vegetables) get a
 /// trigger box to aim at instead of solid colliders - round their produce too, all there is of a mushroom - in their
 /// group's folder; and the showcase lays the trees out without overlaps.
 /// </summary>
@@ -573,16 +573,17 @@ public class LowPolyTreeAssetTests
         Assert.That(result.Prefabs.Count, Is.EqualTo(4));
         Assert.That(result.Report, Does.Contain("3 of them are fruit trees"));
         var material = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/" + LowPolyTreeGenerator.MaterialFile);
-        var fruitMaterial = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/" + LowPolyTreeGenerator.FruitMaterialFile);
-        var fruitPalette = AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/" + LowPolyTreeGenerator.FruitPaletteFile);
+        // Comic fruit: a material of their own with a smooth palette, and one for the line round them.
+        var fruitMaterial = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/" + LowPolyTreeLookMaker.FruitMaterialFile);
+        var fruitInk = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/" + LowPolyTreeLookMaker.FruitInkFile);
+        var fruitPalette = AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/" + LowPolyTreeLookMaker.FruitPaletteFile);
         Assert.That(fruitMaterial, Is.Not.Null, "the fruit's material");
+        Assert.That(fruitInk, Is.Not.Null, "the line round the fruit");
         Assert.That(fruitPalette, Is.Not.Null, "the fruit's palette");
         Assert.That(fruitPalette.width, Is.EqualTo(LowPolyFruitPalette.Width));
         Assert.That(fruitPalette.height, Is.EqualTo(LowPolyFruitPalette.Height));
-        Assert.That(fruitPalette.filterMode, Is.EqualTo(FilterMode.Point));
-        foreach (string slot in new[] { "_BaseMap", "_BaseColorMap", "_MainTex" })
-            if (fruitMaterial.HasProperty(slot))
-                Assert.That(fruitMaterial.GetTexture(slot), Is.SameAs(fruitPalette), slot);
+        Assert.That(fruitPalette.filterMode, Is.EqualTo(FilterMode.Bilinear));
+        Assert.That(fruitMaterial.GetTexture("_BaseMap"), Is.SameAs(fruitPalette));
 
         foreach (GameObject prefab in result.Prefabs)
         {
@@ -601,6 +602,7 @@ public class LowPolyTreeAssetTests
             Assert.That(fruit.Kind, Is.EqualTo(kind));
             Assert.That(fruit.Detail, Is.EqualTo(TreeDetail.Low));
             Assert.That(fruit.FruitMaterial, Is.SameAs(fruitMaterial));
+            Assert.That(fruit.FruitInk, Is.SameAs(fruitInk));
             Assert.That(fruit.Points, Is.EqualTo(data.FruitPoints), prefab.name + ": the spots its fruit hang from");
 
             // Every season, kept in the tree's mesh asset; the wood (and so its collider) the same in each.
@@ -624,11 +626,12 @@ public class LowPolyTreeAssetTests
             Assert.That(child, Is.Not.Null, prefab.name + ": the fruit's child");
             Mesh ripe = child.GetComponent<MeshFilter>().sharedMesh;
             Assert.That(ripe, Is.Not.Null, prefab.name + ": ripe fruit in the editor");
-            Assert.That(AssetDatabase.GetAssetPath(ripe), Is.EqualTo(meshPath));
+            Assert.That(AssetDatabase.GetAssetPath(ripe), Is.EqualTo(Folder + "/" + LowPolyTreeGenerator.MeshFolder + "/" + LowPolyTreeLookMaker.FruitFolder + "/" + prefab.name + " Fruit.asset"),
+                prefab.name + ": an asset of its own");
             var expected = new LowPolyFruitMesh();
             LowPolyTreeFruit.BuildAll(expected, kind, fruit.Variety, info.Detail, data.FruitPoints, info.Seed, i => LowPolyTreeFruit.RipeLook(info.Seed, i));
             Assert.That(ripe.triangles.Length, Is.EqualTo(expected.TriangleCount * 3), prefab.name + ": every fruit");
-            Assert.That(child.GetComponent<MeshRenderer>().sharedMaterial, Is.SameAs(fruitMaterial));
+            Assert.That(child.GetComponent<MeshRenderer>().sharedMaterials, Is.EqualTo(new[] { fruitMaterial, fruitInk }), prefab.name + ": comic fruit with a line round them");
         }
 
         // Generating again updates the seasons in place, with the new seed's spots.
@@ -641,6 +644,152 @@ public class LowPolyTreeAssetTests
         Assert.That(apple.GetComponent<LowPolyTreeFruit>().Points,
             Is.EqualTo(LowPolyTreeBuilder.Build(TreeSpecies.AppleTree, TreeFoliage.Green, apple.GetComponent<LowPolyTree>().Seed, TreeDetail.Low).FruitPoints),
             "the new seed's spots");
+    }
+
+    [Test]
+    public void TreesGetCopiesInAComicAndAnAnimeLook()
+    {
+        var options = new LowPolyTreeGenerator.Options
+        {
+            Folder = Folder,
+            Seed = 1,
+            Detail = TreeDetail.Low,
+            Requests = new List<LowPolyTreeGenerator.Request>
+            {
+                new LowPolyTreeGenerator.Request(TreeSpecies.Oak, TreeFoliage.Green, 1),
+                new LowPolyTreeGenerator.Request(TreeSpecies.AppleTree, TreeFoliage.Green, 1),
+                new LowPolyTreeGenerator.Request(TreeSpecies.Lavender, TreeFoliage.Green, 1),
+            },
+        };
+        List<GameObject> trees = LowPolyTreeGenerator.Generate(options).Prefabs;
+        foreach (TreeLook look in LowPolyTreeLooks.Drawn)
+        {
+            Assert.That(LowPolyTreeLookMaker.MakeCopies(trees, look).Count, Is.EqualTo(3), look.ToString());
+            Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>($"{Folder}/{look}/Oak_01 {look}.prefab"), Is.Not.Null);
+            Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>($"{Folder}/{look}/Herbs/Lavender_01 {look}.prefab"), Is.Not.Null, "small plants in their group's folder");
+            var palette = AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/" + LowPolyTreeLookMaker.PaletteFile(look));
+            Assert.That(palette.width, Is.EqualTo(LowPolyTreePalette.Width));
+            Assert.That(palette.height, Is.EqualTo(LowPolyTreePalette.Height));
+            Assert.That(palette.filterMode, Is.EqualTo(FilterMode.Point));
+            foreach (GameObject tree in trees)
+                IsCopyOf(LowPolyTreeLookMaker.CopyOf(tree, look), tree, look);
+        }
+        Assert.That(LowPolyTreeLookMaker.CanCopy(LowPolyTreeLookMaker.CopyOf(trees[0], TreeLook.Comic)), Is.False, "no copies of copies");
+        Assert.That(LowPolyTreeLookMaker.MakeCopy(trees[0], TreeLook.Classic), Is.Null, "the classic look is the tree itself");
+
+        // The showcase shows one look at a time.
+        Assert.That(LowPolyTreeShowcaseScene.FindTrees(Folder).Count, Is.EqualTo(3));
+        Assert.That(LowPolyTreeShowcaseScene.FindTrees(Folder, TreeLook.Comic).Count, Is.EqualTo(3));
+
+        // Something added to a copy by hand; then the trees made again, of another shape: the copies follow them.
+        string path = $"{Folder}/Comic/AppleTree_01 Comic.prefab", guid = AssetDatabase.AssetPathToGUID(path);
+        GameObject contents = PrefabUtility.LoadPrefabContents(path);
+        new GameObject("Added By Hand").transform.SetParent(contents.transform, false);
+        PrefabUtility.SaveAsPrefabAsset(contents, path);
+        PrefabUtility.UnloadPrefabContents(contents);
+        options.Seed = 2;
+        LowPolyTreeGenerator.Result result = LowPolyTreeGenerator.Generate(options);
+        Assert.That(result.Copies, Is.EqualTo(6), "every copy there is");
+        foreach (GameObject tree in result.Prefabs)
+            foreach (TreeLook look in LowPolyTreeLooks.Drawn)
+                IsCopyOf(LowPolyTreeLookMaker.CopyOf(tree, look), tree, look);
+        Assert.That(AssetDatabase.AssetPathToGUID(path), Is.EqualTo(guid), "updated in place");
+        Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(path).transform.Find("Added By Hand"), Is.Not.Null, "what was added by hand stays");
+
+        // Copies only of what has some, unless they are asked for.
+        options.Requests = new List<LowPolyTreeGenerator.Request> { new LowPolyTreeGenerator.Request(TreeSpecies.Pine, TreeFoliage.Green, 1) };
+        Assert.That(LowPolyTreeGenerator.Generate(options).Copies, Is.Zero);
+        options.AlsoIn.Add(TreeLook.Anime);
+        result = LowPolyTreeGenerator.Generate(options);
+        Assert.That(result.Copies, Is.EqualTo(1));
+        IsCopyOf(LowPolyTreeLookMaker.CopyOf(result.Prefabs[0], TreeLook.Anime), result.Prefabs[0], TreeLook.Anime);
+    }
+
+    [Test]
+    public void TreesOfOneShapeShareTheirLinesUntilOneChanges()
+    {
+        // An oak in leaf and one in blossom from the same seed: one shape. Lines that fit are kept, whoever's they are.
+        var options = new LowPolyTreeGenerator.Options
+        {
+            Folder = Folder,
+            Seed = 1,
+            Detail = TreeDetail.Low,
+            Requests = new List<LowPolyTreeGenerator.Request>
+            {
+                new LowPolyTreeGenerator.Request(TreeSpecies.Oak, TreeFoliage.Green, 1),
+                new LowPolyTreeGenerator.Request(TreeSpecies.Oak, TreeFoliage.Blossom, 1),
+            },
+            AlsoIn = new List<TreeLook> { TreeLook.Comic },
+        };
+        List<GameObject> trees = LowPolyTreeGenerator.Generate(options).Prefabs;
+        string blossom = LowPolyTreeLookMaker.CopyPath(trees[1], TreeLook.Comic);
+        Mesh lines = LinesOf(LowPolyTreeLookMaker.CopyOf(trees[0], TreeLook.Comic));
+        GameObject contents = PrefabUtility.LoadPrefabContents(blossom);
+        contents.GetComponent<LowPolyTreeInk>().Lines.GetComponent<MeshFilter>().sharedMesh = lines;
+        PrefabUtility.SaveAsPrefabAsset(contents, blossom);
+        PrefabUtility.UnloadPrefabContents(contents);
+        LowPolyTreeLookMaker.MakeCopies(trees, TreeLook.Comic);
+        Assert.That(LinesOf(LowPolyTreeLookMaker.CopyOf(trees[1], TreeLook.Comic)), Is.SameAs(lines), "still the green oak's: they fit");
+
+        // The green oak alone grows another way: the oak in blossom keeps its lines.
+        Vector3[] before = lines.vertices;
+        options.Seed = 5;
+        options.Requests.RemoveAt(1);
+        GameObject green = LowPolyTreeGenerator.Generate(options).Prefabs[0];
+        Assert.That(lines.vertices, Is.EqualTo(before), "the shared lines are left alone");
+        Assert.That(LinesOf(LowPolyTreeLookMaker.CopyOf(green, TreeLook.Comic)), Is.Not.SameAs(lines), "the green oak has lines of its own now");
+        IsCopyOf(LowPolyTreeLookMaker.CopyOf(green, TreeLook.Comic), green, TreeLook.Comic);
+        IsCopyOf(LowPolyTreeLookMaker.CopyOf(trees[1], TreeLook.Comic), trees[1], TreeLook.Comic);
+    }
+
+    private static Mesh LinesOf(GameObject copy) => copy.GetComponent<LowPolyTreeInk>().Lines.GetComponent<MeshFilter>().sharedMesh;
+
+    /// <summary>A copy in another look is the same tree - shape, colliders, seasons, fruit - with the look's material and lines round it.</summary>
+    private static void IsCopyOf(GameObject copy, GameObject tree, TreeLook look)
+    {
+        Assert.That(copy, Is.Not.Null, tree.name + " " + look);
+        string name = tree.name + " " + look;
+        Assert.That(copy.name, Is.EqualTo(name));
+        Mesh shape = tree.GetComponent<MeshFilter>().sharedMesh;
+        Assert.That(copy.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(shape), name + ": the tree's own mesh");
+        Assert.That(copy.GetComponent<MeshRenderer>().sharedMaterial, Is.SameAs(AssetDatabase.LoadAssetAtPath<Material>(Folder + "/" + LowPolyTreeLookMaker.MaterialFile(look))), name);
+        LowPolyTree info = copy.GetComponent<LowPolyTree>(), of = tree.GetComponent<LowPolyTree>();
+        Assert.That((info.Species, info.Foliage, info.Seed, info.Detail, info.Triangles, info.WoodTriangles),
+            Is.EqualTo((of.Species, of.Foliage, of.Seed, of.Detail, of.Triangles, of.WoodTriangles)), name);
+        if (of.WoodCollider != null)
+            Assert.That(info.WoodCollider.sharedMesh, Is.SameAs(of.WoodCollider.sharedMesh), name + ": the same collider");
+        else
+            Assert.That(info.PlantCollider.size, Is.EqualTo(of.PlantCollider.size), name + ": the same box");
+
+        // The lines: a mesh of the same shape, its corners shared, in two parts - the wood and the leaves.
+        LowPolyTreeInk ink = copy.GetComponent<LowPolyTreeInk>();
+        Assert.That(ink.Look, Is.EqualTo(look));
+        Assert.That(ink.Ink, Is.SameAs(AssetDatabase.LoadAssetAtPath<Material>(Folder + "/" + LowPolyTreeLookMaker.InkFile(look))));
+        Assert.That(ink.Lines.gameObject.name, Is.EqualTo(LowPolyTreeInk.ChildName));
+        Assert.That(ink.Lines.sharedMaterials, Is.EqualTo(new[] { ink.Ink, ink.Ink }), name + ": round the wood and round the leaves");
+        Assert.That(ink.Lines.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off));
+        Mesh lines = LinesOf(copy);
+        Assert.That(AssetDatabase.Contains(lines), Is.True, name);
+        Assert.That(lines.subMeshCount, Is.EqualTo(2));
+        Assert.That(lines.vertexCount, Is.LessThan(shape.vertexCount), name + ": corners shared");
+        Assert.That((lines.bounds.center - shape.bounds.center).magnitude + (lines.bounds.size - shape.bounds.size).magnitude, Is.LessThan(0.02f), name + ": the tree's shape");
+
+        LowPolyTreeFruit fruit = tree.GetComponent<LowPolyTreeFruit>();
+        if (fruit == null)
+        {
+            Assert.That(copy.GetComponent<LowPolyTreeFruit>(), Is.Null);
+            return;
+        }
+        LowPolyTreeFruit own = copy.GetComponent<LowPolyTreeFruit>();
+        Assert.That(own.Kind, Is.EqualTo(fruit.Kind));
+        Assert.That(own.Points, Is.EqualTo(fruit.Points), name + ": the same spots");
+        foreach (TreeFoliage foliage in LowPolyTreeCatalog.Foliages(of.Species))
+            Assert.That(own.MeshOf(foliage), Is.SameAs(fruit.MeshOf(foliage)), $"{name}: the same tree in {foliage}");
+        Assert.That(own.FruitMaterial, Is.SameAs(AssetDatabase.LoadAssetAtPath<Material>(Folder + "/" + LowPolyTreeLookMaker.FruitMaterialFile)), name + ": comic fruit");
+        Assert.That(own.FruitInk, Is.SameAs(AssetDatabase.LoadAssetAtPath<Material>(Folder + "/" + LowPolyTreeLookMaker.FruitInkFile)));
+        Transform child = copy.transform.Find(LowPolyTreeFruit.FruitChildName);
+        Assert.That(child.GetComponent<MeshRenderer>().sharedMaterials, Is.EqualTo(new[] { own.FruitMaterial, own.FruitInk }), name);
+        Assert.That(child.GetComponent<MeshFilter>().sharedMesh, Is.Not.Null, name + ": ripe fruit in the editor");
     }
 
     [Test]

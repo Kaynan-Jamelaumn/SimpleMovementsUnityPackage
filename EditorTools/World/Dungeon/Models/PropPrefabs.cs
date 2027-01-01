@@ -472,7 +472,7 @@ namespace ProceduralDungeon.EditorTools
             }
         }
 
-        private static Material Kept(Material made)
+        internal static Material Kept(Material made)
         {
             string path = $"{Folder}/Materials/{Clean(made.name)}.mat";
             var there = AssetDatabase.LoadAssetAtPath<Material>(path);

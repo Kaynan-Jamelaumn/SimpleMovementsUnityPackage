@@ -122,6 +122,7 @@ Performance impact: — none · low · med · **high**.
 | Inland Rise / Distance | float | land rising from the coast | 40 / 3000 | seaward drainage | flatter | — | Impl. |
 | Island Frequency / Scale Mult. / Peak | 0–1 / float / float | islands | 0.3 / 1.4 / 14 | more/bigger/taller | fewer | — | Impl. |
 | Spawn Land Radius | float | land around 0,0 | 700 | — | 0 = off | — | Impl. |
+| Biome `beach` | per Beach biome | width 5–200, variation, under water, rocky shores 0–1, edge, islands ([09](09-Water.md) §3.2) | 40, 0.5, 30, 0.35, 14, on | wider | narrower | low | Impl. |
 | Coast Cliff Frequency / Height / Terraces | 0–1 / float / 0–1 | cliff coasts | 0.35 / 26 / 0.5 | more/taller/tiered | beaches | — | Impl. |
 | Sea Stack Chance / Spacing / Max Height | 0–1 / float / float | sea stacks | 0.3 / 220 / 30 | more | fewer | low | Impl. |
 | Enable Lakes, Lake Spacing, Lake Chance | bool/float/0–1 | lakes | on, 900, 0.35 | sparser / more | — | low–med | Impl. |
@@ -190,7 +191,11 @@ Performance impact: — none · low · med · **high**.
 | Enable UV Noise / Strength / Scale | UV offset noise | on / 0.3 / 0.1 | stronger wobble | tiling visible | GPU low | Impl. |
 | Enable Shader Enhancements | per-layer rotation/scale + blend sharpness | off (recommended on) | — | — | — | Impl. |
 | Shader UV Rotation Strength / Scale Variation / Texture Blend Sharpness | | 0.5 / 1.2 / 4 (rec. 1.5) | | | — | Impl. |
-| Biome textureVariations[] | extra textures | — | — | — | — | Partial (in the array, not sampled by the package shader) |
+| Hide Repetition | another part of the picture every ~25 u, without a seam | on | — | pictures repeat | GPU low | Impl. (package shader) |
+| Natural Biome Borders | tongues of one ground reach into the other | 0.6 | ragged, clear | even fade | — | Impl. (package shader) |
+| Light And Dark Areas | large areas a little lighter and darker | 0.1 | stronger | one colour | — | Impl. (package shader) |
+| Biome groundLayers[] | up to 5 more textures: patches, slopes, high, low, near water ([12](12-Texturing-and-Shaders.md) §A7) | 2–4 | richer ground | plain | GPU low | Impl. (package shader) |
+| Biome textureVariations[] | more textures of the same kind, in equal patches | — | — | — | GPU low | Impl. (package shader) |
 | Terrain Shader | Package Tri-Planar / Project Shader / Custom Material | Package | — | — | — | Impl. |
 | Custom Terrain Material | for Custom Material mode | — | — | — | — | Impl. |
 | Terrain Texture Size | world units per repeat (0 = auto) | 0 | larger | smaller | — | Impl. |

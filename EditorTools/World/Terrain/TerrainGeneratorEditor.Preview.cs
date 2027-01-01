@@ -681,6 +681,10 @@ public partial class TerrainGeneratorEditor
             try
             {
                 colors[i] = AverageColor(texture);
+                // (What lies on it in patches changes how it looks from far away.)
+                foreach (GroundLayer layer in GroundTable.LayersOf(biomes[i]))
+                    if (layer.place == GroundPlace.Patches)
+                        colors[i] = Color.Lerp(colors[i], AverageColor(layer.texture), Mathf.Clamp01(layer.amount));
             }
             catch (System.Exception)
             {

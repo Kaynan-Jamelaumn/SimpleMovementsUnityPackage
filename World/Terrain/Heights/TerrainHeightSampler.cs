@@ -11,8 +11,8 @@ using System.Linq;
 ///
 /// Biomes come in placement roles (<see cref="BiomePlacement"/>): land biomes form the normal Voronoi
 /// layout; ocean biomes form their own, separate layout under the sea (which shapes the seafloor and, via
-/// <see cref="GetTextureBlend"/>, takes over texturing at the coastline); a volcanic biome is painted over
-/// volcanoes.
+/// <see cref="GetTextureBlend"/>, takes over texturing at the coastline); beach biomes are painted along the
+/// sandy stretches of the coast (see <see cref="Beaches"/>); a volcanic biome is painted over volcanoes.
 /// </summary>
 public sealed class TerrainHeightSampler
 {
@@ -26,6 +26,7 @@ public sealed class TerrainHeightSampler
     private readonly List<Biome> availableBiomes;
     private readonly List<Biome> oceanBiomes;
     private readonly Biome volcanicBiome;
+    private readonly Beaches beaches;
     private readonly float inverseChunkSize;
     private readonly float boundaryMaxSlopeTangent;
     private readonly WaterSettings water;
@@ -50,6 +51,7 @@ public sealed class TerrainHeightSampler
         inverseChunkSize = 1f / terrainGenerator.ChunkSize;
         boundaryMaxSlopeTangent = terrainGenerator.BiomeBoundaryMaxSlopeTangent;
         landforms = LandformSettings.From(terrainGenerator);
+        beaches = Beaches.Create(terrainGenerator, all, water, landforms);
         layout = terrainGenerator.BiomeLayout;
         // The ocean layout is looked up at shifted positions, where the terrain climate would read the wrong place.
         oceanLayout = layout != null ? layout.WithoutClimate() : null;
@@ -82,8 +84,8 @@ public sealed class TerrainHeightSampler
         return massifs != null ? massifs.Depth(x, y) : float.MinValue;
     }
 
-    /// <summary>True when ocean or volcanic biomes change texturing (see <see cref="GetTextureBlend"/>).</summary>
-    public bool HasSpecialBiomes => oceanBiomes != null || (volcanicBiome != null && landforms.VolcanoesEnabled);
+    /// <summary>True when ocean, beach or volcanic biomes change texturing (see <see cref="GetTextureBlend"/>).</summary>
+    public bool HasSpecialBiomes => oceanBiomes != null || beaches != null || (volcanicBiome != null && landforms.VolcanoesEnabled);
 
     /// <summary>The land biome blend (the normal Voronoi layout) at a world position.</summary>
     public List<VoronoiBiomeGenerator.BiomeWeight> GetBlend(float x, float y)
@@ -200,7 +202,10 @@ public sealed class TerrainHeightSampler
                 VoronoiBiomeGenerator.BlendLists.Return(ocean);
             }
         }
-        return OceanGenerator.ShapeHeight(water, x, y, land, relief, landSide, seafloor);
+        if (beaches == null || landSide <= 0f)
+            return OceanGenerator.ShapeHeight(water, x, y, land, relief, landSide, seafloor, 0f, beaches != null && beaches.OnIslands);
+        float coast = OceanGenerator.ShapeHeight(water, x, y, land, relief, landSide, seafloor, beaches.HeldBack(x, y, landSide));
+        return beaches.WithDunes(x, y, landSide, coast);
     }
 
     /// <summary>The continent field (<see cref="OceanGenerator.LandSide"/>) exactly as <see cref="ShapeLand"/> reports it.</summary>
@@ -242,9 +247,10 @@ public sealed class TerrainHeightSampler
 
     /// <summary>
     /// Biome blend for texturing and objects: the land layout, handing over to the ocean biome layout
-    /// along the coastline (within about 10 units of the waterline) when there are ocean biomes, and to
-    /// the volcanic biome over volcanoes. Sorted by weight, largest first; identical to
-    /// <see cref="GetBlend"/> when there are no ocean/volcanic biomes.
+    /// along the coastline (within about 10 units of the waterline) when there are ocean biomes, to the
+    /// beach biomes along sandy coasts and round islands, and to the volcanic biome over volcanoes. Sorted
+    /// by weight, largest first; identical to <see cref="GetBlend"/> when there are no ocean, beach or
+    /// volcanic biomes.
     /// </summary>
     public List<VoronoiBiomeGenerator.BiomeWeight> GetTextureBlend(float x, float y)
     {
@@ -285,7 +291,7 @@ public sealed class TerrainHeightSampler
     // The texture blend's working list of (biome, weight), one per thread.
     [System.ThreadStatic] private static List<KeyValuePair<Biome, float>> scratchWeights;
 
-    /// <summary>The texture blend with ocean and/or volcanic biomes (see <see cref="GetTextureBlend(float, float)"/>).</summary>
+    /// <summary>The texture blend with ocean, beach and/or volcanic biomes (see <see cref="GetTextureBlend(float, float)"/>).</summary>
     private void SpecialTextureBlend(float x, float y, List<VoronoiBiomeGenerator.BiomeWeight> into)
     {
         List<KeyValuePair<Biome, float>> weights = scratchWeights ?? new List<KeyValuePair<Biome, float>>(8);
@@ -295,20 +301,31 @@ public sealed class TerrainHeightSampler
         {
             weights.Clear();
             GetBlend(x, y, blend);
-            float landFactor = 1f;
-            if (oceanBiomes != null)
+            float landFactor = 1f, beach = 0f;
+            float[] cover = null;
+            if (oceanBiomes != null || beaches != null)
             {
-                float side = OceanGenerator.LandSide(water, x, y);
-                landFactor = WaterGenerator.SmoothStep01((side / water.ContinentGradient + 10f) / 20f);
+                float side = OceanGenerator.LandSide(water, x, y), inland = 0f;
+                if (beaches != null)
+                    beach = beaches.At(this, x, y, side, out cover, out inland);
+                // (Behind the beach of an island there is land again, not the seabed it rises from.)
+                if (oceanBiomes != null)
+                    landFactor = Mathf.Max(WaterGenerator.SmoothStep01((side / water.ContinentGradient + 10f) / 20f), inland);
             }
+            float rest = 1f - beach;
             for (int i = 0; i < blend.Count; i++)
-                AddWeight(weights, blend[i].Biome, blend[i].Weight * landFactor);
-            if (landFactor < 1f)
+                AddWeight(weights, blend[i].Biome, blend[i].Weight * landFactor * rest);
+            if (landFactor < 1f && rest > 0f)
             {
                 // The land blend is in weights by now, so its list takes the ocean layout's blend.
                 GetOceanBlend(x, y, blend);
                 for (int i = 0; i < blend.Count; i++)
-                    AddWeight(weights, blend[i].Biome, blend[i].Weight * (1f - landFactor));
+                    AddWeight(weights, blend[i].Biome, blend[i].Weight * (1f - landFactor) * rest);
+            }
+            if (beach > 0f)
+            {
+                for (int i = 0; i < beaches.Biomes.Count; i++)
+                    AddWeight(weights, beaches.Biomes[i], cover[i]);
             }
 
             if (volcanicBiome != null)

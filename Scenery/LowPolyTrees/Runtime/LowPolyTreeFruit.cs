@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 /// The fruit of a low poly fruit tree or berry bush, and its seasons. The generator puts it on every fruit tree's prefab
 /// with the spots its fruit hang from (<see cref="TreeFruitPoint"/>) and the tree's mesh in each foliage it has (blossom,
 /// green, autumn, bare, winter). It draws what it is told and keeps no rules of its own: a fruit tree's growth rules
-/// (the game's, or your own) say what each spot shows and which foliage the tree wears.
+/// (the game's <c>FruitTree</c> next to it, or your own) say what each spot shows and which foliage the tree wears.
 /// <code>
 /// fruit.ShowFoliage(TreeFoliage.Blossom);
 /// looks[i] = new FruitLook(FruitShow.Fruit, growth: 0.6f, ripeness: 0.3f);   // a green, half-grown fruit
@@ -15,7 +15,10 @@ using UnityEngine.Rendering;
 /// fruit.Fall(i, new FruitLook(FruitShow.Fallen, 1f, 0.85f, fruit.GroundUnder(i)));   // it drops and lies there
 /// </code>
 /// The fruit are one mesh on the child "Fruit" (one draw for every fruit of the tree), built again only when what it
-/// shows changes. A fruit that falls drops on its own for a moment, then lies in the mesh with the rest.
+/// shows changes - while the game runs a few fruit a frame, so it shows a few frames later. A fruit that falls drops on its
+/// own for a moment, then lies in the mesh with the rest. A tree on its own shows the ripe fruit saved with its prefab, a mesh
+/// all copies of it share; it gets one of its own when it is told what to show, simpler from afar
+/// (<see cref="DrawnDetail"/>), none at all where nobody sees it (<see cref="Rest"/>).
 /// </summary>
 [DisallowMultipleComponent]
 [AddComponentMenu("Low Poly Trees/Low Poly Tree Fruit")]
@@ -48,8 +51,10 @@ public class LowPolyTreeFruit : MonoBehaviour
     [SerializeField] private TreeDetail detail = TreeDetail.High;
     [Tooltip("Where the fruit hang (set by the generator: the same spots in every foliage and at every detail).")]
     [SerializeField] private TreeFruitPoint[] points = new TreeFruitPoint[0];
-    [Tooltip("The material of the fruit (the lit material on the fruit palette).")]
+    [Tooltip("The material of the fruit (one that reads the fruit palette).")]
     [SerializeField] private Material fruitMaterial;
+    [Tooltip("The lines round comic fruit: a second material on the same mesh. Empty: none.")]
+    [SerializeField] private Material fruitInk;
     [Tooltip("The tree's mesh in each foliage it has: the seasons it can wear.")]
     [SerializeField] private FoliageMesh[] foliages = new FoliageMesh[0];
     [Tooltip("Show every spot's fruit ripe when the game starts, until something says what to show (a tree on its own, without growth rules).")]
@@ -61,32 +66,68 @@ public class LowPolyTreeFruit : MonoBehaviour
     private MeshRenderer fruitRenderer;
     private Mesh runtimeMesh;
     private readonly LowPolyFruitMesh building = new LowPolyFruitMesh();
+    // What it was told to show; what its mesh shows (null: none was built yet), and how finely.
     private FruitLook[] wanted = new FruitLook[0];
     private FruitLook[] shown;
-    private bool dirty, told;
+    private TreeDetail shownDetail;
+    private bool told, resting;
+    private TreeDetail? drawn;
     private readonly List<Falling> falling = new List<Falling>();
     private readonly Stack<GameObject> fallPool = new Stack<GameObject>();
 
-    private struct Falling
+    // (A class: its stage changes when a new mesh is there.)
+    private sealed class Falling
     {
         public int Index;
         public GameObject Body;
         public Vector3 From, To;
         public Quaternion Spin;
         public float Started, Duration;
+        /// <summary>The tree's mesh does not show it any more: it drops.</summary>
+        public bool Off;
+        /// <summary>It lies where it fell, until the mesh shows it there.</summary>
+        public bool Down;
     }
 
     /// <summary>Called when a fruit that was falling lands (the tree, the spot).</summary>
     public event Action<LowPolyTreeFruit, int> Landed;
 
+    /// <summary>
+    /// Whether a fruit may come to rest on a collider (null: on any that stands still). The game says no to its characters: a
+    /// fruit shaken from a tree does not stay in the air where somebody's head was.
+    /// </summary>
+    public static Func<Collider, bool> MayLieOn;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => MayLieOn = null;
+
     public TreeFruit Kind => kind;
     public int Variety => variety;
     public int Seed => seed;
     public TreeDetail Detail => detail;
+    /// <summary>How finely the fruit are drawn now: the tree's own detail, or a simpler one from afar.</summary>
+    public TreeDetail DrawnDetail
+    {
+        get => drawn ?? detail;
+        set
+        {
+            if (value > detail)
+                value = detail;
+            if (value == DrawnDetail)
+                return;
+            drawn = value;
+            if (told && !resting && !IsUpToDate)
+                Rebuild(value == detail);
+        }
+    }
+    /// <summary>Is nothing drawn, and nothing kept to draw (see <see cref="Rest"/>)?</summary>
+    public bool Resting => resting;
     /// <summary>The spots the fruit hang from, in the tree's space.</summary>
     public IReadOnlyList<TreeFruitPoint> Points => points;
     public int Count => points != null ? points.Length : 0;
     public Material FruitMaterial => fruitMaterial;
+    /// <summary>The material of the lines round comic fruit (null: they have none).</summary>
+    public Material FruitInk => fruitInk;
     /// <summary>The foliages the tree can wear.</summary>
     public IReadOnlyList<FoliageMesh> Foliages => foliages;
     /// <summary>What each spot shows now (what it was last told).</summary>
@@ -106,31 +147,82 @@ public class LowPolyTreeFruit : MonoBehaviour
         foliages = meshes ?? new FoliageMesh[0];
         wanted = new FruitLook[points.Length];
         shown = null;
-        dirty = true;
     }
+
+    /// <summary>
+    /// Draws the fruit with these materials: <paramref name="ink"/> are the lines round comic fruit (null: none), see
+    /// <see cref="LowPolyTreeLooks"/>.
+    /// </summary>
+    public void SetMaterials(Material material, Material ink)
+    {
+        fruitMaterial = material;
+        fruitInk = ink;
+        Transform child = transform.Find(FruitChildName);
+        if (child != null && child.TryGetComponent(out MeshRenderer renderer))
+            renderer.sharedMaterials = Materials();
+    }
+
+    private Material[] Materials() => fruitInk != null ? new[] { fruitMaterial, fruitInk } : new[] { fruitMaterial };
 
     private void Start()
     {
-        if (!told && showRipeAtStart && Application.isPlaying)
+        // (The ripe fruit saved with the prefab does as well, and every copy of the tree shares it.)
+        if (!told && showRipeAtStart && Application.isPlaying && !HasSavedFruit())
             ShowRipe();
+    }
+
+    private bool HasSavedFruit()
+    {
+        Transform child = transform.Find(FruitChildName);
+        return child != null && child.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null && filter.sharedMesh.vertexCount > 0;
     }
 
     private void OnDestroy()
     {
+        LowPolyFruitWorkshop.Forget(this);
         if (runtimeMesh != null)
             Destroy(runtimeMesh);
         foreach (Falling f in falling)
-            if (f.Body != null)
-                Destroy(f.Body);
+            Discard(f.Body);
+        falling.Clear();
         while (fallPool.Count > 0)
+            Discard(fallPool.Pop());
+    }
+
+    private static void Discard(GameObject body)
+    {
+        if (body == null)
+            return;
+        Destroy(body.GetComponent<MeshFilter>().sharedMesh);
+        Destroy(body);
+    }
+
+    /// <summary>
+    /// Draws no fruit and keeps no mesh, until it is told what to show again: a tree too far away for anybody to see them.
+    /// </summary>
+    public void Rest()
+    {
+        if (resting)
+            return;
+        resting = true;
+        told = true;
+        LowPolyFruitWorkshop.Forget(this);
+        for (int i = falling.Count - 1; i >= 0; i--)
+            Release(falling[i].Body);
+        falling.Clear();
+        while (fallPool.Count > 0)
+            Discard(fallPool.Pop());
+        EnsureRenderer();
+        if (fruitRenderer != null)
+            fruitRenderer.enabled = false;
+        if (runtimeMesh != null)
         {
-            GameObject body = fallPool.Pop();
-            if (body != null)
-            {
-                Destroy(body.GetComponent<MeshFilter>().sharedMesh);
-                Destroy(body);
-            }
+            if (fruitFilter != null && fruitFilter.sharedMesh == runtimeMesh)
+                fruitFilter.sharedMesh = null;
+            Destroy(runtimeMesh);
+            runtimeMesh = null;
         }
+        shown = null;
     }
 
     // ------------------------------------------------------------------ what it shows
@@ -142,6 +234,7 @@ public class LowPolyTreeFruit : MonoBehaviour
     public void Show(IReadOnlyList<FruitLook> looks)
     {
         told = true;
+        resting = false;
         int count = Count;
         if (wanted.Length != count)
             wanted = new FruitLook[count];
@@ -152,15 +245,11 @@ public class LowPolyTreeFruit : MonoBehaviour
             look.Ripeness = LowPolyFruitPalette.Column(look.Ripeness) / (float)(LowPolyFruitPalette.Columns - 1);
             if (look.Show != FruitShow.Fallen)
                 look.Ground = Vector3.zero;
-            if (!wanted[i].Equals(look))
-            {
-                wanted[i] = look;
-                dirty = true;
-            }
+            wanted[i] = look;
         }
         // The first time it is told, it builds its own mesh, even of nothing (the prefab's saved mesh, every fruit ripe, goes).
-        if (dirty || shown == null)
-            Rebuild();
+        if (!IsUpToDate)
+            Rebuild(DrawnDetail == detail);
     }
 
     /// <summary>Shows every spot's fruit ripe (a tree on its own, a showcase).</summary>
@@ -194,6 +283,9 @@ public class LowPolyTreeFruit : MonoBehaviour
                 tree.Set(tree.Species, foliage, tree.Seed, tree.Detail, tree.WoodTriangles, (int)(mesh.GetIndexCount(0) / 3), tree.WoodCollider, tree.LeavesCollider,
                     tree.PlantCollider);
         }
+        // The lines round a comic tree's leaves come and go with them.
+        if (TryGetComponent(out LowPolyTreeInk ink))
+            ink.ShowLeaves(LowPolyTreeCatalog.HasLeaves(foliage));
         return true;
     }
 
@@ -224,7 +316,8 @@ public class LowPolyTreeFruit : MonoBehaviour
     /// <summary>
     /// Where a fruit from spot <paramref name="index"/> comes to rest on the ground (in the tree's space): under the spot,
     /// rolled a little way off (round fruit roll further than berries; the same way every time for a spot), on whatever
-    /// collider is below - the terrain, a rock - and never on the tree itself. With nothing below, at the tree's foot.
+    /// collider is below - the terrain, a rock - and never on the tree itself, or on anybody who stands under it. With nothing
+    /// below, at the tree's foot.
     /// </summary>
     public Vector3 GroundUnder(int index)
     {
@@ -235,11 +328,15 @@ public class LowPolyTreeFruit : MonoBehaviour
         Vector3 world = transform.TransformPoint(new Vector3(local.x, local.y + 0.5f, local.z));
         float best = float.PositiveInfinity;
         Vector3 hitPoint = Vector3.zero;
-        int hits = Physics.RaycastNonAlloc(world, Vector3.down, RayHits, 200f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        // (Its own scene's physics: a scene may have some of its own.)
+        int hits = gameObject.scene.GetPhysicsScene().Raycast(world, Vector3.down, RayHits, 200f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < hits; i++)
         {
             RaycastHit hit = RayHits[i];
             if (hit.collider == null || hit.collider.transform.IsChildOf(transform) || hit.distance >= best)
+                continue;
+            Rigidbody body = hit.collider.attachedRigidbody;
+            if (hit.collider is CharacterController || body != null && !body.isKinematic || MayLieOn != null && !MayLieOn(hit.collider))
                 continue;
             best = hit.distance;
             hitPoint = hit.point;
@@ -281,27 +378,28 @@ public class LowPolyTreeFruit : MonoBehaviour
             return;
         FruitLook from = index < wanted.Length ? wanted[index] : FruitLook.Nothing;
         told = true;
+        bool rested = resting;
+        resting = false;
         if (wanted.Length != Count)
             Array.Resize(ref wanted, Count);
         wanted[index] = landed;
-        dirty = true;
-        if (from.Show != FruitShow.Fruit || !isActiveAndEnabled || !Application.isPlaying)
+        StopFalling(index);
+        if (rested || from.Show != FruitShow.Fruit || !isActiveAndEnabled || !Application.isPlaying)
         {
-            Rebuild();
+            Rebuild(true);
             return;
         }
-        StopFalling(index);
         GameObject body = FallingBody();
         var single = new LowPolyFruitMesh();
-        LowPolyFruitBuilder.Add(single, kind, variety, detail, points[index], from, seed, index);
+        LowPolyFruitBuilder.Add(single, kind, variety, DrawnDetail, points[index], from, seed, index);
         Vector3 centre = LowPolyFruitBuilder.FruitCentre(kind, points[index], from.Growth);
         for (int v = 0; v < single.Vertices.Count; v++)
             single.Vertices[v] -= centre;
         Mesh mesh = body.GetComponent<MeshFilter>().sharedMesh;
         LowPolyTreeFactory.FillFruitMesh(mesh, single);
+        // (Seen as soon as the tree is drawn without it.)
         body.transform.localPosition = centre;
         body.transform.localRotation = Quaternion.identity;
-        body.SetActive(true);
         LowPolyFruitBuilder.Body(kind, out _, out float radius);
         Vector3 to = landed.Show == FruitShow.Fallen ? landed.Ground + Vector3.up * (radius * Mathf.Max(0.05f, points[index].Size) * Mathf.Clamp(landed.Growth, 0.12f, 1f)) : centre;
         // As long as a fall from that height takes in the world (the tree may be scaled).
@@ -313,45 +411,51 @@ public class LowPolyTreeFruit : MonoBehaviour
             Index = index, Body = body, From = centre, To = to, Started = Time.time, Duration = duration,
             Spin = Quaternion.Euler(240f * (a - 0.5f), 400f * a, 300f * (0.5f - a)),
         });
-        Rebuild();
+        Rebuild(true);
     }
 
     /// <summary>Is spot <paramref name="index"/>'s fruit falling right now?</summary>
     public bool IsFalling(int index)
     {
         foreach (Falling f in falling)
-            if (f.Index == index)
+            if (f.Index == index && !f.Down)
                 return true;
         return false;
     }
 
     private void Update()
     {
+        LowPolyFruitWorkshop.Work();
         if (falling.Count == 0)
             return;
         float now = Time.time;
+        List<int> landed = null;
         for (int i = falling.Count - 1; i >= 0; i--)
         {
             Falling f = falling[i];
+            if (!f.Off || f.Down)
+                continue;
             float t = f.Duration > 0f ? (now - f.Started) / f.Duration : 1f;
             if (t >= 1f || f.Body == null)
             {
-                falling.RemoveAt(i);
-                Release(f.Body);
-                // Drawn with the rest from now on (the last mesh left it out while it fell).
-                shown = null;
-                dirty = true;
-                Landed?.Invoke(this, f.Index);
-                continue;
+                f.Down = true;
+                (landed ??= new List<int>()).Add(f.Index);
+                t = 1f;
             }
+            if (f.Body == null)
+                continue;
             // Straight down under gravity (it speeds up), drifting to where it rolls to, turning as it goes.
             float drop = t * t;
             Vector3 p = new Vector3(Mathf.Lerp(f.From.x, f.To.x, t), Mathf.Lerp(f.From.y, f.To.y, drop), Mathf.Lerp(f.From.z, f.To.z, t));
             f.Body.transform.localPosition = p;
             f.Body.transform.localRotation = Quaternion.SlerpUnclamped(Quaternion.identity, f.Spin, t);
         }
-        if (dirty)
-            Rebuild();
+        if (landed == null)
+            return;
+        // Drawn with the rest from now on.
+        Rebuild(true);
+        foreach (int index in landed)
+            Landed?.Invoke(this, index);
     }
 
     private void StopFalling(int index)
@@ -377,7 +481,8 @@ public class LowPolyTreeFruit : MonoBehaviour
         body.transform.SetParent(transform, false);
         body.AddComponent<MeshFilter>().sharedMesh = new Mesh { name = "Falling Fruit" };
         MeshRenderer renderer = body.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = fruitMaterial;
+        renderer.sharedMaterials = Materials();
+        body.SetActive(false);
         return body;
     }
 
@@ -391,31 +496,81 @@ public class LowPolyTreeFruit : MonoBehaviour
 
     // ------------------------------------------------------------------ the mesh
 
-    private void Rebuild()
+    /// <summary>What the mesh draws at a spot: what was wanted, but not a fruit that is in the air.</summary>
+    internal FruitLook ToDraw(int index)
     {
-        dirty = false;
+        if (index >= wanted.Length)
+            return FruitLook.Nothing;
+        foreach (Falling f in falling)
+            if (f.Index == index && !f.Down)
+                return FruitLook.Nothing;
+        return wanted[index];
+    }
+
+    /// <summary>Does the mesh show what it should?</summary>
+    private bool IsUpToDate
+    {
+        get
+        {
+            if (shown == null || shown.Length != wanted.Length || shownDetail != DrawnDetail || runtimeMesh == null || fruitFilter == null || fruitFilter.sharedMesh != runtimeMesh)
+                return false;
+            for (int i = 0; i < shown.Length; i++)
+                if (!shown[i].Equals(ToDraw(i)))
+                    return false;
+            return true;
+        }
+    }
+
+    /// <summary>The mesh is out of date: it is built again, by and by while the game runs, else at once.</summary>
+    private void Rebuild(bool soon)
+    {
+        if (Application.isPlaying && isActiveAndEnabled)
+        {
+            LowPolyFruitWorkshop.Ask(this, soon);
+            return;
+        }
+        LowPolyFruitWorkshop.Forget(this);
+        building.Clear();
+        var looks = new FruitLook[Mathf.Min(wanted.Length, Count)];
+        for (int i = 0; i < looks.Length; i++)
+        {
+            looks[i] = ToDraw(i);
+            LowPolyFruitBuilder.Add(building, kind, variety, DrawnDetail, points[i], looks[i], seed, i);
+        }
+        Take(building, looks, DrawnDetail);
+    }
+
+    /// <summary>A new mesh is ready (its shape is copied): it is shown from now on.</summary>
+    internal void Take(LowPolyFruitMesh shape, FruitLook[] looks, TreeDetail finely)
+    {
         EnsureRenderer();
         if (fruitFilter == null)
             return;
-        bool same = shown != null && shown.Length == wanted.Length && falling.Count == 0;
-        if (same)
-            for (int i = 0; i < wanted.Length && same; i++)
-                same = shown[i].Equals(wanted[i]);
-        if (same && fruitFilter.sharedMesh == runtimeMesh && runtimeMesh != null)
-            return;
-        building.Clear();
-        for (int i = 0; i < wanted.Length && i < Count; i++)
-        {
-            if (wanted[i].Show == FruitShow.None || IsFalling(i))
-                continue;
-            LowPolyFruitBuilder.Add(building, kind, variety, detail, points[i], wanted[i], seed, i);
-        }
         if (runtimeMesh == null)
             runtimeMesh = new Mesh { name = name + " Fruit" };
-        LowPolyTreeFactory.FillFruitMesh(runtimeMesh, building);
+        LowPolyTreeFactory.FillFruitMesh(runtimeMesh, shape);
         fruitFilter.sharedMesh = runtimeMesh;
-        fruitRenderer.enabled = building.TriangleCount > 0;
-        shown = (FruitLook[])wanted.Clone();
+        fruitRenderer.enabled = shape.TriangleCount > 0;
+        if (shown == null || shown.Length != looks.Length)
+            shown = new FruitLook[looks.Length];
+        Array.Copy(looks, shown, looks.Length);
+        shownDetail = finely;
+        for (int i = falling.Count - 1; i >= 0; i--)
+        {
+            Falling f = falling[i];
+            if (f.Down)
+            {
+                // The mesh shows it on the ground now.
+                Release(f.Body);
+                falling.RemoveAt(i);
+            }
+            else if (!f.Off)
+            {
+                f.Off = true;
+                f.Started = Time.time;
+                f.Body.SetActive(true);
+            }
+        }
     }
 
     /// <summary>The child "Fruit" with its MeshFilter and MeshRenderer (made when missing).</summary>
@@ -437,7 +592,7 @@ public class LowPolyTreeFruit : MonoBehaviour
         if (fruitRenderer == null)
             fruitRenderer = child.gameObject.AddComponent<MeshRenderer>();
         if (fruitRenderer.sharedMaterial == null)
-            fruitRenderer.sharedMaterial = fruitMaterial;
+            fruitRenderer.sharedMaterials = Materials();
     }
 
     /// <summary>

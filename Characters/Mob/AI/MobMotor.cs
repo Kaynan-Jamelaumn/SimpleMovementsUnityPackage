@@ -77,6 +77,8 @@ public sealed class MobMotor
     /// <summary>What it is moving through now: the ground, water or the air.</summary>
     public MobMedium Medium { get; private set; } = MobMedium.Ground;
     public bool IsFlying => Medium == MobMedium.Air;
+    /// <summary>A flyer that can not take off any more (it lost a wing): it lands where it is and goes on foot.</summary>
+    public bool Grounded { get; set; }
     public bool IsSwimming => Medium == MobMedium.Water;
     /// <summary>In the air in the middle of a hop, bounce or leap (not flying).</summary>
     public bool IsAirborne => step.airborne;
@@ -300,6 +302,10 @@ public sealed class MobMotor
         float h = BodyHeight;
         switch (loco.habitat)
         {
+            case MobHabitat.Flying when Grounded:
+                landed = true;
+                Medium = waterDepth > loco.WadeDepth(h) ? MobMedium.Water : MobMedium.Ground;
+                break;
             case MobHabitat.Flying:
             {
                 bool busy = hasDestination || (ctx.Brain != null && (ctx.Brain.InCombat || ctx.Brain.Mode == MobMode.Flee));

@@ -2,17 +2,22 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The fruit of one tree as a single mesh: flat shaded (three vertices a triangle, each with its face's normal), coloured
-/// from the fruit palette (<see cref="LowPolyFruitPalette"/>). The lists are kept and refilled, so building it again as
-/// the fruit grows makes no garbage.
+/// The fruit of one tree as a single mesh, coloured from the fruit palette (<see cref="LowPolyFruitPalette"/>). The bodies of
+/// tree and bush fruit are smooth (their faces share points, which have normals of their own); stalks, leaves, flowers and the
+/// produce of the small plants are flat shaded (three vertices a triangle, each with its face's normal). The lists are kept
+/// and refilled, so building it again as the fruit grows makes no garbage.
 /// </summary>
 public sealed class LowPolyFruitMesh
 {
     public readonly List<Vector3> Vertices = new List<Vector3>();
     public readonly List<Vector3> Normals = new List<Vector3>();
     public readonly List<Vector2> Uvs = new List<Vector2>();
+    /// <summary>The colours of the palette. Their alpha says what mirrors the sun: <see cref="Skin"/>, <see cref="CutSkin"/>; 0: stalk and leaves.</summary>
     public readonly List<Color32> Colors = new List<Color32>();
     public readonly List<int> Triangles = new List<int>();
+
+    /// <summary>In the alpha of a colour: the skin of a fruit, and one cut like a gem (its facets flat, its normals smooth).</summary>
+    public const byte Skin = 255, CutSkin = 178;
 
     public int TriangleCount => Triangles.Count / 3;
 
@@ -28,8 +33,8 @@ public sealed class LowPolyFruitMesh
 
 /// <summary>
 /// Builds the fruit of the fruit trees and berry bushes (pure C#, deterministic): apples (red, green or golden), pears,
-/// cherries in pairs, plums, peaches, oranges, lemons, coconuts, blueberries in clusters, raspberries, blackberries and
-/// strings of redcurrants - and the flowers they come from. Each fruit hangs from its spot
+/// cherries in pairs, plums, peaches, oranges, lemons, coconuts, bunches of blueberries, trusses of raspberries and
+/// blackberries and strings of redcurrants - and the flowers they come from. Each fruit hangs from its spot
 /// (<see cref="TreeFruitPoint"/>: its stalk's top at the spot, its body below along the hang), as big as it has grown and
 /// coloured as ripe as it is; a fallen fruit lies on its side on the ground. Low, High and Ultra detail round the fruit
 /// as they round the trees.
@@ -43,9 +48,18 @@ public static partial class LowPolyFruitBuilder
     /// <summary>A fruit's shape at full size, its stalk's top at the origin, its body hanging down the y axis.</summary>
     private sealed class Template
     {
+        // Flat facets: three corners each, one normal, one part.
         public readonly List<Vector3> Corners = new List<Vector3>();
         public readonly List<Vector3> Normals = new List<Vector3>();
         public readonly List<FruitPart> Parts = new List<FruitPart>();
+        // A fruit cut like a gem: the smooth normals of its flat facets' corners, too, for the line round it (null: none).
+        public Vector3[] CornerNormals;
+        // The smooth skin: points shared by the faces round them. Paint: how much riper than the fruit a point looks (x), and
+        // where it lies between the skin's sun side (0) and its shade side (1) (y).
+        public readonly List<Vector3> Points = new List<Vector3>();
+        public readonly List<Vector3> PointNormals = new List<Vector3>();
+        public readonly List<Vector2> Paint = new List<Vector2>();
+        public readonly List<int> Faces = new List<int>();
         /// <summary>How high its body's middle lies off the ground when it lies on its side.</summary>
         public float Rest;
         /// <summary>Where the body's middle is (on the y axis, below the stalk's top).</summary>
@@ -72,7 +86,48 @@ public static partial class LowPolyFruitBuilder
             }
         }
 
-        public int TriangleCount => Parts.Count;
+        public int TriangleCount => Parts.Count + Faces.Count / 3;
+
+        /// <summary>Works out the smooth normals of the skin's flat facets: the mean of the facets that meet at a corner.</summary>
+        public void CutLikeAGem()
+        {
+            var met = new Dictionary<Vector3Int, Vector3>();
+            Vector3Int Key(Vector3 p) => new Vector3Int(Mathf.RoundToInt(p.x * 50000f), Mathf.RoundToInt(p.y * 50000f), Mathf.RoundToInt(p.z * 50000f));
+            for (int i = 0; i < Corners.Count; i++)
+                if (Parts[i / 3] == FruitPart.Skin)
+                    met[Key(Corners[i])] = (met.TryGetValue(Key(Corners[i]), out Vector3 sum) ? sum : Vector3.zero) + Normals[i / 3];
+            CornerNormals = new Vector3[Corners.Count];
+            for (int i = 0; i < Corners.Count; i++)
+            {
+                Vector3 n = Parts[i / 3] == FruitPart.Skin ? met[Key(Corners[i])] : Normals[i / 3];
+                float length = Mathf.Sqrt(n.sqrMagnitude);
+                CornerNormals[i] = length > 1e-4f ? n / length : Normals[i / 3];
+            }
+        }
+
+        // The skin painted in each colour and ripeness it was asked for: the same for every fruit of a kind that is as ripe.
+        private readonly Dictionary<int, (Vector2[] uvs, Color32[] colours)> painted = new Dictionary<int, (Vector2[], Color32[])>();
+
+        public void Painted(FruitRamp skin, int column, out Vector2[] uvs, out Color32[] colours)
+        {
+            int key = (int)skin * LowPolyFruitPalette.Columns + column;
+            lock (painted)
+            {
+                if (!painted.TryGetValue(key, out (Vector2[] uvs, Color32[] colours) p))
+                {
+                    p = (new Vector2[Paint.Count], new Color32[Paint.Count]);
+                    for (int i = 0; i < Paint.Count; i++)
+                    {
+                        float at = Mathf.Clamp(column + Paint[i].x * (LowPolyFruitPalette.Columns - 1), 0f, LowPolyFruitPalette.Columns - 1);
+                        p.uvs[i] = LowPolyFruitPalette.Uv(skin, at, Paint[i].y);
+                        p.colours[i] = LowPolyFruitPalette.Color(skin, at, Paint[i].y);
+                    }
+                    painted[key] = p;
+                }
+                uvs = p.uvs;
+                colours = p.colours;
+            }
+        }
     }
 
     private static readonly Dictionary<(TreeFruit, TreeDetail, int), Template> Templates = new Dictionary<(TreeFruit, TreeDetail, int), Template>();
@@ -117,24 +172,21 @@ public static partial class LowPolyFruitBuilder
             case FruitPart.Heart: return FruitRamp.FlowerHeart;
             case FruitPart.Petal: return PetalOf(kind);
         }
-        bool blush = part == FruitPart.Blush;
         switch (kind)
         {
-            case TreeFruit.Apple:
-                return variety == 1 ? FruitRamp.AppleGreen : variety == 2 ? (blush ? FruitRamp.AppleGoldenBlush : FruitRamp.AppleGolden)
-                    : blush ? FruitRamp.AppleRedBlush : FruitRamp.AppleRed;
-            case TreeFruit.Pear: return blush ? FruitRamp.PearBlush : FruitRamp.Pear;
-            case TreeFruit.Cherry: return FruitRamp.Cherry;
-            case TreeFruit.Plum: return FruitRamp.Plum;
-            case TreeFruit.Peach: return blush ? FruitRamp.PeachBlush : FruitRamp.Peach;
-            case TreeFruit.Orange: return FruitRamp.Orange;
-            case TreeFruit.Lemon: return FruitRamp.Lemon;
-            case TreeFruit.Coconut: return FruitRamp.Coconut;
-            case TreeFruit.Blueberry: return FruitRamp.Blueberry;
-            case TreeFruit.Raspberry: return FruitRamp.Raspberry;
-            case TreeFruit.Blackberry: return FruitRamp.Blackberry;
-            case TreeFruit.Redcurrant: return FruitRamp.Redcurrant;
-            default: return FruitRamp.AppleRed;
+            case TreeFruit.Apple: return variety == 1 ? FruitRamp.SkinAppleGreen : variety == 2 ? FruitRamp.SkinAppleGolden : FruitRamp.SkinAppleRed;
+            case TreeFruit.Pear: return FruitRamp.SkinPear;
+            case TreeFruit.Cherry: return FruitRamp.SkinCherry;
+            case TreeFruit.Plum: return FruitRamp.SkinPlum;
+            case TreeFruit.Peach: return FruitRamp.SkinPeach;
+            case TreeFruit.Orange: return FruitRamp.SkinOrange;
+            case TreeFruit.Lemon: return FruitRamp.SkinLemon;
+            case TreeFruit.Coconut: return FruitRamp.SkinCoconut;
+            case TreeFruit.Blueberry: return FruitRamp.SkinBlueberry;
+            case TreeFruit.Raspberry: return FruitRamp.SkinRaspberry;
+            case TreeFruit.Blackberry: return FruitRamp.SkinBlackberry;
+            case TreeFruit.Redcurrant: return FruitRamp.SkinRedcurrant;
+            default: return FruitRamp.SkinAppleRed;
         }
     }
 
@@ -162,14 +214,11 @@ public static partial class LowPolyFruitBuilder
             return PlantLeafChance(kind);
         switch (kind)
         {
-            case TreeFruit.Apple: return 0.4f;
-            case TreeFruit.Pear: return 0.3f;
-            case TreeFruit.Peach: return 0.3f;
-            case TreeFruit.Plum: return 0.2f;
-            case TreeFruit.Cherry: return 0.3f;
             case TreeFruit.Orange:
-            case TreeFruit.Lemon: return 0.5f;
-            default: return 0f;
+            case TreeFruit.Lemon:
+            case TreeFruit.Peach: return 0.65f;
+            case TreeFruit.Coconut: return 0f;
+            default: return 0.55f;
         }
     }
 
@@ -185,15 +234,15 @@ public static partial class LowPolyFruitBuilder
         {
             case TreeFruit.Apple: return 0.12f;
             case TreeFruit.Pear: return 0.11f;
-            case TreeFruit.Cherry: return 0.09f;
+            case TreeFruit.Cherry: return 0.082f;
             case TreeFruit.Plum: return 0.085f;
-            case TreeFruit.Peach: return 0.115f;
-            case TreeFruit.Orange: return 0.125f;
+            case TreeFruit.Peach: return 0.112f;
+            case TreeFruit.Orange: return 0.122f;
             case TreeFruit.Lemon: return 0.09f;
-            case TreeFruit.Coconut: return 0.24f;
-            case TreeFruit.Blueberry: return 0.07f;
-            case TreeFruit.Raspberry: return 0.035f;
-            case TreeFruit.Blackberry: return 0.036f;
+            case TreeFruit.Coconut: return 0.23f;
+            case TreeFruit.Blueberry: return 0.068f;
+            case TreeFruit.Raspberry: return 0.07f;
+            case TreeFruit.Blackberry: return 0.072f;
             case TreeFruit.Redcurrant: return 0.06f;
             default: return 0.1f;
         }
@@ -278,32 +327,64 @@ public static partial class LowPolyFruitBuilder
                 break;
             }
         }
-        int column = LowPolyFruitPalette.Column(look.Ripeness);
-        int leafColumn = LowPolyFruitPalette.Column(Mathf.Min(look.Ripeness, 0.8f));
-        for (int f = 0; f < t.TriangleCount; f++)
+        Place(mesh, t, kind, variety, bx, by, bz, origin, scale, look.Ripeness, look.Show);
+    }
+
+    /// <summary>Adds a shape to <paramref name="mesh"/>: its axes, where its stalk's top is, how large, how ripe.</summary>
+    private static void Place(LowPolyFruitMesh mesh, Template t, TreeFruit kind, int variety, Vector3 bx, Vector3 by, Vector3 bz, Vector3 origin, float scale,
+        float ripeness, FruitShow show)
+    {
+        int column = LowPolyFruitPalette.Column(ripeness);
+        int leafColumn = LowPolyFruitPalette.Column(Mathf.Min(ripeness, 0.8f));
+        // (Written out: this runs for every corner of every fruit in sight.)
+        float xx = bx.x * scale, xy = bx.y * scale, xz = bx.z * scale, yx = by.x * scale, yy = by.y * scale, yz = by.z * scale, zx = bz.x * scale, zy = bz.y * scale, zz = bz.z * scale;
+        for (int f = 0; f < t.Parts.Count; f++)
         {
             FruitPart part = t.Parts[f];
-            if (look.Show == FruitShow.Fallen && part == FruitPart.Leaf)
+            if (show == FruitShow.Fallen && part == FruitPart.Leaf)
                 continue;
             Vector3 tn = t.Normals[f];
-            Vector3 n = (bx * tn.x + by * tn.y + bz * tn.z).normalized;
+            var n = new Vector3(bx.x * tn.x + by.x * tn.y + bz.x * tn.z, bx.y * tn.x + by.y * tn.y + bz.y * tn.z, bx.z * tn.x + by.z * tn.y + bz.z * tn.z);
             int shade = n.y > 0.45f ? 3 : n.y > -0.15f ? 2 : n.y > -0.6f ? 1 : 0;
             // Petals are thin and lit through: a shade lighter where they turn from the sky (never the darkest).
             if ((part == FruitPart.Petal || part == FruitPart.Skin && IsBloom(kind)) && shade < 2)
                 shade++;
-            FruitRamp ramp = look.Show == FruitShow.Flower ? FlowerRampOf(kind, part) : RampOf(kind, variety, part);
+            FruitRamp ramp = show == FruitShow.Flower ? FlowerRampOf(kind, part) : RampOf(kind, variety, part);
             Vector2 uv = LowPolyFruitPalette.Uv(ramp, part == FruitPart.Leaf ? leafColumn : column, shade);
             Color32 colour = LowPolyFruitPalette.Color(ramp, part == FruitPart.Leaf ? leafColumn : column, shade);
+            // (Comic fruit: only the skin mirrors the sun.)
+            bool cut = t.CornerNormals != null && part == FruitPart.Skin;
+            colour.a = cut ? LowPolyFruitMesh.CutSkin : part == FruitPart.Skin ? LowPolyFruitMesh.Skin : (byte)0;
             for (int k = 0; k < 3; k++)
             {
                 Vector3 c = t.Corners[f * 3 + k];
                 mesh.Triangles.Add(mesh.Vertices.Count);
-                mesh.Vertices.Add(origin + (bx * c.x + by * c.y + bz * c.z) * scale);
-                mesh.Normals.Add(n);
+                mesh.Vertices.Add(new Vector3(origin.x + xx * c.x + yx * c.y + zx * c.z, origin.y + xy * c.x + yy * c.y + zy * c.z, origin.z + xz * c.x + yz * c.y + zz * c.z));
+                if (cut)
+                {
+                    Vector3 cn = t.CornerNormals[f * 3 + k];
+                    mesh.Normals.Add(new Vector3(bx.x * cn.x + by.x * cn.y + bz.x * cn.z, bx.y * cn.x + by.y * cn.y + bz.y * cn.z, bx.z * cn.x + by.z * cn.y + bz.z * cn.z));
+                }
+                else
+                    mesh.Normals.Add(n);
                 mesh.Uvs.Add(uv);
                 mesh.Colors.Add(colour);
             }
         }
+        if (t.Faces.Count == 0)
+            return;
+        int first = mesh.Vertices.Count;
+        t.Painted(RampOf(kind, variety, FruitPart.Skin), column, out Vector2[] uvs, out Color32[] colours);
+        for (int i = 0; i < uvs.Length; i++)
+        {
+            Vector3 c = t.Points[i], tn = t.PointNormals[i];
+            mesh.Vertices.Add(new Vector3(origin.x + xx * c.x + yx * c.y + zx * c.z, origin.y + xy * c.x + yy * c.y + zy * c.z, origin.z + xz * c.x + yz * c.y + zz * c.z));
+            mesh.Normals.Add(new Vector3(bx.x * tn.x + by.x * tn.y + bz.x * tn.z, bx.y * tn.x + by.y * tn.y + bz.y * tn.z, bx.z * tn.x + by.z * tn.y + bz.z * tn.z));
+        }
+        mesh.Uvs.AddRange(uvs);
+        mesh.Colors.AddRange(colours);
+        for (int i = 0; i < t.Faces.Count; i++)
+            mesh.Triangles.Add(first + t.Faces[i]);
     }
 
     /// <summary>
@@ -374,82 +455,29 @@ public static partial class LowPolyFruitBuilder
 
     private static Template TemplateFor(TreeFruit kind, TreeDetail detail, int form)
     {
-        if (!Templates.TryGetValue((kind, detail, form), out Template t))
-            Templates[(kind, detail, form)] = t = Make(kind, detail, form);
-        return t;
+        // (Trees are built on several threads at once, and ask how large their fruit is.)
+        lock (Templates)
+        {
+            if (!Templates.TryGetValue((kind, detail, form), out Template t))
+                Templates[(kind, detail, form)] = t = Make(kind, detail, form);
+            return t;
+        }
     }
 
     private static Template Make(TreeFruit kind, TreeDetail detail, int form)
     {
         var t = new Template();
         var rng = new TreeRandom(TreeRandom.Hash((int)kind * 31 + 7, (int)detail, form));
-        int sides = detail == TreeDetail.Low ? 5 : detail == TreeDetail.High ? 8 : 12;
-        int small = detail == TreeDetail.Low ? 4 : detail == TreeDetail.High ? 5 : 7;
         if (form == FormFlower)
         {
             Flower(t, kind, detail, rng);
             Enlarge(t, FlowerEnlargement);
             return t;
         }
-        if (IsProduce(kind))
-        {
+        if (IsTreeFruit(kind))
+            MakeTreeFruit(t, kind, detail, form == FormFruitWithLeaf, rng);
+        else
             MakePlant(t, kind, detail, form, rng);
-            Enlarge(t, Enlargement(kind));
-            return t;
-        }
-        bool leaf = form == FormFruitWithLeaf;
-        switch (kind)
-        {
-            case TreeFruit.Apple:
-                Single(t, rng, detail, 0.06f, 0.022f, sides, true, leaf, 0.06f, new[]
-                    { V(0f, -0.82f), V(0.55f, -0.88f), V(0.95f, -0.42f), V(1f, 0.12f), V(0.82f, 0.62f), V(0.36f, 0.84f), V(0f, 0.6f) });
-                break;
-            case TreeFruit.Pear:
-                Single(t, rng, detail, 0.052f, 0.03f, sides, true, leaf, 0.055f, new[]
-                    { V(0f, -1f), V(0.62f, -1.02f), V(0.98f, -0.5f), V(0.92f, 0.12f), V(0.6f, 0.68f), V(0.36f, 1.22f), V(0f, 1.4f) }, curve: 0.01f);
-                break;
-            case TreeFruit.Plum:
-                Single(t, rng, detail, 0.042f, 0.012f, sides, false, leaf, 0.05f, new[]
-                    { V(0f, -1f), V(0.6f, -0.9f), V(0.95f, -0.35f), V(1f, 0.2f), V(0.72f, 0.78f), V(0.26f, 0.98f), V(0f, 0.9f) });
-                break;
-            case TreeFruit.Peach:
-                Single(t, rng, detail, 0.058f, 0.008f, sides + 1, true, leaf, 0.06f, new[]
-                    { V(0f, -0.9f), V(0.55f, -0.88f), V(0.95f, -0.4f), V(1f, 0.1f), V(0.85f, 0.6f), V(0.45f, 0.92f), V(0f, 0.8f) }, crease: 0.86f);
-                break;
-            case TreeFruit.Orange:
-                Single(t, rng, detail, 0.062f, 0.012f, sides + 1, false, leaf, 0.065f, new[]
-                    { V(0f, -0.96f), V(0.6f, -0.82f), V(0.95f, -0.3f), V(1f, 0.2f), V(0.82f, 0.64f), V(0.42f, 0.92f), V(0f, 0.96f) }, button: true);
-                break;
-            case TreeFruit.Lemon:
-                Single(t, rng, detail, 0.045f, 0.012f, sides, false, leaf, 0.06f, new[]
-                    { V(0f, -1.45f), V(0.3f, -1.25f), V(0.8f, -0.7f), V(1f, -0.05f), V(0.82f, 0.62f), V(0.35f, 1.12f), V(0f, 1.25f) }, button: true);
-                break;
-            case TreeFruit.Coconut:
-                Single(t, rng, detail, 0.12f, 0f, Mathf.Max(6, sides - 1), false, false, 0f, new[]
-                    { V(0f, -1.15f), V(0.55f, -1f), V(0.92f, -0.45f), V(1f, 0.1f), V(0.85f, 0.6f), V(0.4f, 0.92f), V(0f, 0.95f) }, jitter: 0.05f);
-                break;
-            case TreeFruit.Cherry:
-                Cherries(t, rng, detail, small + 1, leaf);
-                break;
-            case TreeFruit.Blueberry:
-                Bunch(t, rng, detail, small);
-                break;
-            case TreeFruit.Raspberry:
-                Bramble(t, rng, detail, small + 1, 0.0175f, new[]
-                    { V(0f, -1.15f), V(0.55f, -1f), V(0.9f, -0.45f), V(1f, 0.15f), V(0.85f, 0.65f), V(0.45f, 0.95f), V(0f, 0.9f) });
-                break;
-            case TreeFruit.Blackberry:
-                Bramble(t, rng, detail, small + 1, 0.018f, new[]
-                    { V(0f, -1.2f), V(0.6f, -1.05f), V(0.95f, -0.5f), V(1f, 0.15f), V(0.85f, 0.7f), V(0.4f, 0.98f), V(0f, 0.95f) });
-                break;
-            case TreeFruit.Redcurrant:
-                Strig(t, rng, detail, small);
-                break;
-            default:
-                Single(t, rng, detail, 0.05f, 0.015f, sides, false, false, 0f, new[]
-                    { V(0f, -1f), V(0.6f, -0.85f), V(0.95f, -0.3f), V(1f, 0.2f), V(0.8f, 0.65f), V(0.4f, 0.92f), V(0f, 1f) });
-                break;
-        }
         Enlarge(t, Enlargement(kind));
         return t;
     }
@@ -461,13 +489,13 @@ public static partial class LowPolyFruitBuilder
             return PlantEnlargement(kind);
         switch (kind)
         {
-            case TreeFruit.Coconut: return 1.15f;
-            case TreeFruit.Cherry: return 1.45f;
+            case TreeFruit.Coconut: return 1.2f;
+            case TreeFruit.Cherry: return 2.1f;
             case TreeFruit.Blueberry:
             case TreeFruit.Raspberry:
             case TreeFruit.Blackberry:
-            case TreeFruit.Redcurrant: return 1.5f;
-            default: return 1.4f;
+            case TreeFruit.Redcurrant: return 1.6f;
+            default: return 1.52f;
         }
     }
 
@@ -477,6 +505,8 @@ public static partial class LowPolyFruitBuilder
     {
         for (int i = 0; i < t.Corners.Count; i++)
             t.Corners[i] *= k;
+        for (int i = 0; i < t.Points.Count; i++)
+            t.Points[i] *= k;
         t.Rest *= k;
         t.Centre *= k;
     }
@@ -494,70 +524,12 @@ public static partial class LowPolyFruitBuilder
         return new[] { profile[0], profile[2], profile[3], profile[4], profile[profile.Length - 1] };
     }
 
-    /// <summary>
-    /// One fruit: a body turned from <paramref name="profile"/> (in units of <paramref name="radius"/>, from its bottom
-    /// round to its top), a stalk of <paramref name="stalk"/> metres from the origin down into its top, a blush on its
-    /// out side, a leaf at the stalk, a crease down one side (a peach), a dark button round the stalk (citrus).
-    /// </summary>
-    private static void Single(Template t, TreeRandom rng, TreeDetail detail, float radius, float stalk, int sides, bool blush, bool leaf, float leafLength,
-        Vector2[] profile, float curve = 0f, float crease = 1f, bool button = false, float jitter = 0f)
-    {
-        float top = profile[profile.Length - 1].y * radius;
-        float centre = -(stalk + top - 0.15f * radius * (stalk > 0f ? 1f : 0f));
-        if (stalk <= 0f)
-            centre = -top;
-        TreeShell body = TreeShapes.Revolve(new Vector3(0f, centre, 0f), Vector3.up, Scale(Rings(profile, detail), radius), sides, jitter, rng);
-        if (crease < 1f)
-            Crease(body, new Vector3(0f, centre, 0f), crease);
-        float blushFrom = 0.3f * radius;
-        t.Add(body, (a, b, c) =>
-        {
-            Vector3 m = (a + b + c) / 3f;
-            if (blush && m.x > blushFrom)
-                return FruitPart.Blush;
-            return FruitPart.Skin;
-        });
-        if (stalk > 0f)
-        {
-            Vector3 end = new Vector3(curve, -stalk, 0f);
-            float r = Mathf.Max(0.0035f, radius * 0.07f);
-            t.Add(TreeShapes.Tube(new[] { new Vector3(0f, 0.004f, 0f), new Vector3(curve * 0.4f, -stalk * 0.5f, 0f), end }, new[] { r * 1.1f, r, r * 0.9f },
-                detail == TreeDetail.Ultra ? 4 : 3, 0f, rng), FruitPart.Stem);
-        }
-        if (button)
-        {
-            // A little dark star round the stalk's foot.
-            Vector3 at = new Vector3(0f, centre + top - 0.01f * radius, 0f);
-            t.Add(TreeShapes.Revolve(at, Vector3.up, new[] { V(0f, -0.004f), V(radius * 0.22f, 0.002f), V(radius * 0.14f, 0.01f), V(0f, 0.012f) },
-                5, 0f, rng), FruitPart.Calyx);
-        }
-        if (leaf)
-            Leaf(t, new Vector3(0f, -0.004f, 0f), (Vector3.right + Vector3.up * 0.35f + Vector3.forward * 0.2f).normalized, Vector3.up, leafLength, leafLength * 0.42f);
-        t.Centre = centre;
-        t.Rest = radius;
-    }
-
     private static Vector2[] Scale(Vector2[] profile, float radius)
     {
         var scaled = new Vector2[profile.Length];
         for (int i = 0; i < profile.Length; i++)
             scaled[i] = profile[i] * radius;
         return scaled;
-    }
-
-    /// <summary>Pulls the points of one side of a turned body in towards the axis: a peach's crease.</summary>
-    private static void Crease(TreeShell shell, Vector3 centre, float pull)
-    {
-        // The side nearest +z (any side would do: the fruit is turned on the tree).
-        for (int i = 1; i < shell.Points.Count - 1; i++)
-        {
-            Vector3 p = shell.Points[i] - centre;
-            float flat = Mathf.Sqrt(p.x * p.x + p.z * p.z);
-            if (flat < 1e-4f)
-                continue;
-            if (p.z / flat > 0.85f)
-                shell.Points[i] = centre + new Vector3(p.x * pull, p.y, p.z * pull);
-        }
     }
 
     /// <summary>A leaf: a flat diamond with a raised middle, closed (seen from both sides), from <paramref name="at"/> along <paramref name="along"/>.</summary>
@@ -583,112 +555,6 @@ public static partial class LowPolyFruitBuilder
         shell.Face(r, d, b);
         shell.FaceOutwards();
         t.Add(shell, part);
-    }
-
-    /// <summary>A pair of cherries, each on its own long stalk from the spot, splayed apart (and a leaf now and then).</summary>
-    private static void Cherries(Template t, TreeRandom rng, TreeDetail detail, int sides, bool leaf)
-    {
-        const float radius = 0.02f;
-        Vector2[] profile = Rings(new[] { V(0f, -0.95f), V(0.6f, -0.85f), V(1f, -0.25f), V(0.98f, 0.35f), V(0.62f, 0.85f), V(0.2f, 0.82f), V(0f, 0.7f) }, detail, true);
-        float centre = 0f;
-        for (int k = 0; k < 2; k++)
-        {
-            float s = k == 0 ? 1f : -1f;
-            var bottom = new Vector3(0.024f * s, -0.046f + 0.004f * s, 0.006f * s);
-            Vector3 c = bottom + Vector3.down * (0.7f * radius);
-            t.Add(TreeShapes.Revolve(c, Vector3.up, Scale(profile, radius), sides, 0f, rng), FruitPart.Skin);
-            t.Add(TreeShapes.Tube(new[] { new Vector3(0f, 0.004f, 0f), bottom + Vector3.up * 0.006f }, new[] { 0.0032f, 0.0028f },
-                detail == TreeDetail.Ultra ? 4 : 3, 0f, rng), FruitPart.Stem);
-            centre += c.y * 0.5f;
-        }
-        if (leaf)
-            Leaf(t, new Vector3(0f, -0.002f, 0f), (Vector3.forward + Vector3.up * 0.3f).normalized, Vector3.up, 0.065f, 0.026f);
-        t.Centre = centre;
-        t.Rest = radius;
-        t.RestsOnZ = true;
-    }
-
-    /// <summary>A bunch of blueberries on short stalks round a stem, each with its dark crown at the bottom.</summary>
-    private static void Bunch(Template t, TreeRandom rng, TreeDetail detail, int sides)
-    {
-        Vector3[] spots =
-        {
-            new Vector3(0.0f, -0.028f, 0.004f), new Vector3(0.019f, -0.036f, -0.006f), new Vector3(-0.018f, -0.04f, -0.008f),
-            new Vector3(0.006f, -0.046f, 0.018f), new Vector3(-0.008f, -0.058f, 0.004f),
-        };
-        float[] sizes = { 0.0145f, 0.013f, 0.0135f, 0.012f, 0.0125f };
-        Vector2[] profile = Rings(new[] { V(0f, -0.8f), V(0.62f, -0.88f), V(1f, -0.28f), V(0.96f, 0.36f), V(0.6f, 0.86f), V(0.2f, 0.98f), V(0f, 0.96f) }, detail, true);
-        int count = detail == TreeDetail.Low ? 4 : spots.Length;
-        float centre = 0f;
-        for (int i = 0; i < count; i++)
-        {
-            float r = sizes[i];
-            Vector3 c = spots[i];
-            float crown = c.y - 0.75f * r;
-            t.Add(TreeShapes.Revolve(c, Vector3.up, Scale(profile, r), sides, 0.04f, rng), (a, b, d) => ((a + b + d) / 3f).y < crown ? FruitPart.Calyx : FruitPart.Skin);
-            centre += c.y / count;
-        }
-        // The bunch's stalk, from the spot into the middle of the berries.
-        t.Add(TreeShapes.Tube(new[] { new Vector3(0f, 0.004f, 0f), new Vector3(0f, -0.03f, 0.002f) }, new[] { 0.003f, 0.0026f }, 3, 0f, rng), FruitPart.Stem);
-        t.Centre = centre;
-        t.Rest = 0.02f;
-        t.RestsOnZ = true;
-    }
-
-    /// <summary>A raspberry or blackberry: a bumpy body of little drupelets under a green star of sepals.</summary>
-    private static void Bramble(Template t, TreeRandom rng, TreeDetail detail, int sides, float radius, Vector2[] profile)
-    {
-        float top = profile[profile.Length - 1].y * radius;
-        float centre = -(0.008f + top);
-        Vector2[] rings = Rings(profile, detail);
-        TreeShell body = TreeShapes.Revolve(new Vector3(0f, centre, 0f), Vector3.up, Scale(rings, radius), sides, 0f, rng);
-        // Every other point of every ring pushed out, the rest in: the berry's drupelets.
-        int ringCount = rings.Length - 2;
-        for (int i = 0; i < ringCount; i++)
-            for (int k = 0; k < sides; k++)
-            {
-                int index = 1 + i * sides + k;
-                Vector3 p = body.Points[index] - new Vector3(0f, centre, 0f);
-                float push = (i + k) % 2 == 0 ? 1.12f : 0.93f;
-                body.Points[index] = new Vector3(0f, centre, 0f) + new Vector3(p.x * push, p.y, p.z * push);
-            }
-        t.Add(body, FruitPart.Skin);
-        t.Add(TreeShapes.Tube(new[] { new Vector3(0f, 0.004f, 0f), new Vector3(0f, centre + top + 0.002f, 0f) }, new[] { 0.0028f, 0.0026f }, 3, 0f, rng), FruitPart.Stem);
-        // The sepals: a little star of leaves spread over the berry's top.
-        int sepals = detail == TreeDetail.Low ? 4 : 5;
-        for (int s = 0; s < sepals; s++)
-        {
-            float a = s * Mathf.PI * 2f / sepals;
-            var dir = new Vector3(Mathf.Cos(a), -0.35f, Mathf.Sin(a));
-            Leaf(t, new Vector3(0f, centre + top + 0.002f, 0f), dir.normalized, Vector3.up, radius * 0.9f, radius * 0.45f, FruitPart.Leaf, 0.0015f);
-        }
-        t.Centre = centre;
-        t.Rest = radius;
-    }
-
-    /// <summary>A string of redcurrants: a thin stem hanging in a curve, berries along it getting smaller to its tip.</summary>
-    private static void Strig(Template t, TreeRandom rng, TreeDetail detail, int sides)
-    {
-        var path = new[] { new Vector3(0f, 0.004f, 0f), new Vector3(0.006f, -0.03f, 0f), new Vector3(0.016f, -0.062f, 0.002f), new Vector3(0.03f, -0.088f, 0.004f) };
-        t.Add(TreeShapes.Tube(path, new[] { 0.0025f, 0.0023f, 0.002f, 0.0018f }, 3, 0f, rng), FruitPart.Stem);
-        Vector2[] profile = Rings(new[] { V(0f, -0.95f), V(0.6f, -0.82f), V(1f, -0.3f), V(1f, 0.3f), V(0.6f, 0.82f), V(0.2f, 0.95f), V(0f, 0.96f) }, detail, true);
-        int berries = detail == TreeDetail.Low ? 4 : 6;
-        float centre = 0f, rest = 0f;
-        for (int i = 0; i < berries; i++)
-        {
-            float u = (i + 0.6f) / berries;
-            Vector3 along = Bezier(path, u);
-            float r = Mathf.Lerp(0.011f, 0.0078f, u);
-            float s = i % 2 == 0 ? 1f : -1f;
-            Vector3 c = along + new Vector3(-0.004f, -0.002f, 0.009f * s) + new Vector3(0.006f, 0f, 0f) * s;
-            t.Add(TreeShapes.Revolve(c, Vector3.up, Scale(profile, r), sides, 0f, rng), FruitPart.Skin);
-            centre += c.y / berries;
-            // Lying down (z up), the berries on the low side touch the ground.
-            rest = Mathf.Max(rest, r - c.z);
-        }
-        t.Centre = centre;
-        t.Rest = rest;
-        t.RestsOnZ = true;
     }
 
     private static Vector3 Bezier(Vector3[] path, float u)

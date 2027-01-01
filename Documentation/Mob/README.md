@@ -12,6 +12,7 @@ Mobs use the same combat core and abilities as the player.
 | [05 — Troubleshooting](05-Troubleshooting.md) | Symptoms → causes → fixes |
 | [06 — Locomotion](06-Locomotion.md) | Flying, swimming and amphibious mobs, speeds in each medium, gaits (hop, slime bounce, leap, zigzag, crawl, slither, swim, dart, glide, flutter...), where each habitat may go |
 | [07 — Senses & Noise](07-Senses-and-Noise.md) | What makes noise and how far it carries, vision shapes (cone, sphere, box, blind), hearing (deaf to sharp-eared), the blind hunter and deaf watcher examples, what players hear |
+| [08 — The Creature Collection](08-Creatures.md) | 170 finished mobs (bears to dragons, goblins to giants, the dead, spirits and statues): draw styles, detail that drops far away and behind things, limbs that are hurt, cut off and harvested, special attacks |
 
 ## A mob at a glance
 

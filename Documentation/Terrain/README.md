@@ -15,7 +15,7 @@ Example → Performance → Debugging**, with flowcharts (Mermaid) that mirror t
 | 05 | [Volcanoes and Calderas](05-Volcanoes.md) | rarity, placement, cone/caldera profiles, blending, volcanic biome |
 | 06 | [Voronoi Biome Layout](06-Voronoi.md) | sites, biome assignment, order independence, blend weights, slope-safe borders |
 | 07 | [Climate](07-Climate.md) | temperature, moisture, rain shadow, cooling, coasts; climate → biome |
-| 08 | [Biomes](08-Biomes.md) | biome fields, selection flowchart, blending, preset catalogue |
+| 08 | [Biomes](08-Biomes.md) | biome fields, selection flowchart, blending, the Biome Library with all ready-made biomes |
 | 09 | [Water](09-Water.md) | oceans, coasts, lakes, ponds, rivers, junctions, waterfalls, water map, water mesh, leak prevention, looks and waves from the custom water system, lakes and ponds per biome |
 | 10 | [Erosion](10-Erosion.md) | thermal and hydraulic erosion step by step, seamless tiles |
 | 11 | [Mesh and Collider](11-Mesh-and-Collider.md) | heightmap → mesh, normals, UVs, resolution, collider cooking, the pre-baked collision warning |

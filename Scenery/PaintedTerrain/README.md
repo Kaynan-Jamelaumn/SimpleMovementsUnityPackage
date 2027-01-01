@@ -36,6 +36,11 @@ The water is made for URP, which this game uses.
   more the borders are soft. The menu asks which you want.
 - For larger or smaller stones, select the ground in `Ground/Layers` and change **Tiling Settings ▸ Size**.
 
+The other pictures in `Ground/Textures` (some sixty: grasses, forest floors, leaves, moss, sands, snow, ice, cliffs, corals, magic grounds) are for the
+**generated world**: the biomes of World ▸ Biome Library mix their ground from them, and you can choose them in Terrain Generator ▸ Biomes ▸ Ground. One picture covers 10 m there.
+`Ground/Styles/Faceted` has all of the same grounds once more, made of flat, angular pieces: `SandDunes` there is `SandDunes_Faceted`. Terrain Generator ▸ Biomes ▸ **Ground Style** changes a world from one style to the other and back.
+On a Unity terrain you can use them, too: make a Terrain Layer with one of them and a size of 10.
+
 For floors, streets and your own meshes there are normal materials in `Ground/Materials`: drag one onto the object. They fit a
 Unity Plane (10 m). For another size, duplicate the material (Ctrl+D) and change its **Tiling**: the size of the object divided
 by the metres in the table.
@@ -177,6 +182,7 @@ works out the shape again. In multiplayer do it on the server and on every clien
 | Folder | |
 | --- | --- |
 | `Ground/Textures` | Every ground has a colour picture (2048), a normal map and a mask (1024: ambient occlusion, height, smoothness). All of them tile without seams. |
+| `Ground/Styles` | The grounds of the generated world in other styles, one folder for each |
 | `Ground/Layers` | The five grounds as terrain layers |
 | `Ground/Materials` | The five grounds as materials for meshes, and the terrain's own material |
 | `Water/Materials` | The eight looks |

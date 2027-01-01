@@ -63,6 +63,7 @@ public partial class TerrainGeneratorEditor : Editor
         bool anyMountain = false;
         bool anyOcean = false;
         bool anyVolcanic = false;
+        bool anyBeach = false;
         foreach (BiomeInstance instance in biomes)
         {
             Biome biome = instance != null ? instance.BiomePrefab : null;
@@ -99,10 +100,13 @@ public partial class TerrainGeneratorEditor : Editor
             anyMountain |= effective == LandformType.Mountains || effective == LandformType.Plateau || effective == LandformType.Glacial;
             anyOcean |= biome.placement == BiomePlacement.Ocean;
             anyVolcanic |= biome.placement == BiomePlacement.Volcanic;
+            anyBeach |= biome.placement == BiomePlacement.Beach;
         }
 
         if (anyOcean && !generator.EnableOceans)
             EditorGUILayout.HelpBox("Some biomes are Ocean biomes, but Oceans are turned off (Water section), so they are never used.", MessageType.Warning);
+        if (anyBeach && !generator.EnableOceans)
+            EditorGUILayout.HelpBox("A biome is a Beach, but Oceans are turned off (Water section): there is no sea it could lie by, so it is never used.", MessageType.Warning);
         if (anyVolcanic && !generator.EnableVolcanoes)
             EditorGUILayout.HelpBox("A biome is set to Volcanic, but Volcanoes are turned off, so it is never used.", MessageType.Warning);
         bool anyLand = false;

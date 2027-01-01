@@ -35,6 +35,7 @@ public partial class TerrainGeneratorEditor : Editor
 
             DrawWaterGroup("Oceans", "enableOceans", WaterOceanFields);
             DrawOceanBiomeStatus(generator);
+            DrawBeachStatus(generator);
             using (new EditorGUI.DisabledScope(!serializedObject.FindProperty("enableOceans").boolValue))
                 DrawWaterGroup("Coasts (cliffs & sea stacks)", null, WaterCoastFields);
             EditorGUILayout.LabelField($"Continent scale = {generator.ContinentScale:0} world units", EditorStyles.miniLabel);
@@ -256,10 +257,11 @@ public partial class TerrainGeneratorEditor : Editor
                 "No biome has Placement = Ocean. Oceans still generate: the seafloor is a plain shelf sloping down to Ocean Depth, " +
                 "with gentle bumps copied from the land biome above it, and it keeps the texture of whatever land biome's region " +
                 "it falls in - so you may see desert or grass under the water. Coasts, cliffs, sea stacks and islands still work.\n\n" +
-                "For a proper seabed, add biomes with Placement = Ocean and a Sea landform (Deep Plain, Ravines, Coral Reef, Rocky " +
-                "Seabed - the Ocean presets set this up). They form their own layout under the sea, in regions about 2.5x larger " +
-                "than land biome regions, shape the seafloor and take over texturing within about 10 units of the waterline.",
+                "For a proper seabed, add biomes with Placement = Ocean and a Sea landform. They form their own layout under the sea, in " +
+                "regions about 2.5x larger than land biome regions, shape the seafloor and take over texturing within about 10 units of the waterline.",
                 MessageType.Info);
+            if (GUILayout.Button(new GUIContent("Choose Sea Biomes...", "Opens the Biome Library: coral reef, tropical lagoon, kelp, sunken ruins, icebergs...")))
+                BiomeLibraryWindow.Open(generator);
         }
         else
         {
@@ -269,6 +271,35 @@ public partial class TerrainGeneratorEditor : Editor
                 "decide which ocean biome goes where, the same way as for land biomes.",
                 MessageType.None);
         }
+    }
+
+    /// <summary>Which beaches there are, and where the nearest one is.</summary>
+    private void DrawBeachStatus(TerrainGenerator generator)
+    {
+        List<string> beaches = BiomesWithPlacement(generator, BiomePlacement.Beach);
+        bool sea = serializedObject.FindProperty("enableOceans").boolValue;
+        if (beaches.Count > 0 && !sea)
+        {
+            EditorGUILayout.HelpBox($"Oceans are off, so there is no {string.Join(" and no ", beaches)}: a beach lies along the sea.", MessageType.Warning);
+            return;
+        }
+        if (!sea)
+            return;
+        EditorGUILayout.BeginHorizontal(EditorStyles.helpBox);
+        GUILayout.Label(beaches.Count == 0
+            ? "No beach yet: the land biomes go right down to the water. A biome with Placement = Beach lies along the sandy coasts and round the islands."
+            : $"Beaches: {string.Join(", ", beaches)}. They lie along the coasts that are no cliffs, and round islands. How wide they are is in the Biome asset, under Beach.", EditorStyles.wordWrappedMiniLabel);
+        if (beaches.Count == 0)
+        {
+            if (GUILayout.Button(new GUIContent("Choose A Beach...", "Opens the Biome Library: a warm beach with palms and shells, or a cold, stony shore."), GUILayout.Width(124f), GUILayout.Height(24f)))
+                BiomeLibraryWindow.Open(generator);
+        }
+        else if (GUILayout.Button(new GUIContent("Show Nearest", "Generates the world in the Scene view at the beach nearest to where it looks."), GUILayout.Width(124f), GUILayout.Height(24f)))
+        {
+            Biome beach = System.Array.Find(generator.BiomeDefinitions, d => d?.BiomePrefab != null && d.BiomePrefab.placement == BiomePlacement.Beach).BiomePrefab;
+            EditorApplication.delayCall += () => BiomeFinder.Show(generator, beach);
+        }
+        EditorGUILayout.EndHorizontal();
     }
 
     /// <summary>What the water settings mean in world terms.</summary>

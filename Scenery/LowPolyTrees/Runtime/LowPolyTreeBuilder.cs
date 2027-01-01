@@ -493,6 +493,7 @@ public static partial class LowPolyTreeBuilder
         /// <summary>Leaves whose summer colour is <paramref name="green"/> (the foliage picks the actual colour).</summary>
         public void AddLeaves(TreeShell shell, TreeSwatch green, float shadeOffset = 0f)
         {
+            canopy.Add(shell);
             if (Leafless)
                 return;
             leaves.Add(new Piece { Shell = shell, Paint = Paint.Leaves, Swatch = LeafSwatch(green), ShadeOffset = shadeOffset + paint.Range(-0.06f, 0.06f) });
@@ -504,6 +505,7 @@ public static partial class LowPolyTreeBuilder
         /// </summary>
         public void AddLeafBunch(List<TreeShell> shells, TreeSwatch green, float shadeOffset = 0f)
         {
+            canopy.AddRange(shells);
             if (Leafless)
                 return;
             TreeSwatch swatch = LeafSwatch(green);
@@ -571,7 +573,9 @@ public static partial class LowPolyTreeBuilder
         private readonly List<Crown> crowns = new List<Crown>();
         private readonly List<Bearer> bearers = new List<Bearer>();
         private readonly List<TreeFruitPoint> fruitSpots = new List<TreeFruitPoint>();
-        private int fruitTarget;
+        // Every lump of leaves, a bare tree's too (they are made for it, and not drawn): what the fruit sits on.
+        private readonly List<TreeShell> canopy = new List<TreeShell>();
+        private int fruitTarget, fruitMore;
         private float fruitSpacing, spurRadius;
         private TreeSwatch spurBark;
 
@@ -591,11 +595,13 @@ public static partial class LowPolyTreeBuilder
         /// <summary>
         /// Asks for <paramref name="count"/> fruit points on the clusters that bear fruit (<see cref="Cluster"/>), at
         /// least <paramref name="spacing"/> apart, each on a twig of <paramref name="twigRadius"/> in the colour
-        /// <paramref name="bark"/> (none when 0).
+        /// <paramref name="bark"/> (none when 0) - and for <paramref name="more"/> without a twig of their own, their stalks
+        /// coming out of the leaves, most of them where a hand reaches.
         /// </summary>
-        public void Fruit(int count, float spacing, float twigRadius, TreeSwatch bark)
+        public void Fruit(int count, float spacing, float twigRadius, TreeSwatch bark, int more)
         {
             fruitTarget = count;
+            fruitMore = more;
             fruitSpacing = spacing;
             spurRadius = twigRadius;
             spurBark = bark;
@@ -604,24 +610,58 @@ public static partial class LowPolyTreeBuilder
         /// <summary>A fruit point placed by hand (a coconut in its bunch, a berry on a cane): it comes before the clusters' ones.</summary>
         public void FruitAt(Vector3 position, Vector3 hang, float size) => fruitSpots.Add(new TreeFruitPoint(position, hang.normalized, size));
 
+        /// <summary>Where a fruit was put on a cluster, before it is settled on the leaves.</summary>
+        private struct Placed
+        {
+            public Vector3 At, Direction;
+            public int Bearer;
+            public float Size;
+        }
+
         /// <summary>
         /// The fruit points: the ones placed by hand, then the asked number spread over the clusters that bear fruit by
-        /// their own random stream (the shape's draws decide the clusters, so the points are the same at every detail and
-        /// in every foliage), and a thin twig from each cluster's twig base to each of its points.
+        /// their own random stream (the shape's draws decide the clusters, so there are as many at every detail, in the
+        /// same order and the same places in every foliage), and a thin twig from each cluster's twig base to each of its
+        /// points but the last ones asked for. Then each is settled on the leaves as they really are at this detail
+        /// (<see cref="OnTheLeaves"/>).
         /// </summary>
         private TreeFruitPoint[] PlaceFruit()
         {
             var points = new List<TreeFruitPoint>(fruitSpots);
             if (fruitTarget <= 0 || bearers.Count == 0)
                 return points.ToArray();
-            var rng = new TreeRandom(TreeRandom.Hash(Seed, 9901, 5));
+            var placed = new List<Placed>();
+            Spread(placed, new TreeRandom(TreeRandom.Hash(Seed, 9901, 5)), fruitTarget, fruitSpacing, false);
+            if (spurRadius > 0f)
+                foreach (Placed p in placed)
+                {
+                    Vector3 from = bearers[p.Bearer].TwigBase, to = p.At;
+                    Vector3 mid = Vector3.Lerp(from, to, 0.55f) + Vector3.up * (Vector3.Distance(from, to) * 0.08f);
+                    AddWood(Tube(this, new[] { from, mid, to + Vector3.up * 0.02f }, new[] { spurRadius, spurRadius * 0.7f }, 3, 0.04f, true, smooth: false), spurBark);
+                }
+            Spread(placed, new TreeRandom(TreeRandom.Hash(Seed, 9907, 5)), fruitMore, fruitSpacing * 0.8f, true);
+
+            var surface = new LeafSurface(canopy);
+            LowPolyFruitBuilder.Body(LowPolyTreeCatalog.Fruit(Species), out float drop, out float radius);
+            foreach (Placed p in placed)
+                points.Add(OnTheLeaves(p, surface, drop * p.Size, radius * p.Size));
+            KeepApart(points, fruitSpots.Count, surface, Mathf.Max(0.1f, fruitSpacing * 0.45f), drop);
+            return points.ToArray();
+        }
+
+        /// <summary>
+        /// Puts up to <paramref name="count"/> more fruit on the clusters, at least <paramref name="spacing"/> from the others
+        /// and never inside another cluster. <paramref name="reachable"/>: also higher up the clusters' sides, and the higher
+        /// above a player's hand the fewer.
+        /// </summary>
+        private void Spread(List<Placed> placed, TreeRandom rng, int count, float spacing, bool reachable)
+        {
             float total = 0f;
             foreach (Bearer b in bearers)
                 total += b.Weight * Area(crowns[b.Crown].Radii);
-            int wanted = points.Count + fruitTarget;
-            float spacing2 = fruitSpacing * fruitSpacing;
-            var twigs = new List<(Vector3 from, Vector3 to)>();
-            for (int attempt = 0; attempt < fruitTarget * 40 && points.Count < wanted; attempt++)
+            int wanted = placed.Count + count;
+            float spacing2 = spacing * spacing;
+            for (int attempt = 0; attempt < count * 40 && placed.Count < wanted; attempt++)
             {
                 float pick = rng.Value * total;
                 int which = bearers.Count - 1;
@@ -636,18 +676,18 @@ public static partial class LowPolyTreeBuilder
                 }
                 Bearer bearer = bearers[which];
                 Crown crown = crowns[bearer.Crown];
-                float v = rng.Range(bearer.Low, bearer.High);
+                float v = rng.Range(bearer.Low, reachable ? Mathf.Max(bearer.High, 0.45f) : bearer.High);
                 float ring = Mathf.Sqrt(Mathf.Max(0f, 1f - v * v));
                 float yaw = rng.Range(0f, Mathf.PI * 2f);
                 var direction = new Vector3(Mathf.Cos(yaw) * ring, v, Mathf.Sin(yaw) * ring);
                 // On the cluster's surface, so the fruit hangs in sight rather than inside the leaves.
                 Vector3 at = crown.Centre + Vector3.Scale(direction, crown.Radii) * rng.Range(0.97f, 1.05f);
                 float size = rng.Range(0.85f, 1.15f);
-                if (at.y < 0.3f)
+                if (at.y < 0.3f || reachable && rng.Value > Mathf.Lerp(1f, 0.3f, Mathf.InverseLerp(2.2f, 4f, at.y)))
                     continue;
                 bool free = true;
-                foreach (TreeFruitPoint other in points)
-                    if ((other.Position - at).sqrMagnitude < spacing2)
+                foreach (Placed other in placed)
+                    if ((other.At - at).sqrMagnitude < spacing2)
                     {
                         free = false;
                         break;
@@ -655,20 +695,146 @@ public static partial class LowPolyTreeBuilder
                 for (int c = 0; free && c < crowns.Count; c++)
                     if (c != bearer.Crown && Inside(at, crowns[c], 0.95f))
                         free = false;
-                if (!free)
-                    continue;
-                // Down, and a little out from the cluster.
-                Vector3 hang = (Vector3.down + new Vector3(direction.x, 0f, direction.z) * 0.35f).normalized;
-                points.Add(new TreeFruitPoint(at, hang, size));
-                twigs.Add((bearer.TwigBase, at));
+                if (free)
+                    placed.Add(new Placed { At = at, Direction = direction, Bearer = which, Size = size });
             }
-            if (spurRadius > 0f)
-                foreach ((Vector3 from, Vector3 to) in twigs)
+        }
+
+        /// <summary>
+        /// A fruit where it really grows. The clusters are planned as ellipsoids, but their leaves are lumps, which fill them
+        /// more at one detail than at another: a fruit left on the ellipsoid hangs in the air beside the leaves. Under them it
+        /// hangs free, its stalk coming out of them; at their side its body lies against them, half sunk in.
+        /// </summary>
+        private TreeFruitPoint OnTheLeaves(Placed fruit, LeafSurface surface, float drop, float radius)
+        {
+            Crown crown = crowns[bearers[fruit.Bearer].Crown];
+            Vector3 hang = (Vector3.down + new Vector3(fruit.Direction.x, 0f, fruit.Direction.z) * 0.35f).normalized;
+            Vector3 out_ = fruit.At - crown.Centre;
+            float reach = out_.magnitude;
+            out_ /= Mathf.Max(1e-4f, reach);
+            // From outside, towards the middle of the cluster: the first leaves in the way (of another cluster perhaps).
+            Vector3 from = fruit.At + out_ * (reach * 0.6f);
+            if (!surface.Hit(from, -out_, reach * 1.6f, out float distance, out Vector3 normal))
+                return new TreeFruitPoint(fruit.At, hang, fruit.Size);
+            Vector3 on = from - out_ * distance;
+            normal = (normal + out_).normalized;
+            float under = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.6f, -0.1f, normal.y));
+            Vector3 beside = on + normal * (radius * 0.62f) - hang * drop, below = on - normal * 0.012f;
+            Vector3 spot = Vector3.Lerp(beside, below, under);
+            // Not buried in the next lump.
+            for (int step = 0; step < 8 && surface.Holds(spot + hang * drop); step++)
+                spot += normal * (radius * 0.35f);
+            spot.y = Mathf.Max(spot.y, 0.27f);
+            return new TreeFruitPoint(spot, hang, fruit.Size);
+        }
+
+        /// <summary>Moves fruit that came to lie too close together apart (those from <paramref name="first"/> on).</summary>
+        private static void KeepApart(List<TreeFruitPoint> points, int first, LeafSurface surface, float gap, float drop)
+        {
+            for (int pass = 0; pass < 6; pass++)
+            {
+                bool moved = false;
+                for (int i = first; i < points.Count; i++)
+                    for (int j = 0; j < i; j++)
+                    {
+                        Vector3 way = points[i].Position - points[j].Position;
+                        float distance = way.magnitude;
+                        if (distance >= gap)
+                            continue;
+                        way = distance > 1e-4f ? way / distance : Horizontal(i * GoldenAngle);
+                        TreeFruitPoint p = points[i];
+                        p.Position += way * (gap - distance + 0.004f);
+                        p.Position.y = Mathf.Max(p.Position.y, 0.27f);
+                        Vector3 out_ = new Vector3(p.Hang.x, 0f, p.Hang.z).normalized;
+                        for (int step = 0; step < 4 && surface.Holds(p.Position + p.Hang * (drop * p.Size)); step++)
+                            p.Position += out_ * 0.03f;
+                        points[i] = p;
+                        moved = true;
+                    }
+                if (!moved)
+                    return;
+            }
+        }
+
+        /// <summary>The crown's leaves as they are drawn, to ask where they begin.</summary>
+        private sealed class LeafSurface
+        {
+            private readonly List<TreeShell> lumps;
+            private readonly Bounds[] bounds;
+
+            public LeafSurface(List<TreeShell> lumps)
+            {
+                this.lumps = lumps;
+                bounds = new Bounds[lumps.Count];
+                for (int i = 0; i < bounds.Length; i++)
                 {
-                    Vector3 mid = Vector3.Lerp(from, to, 0.55f) + Vector3.up * (Vector3.Distance(from, to) * 0.08f);
-                    AddWood(Tube(this, new[] { from, mid, to + Vector3.up * 0.02f }, new[] { spurRadius, spurRadius * 0.7f }, 3, 0.04f, true, smooth: false), spurBark);
+                    List<Vector3> points = lumps[i].Points;
+                    var box = new Bounds(points.Count > 0 ? points[0] : Vector3.zero, Vector3.zero);
+                    foreach (Vector3 p in points)
+                        box.Encapsulate(p);
+                    bounds[i] = box;
                 }
-            return points.ToArray();
+            }
+
+            /// <summary>The first leaves a ray meets from outside: how far away, and which way they face there.</summary>
+            public bool Hit(Vector3 from, Vector3 direction, float reach, out float distance, out Vector3 normal)
+            {
+                distance = reach;
+                normal = -direction;
+                bool any = false;
+                var ray = new Ray(from, direction);
+                for (int i = 0; i < bounds.Length; i++)
+                {
+                    if (!bounds[i].Contains(from) && (!bounds[i].IntersectRay(ray, out float near) || near > distance))
+                        continue;
+                    TreeShell lump = lumps[i];
+                    for (int f = 0; f < lump.Faces.Count; f += 3)
+                        if (Meets(from, direction, lump.Points[lump.Faces[f]], lump.Points[lump.Faces[f + 1]], lump.Points[lump.Faces[f + 2]], out float at, out Vector3 n) &&
+                            at < distance && Vector3.Dot(n, direction) < 0f)
+                        {
+                            distance = at;
+                            normal = n / Mathf.Sqrt(n.sqrMagnitude);
+                            any = true;
+                        }
+                }
+                return any;
+            }
+
+            /// <summary>Is a point inside the leaves?</summary>
+            public bool Holds(Vector3 point)
+            {
+                // (A slanting way up: it passes the edges and corners of the lumps by.)
+                var up = new Vector3(0.1733f, 0.9561f, 0.2361f);
+                for (int i = 0; i < bounds.Length; i++)
+                {
+                    if (!bounds[i].Contains(point))
+                        continue;
+                    TreeShell lump = lumps[i];
+                    int crossed = 0;
+                    for (int f = 0; f < lump.Faces.Count; f += 3)
+                        if (Meets(point, up, lump.Points[lump.Faces[f]], lump.Points[lump.Faces[f + 1]], lump.Points[lump.Faces[f + 2]], out _, out _))
+                            crossed++;
+                    if (crossed % 2 != 0)
+                        return true;
+                }
+                return false;
+            }
+
+            private static bool Meets(Vector3 from, Vector3 direction, Vector3 a, Vector3 b, Vector3 c, out float at, out Vector3 normal)
+            {
+                at = 0f;
+                Vector3 ab = b - a, ac = c - a;
+                normal = Vector3.Cross(ab, ac);
+                float det = -Vector3.Dot(direction, normal);
+                if (det > -1e-9f && det < 1e-9f)
+                    return false;
+                Vector3 to = from - a, turn = Vector3.Cross(to, direction);
+                float u = Vector3.Dot(ac, turn) / det, v = -Vector3.Dot(ab, turn) / det;
+                if (u < 0f || v < 0f || u + v > 1f)
+                    return false;
+                at = Vector3.Dot(to, normal) / det;
+                return at > 1e-5f;
+            }
         }
 
         private static float Area(Vector3 radii) => (radii.x * radii.y + radii.y * radii.z + radii.x * radii.z) / 3f;

@@ -149,7 +149,9 @@ public static class ObjectChooser
             case "Bush": case "Berry Bush": return "Bush";
             case "Small Rock": case "Boulder": case "Scree": return "Rock";
             case "Mushroom": return "Mushroom";
-            case "Fallen Log": case "Stump": case "Driftwood Log": return "Log";
+            case "Fallen Log": case "Stump": case "Driftwood Log": case "Beach Driftwood": return "Log";
+            case "Sea Shells": return "Shell";
+            case "Coral": return "Coral";
             default: return null;
         }
     }

@@ -2,7 +2,7 @@
 
 **Scripts:** `EditorTools/World/Terrain/TerrainGeneratorEditor*.cs` (≈25 partial files),
 `TerrainGeneratorEditor.Preview.cs` (World Preview), `GenerationStatsWindow.cs`, `WeatherSystemEditor.cs`,
-`WorldInScene.cs` (the world in the Scene view), `ObjectPresets.cs`, `CoverPresets.cs`, `ObjectChooser.cs`, `BiomeFiller.cs`, `WaterLookTools.cs`,
+`WorldInScene.cs` (the world in the Scene view), `BiomeLibrary/` (the ready-made biomes and their window), `BiomeFinder.cs`, `BiomeBalance.cs`, `GroundStyles.cs`, `GroundLayerDrawer.cs`, `GroundPreview.cs`, `ObjectPresets.cs`, `CoverPresets.cs`, `ObjectChooser.cs`, `BiomeFiller.cs`, `WaterLookTools.cs`,
 `EditorTools/World/Terrain/EndlessTerrainEditor.cs`, runtime helper `TerrainMonitor.cs`.
 
 ---
@@ -35,13 +35,15 @@ biome borders (share steeper than 40°, the worst biome pair), with a **Soften B
 
 ### 1.1 The Biomes section
 
-Everything about a biome in one place. A biome's header takes drops, too, and has ▲ ▼ ✕; open it for:
+Everything about a biome in one place. **Biome Library...** opens the window with the ready-made ones, **Ground Style ▾** shows the ground of all biomes painted or faceted ([08](08-Biomes.md) §6). A biome's header takes drops, too, and has *Show* (the
+nearest place of it, in the Scene view) and ▲ ▼ ✕; open it for:
 
 | Part | What you do there |
 |---|---|
-| **Biome Asset** | the asset, or *New Biome Asset ▾* from one of 15 archetypes ([08](08-Biomes.md) §6) |
+| **Biome Asset** | the asset, or *Ready-Made Biome ▾*: one of the 37 of the Biome Library, complete ([08](08-Biomes.md) §6) |
 | **Drop bar** | drop prefabs of trees, bushes, rocks, plants, grass, buildings — also the kinds of trees and grass the painters made. Each becomes what suits it and starts with fitting rules; a box says what was chosen, and why something could not be added |
-| **Objects** | *Paint All Trees* (every tree at once becomes a painted tree), *Add Object ▾* with 25 presets, *Paste As New*. Each object: *Presets ▾*, *⋯* (copy, paste rules, duplicate, move, copy or move to another biome, remove), *Auto-Configure*, and its rules in foldouts with a one-line summary each |
+| **Ground** | its textures and where each shows - patches, slopes, high, low, near water -, with a picture of how they mix; *Ready-Made Ground ▾* takes those of a library biome, *Style ▾* shows them painted or faceted ([12](12-Texturing-and-Shaders.md) §A7) |
+| **Objects** | *Paint All Trees* (every tree at once becomes a painted tree), *Add Object ▾* with 28 presets, *Paste As New*. Each object: *Presets ▾*, *⋯* (copy, paste rules, duplicate, move, copy or move to another biome, remove), *Auto-Configure*, and its rules in foldouts with a one-line summary each |
 | **Grass & Ground Cover** | *Add Cover ▾* with 10 presets; each cover is a mix of kinds of grass with its shares, density, look and rules |
 | **Clearings & Patches** | *Start With ▾* (7 patterns), five settings, and a small live map of the result; *Show In The World* opens the preview's Vegetation view |
 | **Water Here** | likelihood, look, size, depth and waves of this biome's lakes and ponds ([09](09-Water.md) §4.3) |
@@ -185,13 +187,16 @@ rivers traced). **Copy** produces a report with PC specs, relevant project setti
 
 | Tool | Where | What |
 |---|---|---|
-| Biome presets | Biomes → *New Biome Asset ▾*; Climate → a biome → *Apply Preset…* | 15 archetypes ([Biomes](08-Biomes.md) §6) |
-| Object presets | Biomes → object → *Presets ▾* | 25 rule sets (trees, plants, water, rocks, landmarks) |
+| **Biome Library** | World ▸ Biome Library...; Biomes → *Biome Library...*, *Ready-Made Biome ▾*; Climate → a biome → *From The Library ▾* | 37 complete biomes with pictures, 5 ready-made worlds ([Biomes](08-Biomes.md) §6) |
+| Ground style | Biomes → *Ground Style ▾*; Ground → *Style ▾*; the library's window | the same grounds **Painted** or **Faceted**: for new biomes, all, or one ([Biomes](08-Biomes.md) §6) |
+| Biome balance | Climate → *Measure Shares*, *Give Every Biome Its Part* | how much of the world each biome gets, and weights that make it even ([Biomes](08-Biomes.md) §6) |
+| Biome finder | Biomes → a biome → *Show*; Water → *Show Nearest* | makes the world in the Scene view at the nearest place of a biome |
+| Object presets | Biomes → object → *Presets ▾* | 28 rule sets (trees, plants, water and sea shore, rocks, landmarks) |
 | Ground cover presets | Biomes → cover → *Presets ▾* | 10 (meadow, woodland, dry, alpine, banks, flowers, forest floor, reeds, shore, seagrass) |
 | Clearings & patches presets | Biomes → Clearings & Patches → *Start With ▾* | 7 (dense forest … barren, even) |
 | Grass Painter, Tree Painter | World > Grass Painter, World > Tree Painter | grass and trees painted by hand; the settings of a kind of grass or tree, which the generated ones use as well ([Rendering](../Rendering/README.md)) |
 | Copy Settings | inspector | text dump of all generator and biome settings (for sharing/diffing) |
-| Biome backups | Climate → a biome → *Save State / Load Saved State* | the numbers of the Biome asset (shape, climate, erosion, water with its looks; not textures and weather) as JSON under `Assets/Resources/SimpleMovements/World/Biome Backups/` (older ones in `Assets/BiomeBackups/` still load) |
+| Biome backups | Climate → a biome → *Save State / Load Saved State* | the values of the Biome asset (shape, climate, erosion, water with its looks, beach, ground textures; not weather) as JSON under `Assets/Resources/SimpleMovements/World/Biome Backups/` (older ones in `Assets/BiomeBackups/` still load) |
 | Erosion Debug Visualization | TerrainGenerator | Scene-view cubes where erosion removed/deposited |
 | Weather System inspector | WeatherSystem | live weather, force buttons, 1-hour forecast, weather map |
 | EndlessTerrain inspector | EndlessTerrain | status box (viewer, portals, mobs, distances), Add Portal Prefab, recommended portal/mob settings, play-mode lists of chunks, mobs and planned portal sites |

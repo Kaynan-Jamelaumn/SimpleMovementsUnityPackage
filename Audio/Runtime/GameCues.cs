@@ -87,6 +87,7 @@ public class GameCues : MonoBehaviour
         {
             HarvestableCreature.AnyHarvested += OnHarvested;
             LooseThings.AnyTaken += OnThingTaken;
+            FruitTree.Rustled += OnFruitTreeRustled;
             ItemDropManager.Dropped += OnLootDropped;
             AlchemyStation.IngredientAdded += OnIngredientAdded;
             Unconsciousness.AnyKnockedOut += OnKnockedOut;
@@ -105,6 +106,7 @@ public class GameCues : MonoBehaviour
         {
             HarvestableCreature.AnyHarvested -= OnHarvested;
             LooseThings.AnyTaken -= OnThingTaken;
+            FruitTree.Rustled -= OnFruitTreeRustled;
             ItemDropManager.Dropped -= OnLootDropped;
             AlchemyStation.IngredientAdded -= OnIngredientAdded;
             Unconsciousness.AnyKnockedOut -= OnKnockedOut;
@@ -139,6 +141,9 @@ public class GameCues : MonoBehaviour
         AudioCue cue = things.Places[thing].grows ? herbGathered : thingTaken;
         At(cue, things.WorldOf(thing), things.Places[thing].grows ? ThingSound.Herb : ThingSound.Take);
     }
+
+    // (On every machine that sees the tree: a client hears what others pick, too.)
+    private void OnFruitTreeRustled(FruitTree tree, Vector3 where, FruitDeed deed) => At(herbGathered, where, ThingSound.Herb);
 
     private void OnIngredientAdded(CombatEntity who, ItemSO item, int count) => On(ingredientAdded, who);
 

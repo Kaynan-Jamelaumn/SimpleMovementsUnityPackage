@@ -46,7 +46,8 @@ Assets/Resources/SimpleMovements/
 ├─ World/
 │  ├─ Weather/        Weather Condition assets
 │  ├─ Hub World/      hub city materials and wall meshes
-│  ├─ Biomes/         biomes made from presets; Biome Backups/ (JSON files)
+│  ├─ Biomes/         biomes made with the Biome Library; Biome Backups/ (JSON files)
+│  ├─ Props/          rocks, shells, corals, crystals... the Biome Library has made
 │  ├─ Placement Rules/ your own rules for what grows and lies where
 │  ├─ Grass/, Trees/  grass and tree types, their materials, painted fields
 │  └─ Water/          your own looks of the water
@@ -70,7 +71,8 @@ Assets/Resources/SimpleMovements/
 | Medical items, severed limb items | Characters ▸ Injuries ▸ Create Medical Items / Create Severed Limb Items | `Items/Medical/`, `Items/Limbs/` |
 | Crafting, harvesting and farming items; plant and animal species, anatomies | Professions ▸ Crafting, Harvesting, Agriculture, Animals ▸ Create … | `Items/Crafting/`, `Items/Harvesting/`, `Items/Agriculture/`; `Agriculture/`, `Animals/`, `Harvesting/` |
 | Books | Items ▸ Books ▸ Book Maker | `Items/Books/` |
-| Biomes, placement rules, water looks | the terrain generator's inspector | `World/…` |
+| Biomes, with their grass, trees, rocks and tinted water | World ▸ Biome Library, the terrain generator's inspector | `World/Biomes/`, `World/Grass/`, `World/Trees/`, `World/Props/`, `World/Water/` |
+| Placement rules, water looks | the terrain generator's inspector | `World/…` |
 | Grass and tree types, painted fields | World ▸ Grass Painter, Tree Painter | `World/Grass/`, `World/Trees/` |
 | Alchemy ingredients, potions, vessels | Professions ▸ Alchemy ▸ Create Ingredient Items / Create Potion Items / Create Equipment Presets | `Items/Alchemy/…`, `Alchemy/Equipment/` |
 | A mob's profile, basic attack, abilities, body parts | Characters ▸ Mobs ▸ Create New Mob, Quick Setup Mob, the mob inspectors | `Mobs/<Type>/` |

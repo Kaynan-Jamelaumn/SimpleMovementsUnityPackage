@@ -14,12 +14,21 @@ using static HarvestBuild;
 public static partial class HarvestDefaults
 {
     /// <summary>Every built-in anatomy (fresh copies).</summary>
-    public static List<HarvestAnatomyData> Anatomies() => new List<HarvestAnatomyData>
+    public static List<HarvestAnatomyData> Anatomies()
     {
-        Bear(), Wolf(), Deer(), Boar(), Rabbit(), Sheep(), Drake(), Troll(), Eagle(), Salmon(), GiantSpider(), GiantSerpent(),
-        Slime(), GiantTurtle(), Cerberus(), Hydra(),
-        Cow(), Horse(), Goat(), Pig(), Chicken(), Duck(),
-    };
+        var all = new List<HarvestAnatomyData>
+        {
+            Bear(), Wolf(), Deer(), Boar(), Rabbit(), Sheep(), Drake(), Troll(), Eagle(), Salmon(), GiantSpider(), GiantSerpent(),
+            Slime(), GiantTurtle(), Cerberus(), Hydra(),
+            Cow(), Horse(), Goat(), Pig(), Chicken(), Duck(),
+            Griffin(), Dragon(), GiantRat(), Monkey(), Crocodile(), Earthworm(), SandShark(),
+            GoatDog(), CatMonkey(), CobraLizard(), DuckRabbit(), DragonMoose(), TurtleDuck(), Tigerdillo(), ScorpionLizard(), GreatSpider(),
+            Skeleton(), ArmedSkeleton(), TwinSkeleton(), Dullahan(), Goblin(), Golem(), Treeman(), MushroomFolk(), Lizardman(), Mimic(),
+            TigerSeal(), Deinosuchus(), Argentavis(), Sabertooth(), Mammoth(), SaberToothedSquirrel(), CrowGoat(), BatRat(),
+        };
+        all.AddRange(Bestiary());
+        return all;
+    }
 
     /// <summary>A built-in anatomy by id (a fresh copy), or null.</summary>
     public static HarvestAnatomyData Anatomy(string id)
@@ -638,7 +647,7 @@ public static partial class HarvestDefaults
     {
         HarvestAnatomyData a = New("drake", "Drake", HarvestBodyPlan.Quadruped, 400f, 1.8f, 10, 14,
             "A wingless dragon's cousin in scales: fire-proof hide, scales, a fire gland - and, rarely, a heartstone.",
-            "Drake", "Wyvern", "Dragon", "Wyrmling");
+            "Drake", "Dragon", "Wyrmling");
         a.hideColor = new Color(0.3f, 0.38f, 0.26f);
         a.hairColor = new Color(0.22f, 0.3f, 0.2f);
         a.meatColor = new Color(0.6f, 0.2f, 0.18f);
@@ -796,7 +805,7 @@ public static partial class HarvestDefaults
     public static HarvestAnatomyData GiantSerpent()
     {
         HarvestAnatomyData a = New("giant_serpent", "Giant serpent", HarvestBodyPlan.Serpent, 60f, 0.4f, 5, 18,
-            "A great snake: one long skin, venom, fangs.", "Snake", "Serpent", "Viper", "Python", "Cobra", "Asp", "Basilisk");
+            "A great snake: one long skin, venom, fangs.", "Snake", "Serpent", "Viper", "Python", "Cobra", "Asp");
         a.hideColor = new Color(0.45f, 0.5f, 0.3f);
         a.hairColor = new Color(0.3f, 0.36f, 0.2f);
         a.meatColor = new Color(0.85f, 0.75f, 0.7f);

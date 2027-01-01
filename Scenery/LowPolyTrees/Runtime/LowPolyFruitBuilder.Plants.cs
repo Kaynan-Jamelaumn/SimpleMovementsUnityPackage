@@ -186,12 +186,12 @@ public static partial class LowPolyFruitBuilder
             case TreeFruit.Beetroot: return FruitRamp.Beetroot;
             case TreeFruit.Pepper: return variety == 1 ? FruitRamp.PepperYellow : FruitRamp.PepperRed;
             case TreeFruit.Strawberry: return FruitRamp.Strawberry;
-            case TreeFruit.Moonfruit: return FruitRamp.Moonfruit;
-            case TreeFruit.Emberfruit: return FruitRamp.Emberfruit;
-            case TreeFruit.Starfruit: return FruitRamp.Starfruit;
+            case TreeFruit.Moonfruit: return FruitRamp.SkinMoonfruit;
+            case TreeFruit.Emberfruit: return FruitRamp.SkinEmberfruit;
+            case TreeFruit.Starfruit: return FruitRamp.SkinStarfruit;
             case TreeFruit.Gemfruit: return variety == 1 ? FruitRamp.GemRuby : variety == 2 ? FruitRamp.GemEmerald : FruitRamp.GemAmethyst;
             case TreeFruit.Frostberry: return FruitRamp.Frostberry;
-            case TreeFruit.Glowberry: return FruitRamp.Glowberry;
+            case TreeFruit.Glowberry: return FruitRamp.SkinGlowberry;
             default: return FruitRamp.BloomWhite;
         }
     }
@@ -250,8 +250,7 @@ public static partial class LowPolyFruitBuilder
             case TreeFruit.FlyAgaric: return FruitRamp.MushroomWhite;
             case TreeFruit.Parasol: return FruitRamp.PorciniBrown;
             case TreeFruit.ShaggyInkCap: return FruitRamp.ParasolTan;
-            case TreeFruit.Emberroot:
-            case TreeFruit.Emberfruit: return FruitRamp.EmberFlame;
+            case TreeFruit.Emberroot: return FruitRamp.EmberFlame;
             case TreeFruit.Corn: return FruitRamp.CornSilk;
             default: return FruitRamp.Calyx;
         }
@@ -316,7 +315,7 @@ public static partial class LowPolyFruitBuilder
     }
 
     private static float PlantLeafChance(TreeFruit kind) =>
-        kind == TreeFruit.Moonfruit || kind == TreeFruit.Emberfruit || kind == TreeFruit.Starfruit || kind == TreeFruit.Gemfruit ? 0.3f : 0f;
+        kind >= TreeFruit.Moonfruit && kind <= TreeFruit.Glowberry ? 0.45f : 0f;
 
     /// <summary>How much larger than life the produce is drawn: the small flowers most, the vegetables not at all.</summary>
     private static float PlantEnlargement(TreeFruit kind)
@@ -332,20 +331,20 @@ public static partial class LowPolyFruitBuilder
             case TreeFruit.Lavender:
             case TreeFruit.Moonpetal:
             case TreeFruit.Frostbloom:
-            case TreeFruit.TwilightBloom:
+            case TreeFruit.TwilightBloom: return 1.4f;
             case TreeFruit.Frostberry:
-            case TreeFruit.Glowberry: return 1.4f;
+            case TreeFruit.Glowberry: return 1.5f;
             case TreeFruit.Poppy:
             case TreeFruit.Rose: return 1.35f;
             case TreeFruit.Tulip:
             case TreeFruit.Lily:
             case TreeFruit.Sunflower:
             case TreeFruit.Glowcap:
-            case TreeFruit.Strawberry:
+            case TreeFruit.Strawberry: return 1.3f;
             case TreeFruit.Moonfruit:
             case TreeFruit.Emberfruit:
             case TreeFruit.Starfruit:
-            case TreeFruit.Gemfruit: return 1.3f;
+            case TreeFruit.Gemfruit: return 1.42f;
             case TreeFruit.Mandrake:
             case TreeFruit.Mint:
             case TreeFruit.Sage:
@@ -374,11 +373,13 @@ public static partial class LowPolyFruitBuilder
             return size;
         Template t = TemplateFor(kind, TreeDetail.High, FormFruit);
         Vector3 min = Vector3.one * float.MaxValue, max = Vector3.one * float.MinValue;
-        foreach (Vector3 c in t.Corners)
-        {
-            min = Vector3.Min(min, c);
-            max = Vector3.Max(max, c);
-        }
+        // (What small plants bear has flat facets only; a magic fruit's skin is smooth.)
+        foreach (List<Vector3> of in new[] { t.Corners, t.Points })
+            foreach (Vector3 c in of)
+            {
+                min = Vector3.Min(min, c);
+                max = Vector3.Max(max, c);
+            }
         Vector3 d = max - min;
         PlantSizes[kind] = size = Mathf.Max(d.x, Mathf.Max(d.y, d.z));
         return size;
@@ -453,8 +454,6 @@ public static partial class LowPolyFruitBuilder
             case TreeFruit.Mandrake: Mandrake(t, rng, detail); break;
             case TreeFruit.Emberroot: Emberroot(t, rng, detail); break;
             case TreeFruit.Nightshade: Berries(t, rng, detail, Pick(detail, 3, 4, 5), 0.005f, 0.008f, 0.01f, false, true); break;
-            case TreeFruit.Frostberry: Berries(t, rng, detail, Pick(detail, 3, 5, 6), 0.0075f, 0.009f, 0.008f, true, false); break;
-            case TreeFruit.Glowberry: Berries(t, rng, detail, Pick(detail, 4, 6, 8), 0.0068f, 0.009f, 0.008f, false, false); break;
             case TreeFruit.FlyAgaric:
                 Mushroom(t, rng, detail, stage, new MushroomPlan { Stem = 0.085f, StemRadius = 0.0085f, Foot = 0.016f, Cap = 0.048f, CapHeight = 0.034f, Shape = CapShape.Convex, Ring = 0.72f, Spots = 8 });
                 break;
@@ -492,10 +491,6 @@ public static partial class LowPolyFruitBuilder
             case TreeFruit.Wheat: Wheat(t, rng, detail); break;
             case TreeFruit.Cabbage: Cabbage(t, rng, detail); break;
             case TreeFruit.Lettuce: Lettuce(t, rng, detail); break;
-            case TreeFruit.Moonfruit: Moonfruit(t, rng, detail, leaf); break;
-            case TreeFruit.Emberfruit: Emberfruit(t, rng, detail, leaf); break;
-            case TreeFruit.Starfruit: Starfruit(t, rng, detail, leaf); break;
-            case TreeFruit.Gemfruit: Gemfruit(t, rng, detail, leaf); break;
             default:
                 Spike(t, rng, detail);
                 break;
@@ -1663,77 +1658,5 @@ public static partial class LowPolyFruitBuilder
                     curls[w], cups[w], FruitPart.Skin, 0.0012f, 0.62f, 0.62f);
             }
         t.Centre = 0.035f;
-    }
-
-    // ------------------------------------------------------------------ fantasy fruit
-
-    /// <summary>A leaf at a hanging fruit's stalk (on the twig's side), for the fruit that come with one.</summary>
-    private static void StalkLeaf(Template t, float length)
-    {
-        Leaf(t, new Vector3(0f, 0.004f, 0f), new Vector3(1f, -0.35f, 0.2f).normalized, Vector3.down, length, length * 0.42f);
-    }
-
-    /// <summary>A moonfruit: a pale, softly lobed orb that glows, hanging under a small calyx.</summary>
-    private static void Moonfruit(Template t, TreeRandom rng, TreeDetail detail, bool leaf)
-    {
-        const float R = 0.038f;
-        Stick(t, rng, detail, new Vector3(0f, -0.004f, 0f), new Vector3(0f, 0.012f, 0f), 0.0022f, new Vector3(0.002f, 0f, 0f));
-        t.Add(TreeShapes.Revolve(new Vector3(0f, 0.008f, 0f), Vector3.up, new[] { V(0f, 0f), V(0.008f, 0.002f), V(0.006f, 0.006f), V(0f, 0.007f) }, Pick(detail, 5, 6, 6), 0f, rng), FruitPart.Calyx);
-        var c = new Vector3(0f, 0.012f + R * 1.05f, 0f);
-        TreeShell body = TreeShapes.Revolve(c, Vector3.up, Rings(new[]
-            { V(0f, -R * 1.05f), V(R * 0.55f, -R * 0.98f), V(R * 0.95f, -R * 0.35f), V(R, R * 0.25f), V(R * 0.82f, R * 0.78f), V(R * 0.42f, R * 1.08f), V(0f, R * 1.15f) }, detail),
-            Pick(detail, 6, 12, 18), 0f, rng);
-        Lobes(body, c, Vector3.up, 6, 0.06f);
-        t.Add(body, FruitPart.Skin);
-        if (leaf)
-            StalkLeaf(t, 0.06f);
-        t.Centre = c.y;
-    }
-
-    /// <summary>An emberfruit: a twisted, ribbed teardrop like a flame, its tip burning brightest.</summary>
-    private static void Emberfruit(Template t, TreeRandom rng, TreeDetail detail, bool leaf)
-    {
-        const float R = 0.034f, L = 0.1f;
-        Stick(t, rng, detail, new Vector3(0f, -0.004f, 0f), new Vector3(0f, 0.008f, 0f), 0.0022f, Vector3.zero);
-        var foot = new Vector3(0f, 0.006f, 0f);
-        TreeShell body = TreeShapes.Revolve(foot, Vector3.up, Rings(new[]
-            { V(0f, 0f), V(R * 0.6f, L * 0.06f), V(R, L * 0.3f), V(R * 0.9f, L * 0.55f), V(R * 0.55f, L * 0.75f), V(R * 0.2f, L * 0.9f), V(0f, L) }, detail), Pick(detail, 5, 10, 15), 0f, rng);
-        Lobes(body, foot, Vector3.up, 5, 0.2f);
-        Twist(body, foot, Vector3.up, 14f);
-        float flame = foot.y + L * 0.68f;
-        t.Add(body, (a, b, c) => (a.y + b.y + c.y) / 3f > flame ? FruitPart.Calyx : FruitPart.Skin);
-        if (leaf)
-            StalkLeaf(t, 0.055f);
-        t.Centre = foot.y + L * 0.36f;
-    }
-
-    /// <summary>A starfruit: long, with five sharp ridges, star-shaped across.</summary>
-    private static void Starfruit(Template t, TreeRandom rng, TreeDetail detail, bool leaf)
-    {
-        const float R = 0.035f, L = 0.118f;
-        Stick(t, rng, detail, new Vector3(0f, -0.004f, 0f), new Vector3(0f, 0.008f, 0f), 0.0022f, new Vector3(0.0015f, 0f, 0f));
-        var foot = new Vector3(0f, 0.006f, 0f);
-        TreeShell body = TreeShapes.Revolve(foot, Vector3.up, Rings(new[]
-            { V(0f, 0f), V(R * 0.35f, L * 0.07f), V(R * 0.8f, L * 0.25f), V(R, L * 0.5f), V(R * 0.85f, L * 0.76f), V(R * 0.4f, L * 0.93f), V(0f, L) }, detail), Pick(detail, 10, 10, 15), 0f, rng);
-        Lobes(body, foot, Vector3.up, 5, 0.5f);
-        t.Add(body, FruitPart.Skin);
-        if (leaf)
-            StalkLeaf(t, 0.06f);
-        t.Centre = foot.y + L * 0.5f;
-    }
-
-    /// <summary>A gemfruit: a faceted crystal hanging from a small dark cap.</summary>
-    private static void Gemfruit(Template t, TreeRandom rng, TreeDetail detail, bool leaf)
-    {
-        const float R = 0.03f, L = 0.1f;
-        Stick(t, rng, detail, new Vector3(0f, -0.004f, 0f), new Vector3(0f, 0.006f, 0f), 0.002f, Vector3.zero);
-        t.Add(TreeShapes.Revolve(new Vector3(0f, 0.002f, 0f), Vector3.up, new[] { V(0f, 0f), V(0.011f, 0.007f), V(0.009f, 0.012f), V(0f, 0.013f) }, Pick(detail, 5, 6, 8), 0f, rng), FruitPart.Calyx);
-        Vector2[] profile = detail == TreeDetail.Ultra
-            ? new[] { V(0f, 0.008f), V(R * 0.55f, 0.012f), V(R * 0.9f, 0.025f), V(R, 0.045f), V(R * 0.94f, 0.065f), V(R * 0.55f, 0.088f), V(0f, L) }
-            : new[] { V(0f, 0.008f), V(R * 0.8f, 0.02f), V(R, 0.045f), V(R * 0.92f, 0.068f), V(0f, L) };
-        t.Add(TreeShapes.Revolve(Vector3.zero, Vector3.up, profile, Pick(detail, 5, 6, 8), 0f, rng), FruitPart.Skin);
-        if (leaf)
-            StalkLeaf(t, 0.055f);
-        t.Centre = 0.05f;
     }
 }

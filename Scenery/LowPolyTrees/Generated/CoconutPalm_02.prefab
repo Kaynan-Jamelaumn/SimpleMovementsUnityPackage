@@ -40,7 +40,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7073389246191231743}
-  m_Mesh: {fileID: -4508858713258169819, guid: 509fd6bec7168984ab369cd9e02675b8, type: 2}
+  m_Mesh: {fileID: 4300000, guid: b946de2de53e9d4fd7e9a7b37b654afe, type: 2}
 --- !u!23 &3094803391715086807
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -66,7 +66,8 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: d5717cea8005222408aef43f73ef6c5c, type: 2}
+  - {fileID: 2100000, guid: ca11a3bd2edfc711704a8032bc818a69, type: 2}
+  - {fileID: 2100000, guid: bab8dab300b94b889ce3e282faf4e4ae, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -104,6 +105,7 @@ GameObject:
   - component: {fileID: 6918558776049420391}
   - component: {fileID: 2902905670332999028}
   - component: {fileID: 5553215576442917008}
+  - component: {fileID: 6264402575689472092}
   m_Layer: 0
   m_Name: CoconutPalm_02
   m_TagString: Untagged
@@ -280,7 +282,8 @@ MonoBehaviour:
   - Position: {x: -1.2207278, y: 6.4960427, z: -0.7021743}
     Hang: {x: 0.39553663, y: -0.9146463, z: -0.08350361}
     Size: 1.0949737
-  fruitMaterial: {fileID: 2100000, guid: d5717cea8005222408aef43f73ef6c5c, type: 2}
+  fruitMaterial: {fileID: 2100000, guid: ca11a3bd2edfc711704a8032bc818a69, type: 2}
+  fruitInk: {fileID: 2100000, guid: bab8dab300b94b889ce3e282faf4e4ae, type: 2}
   foliages:
   - Foliage: 0
     Mesh: {fileID: 4300000, guid: 509fd6bec7168984ab369cd9e02675b8, type: 2}
@@ -288,3 +291,22 @@ MonoBehaviour:
     Mesh: {fileID: -2269724178246974017, guid: 509fd6bec7168984ab369cd9e02675b8, type: 2}
   showRipeAtStart: 1
   leavesColliderFollowsFoliage: 1
+--- !u!114 &6264402575689472092
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7150132710867464615}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5cb842ecf3d6018a9b0fa475c8339fbf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FruitTree
+  canBePicked: 1
+  growthSpeed: 1
+  number: 0
+  ownCrop: 0
+  onPicked:
+    m_PersistentCalls:
+      m_Calls: []

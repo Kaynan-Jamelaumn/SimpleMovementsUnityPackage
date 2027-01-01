@@ -52,7 +52,7 @@ public static class GrassTypeBuilder
         {
             var filter = renderer.GetComponent<MeshFilter>();
             Mesh mesh = filter != null ? filter.sharedMesh : null;
-            if (mesh == null) continue;
+            if (mesh == null || mesh.vertexCount == 0) continue; // (a mushroom that is all fruit has an empty stem)
             shape.Problem = MeshLodBuilder.WhyNot(mesh);
             if (shape.Problem != null) return shape;
 

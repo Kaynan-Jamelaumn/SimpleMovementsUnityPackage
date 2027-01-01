@@ -22,6 +22,8 @@ public sealed class LowPolyTreeWindow : EditorWindow
     [SerializeField] private TreeDetail detail = TreeDetail.High;
     [SerializeField] private bool lightmapUvs;
     [SerializeField] private bool resetPalette;
+    [SerializeField] private bool comic;
+    [SerializeField] private bool anime;
     [SerializeField] private TreeLeavesCollision leavesCollision = TreeLeavesCollision.SolidOnly;
     [SerializeField] private int[] counts;
     [SerializeField] private bool[] folded;
@@ -206,6 +208,10 @@ public sealed class LowPolyTreeWindow : EditorWindow
         resetPalette = EditorGUILayout.Toggle(new GUIContent("Reset Palette Colours",
             "Write the palette textures (the trees', their emission map and the fruit's) again. Leave off to keep colours you painted into " +
             LowPolyTreeGenerator.PaletteFile + ", " + LowPolyTreeGenerator.EmissionFile + " and " + LowPolyTreeGenerator.FruitPaletteFile + "."), resetPalette);
+        comic = EditorGUILayout.Toggle(new GUIContent("Comic Copies", "Also make every tree in the comic look, in the folder Comic: a few flat tones, hard shadows and " +
+            "black ink lines on the same faceted tree. Needs the Universal Render Pipeline. Copies that are there already are brought up to date in any case."), comic);
+        anime = EditorGUILayout.Toggle(new GUIContent("Anime Copies", "Also make every tree in the anime look, in the folder Anime: bright colours from teal shadows to a warm " +
+            "light, and fine lines on the same faceted tree. Needs the Universal Render Pipeline. Copies that are there already are brought up to date in any case."), anime);
 
         EditorGUILayout.Space();
         int count = PrefabCount();
@@ -255,6 +261,10 @@ public sealed class LowPolyTreeWindow : EditorWindow
             ResetPalette = resetPalette,
             Requests = requests,
         };
+        if (comic)
+            options.AlsoIn.Add(TreeLook.Comic);
+        if (anime)
+            options.AlsoIn.Add(TreeLook.Anime);
         try
         {
             LowPolyTreeGenerator.Result result = LowPolyTreeGenerator.Generate(options);

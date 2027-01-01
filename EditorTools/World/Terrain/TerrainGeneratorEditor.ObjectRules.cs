@@ -47,14 +47,23 @@ public partial class TerrainGeneratorEditor
             MessageType.None);
 
         if (biomeDefinitionsProp.arraySize == 0)
-            EditorGUILayout.HelpBox("No biomes assigned - terrain generation has nothing to draw from and will fail.", MessageType.Error);
+            EditorGUILayout.HelpBox("No biomes yet: the terrain has nothing to be made of. Open the Biome Library below and pick some.", MessageType.Error);
 
         objectTags = AllTags(generator);
         for (int b = 0; b < biomeDefinitionsProp.arraySize; b++)
             DrawBiome(generator, b);
 
         EditorGUILayout.BeginHorizontal();
-        if (GUILayout.Button(new GUIContent("Add Biome", "Add an empty biome entry; then assign its Biome asset.")))
+        if (GUILayout.Button(new GUIContent("Biome Library...", "Ready-made biomes with pictures: grassland, forest, desert, dunes, swamp, mountains, tundra, magic woods, beaches, reefs... Pick some and add them, complete with everything in them."), GUILayout.Height(24)))
+            BiomeLibraryWindow.Open(generator);
+        if (GroundStyles.All.Count > 1)
+            using (new EditorGUI.DisabledScope(biomeDefinitionsProp.arraySize == 0))
+                if (GUILayout.Button(new GUIContent("Ground Style ▾", $"What the ground textures of all biomes look like: {string.Join(", ", GroundStyles.All)}. Where each texture shows stays as it is. " +
+                        "For one biome alone: open it > Ground > Style."), GUILayout.Height(24), GUILayout.Width(112)))
+                    GroundStyles.ShowMenu(GroundStyles.BiomesOf(generator), GroundChanged);
+        EditorGUILayout.EndHorizontal();
+        EditorGUILayout.BeginHorizontal();
+        if (GUILayout.Button(new GUIContent("Add Empty Biome", "Add an empty biome entry; then assign its Biome asset, or choose a ready-made one there.")))
         {
             ChangeGenerator(generator, "Add Biome", g => g.BiomeDefinitions = (g.BiomeDefinitions ?? new BiomeInstance[0]).Append(new BiomeInstance()).ToArray());
             settingsChangedByButton = true;
@@ -84,6 +93,11 @@ public partial class TerrainGeneratorEditor
         string title = (biome != null ? biome.name : "(no biome asset)") + $"  -  {objectsProp.arraySize} object{(objectsProp.arraySize == 1 ? "" : "s")}" +
                        (coversProp.arraySize > 0 ? $", {coversProp.arraySize} ground cover{(coversProp.arraySize == 1 ? "" : "s")}" : "");
         bool open = Foldout($"biome/{b}", title, false, "Prefabs can be dropped here, too.", EditorStyles.foldout);
+        if (biome != null && GUILayout.Button(new GUIContent("Show", $"Generates the world in the Scene view at the nearest place where there is {biome.name}."), EditorStyles.miniButton, GUILayout.Width(44)))
+        {
+            Biome wanted = biome;
+            EditorApplication.delayCall += () => BiomeFinder.Show(generator, wanted);
+        }
         if (GUILayout.Button(new GUIContent("▲", "Move this biome up."), EditorStyles.miniButton, GUILayout.Width(22)) && b > 0)
             MoveBiome(b, b - 1);
         if (GUILayout.Button(new GUIContent("▼", "Move this biome down."), EditorStyles.miniButton, GUILayout.Width(22)) && b < biomeDefinitionsProp.arraySize - 1)
@@ -106,6 +120,8 @@ public partial class TerrainGeneratorEditor
             DropBar("Drop trees, bushes, rocks, plants or grass here", "Prefabs, kinds of trees (Tree Painter) and kinds of grass (Grass Painter). Each gets the rules that suit it: " +
                 "see the message that appears, and change what you like.", generator, b, DropTo.Whatever);
             DrawDropReport(b);
+            if (biome != null)
+                DrawBiomeGround(generator, b, biome);
             DrawObjects(generator, b, biome, objectsProp);
             DrawGroundCovers(generator, b, biome, coversProp);
             DrawBiomePattern(generator, b, biome, biomeProp.FindPropertyRelative("pattern"));
@@ -120,8 +136,8 @@ public partial class TerrainGeneratorEditor
         EditorGUILayout.HelpBox("Assign a Biome asset, or make a new one. Until then this entry is left out of the world.", MessageType.Warning);
         EditorGUILayout.BeginHorizontal();
         GUILayout.FlexibleSpace();
-        if (GUILayout.Button(new GUIContent("New Biome Asset ▾", $"Makes a Biome asset from a preset (climate, erosion, shape of the land, clearings) in {SMAssets.FolderPath(SMAssets.Biomes)} and puts it here. " +
-                "Then give it its ground texture (Climate section, or select the asset), and drop its trees and plants on it."), GUILayout.Width(150)))
+        if (GUILayout.Button(new GUIContent("Ready-Made Biome ▾", $"Makes this entry one of the biomes of the Biome Library, complete with land, climate, ground, trees, plants, rocks and grass. Its asset goes to {SMAssets.FolderPath(SMAssets.Biomes)}. " +
+                "Empty makes only an asset, for a biome of your own."), GUILayout.Width(150)))
             ShowNewBiomeMenu(generator, b);
         EditorGUILayout.EndHorizontal();
     }

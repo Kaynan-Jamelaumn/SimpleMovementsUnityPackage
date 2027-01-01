@@ -267,10 +267,15 @@ public partial class TerrainGeneratorEditor
     {
         if (generator.BiomeDefinitions == null)
             return;
+        // (With the package's shader every texture is in the array once; other shaders get one per biome.)
+        bool package = (TerrainShaderMode)serializedObject.FindProperty("terrainShader").enumValueIndex != TerrainShaderMode.ProjectShader;
         var textures = new List<Texture2D>();
-        foreach (BiomeInstance instance in generator.BiomeDefinitions)
-            if (instance?.BiomePrefab != null)
-                textures.Add(instance.BiomePrefab.texture);
+        if (package)
+            textures = GroundTable.Collect(generator.BiomeDefinitions, generator.EnableTextureVariations, out _);
+        else
+            foreach (BiomeInstance instance in generator.BiomeDefinitions)
+                if (instance?.BiomePrefab != null)
+                    textures.Add(instance.BiomePrefab.texture);
         if (textures.Count == 0)
             return;
 

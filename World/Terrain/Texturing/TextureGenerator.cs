@@ -38,6 +38,8 @@ public class TextureGenerator
     // Biome texture arrays shared by every chunk, by the textures they hold and their resolution.
     private static readonly List<KeyValuePair<Texture2D[], Texture2DArray>> SharedBiomeArrays = new List<KeyValuePair<Texture2D[], Texture2DArray>>();
     private static readonly List<string> SharedBiomeArrayKeys = new List<string>();
+    // What the package's shader has to know about the ground of the biomes (see GroundTable), shared like the arrays.
+    private static readonly List<KeyValuePair<Color[], Texture2D>> SharedGroundTables = new List<KeyValuePair<Color[], Texture2D>>();
 
     /// <summary>
     /// Assigns four individual textures (for different biome layers) and a splat map to a material on a mesh renderer.
@@ -102,8 +104,11 @@ public class TextureGenerator
         if (mat == null)
             return null;
 
-        List<Texture2D> biomeTextures = terrainGenerator.EnableTextureVariations
-            ? CreateBiomeTextureListWithVariations(terrainGenerator)
+        // The package shader looks up in a table which textures a biome has and where they show; other shaders take the biome's
+        // number for that of its texture.
+        Color[] ground = null;
+        List<Texture2D> biomeTextures = packageShader ? GroundTable.Collect(terrainGenerator.BiomeDefinitions, terrainGenerator.EnableTextureVariations, out ground)
+            : terrainGenerator.EnableTextureVariations ? CreateBiomeTextureListWithVariations(terrainGenerator)
             : CreateBiomeTextureListOriginal(terrainGenerator);
         int textureResolution = terrainGenerator.BiomeTextureResolution > 0
             ? Mathf.Clamp(Mathf.ClosestPowerOfTwo(terrainGenerator.BiomeTextureResolution), 64, 4096)
@@ -120,6 +125,13 @@ public class TextureGenerator
         mat.SetInt("_TextureArrayLength", biomeTextures.Count);
         mat.SetInt("_SplatMapCount", splatMapCount);
         mat.SetInt("_BiomeCount", terrainGenerator.BiomeDefinitions.Length);
+        if (ground != null)
+        {
+            mat.SetTexture("_GroundTable", SharedGroundTable(ground));
+            mat.SetFloat("_HideTiling", terrainGenerator.HideTextureTiling ? 1f : 0f);
+            mat.SetFloat("_NaturalBorders", terrainGenerator.NaturalBiomeBorders);
+            mat.SetFloat("_LightAndDark", terrainGenerator.GroundLightAndDark);
+        }
 
         // Set shader enhancement properties only if enabled
         if (terrainGenerator.EnableShaderEnhancements)
@@ -144,7 +156,8 @@ public class TextureGenerator
         mat.SetFloat("_UVNoiseScale", Mathf.Max(0.0001f, terrainGenerator.UVNoiseScale));
         // Seeds the shader's noise field so texture variation (when enabled) differs between
         // worlds/seeds instead of always producing the exact same pattern at the same world position.
-        mat.SetFloat("_NoiseSeedOffset", terrainGenerator.VoronoiSeed * 0.6180339887f);
+        // (Within a thousand: added to the millions of a large seed, a place would have no digits left.)
+        mat.SetFloat("_NoiseSeedOffset", (float)(terrainGenerator.VoronoiSeed * 0.6180339887 % 1000.0));
 
         // The package shader's own settings (other shaders ignore properties they don't have).
         mat.SetFloat("_TextureTiling", 1f / terrainGenerator.TerrainTextureWorldSize);
@@ -181,6 +194,9 @@ public class TextureGenerator
             DestroyObject(entry.Value);
         SharedBiomeArrays.Clear();
         SharedBiomeArrayKeys.Clear();
+        foreach (KeyValuePair<Color[], Texture2D> entry in SharedGroundTables)
+            DestroyObject(entry.Value);
+        SharedGroundTables.Clear();
     }
 
     /// <summary>
@@ -259,6 +275,27 @@ public class TextureGenerator
             return null;
         Shader shader = Shader.Find(PackageShaderName);
         return shader != null && shader.isSupported ? shader : null;
+    }
+
+    /// <summary>The texture with this table (see <see cref="GroundTable"/>) - made once, then shared by every chunk.</summary>
+    private static Texture2D SharedGroundTable(Color[] table)
+    {
+        foreach (KeyValuePair<Color[], Texture2D> entry in SharedGroundTables)
+            if (entry.Value != null && SameTable(entry.Key, table))
+                return entry.Value;
+        Texture2D made = GroundTable.ToTexture(table);
+        SharedGroundTables.Add(new KeyValuePair<Color[], Texture2D>(table, made));
+        return made;
+    }
+
+    private static bool SameTable(Color[] a, Color[] b)
+    {
+        if (a.Length != b.Length)
+            return false;
+        for (int i = 0; i < a.Length; i++)
+            if (a[i].r != b[i].r || a[i].g != b[i].g || a[i].b != b[i].b || a[i].a != b[i].a)
+                return false;
+        return true;
     }
 
     /// <summary>The biome texture array for these textures and settings - built once, then shared by every chunk.</summary>

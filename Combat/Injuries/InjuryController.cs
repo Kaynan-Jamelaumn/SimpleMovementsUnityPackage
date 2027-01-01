@@ -141,6 +141,18 @@ public partial class InjuryController : MonoBehaviour, IBodyActionLimits, IBodyL
     /// <summary>The settings in use.</summary>
     public InjurySettings Settings => settingsOverride != null ? settingsOverride : InjurySettings.Instance;
 
+    /// <summary>
+    /// Settings of this character alone from now on (null = the project's): a body that is not a human's, as <c>CreatureBody</c>
+    /// gives its creatures. Its parts are made again, unhurt.
+    /// </summary>
+    public void UseSettings(InjurySettings settings)
+    {
+        if (settingsOverride == settings)
+            return;
+        settingsOverride = settings;
+        BuildParts();
+    }
+
     public CombatEntity Entity => entity != null ? entity : (entity = CombatEntity.Resolve(gameObject) ?? GetComponentInParent<CombatEntity>());
 
     /// <summary>The tracked parts, in the order of the settings (the Whole Body part last when the settings have none).</summary>

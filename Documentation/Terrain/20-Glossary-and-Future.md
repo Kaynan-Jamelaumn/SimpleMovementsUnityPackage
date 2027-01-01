@@ -79,11 +79,11 @@
 | Streaming | chunks, cache, LOD, skirts, cancellation, priorities | — | Scale Factor (fixed 1) | — |
 | Noise | Perlin fBm, gradient noise, ridged, warp, value noise | — | — | simplex noise |
 | Height | Classic, 12 landforms, massifs, belts, transitions, coasts, volcanoes | — | — | runtime terrain editing |
-| Biomes | Voronoi layout, climate placement, clustering, blending, ocean/volcanic roles | height band (objects only) | `BiomeInstance.currentNumberOfObjects` | altitude/slope-selected biomes |
+| Biomes | Voronoi layout, climate placement, clustering, blending, ocean/volcanic/beach roles, a library of ready-made biomes | height band (objects only) | `BiomeInstance.currentNumberOfObjects` | altitude/slope-selected biomes |
 | Climate | noise fields, rain shadow, cooling, coastal moisture | — | — | seasons, dynamic climate |
 | Water | oceans, coasts, sea stacks, islands, lakes, ponds, rivers, junctions, waterfalls, wetness, swimming per cell, looks per kind of water and per biome with 3D waves, view below the surface | swim trigger is a per-chunk box (only the "near water" filter) | — | dynamic water levels, flowing simulation |
 | Erosion | thermal, hydraulic, seamless tiles | — | — | GPU erosion |
-| Texturing | biome splat (≤ 4/pixel, ≤ 16 biomes), tri-planar, wetness, snow | Texture Variations (UV0 + extra textures), height-based texturing (no material) | Default Texture, compute splat shader | normal/roughness maps, rock-on-slope textures |
+| Texturing | biome splat (≤ 4/pixel, ≤ 32 biomes), several textures per biome (patches, slopes, heights, near water), hidden repetition, tri-planar, wetness, snow | UV0 variations (project shaders only), height-based texturing (no material) | Default Texture, compute splat shader | normal/roughness maps |
 | Weather | full model, effects, ground wetness/snow | — | — | weather affecting water/erosion |
 | Objects | rule-based placement, clearings and patches, room between different objects, own rules, landmarks, pooling, far switching, painted trees, GPU-drawn grass | grass and painted trees need URP | old counters, cluster frequency/amplitude | roads/villages |
 | Tools | World Preview, stats, validation, presets, debug views | — | — | — |
@@ -92,16 +92,12 @@
 
 These do **not** exist today; they are suggestions that would fit the architecture.
 
-1. **Slope/height-based texture layers:** optional per-biome "cliff" and "high altitude" textures blended in the shader
-   by slope and height (the shader already computes slope for tri-planar).
-2. **Normal and roughness maps** per biome in parallel texture arrays.
-3. **Use texture variations in the package shader** (pick a variation layer per region with a hash).
-4. **More than 16 textured biomes:** loop over more splat maps in the shader (or a biome-index texture approach).
-5. **Height-based texturing in the streaming pipeline** (or remove the option).
-6. **Burst/Jobs port** of height, erosion and mesh generation (large speed-up; needs native containers).
-7. **GPU erosion** via compute shaders.
-8. **Seasons:** a time-varying temperature offset feeding weather, snow line and leaf colours.
-9. **Weather → water:** rivers/lakes rising after rain (visual level offset), higher waves in a storm.
-10. **Collider LOD:** coarser colliders for far chunks where no physics happens.
-11. **Road and settlement generation** that registers `PlacementFeatures` and `WorldAreas` automatically.
-12. **Preview parity:** an option to include erosion and water carving in the World Preview for small areas.
+1. **Normal and roughness maps** per biome in parallel texture arrays.
+2. **Height-based texturing in the streaming pipeline** (or remove the option).
+3. **Burst/Jobs port** of height, erosion and mesh generation (large speed-up; needs native containers).
+4. **GPU erosion** via compute shaders.
+5. **Seasons:** a time-varying temperature offset feeding weather, snow line and leaf colours.
+6. **Weather → water:** rivers/lakes rising after rain (visual level offset), higher waves in a storm.
+7. **Collider LOD:** coarser colliders for far chunks where no physics happens.
+8. **Road and settlement generation** that registers `PlacementFeatures` and `WorldAreas` automatically.
+9. **Preview parity:** an option to include erosion and water carving in the World Preview for small areas.

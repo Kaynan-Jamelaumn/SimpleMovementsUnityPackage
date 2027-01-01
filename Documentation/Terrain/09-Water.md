@@ -133,6 +133,25 @@ flowchart TD
 - **Islands:** `Island Frequency` sets the threshold (`lerp(0.55, 0.05, f)`); islands rise to `sea + Island Peak Height
   + relief × 0.35`. They keep away from the mainland by the true distance, so that no ditch of sea is left between the two.
 - **Volcanoes** stand on land or out at sea, never across a coast ([Volcanoes](05-Volcanoes.md) §2).
+
+#### Beaches: a biome along the sea
+
+A biome with **Placement = Beach** (`Beaches.cs`; the Biome Library has *Beach* and *Rocky Shore*) lies along the coast wherever the coast character is sandy enough, from the
+shallow water over the sand to where the land begins, and round the islands. It is painted over whatever land biome is behind it and takes no part in the land layout. Several of them share
+the coast by their climate: palms in the south, pebbles in the north.
+
+| Setting (Biome asset ▸ Beach) | Default | |
+|---|---|---|
+| Width / Width Variation | 40 / 0.5 | how far inland, and how much that changes along the coast |
+| Under Water | 30 | how far its ground goes on below the waterline, before the Ocean biomes take over |
+| Rocky Shores | 0.35 | 0 = only where there is no rock at all, 1 = below cliffs, too |
+| Edge | 14 | how gradually it goes over into the land |
+| Islands | on | also round islands in the open sea |
+
+- The land behind it holds back until the sand ends (`HeldBack`), so a hill does not start in the surf, and its own landform makes low dunes on it (`WithDunes`).
+- It needs *Oceans* on, and coasts that are no cliffs: lower *Coast Cliff Frequency* for more of it. The nearest coast is *Spawn Land Radius* (700) away from the start or more.
+- **Show Nearest** in the Water section makes the world in the Scene view at the nearest one.
+- Without a Beach biome nothing changes: such worlds are the same as before, to the last digit.
 - **Continental drainage:** the inland rise makes land generally climb away from coasts, and river tracing adds a gentle
   pull toward the nearest coast, so rivers tend to reach the sea.
 

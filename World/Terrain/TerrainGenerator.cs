@@ -110,6 +110,14 @@ public partial class TerrainGenerator : MonoBehaviour
     [Tooltip("Master toggle for all texture variation features. Strongly recommended ON - without it, textures tile with zero variation and read as an obviously repeating pattern.")]
     [SerializeField] private bool enableTextureVariations = true;
 
+    [Header("Natural Ground (Requires Texture Variations, package shader)")]
+    [Tooltip("The same picture lies on the ground again and again. This shows another part of it every few steps, without a seam, so that nobody sees where it repeats.")]
+    [SerializeField] private bool hideTextureTiling = true;
+    [Tooltip("Where two biomes meet: 0 = one fades evenly into the other, 1 = tongues and spots of one reach far into the other, with clear edges, as grass grows into sand.")]
+    [SerializeField][Range(0f, 1f)] private float naturalBiomeBorders = 0.6f;
+    [Tooltip("Large, soft areas of a little more and a little less light: from far away no ground is all of one colour. 0 = off.")]
+    [SerializeField][Range(0f, 0.4f)] private float groundLightAndDark = 0.1f;
+
     [Header("UV Rotation (Requires Texture Variations)")]
     /// <summary>
     /// Enable random UV rotation per chunk to reduce texture repetition.

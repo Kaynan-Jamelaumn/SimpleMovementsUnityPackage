@@ -56,7 +56,7 @@ one hole, one watering at a time. Nothing tells them what a plant needs: they fi
 | [05 — Knowledge, Instruments and Skills](05-Knowledge-Instruments-and-Skills.md) | What a player is told and what never, every instrument and its precision, the notebook, the skills |
 | [06 — Authoring Species and Materials](06-Authoring-Species-and-Materials.md) | The Agriculture Database, Plant Species assets field by field, the trial plot, the built-in species, soil materials, hybrids, items |
 | [07 — Scripting, Editor Tools, Multiplayer, Performance and Tests](07-Scripting-Editor-Multiplayer.md) | The API, the menus, the network component, how it stays light, the Edit Mode tests |
-| 08 — Fruit Trees and Berry Bushes in the World | Not in this project: its scripts (`FruitTrees/`, `NetFruitTrees.cs`) and its chapter were never added |
+| [08 — Fruit Trees and Berry Bushes in the World](08-Fruit-Trees-and-Berry-Bushes.md) | Trees and bushes whose fruit grow, ripen, are picked as real items and grow again: planting them, picking and shaking, the 22 fruit, the settings, seasons, saving, multiplayer, scripting |
 | [09 — Working Fields in the World](09-Working-Fields-in-the-World.md) | The controls (window, world, both), aiming, what each item in hand and the hands do, what is shown, seeing the plants' stages and the soil up close, the items' models, multiplayer, troubleshooting |
 
 ```mermaid

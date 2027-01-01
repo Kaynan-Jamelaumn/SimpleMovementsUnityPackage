@@ -90,6 +90,7 @@ public static class SMAssets
     public const string Trees = "World/Trees";
     public const string Water = "World/Water";
     public const string PlacementRules = "World/Placement Rules";
+    public const string WorldProps = "World/Props";
     public const string Dungeons = "Dungeons";
     public const string Minigames = "Minigames";
     public const string Networking = "Networking";

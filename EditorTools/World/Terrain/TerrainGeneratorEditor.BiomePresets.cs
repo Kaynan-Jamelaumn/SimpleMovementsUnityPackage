@@ -5,110 +5,100 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 
-// TerrainGeneratorEditor: biome presets and saving/loading a backup of a biome's settings (see TerrainGeneratorEditor.cs).
+// TerrainGeneratorEditor: the ready-made biomes of the Biome Library in this inspector's menus, and saving/loading a backup of a biome's settings (see TerrainGeneratorEditor.cs).
 public partial class TerrainGeneratorEditor : Editor
 {
-    // --- Biome presets: recommended starting points for common archetypes, covering only the
-    // scale-independent fields (climate niche, erosion, noise shape). Weight and Min/Max Height are left
-    // untouched since those depend on how this biome is balanced against the others in THIS project. ---
+    // --- The biomes of the Biome Library (BiomeLibrary), from the menus of this inspector: a whole one, or only its land and climate, or only its ground. ---
 
-    private struct BiomePresetDefinition
+    /// <summary>What a biome can take over from a ready-made one.</summary>
+    private static void ShowBiomePresetMenu(TerrainGenerator generator, Biome biome)
     {
-        public string Name;
-        public float IdealTemperature, IdealMoisture, TemperatureTolerance, MoistureTolerance;
-        public float ErosionResistance, RainfallErosionMultiplier;
-        public float Amplitude, Frequency, Persistence;
-        public LandformType Landform;
-        public BiomePlacement Placement;
-        /// <summary>How much of a new biome of this kind stays open: a name of <see cref="PatternPresets"/>.</summary>
-        public string Growth;
-    }
-
-    private static readonly BiomePresetDefinition[] BiomePresets =
-    {
-        new BiomePresetDefinition { Name = "Mountain",        IdealTemperature = 0.35f, IdealMoisture = 0.45f, TemperatureTolerance = 0.35f, MoistureTolerance = 0.40f, ErosionResistance = 0.85f, RainfallErosionMultiplier = 0.8f, Amplitude = 60f, Frequency = 1.5f, Persistence = 0.50f, Landform = LandformType.Mountains, Growth = PatternPresets.OpenWoodland },
-        new BiomePresetDefinition { Name = "Tundra",          IdealTemperature = 0.08f, IdealMoisture = 0.35f, TemperatureTolerance = 0.20f, MoistureTolerance = 0.30f, ErosionResistance = 0.55f, RainfallErosionMultiplier = 0.6f, Amplitude = 8f,  Frequency = 1.2f, Persistence = 0.45f, Landform = LandformType.Plains, Growth = PatternPresets.Barren },
-        new BiomePresetDefinition { Name = "Grassland",       IdealTemperature = 0.55f, IdealMoisture = 0.45f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.30f, ErosionResistance = 0.35f, RainfallErosionMultiplier = 1.0f, Amplitude = 4f,  Frequency = 1.0f, Persistence = 0.40f, Landform = LandformType.Plains, Growth = PatternPresets.Meadow },
-        new BiomePresetDefinition { Name = "Forest",          IdealTemperature = 0.50f, IdealMoisture = 0.60f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.30f, ErosionResistance = 0.40f, RainfallErosionMultiplier = 1.1f, Amplitude = 10f, Frequency = 1.3f, Persistence = 0.45f, Landform = LandformType.Hills, Growth = PatternPresets.Woodland },
-        new BiomePresetDefinition { Name = "Desert",          IdealTemperature = 0.85f, IdealMoisture = 0.10f, TemperatureTolerance = 0.25f, MoistureTolerance = 0.20f, ErosionResistance = 0.20f, RainfallErosionMultiplier = 0.3f, Amplitude = 12f, Frequency = 0.8f, Persistence = 0.35f, Landform = LandformType.Dunes, Growth = PatternPresets.Barren },
-        new BiomePresetDefinition { Name = "Swamp",           IdealTemperature = 0.60f, IdealMoisture = 0.90f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.25f, ErosionResistance = 0.25f, RainfallErosionMultiplier = 1.4f, Amplitude = 2f,  Frequency = 1.0f, Persistence = 0.30f, Landform = LandformType.Wetland, Growth = PatternPresets.Woodland },
-        new BiomePresetDefinition { Name = "Jungle",          IdealTemperature = 0.85f, IdealMoisture = 0.85f, TemperatureTolerance = 0.25f, MoistureTolerance = 0.25f, ErosionResistance = 0.35f, RainfallErosionMultiplier = 1.6f, Amplitude = 14f, Frequency = 1.4f, Persistence = 0.50f, Landform = LandformType.Hills, Growth = PatternPresets.DenseForest },
-        new BiomePresetDefinition { Name = "Beach / Coastal", IdealTemperature = 0.65f, IdealMoisture = 0.55f, TemperatureTolerance = 0.35f, MoistureTolerance = 0.35f, ErosionResistance = 0.15f, RainfallErosionMultiplier = 1.2f, Amplitude = 3f,  Frequency = 0.9f, Persistence = 0.30f, Landform = LandformType.Plains, Growth = PatternPresets.Savanna },
-        new BiomePresetDefinition { Name = "Highland Forest",  IdealTemperature = 0.45f, IdealMoisture = 0.65f, TemperatureTolerance = 0.30f, MoistureTolerance = 0.30f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.1f, Amplitude = 16f, Frequency = 1.0f, Persistence = 0.45f, Landform = LandformType.Highlands, Growth = PatternPresets.Woodland },
-        new BiomePresetDefinition { Name = "Glacial Valleys",  IdealTemperature = 0.10f, IdealMoisture = 0.45f, TemperatureTolerance = 0.20f, MoistureTolerance = 0.35f, ErosionResistance = 0.80f, RainfallErosionMultiplier = 0.7f, Amplitude = 55f, Frequency = 1.2f, Persistence = 0.50f, Landform = LandformType.Glacial, Growth = PatternPresets.Barren },
-        new BiomePresetDefinition { Name = "Ocean - Deep Plain", IdealTemperature = 0.50f, IdealMoisture = 0.50f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 10f, Frequency = 0.8f, Persistence = 0.50f, Landform = LandformType.SeaPlain, Placement = BiomePlacement.Ocean, Growth = PatternPresets.Meadow },
-        new BiomePresetDefinition { Name = "Ocean - Ravines", IdealTemperature = 0.40f, IdealMoisture = 0.50f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 22f, Frequency = 0.8f, Persistence = 0.50f, Landform = LandformType.SeaRavines, Placement = BiomePlacement.Ocean, Growth = PatternPresets.OpenWoodland },
-        new BiomePresetDefinition { Name = "Ocean - Coral Reef", IdealTemperature = 0.85f, IdealMoisture = 0.50f, TemperatureTolerance = 0.25f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 30f, Frequency = 0.8f, Persistence = 0.50f, Landform = LandformType.SeaReef, Placement = BiomePlacement.Ocean, Growth = PatternPresets.Woodland },
-        new BiomePresetDefinition { Name = "Ocean - Rocky Seabed", IdealTemperature = 0.30f, IdealMoisture = 0.50f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.50f, RainfallErosionMultiplier = 1.0f, Amplitude = 8f, Frequency = 1.2f, Persistence = 0.50f, Landform = LandformType.SeaRocky, Placement = BiomePlacement.Ocean, Growth = PatternPresets.OpenWoodland },
-        new BiomePresetDefinition { Name = "Volcanic", IdealTemperature = 0.60f, IdealMoisture = 0.30f, TemperatureTolerance = 0.50f, MoistureTolerance = 0.50f, ErosionResistance = 0.90f, RainfallErosionMultiplier = 0.5f, Amplitude = 10f, Frequency = 1.0f, Persistence = 0.50f, Landform = LandformType.Plains, Placement = BiomePlacement.Volcanic, Growth = PatternPresets.Barren },
-    };
-
-    private static void ShowBiomePresetMenu(Biome biome)
-    {
-        GenericMenu menu = new GenericMenu();
-        foreach (BiomePresetDefinition preset in BiomePresets)
+        var menu = new GenericMenu();
+        foreach (BiomeRecipe recipe in BiomeLibrary.All)
         {
-            BiomePresetDefinition capturedPreset = preset;
-            menu.AddItem(new GUIContent(capturedPreset.Name), false, () => ApplyBiomePreset(biome, capturedPreset));
+            BiomeRecipe chosen = recipe;
+            menu.AddItem(new GUIContent("Land And Climate/" + MenuPath(recipe)), false, () =>
+            {
+                Undo.RecordObject(biome, $"{chosen.Name}: Land And Climate");
+                chosen.Shape(biome, BiomeMaker.WidthOf(generator));
+                EditorUtility.SetDirty(biome);
+            });
+        }
+        foreach (BiomeRecipe recipe in BiomeLibrary.All)
+        {
+            BiomeRecipe chosen = recipe;
+            menu.AddItem(new GUIContent("Ground Textures/" + MenuPath(recipe)), false, () =>
+            {
+                Undo.RecordObject(biome, $"{chosen.Name}: Ground Textures");
+                BiomeMaker.Forget();
+                BiomeMaker.GiveGround(chosen, biome, null, GroundStyles.StyleFor(biome));
+                EditorUtility.SetDirty(biome);
+            });
+        }
+        int index = generator != null && generator.BiomeDefinitions != null ? System.Array.FindIndex(generator.BiomeDefinitions, d => d?.BiomePrefab == biome) : -1;
+        foreach (BiomeRecipe recipe in BiomeLibrary.All)
+        {
+            BiomeRecipe chosen = recipe;
+            var label = new GUIContent("Everything (replaces what is in it)/" + MenuPath(recipe));
+            if (index < 0)
+                menu.AddDisabledItem(label);
+            else
+                menu.AddItem(label, false, () =>
+                {
+                    if (EditorUtility.DisplayDialog($"Turn {biome.name} Into {chosen.Name}", $"{biome.name} gets the land, climate, water, weather and ground of {chosen.Name}, and its trees, plants, rocks and grass are replaced. Its name stays.\n\nUndo brings everything back.", "Turn Into " + chosen.Name, "Cancel"))
+                        TurnInto(generator, index, chosen);
+                });
         }
         menu.ShowAsContext();
     }
 
-    /// <summary>Lists the presets a new Biome asset can be made from, for an entry of the generator that has none.</summary>
+    private static string MenuPath(BiomeRecipe recipe) => BiomeLibrary.NameOf(recipe.Shelf) + "/" + recipe.Name;
+
+    /// <summary>Lists the ready-made biomes, for an entry of the generator that has no Biome asset yet.</summary>
     private void ShowNewBiomeMenu(TerrainGenerator generator, int b)
     {
         var menu = new GenericMenu();
-        foreach (BiomePresetDefinition preset in BiomePresets)
+        foreach (BiomeRecipe recipe in BiomeLibrary.All)
         {
-            BiomePresetDefinition chosen = preset;
-            menu.AddItem(new GUIContent(preset.Name.Replace(" / ", " - ")), false, () =>
-            {
-                Biome made = NewBiome(generator, chosen);
-                ChangeGenerator(generator, "New Biome", g =>
-                {
-                    BiomeInstance entry = g.BiomeDefinitions[b];
-                    entry.BiomePrefab = made;
-                    if (entry.runtimeObjects.Count == 0 && entry.groundCover.Count == 0)
-                        entry.pattern = PatternPresets.Named(chosen.Growth).Make();
-                });
-                settingsChangedByButton = true;
-            });
+            BiomeRecipe chosen = recipe;
+            menu.AddItem(new GUIContent(MenuPath(recipe)), false, () => TurnInto(generator, b, chosen));
         }
+        menu.AddSeparator("");
+        menu.AddItem(new GUIContent("Empty"), false, () =>
+        {
+            Biome made = NewBiome(generator);
+            ChangeGenerator(generator, "New Biome", g => g.BiomeDefinitions[b].BiomePrefab = made);
+            settingsChangedByButton = true;
+        });
         menu.ShowAsContext();
     }
 
-    /// <summary>Makes a Biome asset with a preset's values and a name no other biome of the generator has.</summary>
-    private static Biome NewBiome(TerrainGenerator generator, BiomePresetDefinition preset)
+    /// <summary>Makes an entry of the generator a ready-made biome, with a progress bar that can stop it.</summary>
+    private static void TurnInto(TerrainGenerator generator, int b, BiomeRecipe recipe)
     {
-        string kind = preset.Name.Replace(" / ", " - "), name = kind;
-        for (int i = 2; System.Array.Exists(generator.BiomeDefinitions, d => d?.BiomePrefab != null && d.BiomePrefab.name == name); i++)
-            name = kind + " " + i;
-        var biome = ScriptableObject.CreateInstance<Biome>();
-        biome.name = name;
-        // The heights its objects and creatures belong to: from the plains to the peaks its amplitude makes.
-        biome.maxHeight = Mathf.Max(20f, 2.5f * preset.Amplitude);
-        ApplyBiomePreset(biome, preset);
-        AssetDatabase.CreateAsset(biome, SMAssetsEditor.UniquePath(SMAssets.Biomes, name + ".asset"));
-        AssetDatabase.SaveAssets();
-        return biome;
+        MadeBiome made;
+        try
+        {
+            made = BiomeMaker.TurnInto(generator, b, recipe, (what, part) => !EditorUtility.DisplayCancelableProgressBar(recipe.Name, what, part));
+            if (made != null && generator.useWeightedBiome)
+                BiomeBalance.Balance(generator, new Dictionary<Biome, float> { { made.Entry.BiomePrefab, recipe.Part } }, part => !EditorUtility.DisplayCancelableProgressBar(recipe.Name, "Giving it its part of the world", part));
+        }
+        finally
+        {
+            EditorUtility.ClearProgressBar();
+        }
+        if (made != null && made.Missing.Count > 0)
+            Debug.LogWarning($"[Biome Library] {recipe.Name} is made, but this project does not have: {string.Join(", ", made.Missing)}.", generator);
     }
 
-    private static void ApplyBiomePreset(Biome biome, BiomePresetDefinition preset)
+    /// <summary>An empty Biome asset with a name no other biome of the generator has.</summary>
+    private static Biome NewBiome(TerrainGenerator generator)
     {
-        Undo.RecordObject(biome, $"Apply {preset.Name} Biome Preset");
-        biome.idealTemperature = preset.IdealTemperature;
-        biome.idealMoisture = preset.IdealMoisture;
-        biome.temperatureTolerance = preset.TemperatureTolerance;
-        biome.moistureTolerance = preset.MoistureTolerance;
-        biome.erosionResistance = preset.ErosionResistance;
-        biome.rainfallErosionMultiplier = preset.RainfallErosionMultiplier;
-        biome.amplitude = preset.Amplitude;
-        biome.frequency = preset.Frequency;
-        biome.persistence = preset.Persistence;
-        biome.landform = preset.Landform;
-        biome.placement = preset.Placement;
-        EditorUtility.SetDirty(biome);
-        Debug.Log($"[TerrainGenerator] Applied '{preset.Name}' preset to biome '{biome.name}'. Amplitude/Frequency are relative starting points - rescale them to match your world's overall height scale.");
+        var biome = ScriptableObject.CreateInstance<Biome>();
+        biome.name = BiomeMaker.FreeName(generator, "New Biome");
+        AssetDatabase.CreateAsset(biome, SMAssetsEditor.UniquePath(SMAssets.Biomes, biome.name + ".asset"));
+        AssetDatabase.SaveAssets();
+        return biome;
     }
 
     // --- Save/Load a full backup of a biome's tunable fields, as JSON under Assets/Resources/SimpleMovements/World/Biome Backups/. Keyed
@@ -131,6 +121,10 @@ public partial class TerrainGeneratorEditor : Editor
         public int placement;
         // Version 4 adds how the biome's own lakes and ponds differ.
         public WaterState lakeWater, pondWater;
+        // Version 5 adds how far a beach reaches, and the ground: its textures by GUID.
+        public BiomeBeach beach;
+        public string ground;
+        public List<GroundState> layers;
     }
 
     /// <summary>A <see cref="BiomeWater"/> in a backup: its material by GUID, which still finds it in another session.</summary>
@@ -151,6 +145,34 @@ public partial class TerrainGeneratorEditor : Editor
             string path = string.IsNullOrEmpty(look) ? null : AssetDatabase.GUIDToAssetPath(look);
             return new BiomeWater { look = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<Material>(path), size = size, depth = depth, waves = waves };
         }
+    }
+
+    /// <summary>A <see cref="GroundLayer"/> in a backup: its texture by GUID.</summary>
+    [System.Serializable]
+    private class GroundState
+    {
+        public string texture;
+        public int place;
+        public float amount, size, softness, from, to, scale;
+
+        public static GroundState Of(GroundLayer l) => new GroundState
+        {
+            texture = GuidOf(l.texture), place = (int)l.place, amount = l.amount, size = l.size, softness = l.softness, from = l.from, to = l.to, scale = l.scale,
+        };
+
+        public GroundLayer Make() => new GroundLayer { texture = TextureOf(texture), place = (GroundPlace)place, amount = amount, size = size, softness = softness, from = from, to = to, scale = scale };
+    }
+
+    private static string GuidOf(Object asset)
+    {
+        string path = asset != null ? AssetDatabase.GetAssetPath(asset) : null;
+        return string.IsNullOrEmpty(path) ? "" : AssetDatabase.AssetPathToGUID(path);
+    }
+
+    private static Texture2D TextureOf(string guid)
+    {
+        string path = string.IsNullOrEmpty(guid) ? null : AssetDatabase.GUIDToAssetPath(guid);
+        return string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(path);
     }
 
     private static string BiomeBackupFolder => SMAssets.FolderPath(SMAssets.BiomeBackups);
@@ -191,7 +213,7 @@ public partial class TerrainGeneratorEditor : Editor
             moistureTolerance = biome.moistureTolerance,
             erosionResistance = biome.erosionResistance,
             rainfallErosionMultiplier = biome.rainfallErosionMultiplier,
-            version = 4,
+            version = 5,
             landform = (int)biome.landform,
             placement = (int)biome.placement,
             baseElevation = biome.baseElevation,
@@ -200,7 +222,10 @@ public partial class TerrainGeneratorEditor : Editor
             pondLikelihood = biome.pondLikelihood,
             riverSpringLikelihood = biome.riverSpringLikelihood,
             lakeWater = WaterState.Of(biome.lakeWater),
-            pondWater = WaterState.Of(biome.pondWater)
+            pondWater = WaterState.Of(biome.pondWater),
+            beach = biome.beach != null ? biome.beach.Copy() : new BiomeBeach(),
+            ground = GuidOf(biome.texture),
+            layers = biome.groundLayers == null ? new List<GroundState>() : biome.groundLayers.FindAll(l => l != null).ConvertAll(GroundState.Of),
         };
 
         string path = GetBiomeBackupPath(biome);
@@ -258,6 +283,12 @@ public partial class TerrainGeneratorEditor : Editor
         {
             biome.lakeWater = snapshot.lakeWater.Make();
             biome.pondWater = snapshot.pondWater.Make();
+        }
+        if (snapshot.version >= 5)
+        {
+            biome.beach = snapshot.beach ?? new BiomeBeach();
+            biome.texture = TextureOf(snapshot.ground) ?? biome.texture;
+            biome.groundLayers = snapshot.layers == null ? new List<GroundLayer>() : snapshot.layers.ConvertAll(l => l.Make());
         }
         EditorUtility.SetDirty(biome);
         Debug.Log($"[TerrainGenerator] Loaded biome state for '{biome.name}' from {path}");

@@ -213,7 +213,7 @@ public static partial class LowPolyTreeBuilder
             float c = cluster * rng.Range(0.78f, 0.92f);
             FruitClump(tree, twigBase, centre, c, plan.Squash, plan.Leaf, plan.Bark, 0.6f, -0.8f, 0.25f, plan.LeafShade);
         }
-        tree.Fruit(plan.Fruit, plan.Spacing, FruitTwig, plan.Bark);
+        tree.Fruit(plan.Fruit, plan.Spacing, FruitTwig, plan.Bark, plan.Fruit * 3 / 4);
         if (plan.Embers > 0)
         {
             // Glowing cracks: long beads half sunk into the trunk, round it and up it to the fork.
@@ -299,7 +299,7 @@ public static partial class LowPolyTreeBuilder
                 FruitClump(tree, tip, tip + Vector3.up * 0.05f, rng.Range(0.3f, 0.38f), 0.85f, leaf, bark, 0.5f, -0.7f, 0.5f, shade + 0.03f, twigs: 0);
             }
         }
-        tree.Fruit(lemon ? 26 : 30, lemon ? 0.28f : 0.3f, FruitTwig, bark);
+        tree.Fruit(lemon ? 26 : 30, lemon ? 0.28f : 0.3f, FruitTwig, bark, lemon ? 26 : 32);
     }
 
     // ------------------------------------------------------------------ berry bushes
@@ -332,7 +332,7 @@ public static partial class LowPolyTreeBuilder
             }
         }
         FruitClump(tree, new Vector3(0f, 0.25f, 0f), new Vector3(0f, height * 0.5f, 0f), rng.Range(0.34f, 0.4f), 0.85f, leaf, bark, 0.4f, -0.3f, 0.6f, -0.06f, 4, 0);
-        tree.Fruit(20, 0.13f, 0.009f, bark);
+        tree.Fruit(20, 0.13f, 0.009f, bark, 20);
     }
 
     private static void BuildRaspberryBush(Assembly tree)
@@ -366,7 +366,7 @@ public static partial class LowPolyTreeBuilder
                 FruitClump(tree, at, at + offset, c, 0.95f, leaf, bark, 1f, -0.85f, 0.1f, -0.02f * k, 4, 1, 0.009f);
             }
         }
-        tree.Fruit(18, 0.12f, 0.008f, bark);
+        tree.Fruit(18, 0.12f, 0.008f, bark, 18);
     }
 
     private static void BuildBlackberryBush(Assembly tree)
@@ -400,7 +400,7 @@ public static partial class LowPolyTreeBuilder
                 FruitClump(tree, path[4], path[4] + Vector3.up * (c * 0.05f), tipCluster, 0.85f, leaf, bark, 1f, -0.5f, 0.6f, 0f, 4, 0);
         }
         FruitClump(tree, new Vector3(0f, 0.3f, 0f), new Vector3(0f, 0.55f, 0f), rng.Range(0.48f, 0.56f), 0.8f, leaf, bark, 0.4f, -0.4f, 0.6f, -0.06f, 5, 0);
-        tree.Fruit(24, 0.13f, 0.009f, bark);
+        tree.Fruit(24, 0.13f, 0.009f, bark, 20);
     }
 
     private static void BuildRedcurrantBush(Assembly tree)
@@ -427,7 +427,7 @@ public static partial class LowPolyTreeBuilder
             FruitClump(tree, sideTip, sideTip + Vector3.up * 0.02f, c * rng.Range(0.85f, 0.95f), 0.82f, leaf, bark, 1f, -0.95f, -0.1f, 0.06f, 4, 1, 0.009f);
         }
         FruitClump(tree, new Vector3(0f, 0.3f, 0f), new Vector3(0f, 0.55f, 0f), rng.Range(0.34f, 0.4f), 0.85f, leaf, bark, 0.4f, -0.95f, -0.2f, 0.02f, 4, 0);
-        tree.Fruit(16, 0.15f, 0.009f, bark);
+        tree.Fruit(16, 0.15f, 0.009f, bark, 18);
     }
 
     /// <summary>

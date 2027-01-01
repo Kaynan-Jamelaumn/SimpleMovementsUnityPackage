@@ -23,6 +23,10 @@ facets, so trunks are rounder, branches bend smoothly and leaf clusters are made
 look with few, large facets, for very large forests or slower devices; **Ultra** has smaller facets still, for trees
 seen up close. The same seed gives the same trees at every detail.
 
+And they come in three looks: **classic**, lit like the rest of your scene; **comic**, the same faceted trees in a few
+flat tones with hard shadows and black ink lines; and **anime**, in bright colours that run from teal shadows to a warm
+light, with fine lines (§10). The fruit on trees and bushes are drawn like a comic in every look.
+
 ---
 
 ## 1. Make the trees (one click)
@@ -144,7 +148,7 @@ Names follow `<Species>_<NN>` for green and `<Species>_<Foliage>_<NN>` otherwise
 on the ground at its pivot, is lit by your render pipeline and has its colliders.
 
 **Look them over:** **World ▸ Low Poly Trees ▸ Create Showcase Scene** opens a new scene with every tree of
-the folder laid out in rows (§7).
+the folder laid out in rows (§7); **Showcase Scene ▸ Comic Trees** and **Anime Trees** do the same for those looks.
 
 To pick other species, foliages or more variants, open **World ▸ Low Poly Trees ▸ Low Poly Tree
 Generator…**:
@@ -158,6 +162,7 @@ Generator…**:
 | Leaves Collision | **Solid Only** (default): leaves get an exact collider only where they are solid (mushroom caps, coral and crystals), so characters walk through foliage right up to the trunks and branches. **All**: every tree's leaves collide too. **None**: only the wood collides. Small plants always get their trigger box instead, whatever this says (§3) |
 | Lightmap UVs | Adds a second UV set for baked lighting. Only needed if you bake lightmaps with the trees as static |
 | Reset Palette Colours | Writes the palette textures (the trees', the emission map and the fruit's) again, undoing any colours you painted into them (§5) |
+| Comic Copies, Anime Copies | Also makes every tree in that look (§10). Copies that are there already are brought up to date in any case |
 
 After **Generate**, the window lists every tree (height, width, triangles) and offers **Select Folder** and **Create
 Showcase Scene**. Generating the 314 defaults takes two to three minutes at High detail, well under a minute at Low and
@@ -174,8 +179,9 @@ about twice as long as High at Ultra (a fruit tree is built once for each of its
 | **Box Collider** (small plants, instead of the Mesh Colliders) | a trigger (*Is Trigger* on) round the whole plant, at least 0.3 m each way, standing on the ground | characters walk through herbs, flowers, mushrooms and vegetables; the player's aim still finds them, to pick (§3) |
 | **Leaves Collider** (child object, only when the leaves collide) | a Mesh Collider with the tree's leaves, triangle for triangle (`<Name> Leaves Collider`), *Convex* off | mushroom caps, coral and crystals by default; every tree's leaves with Leaves Collision *All* (§3) |
 | **Low Poly Tree** | species, foliage, seed, detail, wood/leaf triangle counts, its colliders (a small plant's box) | tells what a hit struck: wood or leaves (§4); while the tree is selected, its inspector draws the colliders in the Scene view (*Show Colliders*, §3) |
-| **Low Poly Tree Fruit** (fruit trees and berry bushes) | the fruit, its variety (apples: red, green or golden), the spots the fruit hang from, the fruit material, the tree's mesh in each season (`<Name> Blossom`, `<Name> Autumn`, `<Name> Bare`, `<Name> Winter`… inside the mesh asset) | draws each spot's flower or fruit as big and as ripe as it is told, drops fruit to the ground, switches the season's leaves |
-| **Fruit** (child of a fruit tree) | a Mesh Filter and Mesh Renderer with the `LowPolyFruit` material; in the editor a mesh of every fruit ripe (`<Name> Fruit`) | every fruit of the tree in one mesh, one draw; built again only when what it shows changes |
+| **Low Poly Tree Fruit** (fruit trees and berry bushes) | the fruit, its variety (apples: red, green or golden), the spots the fruit hang from, the fruit material and the ink of its lines, the tree's mesh in each season (`<Name> Blossom`, `<Name> Autumn`, `<Name> Bare`, `<Name> Winter`… inside the mesh asset) | draws each spot's flower or fruit as big and as ripe as it is told, drops fruit to the ground, switches the season's leaves |
+| **Fruit Tree** (fruit trees and berry bushes) | how its fruit grow, and whether they can be picked | the game's rules: flowers, green and ripe fruit, windfalls, picking them as items ([the Agriculture guide, chapter 08](../../Documentation/Agriculture/08-Fruit-Trees-and-Berry-Bushes.md)) |
+| **Fruit** (child of a fruit tree) | a Mesh Filter and Mesh Renderer with the `LowPolyFruit Comic` and `LowPolyFruit Ink` materials (small plants: `LowPolyFruit`); in the editor a mesh of every fruit ripe (`<Name> Fruit`) | every fruit of the tree in one mesh, one draw; built again only when what it shows changes |
 
 One drawn mesh and one material. The collision meshes are made from the very same triangles and kept inside the same
 mesh asset, so they cannot drift from what is drawn; no LODs to keep in sync.
@@ -340,13 +346,15 @@ plum and peach; green, autumn, bare and winter for the berry bushes; green and s
 dry for the coconut palm. The wood is the same in every season, triangle for triangle, so one exact wood collider serves
 the whole year; a bare tree's leaves collider (with Leaves Collision *All*) is switched off. The fruit hang from spots on
 the outside of the leaf clusters, mostly low and to the side, on short twigs that show when the tree is bare - the same
-spots in every season and at every detail - and are drawn on their own, so each can be a closed bud, a flower opening
+spots in every season; at another detail the same fruit, each settled on the leaves as they are there - and are drawn on their own, so each can be a closed bud, a flower opening
 and wilting, a fruitlet, a fruit swelling and colouring, ripe, overripe and rotten, or a windfall lying on the ground
-under the tree. Apples are red, green or golden (from the tree's seed), cherries hang in pairs, blueberries in clusters
+under the tree. They have smooth, round skins and are drawn like in a comic: two flat tones with a hard edge, a white spot
+where the sun is mirrored, and an ink line round them. Apples are red, green or golden (from the tree's seed), cherries hang in pairs, blueberries in clusters
 and redcurrants in strings. A fruit ripens by its colour alone: it moves along its ramp of the fruit palette (§5), so the
-mesh only changes size as it grows. What each spot shows is up to your code:
-`LowPolyTreeFruit.Show` takes a look for each spot and `ShowFoliage` the season (§8); left alone, the fruit hangs there
-ripe in Play mode (*Show Ripe At Start*).
+mesh only changes size as it grows. What each spot shows, the **Fruit Tree** component on it decides (they grow and are
+picked, see [the Agriculture guide, chapter 08](../../Documentation/Agriculture/08-Fruit-Trees-and-Berry-Bushes.md)). Without
+it that is up to your code: `LowPolyTreeFruit.Show` takes a look for each spot and `ShowFoliage` the season (§8); left alone,
+the fruit hangs there ripe in Play mode (*Show Ripe At Start*).
 
 **High, Low and Ultra detail.** The detail changes the facets, not the tree: the same seed gives the same trunk, the
 same branches in the same places and the same crown, at the same size. At High detail trunks and branches have more
@@ -443,10 +451,17 @@ Assets/LowPolyTrees/Generated/
   LowPolyTrees.mat            the one material every tree and plant uses
   LowPolyFruitPalette.png     64 × 1024 fruit palette: a ramp from unripe to rotten for each fruit, produce, stalk, leaf and flower
   LowPolyFruitEmission.png    the light of the glowing produce (the fruit palette's layout)
-  LowPolyFruit.mat            the fruit's material (the same lit shader, a little glossy)
+  LowPolyFruit.mat            the material of what small plants bear (the same lit shader, a little glossy)
+  LowPolyFruit Comic.mat, LowPolyFruit Ink.mat, LowPolyFruitPalette Comic.png, LowPolyFruitEmission Comic.png
+                              the comic fruit of trees and bushes, and the lines round them
+  LowPolyTrees Comic.mat, LowPolyTrees Comic Ink.mat, LowPolyTreePalette Comic.png
+                              the comic look (§10); the same three for Anime
   Meshes/Oak_01.asset …       one mesh per tree, with its collision meshes inside (Oak_01 Wood Collider, Oak_01 Leaves Collider)
-  Meshes/AppleTree_01.asset   a fruit tree's mesh, with its other seasons (AppleTree_01 Blossom, … Winter) and ripe fruit inside
+  Meshes/AppleTree_01.asset   a fruit tree's mesh, with its other seasons (AppleTree_01 Blossom, … Winter) inside
+  Meshes/Fruit/AppleTree_01 Fruit.asset …   its ripe fruit, shown in the editor
+  Meshes/Ink/Oak_01 Ink.asset …   the lines of the comic and anime look
   Oak_01.prefab …             the prefabs
+  Comic/Oak_01 Comic.prefab …, Anime/Oak_01 Anime.prefab …   the same trees in the other looks
   Herbs/Lavender_01.prefab …  the small plants, each group in a folder of its own: Herbs, Flowers, Wild Plants, Mushrooms, Vegetables
   Meshes/Herbs/Lavender_01.asset …  their meshes likewise (with their seasons and ready produce inside; no collision meshes)
 ```
@@ -468,7 +483,9 @@ the dry calyx of a berry, five petal colours and the flowers' hearts, and the pr
 and flowers, garden flowers, mushroom caps and stems, roots, vegetables, the fantasy fruit), 32 steps from the first green of a fruitlet
 (left) through colouring and ripe to overripe and rotten (right), in four shades from the underside to the top. The
 fruit's ripeness picks the step, so repainting a ramp recolours that fruit at every stage of its life. Keep it
-uncompressed with point filtering, like the tree palette.
+uncompressed with point filtering, like the tree palette. The comic fruit of trees and bushes have a palette of their own
+with the same layout, `LowPolyFruitPalette Comic.png`: paint that one for them, and leave its filtering on *Bilinear* (their
+skins run from colour to colour).
 
 **Glowing trees.** The material has emission on, with `LowPolyTreeEmission.png` as its emission map: the same layout
 as the palette, black except on the rows of the glowing colours, so only glowing trees light up and they still share
@@ -548,6 +565,8 @@ trees show best with the light turned down (lower the Directional Light's intens
 | Shift | faster |
 | Left click | probe the colliders: a red marker lands where the ray hit, and the label tells the tree's name, wood or leaves, and the triangle. Foliage has no collider unless the trees were generated with Leaves Collision *All*, so a click on leaves goes on to the wood or the ground behind them |
 
+**Showcase Scene ▸ Comic Trees** and **Anime Trees** show the trees in those looks.
+
 The camera's **Low Poly Tree Showcase** component does this with either input backend (Input System or the old Input
 Manager). Use it on any camera in your own scenes too. The scene is never saved for you: save it where you like or
 close it.
@@ -626,6 +645,50 @@ The same seed gives the same tree everywhere, so in multiplayer only the seed ne
 | Frame rate drops in a dense forest | many High or Ultra detail trees on screen | generate those trees at Low detail (same names, switched in place, §5) |
 | Clicking in the showcase does nothing | the scene is not playing, or the Game view does not have focus | press Play, then click in the Game view |
 | A fruit tree shows no fruit in Play mode | something called `Show` or `ShowNone` with no fruit, or *Show Ripe At Start* is off on its Low Poly Tree Fruit | call `ShowRipe()`, or tick *Show Ripe At Start* |
-| Fruit look blurred or the wrong colour | `LowPolyFruitPalette.png` was re-imported with filtering or compression | Filter Mode *Point*, Compression *None*, no mip maps (or tick *Reset Palette Colours*) |
+| Fruit look blurred or the wrong colour | `LowPolyFruitPalette.png` was re-imported with filtering or compression | Filter Mode *Point*, Compression *None*, no mip maps (or tick *Reset Palette Colours*). `LowPolyFruitPalette Comic.png`: Filter Mode *Bilinear* |
+| Comic or anime trees and comic fruit are pink | the project does not use the Universal Render Pipeline | their shaders are made for URP; the classic trees work in every pipeline |
+| No ink lines far away | that is meant: finer than a pixel they would only flicker | *Seen Up To* on the tree's Low Poly Tree Ink (0 = always) |
 | The player cannot pick a herb, flower, mushroom or vegetable | its collider is a trigger, and the aim ray ignores triggers | let the ray hit triggers (`QueryTriggerInteraction.Collide`, or *Queries Hit Triggers* in the Physics settings) |
 | Characters bump into a small plant | a collider was added to it by hand (the generator never removes one you added) | remove it: the plant's own collider is its trigger box |
+
+## 10. The comic and the anime look
+
+| Look | Tones | Shadows | Lines |
+|---|---|---|---|
+| **Comic** | a few flat ones, a little stronger than the classic colours | hard-edged and inky | black, as broad as a brush |
+| **Anime** | bright and clear | teal and violet, never black; a warm light on the sunny side | fine, dark violet |
+
+**The sets.** `Generated/Comic` and `Generated/Anime` hold a copy of every tree and bush of the default set. They are the same
+trees: the same mesh in every season, the same colliders, the same fruit that grow and are picked. Only what they are drawn with
+differs, so a copy is small (a prefab of a few kilobytes), and both looks share the mesh of the lines. Mix the sets, or
+keep to one per world.
+
+**Making your own.** Select tree prefabs of the generator in the Project window, or a folder of them (or trees in a scene), and use
+**World ▸ Low Poly Trees ▸ Make Comic Copies of Selected Trees** or **Make Anime Copies of Selected Trees**; or tick *Comic Copies*
+or *Anime Copies* in the generator window. The small plants (herbs, flowers, mushrooms, vegetables) can be copied, too. Doing it
+again brings a copy up to date with its tree: its GUID, and what you added to it by hand, stay. When the generator makes a tree
+again, its copies follow by themselves.
+
+**Tuning them.** Every tree of a look shares its material:
+
+| Material | Setting | What it does |
+|---|---|---|
+| `LowPolyTrees Comic`, `LowPolyTrees Anime` | Flat Tones | how many flat tones a colour has (0: as many as the palette, for soft steps) |
+| | Of The Facet's Own Tone | how much of the baked shading (§2) shows |
+| | Lightness In The Shade, Lightness In The Sun | how light the one and the other is |
+| | Lighter Towards The Sun | how much lighter a face that looks at the sun is: this makes the facets stand out |
+| | Light Along The Edges | a light rim against the sun |
+| | Colour In The Sun, Colour In The Shade | a tint for each |
+| `LowPolyTrees Comic Ink`, `LowPolyTrees Anime Ink` | Ink, Width In The World, At Most As Wide As | the lines' colour, how wide they are (metres), and how wide they get at most on the screen |
+| `LowPolyFruit Comic` | The Lighter Patch, The White Spot, their sizes | the patch of light and the shine on a fruit |
+| `LowPolyFruit Ink` | as the trees' ink | the line round a fruit |
+
+Their colours are in `LowPolyTreePalette Comic.png` and `LowPolyTreePalette Anime.png`, laid out like the trees' own palette (§5) and
+made from it: colours you painted into that one are carried over when they are first made. Paint into them to change one look alone.
+
+**What it costs.** One more draw a tree, for its lines, up to about 60 m (larger trees further: *Seen Up To* on the tree's
+**Low Poly Tree Ink**). The shaders are in `Resources/` (`LowPolyComicTree`, `LowPolyInk`, `LowPolyComicFruit`), written for the Universal
+Render Pipeline: main light with its shadows, other lights, fog, glowing colours, Forward, Forward+ and Deferred(+).
+
+From code: `LowPolyTreeLooks.TreeMaterial(look, palette, emission)`, `InkMaterial(look)`, `FillInk(mesh, corners, woodTriangles)` and the
+`LowPolyTreeInk` component make a tree in a look at runtime; `LowPolyTreeLookMaker.MakeCopies(trees, look)` makes prefabs in the editor.

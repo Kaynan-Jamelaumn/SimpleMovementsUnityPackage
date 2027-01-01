@@ -1,7 +1,7 @@
 # Terrain 12 — Texturing, Tri-Planar Mapping and Terrain Shaders
 
 **Scripts:** `Texturing/SplatMapGenerator.cs` (+`.Blended.cs`), `Texturing/SplatBlendData.cs`,
-`Texturing/TextureGenerator.cs`, `Texturing/Resources/SimpleMovementsTerrain.shader` + `SimpleMovementsTerrain.hlsl`,
+`Texturing/TextureGenerator.cs`, `Texturing/GroundTable.cs`, `Biome/GroundLayer.cs`, `Texturing/Resources/SimpleMovementsTerrain.shader` + `SimpleMovementsTerrain.hlsl`,
 `TerrainGenerator.GenerateBiomeMap`, `MeshGenerator` (UVs), `EndlessTerrain.TerrainChunk.ApplyWetnessMap`,
 `Weather/WeatherSystem.Effects.cs` (shader globals).
 
@@ -11,17 +11,17 @@
 
 ### A1. What decides a pixel's texture
 
-Texture selection is **biome-based**: each biome has one ground texture; a pixel shows a weighted mix of the textures
-of the biomes present there.
+Texture selection is **biome-based**: a pixel shows a weighted mix of the grounds of the biomes present there. The ground of a biome is itself a mix: a first
+texture and up to five layers over it (§A7).
 
 | Criterion | Status | How |
 |---|---|---|
 | Biome | **Implemented** | splat weights from the biome blend (up to 4 biomes per pixel) |
-| Slope | **Implemented as projection**, not as texture choice | steep ground projects the *same* biome texture from the sides (tri-planar) so it doesn't stretch. There is **no automatic "rock on cliffs" texture**. |
-| Height | **Partially implemented / not functional** in the streaming pipeline | *Texture Based On Voronoi Points = OFF* is meant to pick textures by height band, but chunks then get **no splat maps and no material** (the old `GenerateSplatMapBasedOnHeight` is not called). Keep it ON. |
-| Moisture / wetness | **Implemented as shading** | ground near water (and after rain) is darker and glossier — the "mud" look — not a separate texture |
+| Slope | **Implemented** | a layer *On Slopes* shows rock where the ground is steep; steep ground is projected from the sides (tri-planar) so that nothing stretches |
+| Height | **Implemented** per biome | layers *High Up* and *Low Down* (snow on peaks, mud in hollows). The old way is not functional: *Texture Based On Voronoi Points = OFF* is meant to pick textures by height band, but chunks then get **no splat maps and no material** (the old `GenerateSplatMapBasedOnHeight` is not called). Keep it ON. |
+| Moisture / wetness | **Implemented** | a layer *Near Water* (mud, wet sand); besides, ground near water and after rain is darker and glossier |
 | Snow | **Implemented in the shader** | white overlay on flat ground: while it snows (weather) and permanently above the snow line |
-| Rock / sand / grass / mud as separate materials | **Not implemented** | they are simply the biome textures you assign |
+| Patches | **Implemented** | layers *In Patches*: soil in the grass, moss in a forest, each with its share, size and softness |
 
 ### A2. The texture pipeline
 
@@ -43,7 +43,7 @@ flowchart TD
     subgraph GP["GPU (per pixel)"]
         D1["tri-planar projection weights from the normal"]
         D2["sample splat maps with UV1"]
-        D3["for each biome with weight > 0.004:<br/>sample its layer along 1–3 projections"]
+        D3["for each biome with weight > 0.004:<br/>its first texture, and over it its layers where they show (§A7),<br/>each along 1–3 projections"]
         D4["weighted average → albedo"]
         D5["wetness, weather wetness, snow"]
         D6["PBR lighting (URP)"]
@@ -73,12 +73,14 @@ channel:         R    G    B    A  |  R    G    B    A
   (0–1 across the chunk).
 - **More than two textures per pixel:** up to **4** (`Splat Textures Per Pixel`). Where 3–4 biomes meet, all of them
   appear with smooth weights; with 2, a visible seam appears where a third biome enters.
-- The package shader reads **at most 4 splat maps = 16 biomes**; biomes beyond the 16th are not textured by it.
+- The package shader reads **at most 8 splat maps = 32 biomes**; biomes beyond the 32nd are not textured by it. A chunk is only given the maps up to the last
+  biome in it, so a world with few biomes pays for few.
 - Weights come from the **same** smooth, warped biome blend as the terrain height — textures follow the ground.
 
 ### A4. Texture arrays
 
-All biome textures live in **one `Texture2DArray`** shared by every chunk (built the first time a chunk needs it):
+All ground textures live in **one `Texture2DArray`** shared by every chunk (built the first time a chunk needs it). Each texture is in it once, however many biomes
+use it:
 
 | Biome Texture Quality | Behaviour | Memory (1024²) |
 |---|---|---|
@@ -97,6 +99,8 @@ Each chunk owns only its material, its splat-map array (e.g. 1–4 layers × 241
 |---|---|---|
 | `_TextureArray`, `_SplatMaps`, `_WetnessMap` | TextureGenerator / chunk | textures |
 | `_TextureArrayLength`, `_SplatMapCount`, `_BiomeCount` | counts | loop limits |
+| `_GroundTable` | `GroundTable` | what the ground of every biome is made of (§A7) |
+| `_HideTiling`, `_NaturalBorders`, `_LightAndDark` | Texture Variations | §A6 |
 | `_TextureTiling` | `1 / Terrain Texture Size` (0 = mesh UV size ≈ 100 u at 241) | world units per texture repeat |
 | `_TriplanarStrength`, `_TriplanarSlopeStart/End`, `_TriplanarSharpness` | Terrain Material | projection (Part B) |
 | `_Smoothness`, `_WetnessDarkening`, `_WetnessSmoothness` | Terrain Material | gloss and wet look |
@@ -123,7 +127,36 @@ per biome, **occlusion maps**. Smoothness is a single scalar raised by wetness.
 | Wetness gradient near water | CPU + GPU | darker, glossier banks fade out with distance/height |
 | Snow edge noise | GPU | irregular snow lines |
 | UV0 per-chunk rotation/scale (Texture Variations) | CPU (mesh) | only used by project/custom shaders (the package shader ignores UV0) |
-| Texture Variations (extra textures per biome) | CPU (array) | **Partially implemented**: appended to the array, not sampled by the package shader |
+| **Ground layers** (§A7) | GPU | several textures in one biome: patches, slopes, heights, near water |
+| **Hide Repetition** | GPU | the ground is cut into areas some 25 u across that each show another part of the picture; they go over into one another where the two look most alike, so no seam is seen |
+| **Natural Biome Borders** (0–1) | GPU | tongues and spots of one ground reach into the other where two biomes meet, instead of an even fade |
+| **Light And Dark Areas** | GPU | areas of 30 and 90 u with a little more and a little less light: far ground is not all of one colour |
+
+### A7. The ground of a biome: layers
+
+*Biomes → a biome → Ground* in the inspector, or the Biome asset: **First Texture** lies everywhere; each **layer** (`GroundLayer`) covers a part of what is below it, and a later one
+lies on top of the ones before. The first five are drawn. The picture above the list shows them mixed, by the same sums as the shader: a plain with a pond on the left, a hill on
+the right.
+
+| Shows | Where | Settings |
+|---|---|---|
+| In Patches | here and there: soil in the grass, moss in a forest, flowers | Share of the ground, Patch Size, Soft Edges |
+| On Slopes | from one steepness on, all of it from another: rock | Steepness (°), At Most, size of the tongues at its edge |
+| High Up | above a height (world Y): snow on peaks | Begins / Full At, At Most, size and height of the tongues |
+| Low Down | below a height: mud in hollows, deep sand | Full / Ends At, ... |
+| Near Water | where the ground is wet: mud, wet sand | Wetness 0–1, ... |
+
+*Picture Size (x)* makes one layer's picture larger than the others: 2 for the rock of a mountain, so that one does not see it repeat.
+
+- **Where two meet**, what is lighter comes through first, as sand lies between stones (`BiomeGround` in `SimpleMovementsTerrain.hlsl`).
+- **Everything goes by the place in the world**, not by the picture: patches never repeat, and chunks agree at their borders. The height counts in the noise, too, or a cliff would
+  get stripes from top to bottom.
+- Rock is never turned by *Shader UV Rotation*: its layers stay level.
+- **More Of The Same Kind** (`textureVariations`) is the short way: textures without any settings, in patches with equal shares.
+- Give all ground textures the same size and import settings: then they are copied to the graphics card as they are (§A4). The painted and the faceted ones have the same ([08](08-Biomes.md) §6, *Ground style*).
+- `GroundTable` writes the table for the shader (one column per biome) and has the same sums in C#, for the picture and the tests. Change both together.
+- Cost: one to two texture reads per projection for each layer that shows at a pixel; what does not show there costs only its noise.
+- Needs the package's shader and *Enable Texture Variations*. The project's own splat-map shader draws the first texture only.
 
 ---
 
@@ -266,7 +299,8 @@ reads + 1 wetness read + noise. Typical flat ground inside one biome: 1–2 spla
 | Macro variation: continents, belts, climate zones, massif character fields (stature, difficulty, breadth) | km | height/biomes |
 | Micro variation: rock detail, hummocks, boulders | 5–20 m | landforms |
 | Domain warping (borders, ridges, coasts, massifs) | all | height/biomes |
-| Colour/texture variation: per-layer rotation/scale, UV noise | texture | shader |
+| Several textures in every biome: patches, slopes, heights, near water | 5–30 m | shader |
+| Colour/texture variation: hidden repetition, frayed biome borders, light and dark areas, per-layer rotation/scale, UV noise | texture | shader |
 | Slope variation: tri-planar | texture | shader |
 | Height variation: base elevations, uplift, stature | terrain | height |
 | Biome variation: clustering + repeat penalty + climate | region | Voronoi |
@@ -291,7 +325,10 @@ reads + 1 wetness read + noise. Typical flat ground inside one biome: 1–2 spla
 | Tri-Planar Strength / Start / End / Sharpness | 1 / 25 / 45 / 6 | see Part B | | side projections cost 2 extra reads |
 | Terrain Smoothness | 0.08 | glossier dry ground | matte | — |
 | Wetness Darkening / Smoothness | 0.35 / 0.55 | darker/shinier wet ground | subtle | — |
-| Enable Texture Variations (master) | on | enables UV noise and variations | — | — |
+| Enable Texture Variations (master) | on | enables ground layers, UV noise and variations | — | off = every biome has its first texture only |
+| Hide Repetition | on | — | the same picture again and again | one more read where two areas meet |
+| Natural Biome Borders | 0.6 | tongues reach further into the neighbour | an even fade | — |
+| Light And Dark Areas | 0.1 | stronger | all of one colour from afar | — |
 | UV Noise Strength / Scale | 0.3 / 0.1 | stronger/larger UV wobble | visible tiling | GPU noise |
 | Enable Shader Enhancements | off (recommended on) | per-layer rotation/scale and Blend Sharpness | — | — |
 | Shader UV Rotation Strength / Scale Variation | 0.5 / 1.2 | more decorrelated layers | — | — |
@@ -304,7 +341,9 @@ reads + 1 wetness read + noise. Typical flat ground inside one biome: 1–2 spla
 |---|---|---|
 | Pink / untextured terrain | no material: *Texture Based On Voronoi Points* off, missing shader in the build, HDRP without the project shader, no URP asset in Graphics settings (the package shader is URP only) | turn it on; include `SimpleMovements/Terrain` (it's in a Resources folder); use URP or the project shader |
 | Console: *Surface shaders are no longer supported* or *Parse error* in `SimpleMovements/Terrain` | an older copy of `SimpleMovementsTerrain.shader`, which still had a Built-in surface-shader sub-shader | replace it with the current file |
-| Missing textures on some biomes | more than 16 biomes; biome texture null | ≤ 16 textured biomes; assign textures |
+| Missing textures on some biomes | more than 32 biomes; biome texture null | ≤ 32 biomes; assign textures |
+| Ground layers do not show | Texture Variations off; the project's own shader is chosen; amount 0 | turn it on; Terrain Shader = Package |
+| Ground textures need much memory | they differ in size or import settings, so all are converted | give them the same settings |
 | Stretched textures on cliffs | Tri-Planar Strength 0 or Slope Start too high | defaults 1 / 25° |
 | Blurry/ghosted cliffs | Sharpness low | raise to 6–8 |
 | Visible seam where 3 biomes meet | Splat Textures Per Pixel = 2 | 3 or 4 |

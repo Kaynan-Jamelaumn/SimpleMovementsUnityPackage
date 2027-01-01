@@ -49,7 +49,7 @@ public static partial class LowPolyTreeBuilder
             GlowBead(tree, Vector3.Lerp(start, rise, rng.Range(0.4f, 0.7f)) + Vector3.up * (r0 * 0.3f), 0.025f, TreeSwatch.GlowMoon);
         }
         FruitClump(tree, trunk[3], trunk[3] + Vector3.up * 0.45f, rng.Range(0.75f, 0.9f), 0.75f, leaf, bark, 0.3f, -0.8f, 0.2f, 0.06f, 6);
-        tree.Fruit(20, 0.3f, FruitTwig, bark);
+        tree.Fruit(20, 0.3f, FruitTwig, bark, 12);
     }
 
     private static void BuildEmberfruitTree(Assembly tree) => BuildOrchard(tree, new OrchardPlan
@@ -145,6 +145,6 @@ public static partial class LowPolyTreeBuilder
             }
         }
         FruitClump(tree, new Vector3(0f, 0.25f, 0f), new Vector3(0f, height * 0.5f, 0f), rng.Range(0.34f, 0.4f) * heightScale, 0.85f, leaf, bark, 0.4f, -0.3f, 0.6f, shade - 0.06f, 4, 0);
-        tree.Fruit(20, 0.13f, 0.009f, bark);
+        tree.Fruit(20, 0.13f, 0.009f, bark, 18);
     }
 }

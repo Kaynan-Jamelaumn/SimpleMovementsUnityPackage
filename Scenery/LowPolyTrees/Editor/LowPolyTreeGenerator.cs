@@ -22,7 +22,9 @@ using Object = UnityEngine.Object;
 ///   LowPolyTrees.mat           one material for every tree (the render pipeline's lit shader, emission on, GPU instancing on)
 ///   LowPolyFruitPalette.png    the fruit's colours, from unripe to rotten (made when a fruit tree is generated)
 ///   LowPolyFruitEmission.png   the light of glowing produce (the fruit palette's layout; black where nothing glows)
-///   LowPolyFruit.mat           the fruit's material (a little glossy, emission on)
+///   LowPolyFruit.mat           the material of what small plants bear (a little glossy, emission on)
+///   LowPolyFruit Comic.mat ... comic fruit on the fruit trees and berry bushes, and trees in a comic or anime look: see
+///                              <see cref="LowPolyTreeLookMaker"/>
 ///   Herbs/ Flowers/ Wild Plants/ Mushrooms/ Vegetables/
 ///                              the small plants' prefabs, each group in a folder of its own (their meshes likewise
 ///                              under Meshes/): MeshFilter + MeshRenderer + a trigger BoxCollider round the plant (walked
@@ -103,6 +105,11 @@ public static class LowPolyTreeGenerator
         /// All: every tree's leaves. None: the wood alone.
         /// </summary>
         public TreeLeavesCollision LeavesCollision = TreeLeavesCollision.SolidOnly;
+        /// <summary>
+        /// The looks to make a copy of every tree in, too (<see cref="LowPolyTreeLookMaker"/>). Copies that are there already
+        /// are brought up to date in any case.
+        /// </summary>
+        public List<TreeLook> AlsoIn = new List<TreeLook>();
         public List<Request> Requests = new List<Request>(Defaults);
     }
 
@@ -110,8 +117,18 @@ public static class LowPolyTreeGenerator
     {
         public string Folder;
         public readonly List<GameObject> Prefabs = new List<GameObject>();
+        /// <summary>The trees' copies in other looks that were made or brought up to date.</summary>
+        public int Copies;
         public string Report = "";
     }
+
+    /// <summary>
+    /// A fruit tree or berry bush is ready to be saved as a prefab: the game adds what belongs to it (its growth rules, see
+    /// FruitTreeEditors). Called for the ones made anew and for those made again.
+    /// </summary>
+    public static event Action<GameObject> FruitTreeMade;
+
+    internal static void TellFruitTreeMade(GameObject tree) => FruitTreeMade?.Invoke(tree);
 
     [MenuItem(LowPolyTreeEditorSetup.Menu + "Generate Default Trees", false, LowPolyTreeEditorSetup.MenuPriority + 1)]
     public static void GenerateDefaultTrees()
@@ -194,9 +211,9 @@ public static class LowPolyTreeGenerator
                     if (LowPolyTreeCatalog.BearsFruit(request.Species))
                     {
                         LowPolyTreeFruit.FoliageMesh[] seasons = SaveSeasons(meshPath, mesh, request.Species, request.Foliage, seed, options.Detail, options.LightmapUvs);
-                        Mesh ripe = SaveRipeFruit(meshPath, mesh, request.Species, seed, data);
-                        Material fruitMat = FruitMaterial();
-                        fruit = go => ConfigureFruit(go, data, request.Species, seed, seasons, ripe, fruitMat);
+                        Mesh ripe = SaveRipeFruit(folder, meshPath, mesh, request.Species, seed, data);
+                        Material fruitMat = FruitMaterialOf(folder, request.Species, FruitMaterial, out Material fruitInk);
+                        fruit = go => ConfigureFruit(go, data, request.Species, seed, seasons, ripe, fruitMat, fruitInk);
                     }
                     GameObject prefab = SavePrefab(prefabFolder + "/" + name + ".prefab", name, mesh, wood, leaves, material, data, request, seed, fruit);
                     result.Prefabs.Add(prefab);
@@ -223,6 +240,9 @@ public static class LowPolyTreeGenerator
             paletteNote = "\nThe palette got the colours of the newer trees (in its rows that were still blank grey); every other colour in it, " +
                           "painted over or not, is kept.";
         }
+        if (relaid || newColours || options.ResetPalette)
+            LowPolyTreeLookMaker.PaletteChanged(folder, options.ResetPalette);
+        MakeLooks(result, options);
         AssetDatabase.SaveAssets();
         LastFolder = folder;
         string colliders = options.LeavesCollision == TreeLeavesCollision.All ? "exact wood and leaves colliders" :
@@ -234,8 +254,33 @@ public static class LowPolyTreeGenerator
                 fruitTrees++;
         string fruitNote = fruitTrees == 0 ? "" :
             $"\n{fruitTrees} of them are fruit trees, berry bushes or plants with something to pick, holding every season and their fruit (Low Poly Tree Fruit).";
-        result.Report = $"Low Poly Trees: {result.Prefabs.Count} prefab(s) at {options.Detail} detail in {folder}, each with {colliders}.{paletteNote}{fruitNote}\n{report}";
+        string looksNote = result.Copies == 0 ? "" : $"\n{result.Copies} copies of them in other looks (the {TreeLook.Comic} and {TreeLook.Anime} folders) are up to date.";
+        result.Report = $"Low Poly Trees: {result.Prefabs.Count} prefab(s) at {options.Detail} detail in {folder}, each with {colliders}.{paletteNote}{fruitNote}{looksNote}\n{report}";
         return result;
+    }
+
+    /// <summary>Copies of the trees just made: in the looks asked for, and those that were there brought up to date.</summary>
+    private static void MakeLooks(Result result, Options options)
+    {
+        try
+        {
+            for (int i = 0; i < result.Prefabs.Count; i++)
+            {
+                GameObject tree = result.Prefabs[i];
+                foreach (TreeLook look in LowPolyTreeLooks.Drawn)
+                {
+                    if (!LowPolyTreeLookMaker.CanCopy(tree) || ((options.AlsoIn == null || !options.AlsoIn.Contains(look)) && LowPolyTreeLookMaker.CopyOf(tree, look) == null))
+                        continue;
+                    EditorUtility.DisplayProgressBar("Low Poly Trees", tree.name + " " + look, i / (float)result.Prefabs.Count);
+                    if (LowPolyTreeLookMaker.MakeCopy(tree, look) != null)
+                        result.Copies++;
+                }
+            }
+        }
+        finally
+        {
+            EditorUtility.ClearProgressBar();
+        }
     }
 
     public static void SelectFolder(string folder)
@@ -345,10 +390,19 @@ public static class LowPolyTreeGenerator
         return seasons.ToArray();
     }
 
-    /// <summary>The fruit tree's fruit, every one ripe, kept inside its mesh asset as "&lt;name&gt; Fruit": what the prefab shows in the editor.</summary>
-    private static Mesh SaveRipeFruit(string path, Mesh main, TreeSpecies species, int seed, LowPolyTreeMeshData data)
+    /// <summary>
+    /// The tree's fruit, every one ripe: what the prefab shows in the editor. A tree's or bush's comic fruit is an asset of its
+    /// own (<see cref="LowPolyTreeLookMaker.SaveRipeFruit"/>); what a small plant bears is kept inside its mesh asset as
+    /// "&lt;name&gt; Fruit".
+    /// </summary>
+    private static Mesh SaveRipeFruit(string folder, string path, Mesh main, TreeSpecies species, int seed, LowPolyTreeMeshData data)
     {
         TreeFruit kind = LowPolyTreeCatalog.Fruit(species);
+        if (!LowPolyTreeCatalog.IsSmallPlant(species))
+        {
+            SaveSubMesh(path, main, main.name + " Fruit", false, null);
+            return LowPolyTreeLookMaker.SaveRipeFruit(folder, main.name, kind, seed, data.Detail, data.FruitPoints);
+        }
         var fruit = new LowPolyFruitMesh();
         LowPolyTreeFruit.BuildAll(fruit, kind, LowPolyFruitBuilder.VarietyOf(kind, seed), data.Detail, data.FruitPoints, seed, i => LowPolyTreeFruit.RipeLook(seed, i));
         return SaveSubMesh(path, main, main.name + " Fruit", fruit.TriangleCount > 0, m => LowPolyTreeFactory.FillFruitMesh(m, fruit));
@@ -359,7 +413,7 @@ public static class LowPolyTreeGenerator
     /// seasons and the ripe fruit mesh.
     /// </summary>
     private static void ConfigureFruit(GameObject root, LowPolyTreeMeshData data, TreeSpecies species, int seed, LowPolyTreeFruit.FoliageMesh[] seasons,
-        Mesh ripe, Material fruitMaterial)
+        Mesh ripe, Material fruitMaterial, Material fruitInk)
     {
         TreeFruit kind = LowPolyTreeCatalog.Fruit(species);
         LowPolyTreeFruit fruit = root.GetComponent<LowPolyTreeFruit>();
@@ -367,6 +421,33 @@ public static class LowPolyTreeGenerator
             fruit = root.AddComponent<LowPolyTreeFruit>();
         fruit.Configure(kind, LowPolyFruitBuilder.VarietyOf(kind, seed), seed, data.Detail, data.FruitPoints, fruitMaterial, seasons);
         fruit.SetEditorMesh(ripe);
+        fruit.SetMaterials(fruitMaterial, fruitInk);
+        FruitTreeMade?.Invoke(root);
+    }
+
+    /// <summary>What a plant's fruit are drawn with: comic fruit, with their lines, on trees and bushes; plainly lit on small plants.</summary>
+    private static Material FruitMaterialOf(string folder, TreeSpecies species, Func<Material> plain, out Material ink)
+    {
+        ink = null;
+        if (LowPolyTreeCatalog.IsSmallPlant(species))
+            return plain();
+        LowPolyTreeLookMaker.FruitMaterials(folder, out Material fruit, out ink);
+        return ink != null ? fruit : plain();
+    }
+
+    /// <summary>The fruit's material: the one of the trees made last, else any of the project's; made when there is none.</summary>
+    public static Material FruitMaterial()
+    {
+        string folder = LastFolder;
+        Material there = AssetDatabase.LoadAssetAtPath<Material>(folder + "/" + FruitMaterialFile);
+        string name = Path.GetFileNameWithoutExtension(FruitMaterialFile);
+        foreach (string guid in there == null ? AssetDatabase.FindAssets(name + " t:Material") : Array.Empty<string>())
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (there == null && Path.GetFileName(path) == FruitMaterialFile)
+                there = AssetDatabase.LoadAssetAtPath<Material>(path);
+        }
+        return there != null ? there : EnsureFruitMaterial(LowPolyTreeEditorSetup.EnsureFolder(folder), false);
     }
 
     /// <summary>The tree's prefab: made new, or the existing one updated so what was added to it by hand stays.</summary>
@@ -420,6 +501,9 @@ public static class LowPolyTreeGenerator
             Mesh mesh = filter != null ? filter.sharedMesh : null;
             if (info == null || mesh == null || built.Contains(mesh) || !AssetDatabase.Contains(mesh))
                 continue;
+            // (A copy in another look has the tree's own mesh: it follows its tree.)
+            if (asset.GetComponent<LowPolyTreeInk>() != null)
+                continue;
             EditorUtility.DisplayProgressBar("Low Poly Trees", "Rebuilding " + asset.name, 1f);
             LowPolyTreeMeshData data = LowPolyTreeBuilder.Build(info.Species, info.Foliage, info.Seed, info.Detail);
             bool lightmapUvs = mesh.uv2 != null && mesh.uv2.Length > 0;
@@ -440,9 +524,9 @@ public static class LowPolyTreeGenerator
             {
                 // Its other seasons point at the old layout too.
                 LowPolyTreeFruit.FoliageMesh[] seasons = SaveSeasons(meshPath, mesh, info.Species, info.Foliage, info.Seed, info.Detail, lightmapUvs);
-                Mesh ripe = SaveRipeFruit(meshPath, mesh, info.Species, info.Seed, data);
-                Material fruitMat = fruitMaterial();
-                fruit = go => ConfigureFruit(go, data, info.Species, info.Seed, seasons, ripe, fruitMat);
+                Mesh ripe = SaveRipeFruit(folder, meshPath, mesh, info.Species, info.Seed, data);
+                Material fruitMat = FruitMaterialOf(folder, info.Species, fruitMaterial, out Material fruitInk);
+                fruit = go => ConfigureFruit(go, data, info.Species, info.Seed, seasons, ripe, fruitMat, fruitInk);
             }
             GameObject root = PrefabUtility.LoadPrefabContents(path);
             try
@@ -455,6 +539,7 @@ public static class LowPolyTreeGenerator
             {
                 PrefabUtility.UnloadPrefabContents(root);
             }
+            LowPolyTreeLookMaker.Refresh(AssetDatabase.LoadAssetAtPath<GameObject>(path));
             rebuilt++;
         }
         EditorUtility.ClearProgressBar();
@@ -482,7 +567,9 @@ public static class LowPolyTreeGenerator
     }
 
     /// <summary>Writes <paramref name="texture"/> (then destroyed) as a PNG, imported point filtered, uncompressed, without mipmaps.</summary>
-    private static void WritePointTexture(string path, Texture2D texture)
+    private static void WritePointTexture(string path, Texture2D texture) => WritePaletteTexture(path, texture, FilterMode.Point);
+
+    internal static void WritePaletteTexture(string path, Texture2D texture, FilterMode filter)
     {
         File.WriteAllBytes(path, texture.EncodeToPNG());
         Object.DestroyImmediate(texture);
@@ -492,7 +579,7 @@ public static class LowPolyTreeGenerator
             importer.textureType = TextureImporterType.Default;
             importer.sRGBTexture = true;
             importer.mipmapEnabled = false;
-            importer.filterMode = FilterMode.Point;
+            importer.filterMode = filter;
             importer.wrapMode = TextureWrapMode.Clamp;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.npotScale = TextureImporterNPOTScale.None;

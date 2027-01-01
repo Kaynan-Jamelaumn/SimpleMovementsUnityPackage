@@ -48,6 +48,11 @@ public enum BiomePlacement
     Ocean = 1,
     /// <summary>Only used on volcanoes: painted over the volcano's cone, caldera and lava fields.</summary>
     Volcanic = 2,
+    /// <summary>
+    /// Only used along the sea: painted over the sandy stretches of the coast (not over cliffs) and round islands, from the shallow
+    /// water up to where the land begins (see <see cref="Biome.beach"/>). Needs Oceans enabled.
+    /// </summary>
+    Beach = 3,
 }
 
 /// <summary>How the terrain generator decides each biome's landform (see <see cref="TerrainGenerator"/>).</summary>

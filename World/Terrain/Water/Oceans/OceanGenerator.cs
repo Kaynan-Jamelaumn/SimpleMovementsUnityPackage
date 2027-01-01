@@ -80,7 +80,10 @@ public static partial class OceanGenerator
     /// Signed "how far inland" value in continent-noise units: positive = land, negative = ocean, 0 = the
     /// coastline. Multiply by 1/<see cref="WaterSettings.ContinentGradient"/> for a rough world distance.
     /// </summary>
-    public static float LandSide(WaterSettings s, float x, float y)
+    public static float LandSide(WaterSettings s, float x, float y) => CoastField(s, x, y, out _);
+
+    /// <param name="unbent">The same field without the bend it has a little way off every coast (see the end of the method).</param>
+    private static float CoastField(WaterSettings s, float x, float y, out float unbent)
     {
         float scale = s.ContinentScale;
         float warpScale = scale * 0.3f;
@@ -105,6 +108,7 @@ public static partial class OceanGenerator
         }
 
         float side = continent + CoastDetailStrength * detail - s.OceanThreshold;
+        unbent = side;
 
         // Once the large-scale component is clearly inland (or clearly offshore), it alone decides:
         // detail can only reshape the coastline near an actual coast. Without this, detail noise punches
@@ -125,6 +129,20 @@ public static partial class OceanGenerator
         const float Step = 6f;
         float alongX = LandSide(s, x + Step, y) - side, alongY = LandSide(s, x, y + Step) - side;
         return Mathf.Abs(side) / Mathf.Max(Mathf.Sqrt(alongX * alongX + alongY * alongY) / Step, 0.5f * s.ContinentGradient);
+    }
+
+    /// <summary>
+    /// The same without a jump. The coast field suddenly gets steeper a little way off the coast (see <see cref="LandSide"/>), and the
+    /// distance told by it falls to a third there: an island across that line would end at it as if it was cut off. By the slope the field has
+    /// without that bend the distance only grows, faster beyond the line than before it.
+    /// </summary>
+    private static float SmoothDistanceToCoast(WaterSettings s, float x, float y, float side)
+    {
+        const float Step = 6f;
+        CoastField(s, x, y, out float here);
+        CoastField(s, x + Step, y, out float alongX);
+        CoastField(s, x, y + Step, out float alongY);
+        return Mathf.Abs(side) / Mathf.Max(new Vector2(alongX - here, alongY - here).magnitude / Step, 0.5f * s.ContinentGradient);
     }
 
     // As far inland as the first of these the land lies above the sea; beyond the second it may lie as low as it likes.
@@ -163,7 +181,10 @@ public static partial class OceanGenerator
     /// biome (<paramref name="seafloorRelief"/>, relative to the normal seafloor; NaN = none, in which case
     /// the land relief is reused as gentle seafloor undulation).
     /// </summary>
-    public static float ShapeHeight(WaterSettings s, float x, float y, float landHeight, float landRelief, float side, float seafloorRelief)
+    /// <param name="heldBack">So far from the waterline (units) the land stays away before it starts to take over from the beach (see <see cref="Beaches"/>).</param>
+    /// <param name="islandBeaches">Islands get a gentle shore for a beach, too.</param>
+    public static float ShapeHeight(WaterSettings s, float x, float y, float landHeight, float landRelief, float side, float seafloorRelief,
+        float heldBack = 0f, bool islandBeaches = false)
     {
         float g = s.ContinentGradient;
         float character = CoastCharacter(s, x, y);
@@ -181,7 +202,7 @@ public static partial class OceanGenerator
                 // Cliff tops stay a while before the land takes over.
                 blendWidth *= 1f + 1.5f * character;
             }
-            return Mathf.Lerp(coastal, inland, WaterGenerator.SmoothStep01(side / (blendWidth * g)));
+            return Mathf.Lerp(coastal, inland, WaterGenerator.SmoothStep01((side - heldBack * g) / (blendWidth * g)));
         }
 
         float offshore = -side;
@@ -216,25 +237,47 @@ public static partial class OceanGenerator
                 floor = Mathf.Min(floor + rocks * 3.5f * character * nearShore, Mathf.Max(floor, s.SeaLevel - 0.4f));
         }
 
-        if (s.IslandPeakHeight > 0f && !float.IsInfinity(s.IslandThreshold))
+        float island = Island(s, x, y, side, islandBeaches);
+        if (island > 0f)
         {
-            float islandNoise = WaterGenerator.Fbm(x / s.IslandScale, y / s.IslandScale, s.Seed, IslandSalt, 3);
-            // Fades in away from the mainland shore, so islands stand out in open water rather than
-            // welding themselves onto the coast (and so the coastline stays continuous at side == 0). It goes by the true distance: where the
-            // coast field is steep, islands would else come so close that only a ditch of sea is left between them and the coast.
-            float island = WaterGenerator.SmoothStep01((islandNoise - s.IslandThreshold) / 0.25f);
-            if (island > 0f && offshore < 12f * s.CoastBlendWidth * g)
-                island *= WaterGenerator.SmoothStep01(DistanceToCoast(s, x, y, side) / (0.6f * s.CoastBlendWidth) - 0.25f);
-            if (island > 0f)
-            {
-                float top = s.SeaLevel + s.IslandPeakHeight + Mathf.Max(0f, landRelief) * 0.35f;
-                floor = Mathf.Lerp(floor, top, island);
-            }
+            float top = s.SeaLevel + s.IslandPeakHeight + Mathf.Max(0f, landRelief) * 0.35f;
+            floor = Mathf.Lerp(floor, top, island);
+            if (islandBeaches)
+                floor = s.SeaLevel + WithShore(floor - s.SeaLevel, island);
         }
 
         if (s.StackChance > 0f && distance < SeaStacks.MaxOffshore + 60f)
             floor = SeaStacks.Apply(s, x, y, floor);
 
         return floor;
+    }
+
+    /// <summary>
+    /// An island rises out of the sea as steeply as a hill. This makes a shore of the part round the waterline: less than half as steep, with a drop
+    /// to the deep water before it and the climb to the island's middle behind it. Higher ground always stays higher than lower.
+    /// </summary>
+    /// <param name="above">Height above the sea.</param>
+    private static float WithShore(float above, float island)
+    {
+        const float Deep = -15f, High = 4f, Over = 5f;
+        float shore = WaterGenerator.SmoothStep01((above - Deep) / Over) * (1f - WaterGenerator.SmoothStep01((above - High) / Over)) * WaterGenerator.SmoothStep01((island - 0.05f) / 0.25f);
+        return Mathf.Lerp(above, 0.4f * above + 0.8f, shore);
+    }
+
+    /// <summary>How far an island has risen out of the sea at a place: 0 = there is none, 1 = its top.</summary>
+    /// <param name="side">The coast field there (<see cref="LandSide"/>), below 0.</param>
+    /// <param name="beaches">Islands have beaches: none of them may end at a line then.</param>
+    internal static float Island(WaterSettings s, float x, float y, float side, bool beaches)
+    {
+        if (!(s.IslandPeakHeight > 0f) || float.IsInfinity(s.IslandThreshold))
+            return 0f;
+        float islandNoise = WaterGenerator.Fbm(x / s.IslandScale, y / s.IslandScale, s.Seed, IslandSalt, 3);
+        // Fades in away from the mainland shore, so islands stand out in open water rather than
+        // welding themselves onto the coast (and so the coastline stays continuous at side == 0). It goes by the true distance: where the
+        // coast field is steep, islands would else come so close that only a ditch of sea is left between them and the coast.
+        float island = WaterGenerator.SmoothStep01((islandNoise - s.IslandThreshold) / 0.25f);
+        if (island > 0f && -side < 12f * s.CoastBlendWidth * s.ContinentGradient)
+            island *= WaterGenerator.SmoothStep01((beaches ? SmoothDistanceToCoast(s, x, y, side) : DistanceToCoast(s, x, y, side)) / (0.6f * s.CoastBlendWidth) - 0.25f);
+        return island;
     }
 }

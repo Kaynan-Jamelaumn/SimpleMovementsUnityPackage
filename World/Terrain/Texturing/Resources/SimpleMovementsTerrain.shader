@@ -2,7 +2,8 @@
 // see the TerrainGenerator's Terrain Material settings). There is no Built-in render pipeline version: newer Unity
 // versions no longer compile surface shaders (6.7 is the last that does) and have no Built-in pipeline.
 //
-// Biome textures blended by the chunk's splat maps, projected in world space: from above on gentle ground, and
+// Each biome mixes its own ground from up to six textures (patches, slopes, heights, near water), and the biomes are
+// blended by the chunk's splat maps. All of it is projected in world space: from above on gentle ground, and
 // from the sides too on steep ground (tri-planar mapping), so cliffs, mountain faces and abrupt rises and drops
 // don't stretch the textures - and every texture continues seamlessly across chunk borders. Ground near water is
 // darker and glossier (the chunk's wetness map). All of it is in SimpleMovementsTerrain.hlsl.
@@ -16,6 +17,7 @@ Shader "SimpleMovements/Terrain"
         [NoScaleOffset] _TextureArray ("Biome Textures", 2DArray) = "" {}
         [NoScaleOffset] _SplatMaps ("Splat Maps", 2DArray) = "" {}
         [NoScaleOffset] _WetnessMap ("Wetness", 2D) = "black" {}
+        [NoScaleOffset] _GroundTable ("Ground Layers Of The Biomes", 2D) = "black" {}
         _TextureArrayLength ("Texture Count", Float) = 1
         _SplatMapCount ("Splat Map Count", Float) = 1
         _BiomeCount ("Biome Count", Float) = 1
@@ -33,6 +35,9 @@ Shader "SimpleMovements/Terrain"
         _Smoothness ("Smoothness", Range(0, 1)) = 0.08
         _WetnessDarkening ("Wetness Darkening", Range(0, 1)) = 0.35
         _WetnessSmoothness ("Wetness Smoothness", Range(0, 1)) = 0.55
+        [Toggle] _HideTiling ("Hide Repetition", Float) = 1
+        _NaturalBorders ("Natural Biome Borders", Range(0, 1)) = 0.6
+        _LightAndDark ("Large Light And Dark Areas", Range(0, 0.4)) = 0.1
     }
 
     // ------------------------------------------------------------------ URP

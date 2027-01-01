@@ -210,6 +210,7 @@ namespace GameNet
             base.OnStartServer();
             WatchShelves(true);
             WatchThings(true);
+            WatchFruit(true);
         }
 
         public override void OnStopServer()
@@ -217,6 +218,7 @@ namespace GameNet
             base.OnStopServer();
             WatchShelves(false);
             WatchThings(false);
+            WatchFruit(false);
             StopWatching();
             holdAnchor = deferredAnchor = null;
         }
@@ -227,6 +229,7 @@ namespace GameNet
             StopWatching();
             WatchShelves(false);
             WatchThings(false);
+            WatchFruit(false);
         }
 
         /// <summary>A client's own player: interactions, NPC choices and purchases go to the server from now on.</summary>
@@ -243,6 +246,7 @@ namespace GameNet
             Player.NetInteractHandler = RelayOlderInteractable;
             HookShelves(true);
             HookThings(true);
+            HookFruit(true);
             HookServices(true);
         }
 
@@ -253,6 +257,7 @@ namespace GameNet
             ownerHooked = false;
             HookShelves(false);
             HookThings(false);
+            HookFruit(false);
             HookServices(false);
             if (Local == this)
                 Local = null;
@@ -271,6 +276,8 @@ namespace GameNet
                 ServerUpdate();
             if (ownerHooked && pending.Count > 0)
                 ExpirePending();
+            if (ownerHooked)
+                LookForFruit();
         }
 
         // ------------------------------------------------------------------ client: the relay

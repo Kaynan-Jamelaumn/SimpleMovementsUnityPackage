@@ -670,14 +670,38 @@ public class LowPolyTreeBuilderTests
                     for (int j = 0; j < i; j++)
                         Assert.That(Vector3.Distance(p.Position, green.FruitPoints[j].Position), Is.GreaterThan(small ? 0.003f : 0.08f), $"{name} fruit {i} and {j}: apart");
                 }
-                // The same spots whatever the season and the detail, so fruit stays put as the tree changes.
+                // The same spots whatever the season, so fruit stays put as the tree changes.
                 foreach (TreeFoliage foliage in LowPolyTreeCatalog.Foliages(species))
                     Assert.That(Build(species, foliage, variant).FruitPoints, Is.EqualTo(green.FruitPoints), $"{name} {foliage}: the same spots");
-                Assert.That(Build(species, TreeFoliage.Green, variant, TreeDetail.Low).FruitPoints, Is.EqualTo(green.FruitPoints), $"{name} Low: the same spots");
+                AreTheSameFruit(Build(species, TreeFoliage.Green, variant, TreeDetail.Low).FruitPoints, green.FruitPoints, small, name + " Low");
                 if (variant == 0)
-                    Assert.That(Build(species, TreeFoliage.Green, variant, TreeDetail.Ultra).FruitPoints, Is.EqualTo(green.FruitPoints), $"{name} Ultra: the same spots");
+                    AreTheSameFruit(Build(species, TreeFoliage.Green, variant, TreeDetail.Ultra).FruitPoints, green.FruitPoints, small, name + " Ultra");
             }
         }
+    }
+
+    /// <summary>
+    /// At another detail a tree bears the same fruit - as many, in the same order, as large, hanging the same way -, each settled
+    /// on the leaves as they are there: most of them within a hand's width. A small plant's produce stays exactly where it is.
+    /// </summary>
+    private static void AreTheSameFruit(TreeFruitPoint[] there, TreeFruitPoint[] here, bool exactly, string name)
+    {
+        if (exactly)
+        {
+            Assert.That(there, Is.EqualTo(here), name + ": the same spots");
+            return;
+        }
+        Assert.That(there.Length, Is.EqualTo(here.Length), name + ": as many");
+        var away = new List<float>();
+        for (int i = 0; i < here.Length; i++)
+        {
+            Assert.That(there[i].Size, Is.EqualTo(here[i].Size), $"{name} fruit {i}: as large");
+            Assert.That((there[i].Hang - here[i].Hang).magnitude, Is.LessThan(1e-3f), $"{name} fruit {i}: hangs the same way");
+            away.Add((there[i].Position - here[i].Position).magnitude);
+        }
+        away.Sort();
+        Assert.That(away[away.Count / 2], Is.LessThan(0.16f), name + ": about the same spots");
+        Assert.That(away[away.Count - 1], Is.LessThan(1.5f), name + ": none on the other side of the tree");
     }
 
     [Test]

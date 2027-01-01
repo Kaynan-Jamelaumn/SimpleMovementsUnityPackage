@@ -8,8 +8,8 @@ using UnityEngine;
 /// The fruit of the fruit trees and berry bushes (<see cref="LowPolyFruitBuilder"/>, <see cref="LowPolyFruitPalette"/>):
 /// every fruit and flower is built at every detail, facing out, about its drawn size; it grows by getting bigger and ripens
 /// by its colour alone (its UVs move along its ramp, its shape stays); a windfall lies on the ground without its leaf; the
-/// same spot gives the same fruit every time; apples come red, green and golden; and the palette's UVs, colours and ramps
-/// agree.
+/// same spot gives the same fruit every time; apples come red, green and golden; the palette's UVs, colours and ramps
+/// agree; tree and bush fruit have a smooth skin that mirrors the sun; and each is there on its own, as an item.
 /// </summary>
 public class LowPolyFruitBuilderTests
 {
@@ -25,6 +25,9 @@ public class LowPolyFruitBuilderTests
     }
 
     private static FruitLook Ripe(float growth = 1f, float ripeness = 0.8f) => new FruitLook(FruitShow.Fruit, growth, ripeness);
+
+    /// <summary>The fruit of trees and bushes have a smooth skin; flowers and what small plants bear are flat shaded.</summary>
+    private static bool IsSmooth(TreeFruit kind, FruitShow show) => LowPolyFruitBuilder.IsTreeFruit(kind) && show != FruitShow.Flower;
 
     private static void Extent(LowPolyFruitMesh mesh, out Vector3 min, out Vector3 max)
     {
@@ -58,7 +61,11 @@ public class LowPolyFruitBuilderTests
                     LowPolyFruitMesh mesh = One(kind, look, detail);
                     Assert.That(mesh.TriangleCount, Is.GreaterThan(4), name);
                     Assert.That(mesh.TriangleCount, Is.LessThanOrEqualTo(LowPolyFruitBuilder.TrianglesPerFruit(kind, detail, look.Show == FruitShow.Flower)), name);
-                    Assert.That(mesh.Vertices.Count, Is.EqualTo(mesh.TriangleCount * 3), name + ": flat shaded, three corners a facet");
+                    bool smooth = IsSmooth(kind, look.Show);
+                    if (smooth)
+                        Assert.That(mesh.Vertices.Count, Is.LessThanOrEqualTo(mesh.TriangleCount * 3), name + ": its faces share their points");
+                    else
+                        Assert.That(mesh.Vertices.Count, Is.EqualTo(mesh.TriangleCount * 3), name + ": flat shaded, three corners a facet");
                     Assert.That(mesh.Normals.Count, Is.EqualTo(mesh.Vertices.Count));
                     Assert.That(mesh.Uvs.Count, Is.EqualTo(mesh.Vertices.Count));
                     Assert.That(mesh.Colors.Count, Is.EqualTo(mesh.Vertices.Count));
@@ -67,9 +74,14 @@ public class LowPolyFruitBuilderTests
                         Vector3 a = mesh.Vertices[mesh.Triangles[t * 3]], b = mesh.Vertices[mesh.Triangles[t * 3 + 1]], c = mesh.Vertices[mesh.Triangles[t * 3 + 2]];
                         Vector3 face = Vector3.Cross(b - a, c - a);
                         Assert.That(face.magnitude, Is.GreaterThan(1e-9f), $"{name} facet {t}: not degenerate");
-                        Vector3 n = mesh.Normals[mesh.Triangles[t * 3]];
-                        Assert.That(n.magnitude, Is.EqualTo(1f).Within(1e-3f), $"{name} facet {t}");
-                        Assert.That(Vector3.Dot(n, face) / face.magnitude, Is.GreaterThan(0.99f), $"{name} facet {t}: its normal is its face's (the front is drawn)");
+                        float front = 0f;
+                        for (int k = 0; k < 3; k++)
+                        {
+                            Vector3 n = mesh.Normals[mesh.Triangles[t * 3 + k]];
+                            Assert.That(n.magnitude, Is.EqualTo(1f).Within(1e-3f), $"{name} facet {t}");
+                            front += Vector3.Dot(n, face) / face.magnitude / 3f;
+                        }
+                        Assert.That(front, Is.GreaterThan(smooth ? 0.2f : 0.99f), $"{name} facet {t}: its normal is its face's (the front is drawn)");
                     }
                 }
                 int per = LowPolyFruitBuilder.TrianglesPerFruit(kind, detail);
@@ -79,6 +91,8 @@ public class LowPolyFruitBuilderTests
             Assert.That(LowPolyFruitBuilder.TrianglesPerFruit(kind, TreeDetail.Ultra), Is.GreaterThan(LowPolyFruitBuilder.TrianglesPerFruit(kind, TreeDetail.Low)),
                 kind + ": rounder at Ultra than at Low");
         }
+        LowPolyFruitMesh apple = One(TreeFruit.Apple, Ripe());
+        Assert.That(apple.Vertices.Count, Is.LessThan(apple.TriangleCount * 2), "an apple is round: its faces share their points");
         Assert.That(One(TreeFruit.None, Ripe()).TriangleCount, Is.Zero, "no fruit");
         Assert.That(One(TreeFruit.Apple, FruitLook.Nothing).TriangleCount, Is.Zero, "nothing to show");
     }
@@ -135,6 +149,7 @@ public class LowPolyFruitBuilderTests
     [Test]
     public void AFruitRipensByItsColourAlone()
     {
+        Color32[] palette = LowPolyFruitPalette.Pixels();
         foreach (TreeFruit kind in Kinds)
         {
             // A flower or a mushroom keeps its shape from opening to going over (a bud's is its own: see below).
@@ -153,13 +168,88 @@ public class LowPolyFruitBuilderTests
                     for (int i = 0; i < mesh.Uvs.Count; i++)
                     {
                         LowPolyFruitPalette.At(mesh.Uvs[i], out FruitRamp ramp, out int c, out int shade);
-                        Assert.That(c, Is.EqualTo(column), $"{name}: the ripeness's column");
-                        Color32 expected = LowPolyFruitPalette.Color(ramp, c, shade), got = mesh.Colors[i];
-                        Assert.That((got.r, got.g, got.b), Is.EqualTo((expected.r, expected.g, expected.b)), name + ": the vertex colour is the palette's under its UV");
                         hasSkin |= ramp == skin;
+                        Color32 got = mesh.Colors[i];
+                        if (LowPolyFruitPalette.IsSkin(ramp))
+                        {
+                            // A smooth skin runs from colour to colour: a little riper where the sun reached it.
+                            Assert.That(c, Is.InRange(column - 6, column + 6), $"{name}: about the ripeness's column");
+                            Color32 there = Smoothly(palette, mesh.Uvs[i]);
+                            Assert.That(Mathf.Max(Mathf.Abs(got.r - there.r), Mathf.Max(Mathf.Abs(got.g - there.g), Mathf.Abs(got.b - there.b))), Is.LessThanOrEqualTo(16),
+                                name + ": the vertex colour is the palette's under its UV");
+                            continue;
+                        }
+                        Assert.That(c, Is.EqualTo(column), $"{name}: the ripeness's column");
+                        Color32 expected = LowPolyFruitPalette.Color(ramp, c, shade);
+                        Assert.That((got.r, got.g, got.b), Is.EqualTo((expected.r, expected.g, expected.b)), name + ": the vertex colour is the palette's under its UV");
                     }
                 }
                 Assert.That(hasSkin, Is.True, $"{name}: its skin is on {skin}");
+            }
+        }
+    }
+
+    /// <summary>A colour of the palette as a texture that is filtered shows it: mixed of the four pixels round the point.</summary>
+    private static Color32 Smoothly(Color32[] pixels, Vector2 uv)
+    {
+        float x = uv.x * LowPolyFruitPalette.Width - 0.5f, y = uv.y * LowPolyFruitPalette.Height - 0.5f;
+        int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+        Color At(int px, int py) => pixels[Mathf.Clamp(py, 0, LowPolyFruitPalette.Height - 1) * LowPolyFruitPalette.Width + Mathf.Clamp(px, 0, LowPolyFruitPalette.Width - 1)];
+        return Color.Lerp(Color.Lerp(At(x0, y0), At(x0 + 1, y0), x - x0), Color.Lerp(At(x0, y0 + 1), At(x0 + 1, y0 + 1), x - x0), y - y0);
+    }
+
+    [Test]
+    public void AFruitsSkinMirrorsTheSunAndItsLeavesDoNot()
+    {
+        foreach (TreeFruit kind in Kinds)
+        {
+            if (!LowPolyFruitBuilder.IsTreeFruit(kind))
+                continue;
+            LowPolyFruitMesh mesh = One(kind, Ripe());
+            float skin = 0f, plain = 0f;
+            for (int t = 0; t < mesh.Triangles.Count; t += 3)
+            {
+                int a = mesh.Triangles[t], b = mesh.Triangles[t + 1], c = mesh.Triangles[t + 2];
+                float area = Vector3.Cross(mesh.Vertices[b] - mesh.Vertices[a], mesh.Vertices[c] - mesh.Vertices[a]).magnitude;
+                LowPolyFruitPalette.At(mesh.Uvs[a], out FruitRamp ramp, out _, out _);
+                bool shines = mesh.Colors[a].a == LowPolyFruitMesh.Skin || mesh.Colors[a].a == LowPolyFruitMesh.CutSkin;
+                if (ramp == FruitRamp.Stem || ramp == FruitRamp.Leaf)
+                    Assert.That(shines, Is.False, kind + ": no light mirrored by a stalk or a leaf");
+                if (shines)
+                    skin += area;
+                else
+                    plain += area;
+            }
+            Assert.That(skin, Is.GreaterThan(plain), kind + ": most of a fruit is its skin");
+        }
+    }
+
+    [Test]
+    public void EveryFruitIsThereOnItsOwnAsAnItem()
+    {
+        foreach (TreeFruit kind in Kinds)
+        {
+            for (int variety = 0; variety < LowPolyFruitBuilder.Varieties(kind); variety++)
+            {
+                string name = kind + " " + LowPolyFruitBuilder.VarietyName(kind, variety);
+                var mesh = new LowPolyFruitMesh();
+                LowPolyFruitBuilder.BuildItem(mesh, kind, variety);
+                Assert.That(mesh.TriangleCount, Is.InRange(5, 12000), name);
+                Extent(mesh, out Vector3 min, out Vector3 max);
+                Assert.That(min.y, Is.EqualTo(0f).Within(1e-3f), name + ": it stands on the ground");
+                if (LowPolyFruitBuilder.IsTreeFruit(kind))
+                {
+                    float skin = float.MaxValue;
+                    for (int i = 0; i < mesh.Vertices.Count; i++)
+                        if (mesh.Colors[i].a > 0)
+                            skin = Mathf.Min(skin, mesh.Vertices[i].y);
+                    Assert.That(skin, Is.EqualTo(0f).Within(1e-3f), name + ": the fruit itself, not held up by its leaf");
+                    var picture = new LowPolyFruitMesh();
+                    LowPolyFruitBuilder.BuildItem(picture, kind, variety, onGround: false);
+                    Assert.That(picture.Triangles, Is.EqualTo(mesh.Triangles), name + ": the same fruit for its picture");
+                }
+                Assert.That(new Vector2(min.x + max.x, min.z + max.z).magnitude, Is.LessThan(0.02f), name + ": over its pivot");
+                Assert.That(Width(mesh), Is.InRange(0.03f, 0.6f), name + ": as large as a fruit");
             }
         }
     }
@@ -286,8 +376,9 @@ public class LowPolyFruitBuilderTests
         Assert.That(counts[0], Is.InRange(850, 1150), "about half red");
         Assert.That(counts[1], Is.InRange(380, 620), "a quarter green");
         Assert.That(counts[2], Is.InRange(380, 620), "a quarter golden");
-        Assert.That(LowPolyFruitBuilder.RampOf(TreeFruit.Apple, 1, FruitPart.Skin), Is.EqualTo(FruitRamp.AppleGreen));
-        Assert.That(LowPolyFruitBuilder.RampOf(TreeFruit.Apple, 2, FruitPart.Blush), Is.EqualTo(FruitRamp.AppleGoldenBlush));
+        Assert.That(LowPolyFruitBuilder.RampOf(TreeFruit.Apple, 0, FruitPart.Skin), Is.EqualTo(FruitRamp.SkinAppleRed));
+        Assert.That(LowPolyFruitBuilder.RampOf(TreeFruit.Apple, 1, FruitPart.Skin), Is.EqualTo(FruitRamp.SkinAppleGreen));
+        Assert.That(LowPolyFruitBuilder.RampOf(TreeFruit.Apple, 2, FruitPart.Skin), Is.EqualTo(FruitRamp.SkinAppleGolden));
         Assert.That(LowPolyFruitBuilder.VarietyName(TreeFruit.Apple, 2), Is.EqualTo("Golden"));
     }
 
@@ -311,7 +402,12 @@ public class LowPolyFruitBuilderTests
                 }
 
         float Luminance(Color32 c) => 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
+        var ramps = new List<FruitRamp>();
         for (FruitRamp ramp = FruitRamp.AppleRed; ramp <= FruitRamp.Redcurrant; ramp++)
+            ramps.Add(ramp);
+        for (FruitRamp ramp = FruitRamp.SkinAppleRed; ramp <= FruitRamp.SkinRedcurrant; ramp++)
+            ramps.Add(ramp);
+        foreach (FruitRamp ramp in ramps)
         {
             Color32 young = LowPolyFruitPalette.Color(ramp, 0, 2), ripe = LowPolyFruitPalette.Color(ramp, LowPolyFruitPalette.Column(0.8f), 2);
             Color32 rotten = LowPolyFruitPalette.Color(ramp, LowPolyFruitPalette.Columns - 1, 2);
@@ -320,8 +416,12 @@ public class LowPolyFruitBuilderTests
             Assert.That(Luminance(rotten), Is.LessThan(Luminance(ripe)), ramp + ": rotten is darker than ripe");
             Assert.That(Luminance(LowPolyFruitPalette.Color(ramp, 10, 3)), Is.GreaterThan(Luminance(LowPolyFruitPalette.Color(ramp, 10, 0))), ramp + ": lit tops, dark undersides");
         }
-        Color32 redApple = LowPolyFruitPalette.Color(FruitRamp.AppleRed, LowPolyFruitPalette.Column(0.8f), 2);
-        Assert.That(redApple.r, Is.GreaterThan(redApple.g * 2), "a ripe red apple is red");
+        // (A smooth skin is reddest where the sun reached it: its first shade.)
+        foreach ((FruitRamp red, int side) in new[] { (FruitRamp.AppleRed, 2), (FruitRamp.SkinAppleRed, 0) })
+        {
+            Color32 redApple = LowPolyFruitPalette.Color(red, LowPolyFruitPalette.Column(0.8f), side);
+            Assert.That(redApple.r, Is.GreaterThan(redApple.g * 2), "a ripe red apple is red");
+        }
         Color32 orange = LowPolyFruitPalette.Color(FruitRamp.Orange, LowPolyFruitPalette.Column(0.85f), 2);
         Assert.That(orange.r, Is.GreaterThan(orange.g), "a ripe orange is orange");
         Assert.That(orange.g, Is.GreaterThan(orange.b * 2));
